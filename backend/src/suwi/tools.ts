@@ -46,6 +46,8 @@ export interface SuwiLink {
   label: string; view?: string; userId?: string; tab?: string;
   /** A file to download (a signed link Suwi made, e.g. the bills zip): the panel opens it as a download. */
   url?: string;
+  /** The same file through the API (GET path, with the person's sign-in), for the panel to download in the chat with progress. */
+  file?: { path: string; name: string; size: number };
   /** Opens the review page for this person and cycle with these scores and comments filled in (reviewChat.ts). */
   review?: { userId: string; period: string; parameters: { parameterId: string; score: number; note: string }[] };
 }
