@@ -9,7 +9,7 @@ import { defineTools, str, SuwiContext } from '../tools';
 import { lifecycleOff } from './lifecycle-common';
 import { norm } from './people';
 
-const LINK = { label: 'Open Documents', view: 'lifecycledocuments' };
+const LINK = { label: 'Open Letter templates', view: 'lifecycle_letter_templates' };
 const KINDS = ['offer', 'appointment', 'nda', 'confirmation', 'extension', 'relieving'] as const;
 const KIND_LABEL: Record<string, string> = { offer: 'Offer letter', appointment: 'Appointment letter', nda: 'NDA', confirmation: 'Confirmation letter', extension: 'Probation extension', relieving: 'Relieving letter' };
 const plain = (html: string) => html.replace(/<(br|\/p|\/div|\/li|\/h\d)[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
@@ -50,7 +50,7 @@ defineTools({
     const rows = all.map((t) => ({ name: t.name, kind: KIND_LABEL[t.kind] ?? t.kind, default: t.isDefault, mergeFields: fieldsOf(t.body).length, updated: t.updatedAt.toISOString().slice(0, 10) }));
     return {
       data: { count: rows.length, templates: rows },
-      tables: rows.length ? [{ title: 'Letter templates', columns: ['Template', 'Kind', 'Default', 'Updated'], rows: rows.map((r) => [r.name, r.kind, r.default ? 'Yes' : '—', r.updated]) }] : undefined,
+      tables: rows.length ? [{ title: 'Letter templates', columns: ['Template', 'Kind', 'Default', 'Updated'], rows: rows.map((r) => [r.name, r.kind, r.default ? 'Yes' : '—', r.updated]), report: LINK }] : undefined,
       links: [LINK],
     };
   },

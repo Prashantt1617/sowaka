@@ -18,6 +18,8 @@ import { LabeledSelect } from './LabeledSelect';
 import { PersonAvatar } from '../PersonAvatar';
 import { btn, btnClass, cellName, cellSub, textareaStyle, TH, toolbar, TR } from '../ds';
 import { IconDownload } from '../icons';
+import { linkFit, CORR_FIELDS } from '../linkFilters';
+import { LinkFilterChips } from './LinkFilterChips';
 import { SuwiInsight } from '../suwi/SuwiInsight';
 import { DrawerHeader, DrawerShell, InfoGrid, RemarkBlock } from '../drawers/shell';
 import { PENDING_ROW, periodRange, plural, stepRange } from './leaveDays';
@@ -89,10 +91,12 @@ export function AttendanceCorrections() {
   const inPeriodAll = useMemo(() => s.corrs.filter((r) => inDateRange(r.refISO, range.from, range.to)), [s.corrs, range.from, range.to]);
   // Search and Correction type (every filter but Status, which the tiles pick): the tiles, the status
   // counts, the per-person list and the list all read this same set, so the numbers follow the filters.
+  // A Suwi link's own filters (a manager's team, any field) count as base filters too.
+  const fitsLink = useMemo(() => linkFit(s.linkFilters, 'attendance', CORR_FIELDS, s.teamIds, (r) => r.submitterId), [s.linkFilters, s.teamIds]);
   const inPeriod = useMemo(() => {
     const q = s.corrSearch.trim().toLowerCase();
-    return inPeriodAll.filter((r) => (!q || r.name.toLowerCase().includes(q) || r.employeeCode.toLowerCase().includes(q) || r.manager.toLowerCase().includes(q)) && fitsFilter(r, filter));
-  }, [inPeriodAll, s.corrSearch, filter]);
+    return inPeriodAll.filter((r) => (!q || r.name.toLowerCase().includes(q) || r.employeeCode.toLowerCase().includes(q) || r.manager.toLowerCase().includes(q)) && fitsFilter(r, filter) && fitsLink(r));
+  }, [inPeriodAll, s.corrSearch, filter, fitsLink]);
   // One person picked from the Employees list narrows the numbers to them too.
   const scoped = useMemo(() => (person ? inPeriod.filter((r) => (r.submitterId || r.name) === person) : inPeriod), [inPeriod, person]);
 
@@ -211,6 +215,7 @@ export function AttendanceCorrections() {
               <div style={{ flex: '1 1 220px', maxWidth: 360, display: 'flex' }}>
                 <SearchInput value={s.corrSearch} onChange={s.setCorrSearch} placeholder="Search employee or manager" width="100%" />
               </div>
+              <LinkFilterChips view="attendance" fields={CORR_FIELDS} />
               <button type="button" onClick={() => { setDraft({ status: s.corrStatus, type: filter }); setFiltersOpen((o) => !o); }} aria-expanded={filtersOpen} className={btnClass()}
                 style={{ ...btn(), marginLeft: 'auto', gap: 8, background: activeFilters ? 'var(--accent-soft)' : undefined, color: activeFilters ? 'var(--accent-ink)' : undefined }}>
                 Filters{activeFilters ? ` · ${activeFilters}` : ''}

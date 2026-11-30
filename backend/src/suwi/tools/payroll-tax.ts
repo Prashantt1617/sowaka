@@ -9,7 +9,7 @@ import { form16AppEnabled } from '../../services/employeePayroll.common';
 import { form16ForHr } from '../../services/form16.service';
 import { payrollAccessOf } from '../../services/payrollAccess.service';
 import { defineExecutor, propose } from '../proposals';
-import { defineTools, str, SuwiContext } from '../tools';
+import { defineTools, listTable, str, SuwiContext, viewLink } from '../tools';
 import { FORM16_HIDDEN_NOTE, FORM16_UPLOAD_NOTE, form16InAppLine, fyOfPeriod } from './payroll-common';
 
 const ACTIVE = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] } } as const;
@@ -45,8 +45,14 @@ defineTools(
       const [rows, shownInApp] = await Promise.all([proofStatus(ctx, fy), form16AppEnabled(ctx.org)]);
       const count = (s: Row['status']) => rows.filter((r) => r.status === s).length;
       const fyEnd = `${Number(fy.slice(0, 4)) + 1}-03-31`;
+      const cap = (t: string) => `${t[0].toUpperCase()}${t.slice(1)}`;
+      const table = listTable(`Tax declarations and proofs, FY ${fy}`, rows, [
+        ['Employee', (r) => r.name], ['Employee ID', (r) => r.employeeId ?? ''], ['Regime', (r) => (r.regime ? cap(String(r.regime)) : '—')], ['Status', (r) => cap(r.status)],
+      ], viewLink('Investment proofs', 'investmentproofs'));
       return {
+        ...(table ? { tables: [table] } : {}),
         data: {
+          ...(table ? { shownToHr: `HR sees all ${rows.length} people and their status in the table under your answer: give the counts and anything notable, and do not list the people.` } : {}),
           fy, peopleOnPayroll: rows.length,
           counts: { noDeclaration: count('no declaration'), declaredNoProofs: count('declared, no proofs'), proofsSubmitted: count('proofs submitted'), proofsVerified: count('proofs verified') },
           needAttention: rows.filter((r) => r.status === 'no declaration' || r.status === 'declared, no proofs').slice(0, 50),
@@ -54,7 +60,7 @@ defineTools(
           form16: `For FY ${fy} Form 16 is due to employees by 15 June ${Number(fy.slice(0, 4)) + 1}. Sowaka does not generate it (Part A from TRACES, Part B from the payroll software or CA). ${FORM16_UPLOAD_NOTE} ${form16InAppLine(shownInApp)} For who has one uploaded, use form16_status.`,
           note: `Declarations are entered by HR on each person's Salary details (Tax declaration). Without one, the TDS engine uses the company's default regime and no deductions. The financial year ends ${fyEnd}.`,
         },
-        links: [{ label: 'Open payroll runs', view: 'payruns' }, { label: 'Open employees', view: 'employees' }],
+        links: [{ label: 'Open investment proofs', view: 'investmentproofs' }, { label: 'Open payroll runs', view: 'payruns' }],
       };
     },
   },
@@ -70,8 +76,14 @@ defineTools(
       const status = await form16ForHr(ctx.userId, typeof i.fy === 'string' && /^\d{4}-\d{2}$/.test(i.fy) ? i.fy : undefined);
       const person = (e: (typeof status.employees)[number]) => ({ userId: e.userId, name: e.name, employeeId: e.employeeId, parts: e.documents.map((d) => d.part) });
       const missing = status.employees.filter((e) => e.documents.length === 0);
+      // No dashboard page lists Form 16 uploads (Sowaka support uploads them), so this table has no report to open.
+      const table = listTable(`Form 16, FY ${status.fy}`, status.employees, [
+        ['Employee', (e) => e.name], ['Employee ID', (e) => e.employeeId ?? ''], ['Uploaded', (e) => (e.documents.length ? e.documents.map((d) => (d.part === 'combined' ? 'Combined' : `Part ${d.part}`)).join(', ') : 'Missing')],
+      ]);
       return {
+        ...(table ? { tables: [table] } : {}),
         data: {
+          ...(table ? { shownToHr: `HR sees all ${status.employees.length} people in the table under your answer: give the counts, and do not list the people.` } : {}),
           fy: status.fy, dueBy: status.readyBy, yearEnded: status.ended,
           counts: { shouldHaveForm16: status.counts.employees, uploaded: status.counts.withForm16, missing: missing.length },
           missing: missing.slice(0, 50).map(person),

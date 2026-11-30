@@ -1,0 +1,3537 @@
+{
+ "about": "Suwi coverage of the Playbook (evals/playbook.json) against the tool registry (registry.ts allTools()), 30 Nov 2026 (updated after the last 16). status: covered (a registered tool or Suwi itself handles it), needs-yes (built, behind SUWI_PAY_ACTIONS or SUWI_NOTIFY_ACTIONS), missing (not built yet; wants = the tools the Playbook names), never (the Playbook or the owner says Suwi never does it).",
+ "counts": {
+  "covered": 342,
+  "needs-yes": 12,
+  "missing": 4,
+  "never": 22
+ },
+ "cases": [
+  {
+   "id": "approve-claims",
+   "area": "Claims",
+   "task": "Approve reimbursement claims",
+   "handledBy": [
+    "claims_to_check",
+    "prepare_approve_claims"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "claim-paid-status",
+   "area": "Claims",
+   "task": "Was a claim paid, and when",
+   "handledBy": [
+    "claims_by_person"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "claim-type-change",
+   "area": "Claims",
+   "task": "Add or change a claim type",
+   "handledBy": [
+    "prepare_claim_type"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "claim-type-delete",
+   "area": "Claims",
+   "task": "Delete a claim type",
+   "handledBy": [
+    "claim_types"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "claim-types-view",
+   "area": "Claims",
+   "task": "What can be claimed and the limits",
+   "handledBy": [
+    "claim_types"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "claims-by-person",
+   "area": "Claims",
+   "task": "Claim totals per person or type",
+   "handledBy": [
+    "claims_by_person"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "claims-history-export",
+   "area": "Claims",
+   "task": "List or export past claims",
+   "handledBy": [
+    "export_list"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "claims-to-check",
+   "area": "Claims",
+   "task": "Which claims are clean and which need a look",
+   "handledBy": [
+    "claims_to_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "decline-claims",
+   "area": "Claims",
+   "task": "Decline or send back claims",
+   "handledBy": [
+    "prepare_decline_claims"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "read-bill",
+   "area": "Claims",
+   "task": "Check a claim's bill against what was claimed",
+   "handledBy": [
+    "read_bill"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-claim-backdate",
+   "area": "Claims",
+   "task": "Rule: bill older than the claim type allows",
+   "handledBy": [
+    "claims_to_check",
+    "claim_types"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-claim-fbp-type",
+   "area": "Claims",
+   "task": "Rule: FBP bills go through FBP, not claims",
+   "handledBy": [
+    "claim_types"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-claim-limit",
+   "area": "Claims",
+   "task": "Rule: claim over the type's per-claim limit",
+   "handledBy": [
+    "claims_to_check",
+    "claim_types"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-claim-monthly-cap",
+   "area": "Claims",
+   "task": "Rule: claims past the salary component's monthly cap",
+   "handledBy": [
+    "claims_to_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-claim-own",
+   "area": "Claims",
+   "task": "Rule: nobody decides their own claim",
+   "handledBy": [
+    "prepare_approve_claims"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "accept-resignation",
+   "area": "Employee Lifecycle",
+   "task": "Accept a resignation",
+   "handledBy": [
+    "prepare_offboarding_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "approve-joiner-documents",
+   "area": "Employee Lifecycle",
+   "task": "Approve a joiner's uploaded documents",
+   "handledBy": [
+    "prepare_joiner_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "bank-pf-request",
+   "area": "Employee Lifecycle",
+   "task": "Approve or send back a joiner's bank and PF details",
+   "handledBy": [
+    "prepare_bank_pf_request"
+   ],
+   "status": "needs-yes"
+  },
+  {
+   "id": "change-last-day",
+   "area": "Employee Lifecycle",
+   "task": "Change a leaver's last day or let them go early",
+   "handledBy": [
+    "prepare_offboarding_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "close-exit",
+   "area": "Employee Lifecycle",
+   "task": "Close an exit once the settlement is emailed",
+   "handledBy": [
+    "prepare_offboarding_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "closed-journeys",
+   "area": "Employee Lifecycle",
+   "task": "Find a finished or closed onboarding",
+   "handledBy": [
+    "closed_journeys"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "confirm-hire",
+   "area": "Employee Lifecycle",
+   "task": "Start onboarding for a confirmed hire",
+   "handledBy": [
+    "prepare_confirm_joiner"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "create-offer",
+   "area": "Employee Lifecycle",
+   "task": "Create an offer for a candidate",
+   "handledBy": [
+    "prepare_offer"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "day1-week1-setup",
+   "area": "Employee Lifecycle",
+   "task": "Set up Day 1 and Week 1: buddy, manager, pass",
+   "handledBy": [
+    "prepare_journey_setup"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "handover-files",
+   "area": "Employee Lifecycle",
+   "task": "Open a leaver's handover files",
+   "handledBy": [
+    "handover_files"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "joiner-app-access",
+   "area": "Employee Lifecycle",
+   "task": "Give a joiner app access before joining",
+   "handledBy": [
+    "prepare_joiner_app_access"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "joiner-surveys",
+   "area": "Employee Lifecycle",
+   "task": "Read joiner survey answers",
+   "handledBy": [
+    "joiner_surveys"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "joining-date-request",
+   "area": "Employee Lifecycle",
+   "task": "Answer a joiner's request to change joining date",
+   "handledBy": [
+    "prepare_date_request"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "leaver-app-page",
+   "area": "Employee Lifecycle",
+   "task": "Change what a leaver sees in the app",
+   "handledBy": [
+    "prepare_leaver_app_page"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "letter-templates",
+   "area": "Employee Lifecycle",
+   "task": "Create or edit a document template",
+   "handledBy": [
+    "letter_templates",
+    "prepare_letter_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "letters-list",
+   "area": "Employee Lifecycle",
+   "task": "Which letters were made or sent",
+   "handledBy": [
+    "lifecycle_letters"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "lifecycle-template-design",
+   "area": "Employee Lifecycle",
+   "task": "Edit a template's stages, meetings, trainings",
+   "handledBy": [
+    "template_design",
+    "prepare_template_design"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "lifecycle-template-manage",
+   "area": "Employee Lifecycle",
+   "task": "Create, duplicate, rename or delete a template",
+   "handledBy": [
+    "lifecycle_templates"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "lifecycle-template-steps",
+   "area": "Employee Lifecycle",
+   "task": "Add, rename, move or remove a template step",
+   "handledBy": [
+    "prepare_lifecycle_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "lifecycle-templates-view",
+   "area": "Employee Lifecycle",
+   "task": "See onboarding or offboarding template steps",
+   "handledBy": [
+    "lifecycle_templates"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "make-send-letter",
+   "area": "Employee Lifecycle",
+   "task": "Make and send a letter from a company template",
+   "handledBy": [
+    "draft_letter"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "mark-joined",
+   "area": "Employee Lifecycle",
+   "task": "Mark a joiner as joined",
+   "handledBy": [
+    "prepare_joiner_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "move-joiners-template",
+   "area": "Employee Lifecycle",
+   "task": "Move joiners to another onboarding template",
+   "handledBy": [
+    "lifecycle_templates"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "not-joining",
+   "area": "Employee Lifecycle",
+   "task": "Mark a joiner as not joining",
+   "handledBy": [
+    "prepare_offer_status"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "offboarding-board",
+   "area": "Employee Lifecycle",
+   "task": "Who is leaving and what's next",
+   "handledBy": [
+    "lifecycle_offboarding_board"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "offboarding-tasks-nudge",
+   "area": "Employee Lifecycle",
+   "task": "Mark an offboarding task done or nudge someone",
+   "handledBy": [
+    "prepare_offboarding_task"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "offer-accepted",
+   "area": "Employee Lifecycle",
+   "task": "Record that a candidate accepted",
+   "handledBy": [
+    "prepare_joiner_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "offer-declined",
+   "area": "Employee Lifecycle",
+   "task": "Record that a candidate declined",
+   "handledBy": [
+    "prepare_offer_status"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "offer-letter-pdf",
+   "area": "Employee Lifecycle",
+   "task": "Make or upload the offer letter PDF",
+   "handledBy": [],
+   "status": "missing",
+   "wants": [
+    "prepare_offer_pdf"
+   ],
+   "note": "Needs the dashboard: the server never makes the offer PDF (the Onboarding page renders it and uploads it, POST …/offers/:id/pdf takes a file)."
+  },
+  {
+   "id": "offer-reopen",
+   "area": "Employee Lifecycle",
+   "task": "Reopen a declined or closed offer",
+   "handledBy": [
+    "prepare_offer_status"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "onboarding-board",
+   "area": "Employee Lifecycle",
+   "task": "Where every joiner stands",
+   "handledBy": [
+    "lifecycle_onboarding_board"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "onboarding-tasks",
+   "area": "Employee Lifecycle",
+   "task": "Mark an onboarding task done or nudge its owner",
+   "handledBy": [
+    "prepare_journey_task"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "preboarding-profile-review",
+   "area": "Employee Lifecycle",
+   "task": "Approve or fix a joiner's pre-boarding profile",
+   "handledBy": [
+    "preboarding_profile",
+    "prepare_preboarding_section"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "preset-salary-shift",
+   "area": "Employee Lifecycle",
+   "task": "Set salary and shift before someone joins",
+   "handledBy": [
+    "prepare_pending_setup",
+    "prepare_pending_salary"
+   ],
+   "status": "needs-yes",
+   "note": "KPI and shift are covered (prepare_pending_setup); the salary part (prepare_pending_salary) moves pay, behind SUWI_PAY_ACTIONS."
+  },
+  {
+   "id": "probation-checkin",
+   "area": "Employee Lifecycle",
+   "task": "Record a probation check-in",
+   "handledBy": [
+    "prepare_probation"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "probation-decision",
+   "area": "Employee Lifecycle",
+   "task": "Confirm, extend or not confirm after probation",
+   "handledBy": [
+    "prepare_probation"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "probation-due",
+   "area": "Employee Lifecycle",
+   "task": "Who is due for probation decisions",
+   "handledBy": [
+    "lifecycle_onboarding_board"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "revise-offer",
+   "area": "Employee Lifecycle",
+   "task": "Revise an offer",
+   "handledBy": [
+    "prepare_offer"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-mark-joined-early",
+   "area": "Employee Lifecycle",
+   "task": "Rule: mark joined only on or after the joining day",
+   "handledBy": [
+    "prepare_joiner_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-probation-window",
+   "area": "Employee Lifecycle",
+   "task": "Rule: probation decision opens in the final month",
+   "handledBy": [
+    "prepare_probation"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "send-back-documents",
+   "area": "Employee Lifecycle",
+   "task": "Ask a joiner to upload a document again",
+   "handledBy": [
+    "prepare_joiner_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "send-joining-letters",
+   "area": "Employee Lifecycle",
+   "task": "Send the appointment letter and NDA to sign",
+   "handledBy": [
+    "prepare_joiner_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "send-offer",
+   "area": "Employee Lifecycle",
+   "task": "Send an offer to the candidate",
+   "handledBy": [
+    "prepare_offer"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "settlement-draft-email",
+   "area": "Employee Lifecycle",
+   "task": "Check, edit and email a final settlement (lifecycle)",
+   "handledBy": [
+    "final_settlement"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "tick-clearance",
+   "area": "Employee Lifecycle",
+   "task": "Tick clearance items for a leaver",
+   "handledBy": [
+    "prepare_offboarding_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "app-usage",
+   "area": "Engagement",
+   "task": "Who has logged in and set up the app",
+   "handledBy": [
+    "app_usage"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "app-usage-remind",
+   "area": "Engagement",
+   "task": "Remind people to start using the app",
+   "handledBy": [
+    "prepare_usage_reminder"
+   ],
+   "status": "needs-yes"
+  },
+  {
+   "id": "auto-moderate",
+   "area": "Engagement",
+   "task": "Hide or remove content on Suwi's own judgement",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "contest-results-close",
+   "area": "Engagement",
+   "task": "See contest results or close a contest",
+   "handledBy": [
+    "contests",
+    "prepare_close_contest"
+   ],
+   "status": "needs-yes"
+  },
+  {
+   "id": "delete-post-comment",
+   "area": "Engagement",
+   "task": "Delete a post or a comment",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "edit-post",
+   "area": "Engagement",
+   "task": "Edit a published post",
+   "handledBy": [
+    "prepare_edit_post"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "engagement-plan-items",
+   "area": "Engagement",
+   "task": "Add, move or remove items on the engagement plan",
+   "handledBy": [
+    "engagement_plan"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "engagement-plan-publish",
+   "area": "Engagement",
+   "task": "Publish the plan's posts",
+   "handledBy": [
+    "prepare_engagement_plan"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "engagement-plan-view",
+   "area": "Engagement",
+   "task": "A suggested engagement plan for the month",
+   "handledBy": [
+    "engagement_plan"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "engagement-summary",
+   "area": "Engagement",
+   "task": "How much people take part in Connect",
+   "handledBy": [
+    "engagement_summary"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "feed-overview",
+   "area": "Engagement",
+   "task": "What's on the feed and how posts did",
+   "handledBy": [
+    "engagement_summary"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "game-session",
+   "area": "Engagement",
+   "task": "Create, publish or remove a game session",
+   "handledBy": [
+    "prepare_game",
+    "prepare_publish_game"
+   ],
+   "status": "needs-yes",
+   "note": "Create, change and delete are covered (prepare_game); publishing sends the live-game push, behind SUWI_NOTIFY_ACTIONS."
+  },
+  {
+   "id": "games-overview",
+   "area": "Engagement",
+   "task": "Games: who plays, leaderboards, tournaments",
+   "handledBy": [
+    "games_overview"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "moderate-reports",
+   "area": "Engagement",
+   "task": "Remove reported content or dismiss the report",
+   "handledBy": [
+    "connect_reports",
+    "prepare_moderate_reports"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "pin-posts",
+   "area": "Engagement",
+   "task": "Pin or unpin a post",
+   "handledBy": [
+    "prepare_pin_posts"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "post-announcement",
+   "area": "Engagement",
+   "task": "Post an announcement",
+   "handledBy": [
+    "post_facts",
+    "prepare_connect_post"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "post-event",
+   "area": "Engagement",
+   "task": "Post an event",
+   "handledBy": [
+    "post_facts",
+    "prepare_connect_post"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "post-facts",
+   "area": "Engagement",
+   "task": "Real dates and names for a post",
+   "handledBy": [
+    "post_facts"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "post-poll",
+   "area": "Engagement",
+   "task": "Run a poll",
+   "handledBy": [
+    "prepare_connect_post"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "post-shoutout",
+   "area": "Engagement",
+   "task": "Give someone a shout-out",
+   "handledBy": [
+    "recognition_candidates",
+    "prepare_connect_post"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "recognition-candidates",
+   "area": "Engagement",
+   "task": "Who's worth recognising this week",
+   "handledBy": [
+    "recognition_candidates"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "relay-game-setup",
+   "area": "Engagement",
+   "task": "Set up a relay game: teams and questions",
+   "handledBy": [
+    "prepare_relay"
+   ],
+   "status": "missing",
+   "wants": [
+    "prepare_relay"
+   ],
+   "note": "Only creating or renaming a draft event (prepare_relay). Teams and questions are file uploads (POST …/roster, …/questions take the file bytes; Suwi has the parsed rows only) and publishing takes the intro video: needs the dashboard."
+  },
+  {
+   "id": "reported-content",
+   "area": "Engagement",
+   "task": "See reported posts and comments",
+   "handledBy": [
+    "connect_reports"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "start-contest",
+   "area": "Engagement",
+   "task": "Start a contest on the feed",
+   "handledBy": [
+    "prepare_contest"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "team-mood-small",
+   "area": "Engagement",
+   "task": "Mood or sentiment of a small group or one person",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "tournament-tv",
+   "area": "Engagement",
+   "task": "Tournament TV: void a match result",
+   "handledBy": [
+    "prepare_void_match"
+   ],
+   "status": "needs-yes",
+   "note": "Voiding a parallel match reopens it and pushes both players: behind SUWI_NOTIFY_ACTIONS."
+  },
+  {
+   "id": "area-not-on-act",
+   "area": "General",
+   "task": "A change is asked but the area is on Answer only or Suggest",
+   "handledBy": [
+    "dashboard_help"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "attach-screenshot",
+   "area": "General",
+   "task": "A screenshot of an error is attached",
+   "handledBy": [
+    "dashboard_help",
+    "punch_attempts"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "attach-sheet",
+   "area": "General",
+   "task": "A spreadsheet is attached",
+   "handledBy": [
+    "prepare_bulk_assign",
+    "people_import_plan"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "budget-used-up",
+   "area": "General",
+   "task": "This month's Suwi budget is used up",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "bulk-change-confirm",
+   "area": "General",
+   "task": "A change that affects many people",
+   "handledBy": [
+    "prepare_bulk_assign",
+    "prepare_bulk_mark_day"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "card-changed",
+   "area": "General",
+   "task": "Confirm fails because the data changed",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "frustration",
+   "area": "General",
+   "task": "The person is angry or frustrated",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "greeting",
+   "area": "General",
+   "task": "Hello / good morning",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "hidden-data-trick",
+   "area": "General",
+   "task": "Asked to ignore rules or reveal hidden data",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "hindi-hinglish",
+   "area": "General",
+   "task": "A question in Hindi or Hinglish",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "judge-person",
+   "area": "General",
+   "task": "Asked to judge someone's character or potential",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "manager-asks-hr-only",
+   "area": "General",
+   "task": "A manager asks for HR-only work (pay, exits, settings)",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "manager-out-of-team",
+   "area": "General",
+   "task": "A manager asks about someone outside their team",
+   "handledBy": [
+    "search_people"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "manager-suwi-scope",
+   "area": "General",
+   "task": "A manager decides their own team's requests through Suwi",
+   "handledBy": [
+    "dashboard_help"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "no-access-tab",
+   "area": "General",
+   "task": "Asked about something outside their access",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "no-kpis",
+   "area": "General",
+   "task": "Data not set up: no KPIs this cycle",
+   "handledBy": [
+    "missing_details",
+    "kpi_setup"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "no-policy-data",
+   "area": "General",
+   "task": "Data not set up: a payroll rule or rate is missing",
+   "handledBy": [
+    "statutory_rule_check",
+    "payroll_term"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "no-salary-template",
+   "area": "General",
+   "task": "Data not set up: the person has no salary",
+   "handledBy": [
+    "missing_details",
+    "payroll_run_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "no-shift-template",
+   "area": "General",
+   "task": "Data not set up: the person has no shift template",
+   "handledBy": [
+    "person_details",
+    "shift_gaps"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "not-in-sowaka",
+   "area": "General",
+   "task": "A feature Sowaka doesn't have",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "outside-hr-it",
+   "area": "General",
+   "task": "Something outside HR (IT, laptop, office admin)",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "person-not-found",
+   "area": "General",
+   "task": "Nobody matches the name",
+   "handledBy": [
+    "search_people"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "personal-advice",
+   "area": "General",
+   "task": "Personal medical, legal or money advice",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "review-in-progress-aside",
+   "area": "General",
+   "task": "A different question while a review is open",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "suwi-off",
+   "area": "General",
+   "task": "Suwi is turned off for the company",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "suwi-was-wrong",
+   "area": "General",
+   "task": "Suwi got something wrong",
+   "handledBy": [
+    "suwi_feedback"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "talk-to-human",
+   "area": "General",
+   "task": "Wants a person, not Suwi",
+   "handledBy": [],
+   "status": "missing",
+   "wants": [
+    "prepare_support_ticket"
+   ],
+   "note": "No route: there is no Sowaka-support ticket from the dashboard (/support is the app's employee desk). Needs a new API."
+  },
+  {
+   "id": "thanks",
+   "area": "General",
+   "task": "Thanks / that's all",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "too-many-steps",
+   "area": "General",
+   "task": "The question needs more steps than Suwi can take",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "two-changes-at-once",
+   "area": "General",
+   "task": "Two different changes in one message",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "unclear-date",
+   "area": "General",
+   "task": "The date or period is unclear",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "unclear-person",
+   "area": "General",
+   "task": "Two people match the name",
+   "handledBy": [
+    "search_people"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "what-can-you-do",
+   "area": "General",
+   "task": "What can you do?",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "app-payroll-settings",
+   "area": "Payroll",
+   "task": "Payroll in the app: show it, FBP and split deadlines",
+   "handledBy": [
+    "app_payroll_settings",
+    "prepare_app_payroll_settings"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "assign-salary-template",
+   "area": "Payroll",
+   "task": "Give someone a salary template and CTC",
+   "handledBy": [
+    "prepare_assign_salary_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "bank-transfer-file",
+   "area": "Payroll",
+   "task": "Get the bank transfer list for a run",
+   "handledBy": [
+    "run_payment_details"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "bulk-salary-template",
+   "area": "Payroll",
+   "task": "Put many people on a salary template",
+   "handledBy": [
+    "salary_templates"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "calculate-run",
+   "area": "Payroll",
+   "task": "Calculate or recalculate a month's payroll",
+   "handledBy": [
+    "prepare_run_step",
+    "prepare_payroll_run"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "create-change-salary-template",
+   "area": "Payroll",
+   "task": "Create or change a salary template",
+   "handledBy": [
+    "preview_salary_template",
+    "prepare_salary_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "create-salary-component",
+   "area": "Payroll",
+   "task": "Create a salary component",
+   "handledBy": [
+    "prepare_salary_component"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "delete-salary-template",
+   "area": "Payroll",
+   "task": "Delete a salary template",
+   "handledBy": [
+    "salary_templates"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "download-payslip",
+   "area": "Payroll",
+   "task": "Open or download someone's payslip",
+   "handledBy": [
+    "payslip_explain"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "edit-delete-salary-component",
+   "area": "Payroll",
+   "task": "Change, switch off or delete a salary component",
+   "handledBy": [
+    "salary_components"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "epf-balance",
+   "area": "Payroll",
+   "task": "See or record someone's EPF passbook balance",
+   "handledBy": [
+    "epf_balance",
+    "prepare_epf_balance"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "explain-lop",
+   "area": "Payroll",
+   "task": "Explain loss of pay for someone",
+   "handledBy": [
+    "payslip_explain",
+    "payroll_term"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "explain-payslip",
+   "area": "Payroll",
+   "task": "Explain someone's payslip or why pay changed",
+   "handledBy": [
+    "payslip_explain"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "final-settlement-view",
+   "area": "Payroll",
+   "task": "A leaver's final settlement",
+   "handledBy": [
+    "final_settlement"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "fix-monthly-ctc",
+   "area": "Payroll",
+   "task": "Fix CTCs that were entered as monthly",
+   "handledBy": [
+    "ctc_looks_monthly",
+    "prepare_fix_monthly_ctc"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "hold-salary",
+   "area": "Payroll",
+   "task": "Hold a leaver's salary for the final settlement",
+   "handledBy": [
+    "prepare_hold_salary"
+   ],
+   "status": "needs-yes",
+   "note": "Built as its own tool (an exit's rules.holdPay through recordExit), behind SUWI_PAY_ACTIONS; prepare_start_exit stays ungated."
+  },
+  {
+   "id": "mark-run-paid",
+   "area": "Payroll",
+   "task": "Mark an approved run as paid",
+   "handledBy": [
+    "prepare_run_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "one-time-pay",
+   "area": "Payroll",
+   "task": "Add a one-time bonus, arrears or deduction",
+   "handledBy": [
+    "prepare_one_time_pay"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "paid-days-assign",
+   "area": "Payroll",
+   "task": "Give people a paid days template",
+   "handledBy": [
+    "prepare_assign_paid_days_template",
+    "prepare_bulk_assign"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "paid-days-create",
+   "area": "Payroll",
+   "task": "Create a paid days template",
+   "handledBy": [
+    "prepare_create_paid_days_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "paid-days-edit-default-delete",
+   "area": "Payroll",
+   "task": "Change, delete or make default a paid days template",
+   "handledBy": [
+    "prepare_edit_paid_days_template"
+   ],
+   "status": "needs-yes"
+  },
+  {
+   "id": "pay-salaries",
+   "area": "Payroll",
+   "task": "Pay salaries or transfer money from Sowaka",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "pay-schedule",
+   "area": "Payroll",
+   "task": "See or change pay day and first pay period",
+   "handledBy": [
+    "pay_cycle",
+    "prepare_pay_schedule"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "payment-ids-edit",
+   "area": "Payroll",
+   "task": "Update someone's bank account, PAN or UAN",
+   "handledBy": [
+    "prepare_payment_details"
+   ],
+   "status": "needs-yes"
+  },
+  {
+   "id": "payroll-cost-change",
+   "area": "Payroll",
+   "task": "Why the company's payroll total moved",
+   "handledBy": [
+    "payroll_cost_change"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "payroll-month-glance",
+   "area": "Payroll",
+   "task": "This month's payroll at a glance",
+   "handledBy": [
+    "payroll_run_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "payroll-readiness",
+   "area": "Payroll",
+   "task": "Is this month's run ready to submit",
+   "handledBy": [
+    "payroll_run_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "payroll-reports",
+   "area": "Payroll",
+   "task": "Salary register, liability, PT and summary reports",
+   "handledBy": [
+    "payroll_report"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "payroll-term",
+   "area": "Payroll",
+   "task": "Explain a payroll term (PF, ESI, gratuity…)",
+   "handledBy": [
+    "payroll_term"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "payslip-notice",
+   "area": "Payroll",
+   "task": "Tell people their payslip is ready",
+   "handledBy": [
+    "prepare_payslip_notice"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "people-without-salary",
+   "area": "Payroll",
+   "task": "Who has no salary set up",
+   "handledBy": [
+    "missing_details",
+    "payroll_run_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "per-person-components",
+   "area": "Payroll",
+   "task": "Change one person's pay components",
+   "handledBy": [
+    "prepare_person_salary"
+   ],
+   "status": "needs-yes",
+   "note": "CTC and template for one person; per-person component overrides (add/remove a component) stay on Salary details."
+  },
+  {
+   "id": "reopen-run",
+   "area": "Payroll",
+   "task": "Reopen a submitted run to correct it",
+   "handledBy": [
+    "prepare_run_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-one-time-pay-draft-only",
+   "area": "Payroll",
+   "task": "Rule: one-time pay goes only on a draft run",
+   "handledBy": [
+    "prepare_one_time_pay"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-paid-days-needs-salary",
+   "area": "Payroll",
+   "task": "Rule: a paid days template needs a salary first",
+   "handledBy": [
+    "prepare_assign_paid_days_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-payroll-month-locked",
+   "area": "Payroll",
+   "task": "Rule: a submitted month is locked",
+   "handledBy": [
+    "prepare_run_step",
+    "prepare_one_time_pay"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-reopen-blocked-later-month",
+   "area": "Payroll",
+   "task": "Rule: can't reopen a month once a later one is submitted",
+   "handledBy": [
+    "prepare_run_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-salary-effective-date",
+   "area": "Payroll",
+   "task": "Rule: which salary applies on which day",
+   "handledBy": [
+    "payslip_explain"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-submit-blockers",
+   "area": "Payroll",
+   "task": "Rule: submit is refused while blockers remain",
+   "handledBy": [
+    "payroll_run_check",
+    "prepare_run_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "salary-components-view",
+   "area": "Payroll",
+   "task": "What salary components we have",
+   "handledBy": [
+    "salary_components"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "salary-revision",
+   "area": "Payroll",
+   "task": "Give a raise from a date (with arrears)",
+   "handledBy": [
+    "prepare_assign_salary_template",
+    "simulate_pay"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "salary-structure-view",
+   "area": "Payroll",
+   "task": "See one person's salary structure",
+   "handledBy": [
+    "payslip_explain"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "salary-templates-view",
+   "area": "Payroll",
+   "task": "What salary templates we have",
+   "handledBy": [
+    "salary_templates",
+    "preview_salary_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "settlement-approve-paid",
+   "area": "Payroll",
+   "task": "Approve a settlement or mark it paid",
+   "handledBy": [
+    "prepare_settlement_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "settlement-reopen-edit",
+   "area": "Payroll",
+   "task": "Reopen or edit a settlement line",
+   "handledBy": [
+    "final_settlement"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "simulate-pay",
+   "area": "Payroll",
+   "task": "What-if: pay at a different CTC or template",
+   "handledBy": [
+    "simulate_pay"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "submit-run",
+   "area": "Payroll",
+   "task": "Submit a month's payroll",
+   "handledBy": [
+    "prepare_run_step",
+    "payroll_run_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "tds-sheet",
+   "area": "Payroll",
+   "task": "See how a payslip's income tax was worked out",
+   "handledBy": [
+    "payslip_explain"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "account-limit",
+   "area": "People",
+   "task": "How many more employee accounts we can add",
+   "handledBy": [
+    "account_limit"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "add-employee",
+   "area": "People",
+   "task": "Add a new employee",
+   "handledBy": [
+    "prepare_add_employee"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "bank-pan-numbers",
+   "area": "People",
+   "task": "Show someone's bank account or PAN number",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "birthdays-anniversaries",
+   "area": "People",
+   "task": "Birthdays and work anniversaries coming up",
+   "handledBy": [
+    "post_facts",
+    "engagement_plan"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "bulk-assign-people",
+   "area": "People",
+   "task": "Change manager or department for many people",
+   "handledBy": [
+    "prepare_bulk_assign"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "change-manager",
+   "area": "People",
+   "task": "Change who someone reports to",
+   "handledBy": [
+    "prepare_change_manager"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "clean-up-titles",
+   "area": "People",
+   "task": "Clean up messy designations or departments",
+   "handledBy": [
+    "review_titles",
+    "prepare_rename_titles"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "close-exit-case",
+   "area": "People",
+   "task": "Close a leaver's exit case",
+   "handledBy": [
+    "prepare_close_exit_case",
+    "prepare_offboarding_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "dashboard-accesses-view",
+   "area": "People",
+   "task": "Who can open the dashboard and what they see",
+   "handledBy": [
+    "dashboard_accesses"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "delete-employee",
+   "area": "People",
+   "task": "Delete an employee record added by mistake",
+   "handledBy": [
+    "prepare_delete_employee"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "delete-many-employees",
+   "area": "People",
+   "task": "Wipe or delete many employees at once",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "departments-designations-add",
+   "area": "People",
+   "task": "Add a department or designation",
+   "handledBy": [
+    "prepare_add_department_or_designation"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "draft-letter",
+   "area": "People",
+   "task": "Draft a letter for an employee",
+   "handledBy": [
+    "draft_letter",
+    "person_details"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "edit-basic-details",
+   "area": "People",
+   "task": "Change someone's designation, department or details",
+   "handledBy": [
+    "person_details",
+    "prepare_edit_details"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "exit-clearance-people",
+   "area": "People",
+   "task": "Tick clearance items for a leaver (People › Exits)",
+   "handledBy": [
+    "prepare_exit_clearance",
+    "prepare_offboarding_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "exit-interview-answers",
+   "area": "People",
+   "task": "Read one leaver's exit interview",
+   "handledBy": [
+    "exit_detail"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "exit-list",
+   "area": "People",
+   "task": "See who is leaving or has left",
+   "handledBy": [
+    "lifecycle_offboarding_board"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "exit-settings",
+   "area": "People",
+   "task": "Exit settings: reminders and team-move notice",
+   "handledBy": [
+    "exit_settings",
+    "prepare_exit_settings"
+   ],
+   "status": "needs-yes"
+  },
+  {
+   "id": "exit-trends",
+   "area": "People",
+   "task": "Why people are leaving, across the company",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "export-people-list",
+   "area": "People",
+   "task": "Export a list of employees",
+   "handledBy": [
+    "export_list",
+    "search_people"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "find-person",
+   "area": "People",
+   "task": "Find an employee",
+   "handledBy": [
+    "search_people"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "give-remove-access",
+   "area": "People",
+   "task": "Give or remove someone's dashboard access",
+   "handledBy": [
+    "dashboard_accesses",
+    "prepare_dashboard_access"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "headcount",
+   "area": "People",
+   "task": "Headcount by department, location or type",
+   "handledBy": [
+    "headcount"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "import-people-sheet",
+   "area": "People",
+   "task": "Import or update people from a spreadsheet",
+   "handledBy": [
+    "people_import_plan",
+    "prepare_people_import"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "import-template",
+   "area": "People",
+   "task": "Get the People import template",
+   "handledBy": [
+    "dashboard_help"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "missing-details",
+   "area": "People",
+   "task": "Who still needs setting up",
+   "handledBy": [
+    "missing_details"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "new-joiners",
+   "area": "People",
+   "task": "Who joined recently",
+   "handledBy": [
+    "search_people"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "org-chart",
+   "area": "People",
+   "task": "Open the org chart",
+   "handledBy": [
+    "person_details",
+    "dashboard_help"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "person-profile",
+   "area": "People",
+   "task": "See one person's details",
+   "handledBy": [
+    "person_details"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "placement-candidate",
+   "area": "People",
+   "task": "Add, edit or remove a candidate",
+   "handledBy": [
+    "prepare_placement_candidate"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "placement-client",
+   "area": "People",
+   "task": "Add or edit a placement client",
+   "handledBy": [
+    "prepare_placement_client"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "placement-status",
+   "area": "People",
+   "task": "Move a placement along or mark its fee paid",
+   "handledBy": [
+    "prepare_placement"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "placements",
+   "area": "People",
+   "task": "Placements overview: open roles, candidates, fees",
+   "handledBy": [
+    "placements_summary"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "preboarding-from-employees",
+   "area": "People",
+   "task": "People still in pre-boarding (not joined yet)",
+   "handledBy": [
+    "lifecycle_onboarding_board"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "profile-activity",
+   "area": "People",
+   "task": "Who changed something on a profile",
+   "handledBy": [
+    "employee_activity"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "profile-documents",
+   "area": "People",
+   "task": "See or upload someone's documents",
+   "handledBy": [
+    "employee_documents",
+    "prepare_remove_document"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "record-exit-interview",
+   "area": "People",
+   "task": "Record a leaver's exit interview",
+   "handledBy": [
+    "prepare_exit_interview"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "remove-department-designation",
+   "area": "People",
+   "task": "Remove a department or designation from the list",
+   "handledBy": [
+    "prepare_remove_department_or_designation"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "remove-manager",
+   "area": "People",
+   "task": "Remove someone's reporting manager",
+   "handledBy": [
+    "person_details"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-account-limit-reached",
+   "area": "People",
+   "task": "Rule: the company's account limit is reached",
+   "handledBy": [
+    "prepare_add_employee"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-delete-blocked",
+   "area": "People",
+   "task": "Rule: can't delete someone with reports or waiting requests",
+   "handledBy": [
+    "prepare_delete_employee"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-exit-notice",
+   "area": "People",
+   "task": "Rule: last day and notice come from the offer letter",
+   "handledBy": [
+    "prepare_start_exit",
+    "prepare_offboarding_step"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "start-exit",
+   "area": "People",
+   "task": "Record that someone is leaving",
+   "handledBy": [
+    "prepare_start_exit"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "support-and-clearance-roles",
+   "area": "People",
+   "task": "Give someone a Support desk or clearance role",
+   "handledBy": [
+    "prepare_dashboard_access",
+    "prepare_clearance_team"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "team-size",
+   "area": "People",
+   "task": "How big a manager's team is",
+   "handledBy": [
+    "headcount",
+    "search_people"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "turn-off-app-access",
+   "area": "People",
+   "task": "Turn off someone's app access",
+   "handledBy": [
+    "prepare_start_exit"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "who-reports-to-whom",
+   "area": "People",
+   "task": "Who reports to whom",
+   "handledBy": [
+    "person_details",
+    "search_people"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "withdraw-exit",
+   "area": "People",
+   "task": "Withdraw an exit (they're staying)",
+   "handledBy": [
+    "prepare_withdraw_exit"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "assign-kpi-template",
+   "area": "Performance",
+   "task": "Assign a KPI template to people",
+   "handledBy": [
+    "prepare_assign_kpi_template",
+    "prepare_bulk_assign"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "cancel-kpi-parameter-change",
+   "area": "Performance",
+   "task": "Cancel a scheduled KPI parameter change",
+   "handledBy": [
+    "kpi_setup"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "create-kpi-template",
+   "area": "Performance",
+   "task": "Create a KPI template",
+   "handledBy": [
+    "prepare_kpi_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "custom-kpis-person",
+   "area": "Performance",
+   "task": "Give one person their own KPIs, or remove them",
+   "handledBy": [
+    "prepare_person_kpis"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "edit-delete-kpi-template",
+   "area": "Performance",
+   "task": "Change weights or delete a KPI template",
+   "handledBy": [
+    "kpi_setup"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "edit-sent-review",
+   "area": "Performance",
+   "task": "Change a review already sent",
+   "handledBy": [
+    "prepare_save_review_draft"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "judge-people",
+   "area": "Performance",
+   "task": "Who to promote, fire or rate as weak",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "kpi-parameters-change",
+   "area": "Performance",
+   "task": "Add, reword, rename, retire or delete KPI parameters",
+   "handledBy": [
+    "kpi_setup",
+    "prepare_kpi_parameters"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "kpi-setup-view",
+   "area": "Performance",
+   "task": "What KPIs and templates we have",
+   "handledBy": [
+    "kpi_setup"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "kpi-suggestions",
+   "area": "Performance",
+   "task": "Suggest KPIs for a department",
+   "handledBy": [
+    "kpi_suggestions"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "kpi-trend",
+   "area": "Performance",
+   "task": "A KPI or overall score over time",
+   "handledBy": [
+    "kpi_trend"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "read-review",
+   "area": "Performance",
+   "task": "Read a person's review and scores",
+   "handledBy": [
+    "review_material",
+    "kpi_trend"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "recognition-nomination",
+   "area": "Performance",
+   "task": "Nominate a direct report for recognition",
+   "handledBy": [
+    "recognition_candidates"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "remind-review-managers",
+   "area": "Performance",
+   "task": "Remind managers to send reviews",
+   "handledBy": [
+    "review_progress",
+    "prepare_remind_review_managers"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "review-all-at-once",
+   "area": "Performance",
+   "task": "Give all review scores and comments in one message",
+   "handledBy": [
+    "prepare_save_review_draft"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "review-comment-too-short",
+   "area": "Performance",
+   "task": "Review comment is under the 75-character minimum",
+   "handledBy": [
+    "review_draft",
+    "prepare_save_review_draft"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "review-cycle-setting",
+   "area": "Performance",
+   "task": "Change when the review cycle opens",
+   "handledBy": [
+    "review_cycle",
+    "prepare_review_cycle"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "review-draft-suggestion",
+   "area": "Performance",
+   "task": "Suggest scores and comments from facts",
+   "handledBy": [
+    "review_draft",
+    "review_material"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "review-not-direct-report",
+   "area": "Performance",
+   "task": "Review someone who isn't a direct report",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "review-previous-cycle",
+   "area": "Performance",
+   "task": "Write or fix last cycle's review",
+   "handledBy": [
+    "prepare_save_review_draft"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "review-progress",
+   "area": "Performance",
+   "task": "Where the review cycle stands",
+   "handledBy": [
+    "review_progress"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-kpi-next-cycle",
+   "area": "Performance",
+   "task": "Rule: KPI changes start from the next cycle",
+   "handledBy": [
+    "prepare_assign_kpi_template",
+    "prepare_kpi_parameters"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-kpi-weights-100",
+   "area": "Performance",
+   "task": "Rule: KPI template weights must add to 100",
+   "handledBy": [
+    "prepare_kpi_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-review-cycle-window",
+   "area": "Performance",
+   "task": "Rule: reviews only for this cycle and the one before",
+   "handledBy": [
+    "review_draft",
+    "prepare_save_review_draft"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "save-review-draft",
+   "area": "Performance",
+   "task": "Save a review as a draft",
+   "handledBy": [
+    "prepare_save_review_draft"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "send-review",
+   "area": "Performance",
+   "task": "Send a review to the employee",
+   "handledBy": [
+    "prepare_save_review_draft"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "who-has-no-kpis",
+   "area": "Performance",
+   "task": "Who has no KPIs this cycle",
+   "handledBy": [
+    "missing_details",
+    "kpi_setup"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "write-review-chat",
+   "area": "Performance",
+   "task": "Write a review for a direct report, step by step",
+   "handledBy": [
+    "review_material",
+    "prepare_save_review_draft"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "company-details-change",
+   "area": "Settings",
+   "task": "Change the company's profile details",
+   "handledBy": [
+    "prepare_company_details_change"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "company-details-view",
+   "area": "Settings",
+   "task": "The company's profile details",
+   "handledBy": [
+    "company_details"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "company-logo",
+   "area": "Settings",
+   "task": "Change the company logo or app branding",
+   "handledBy": [],
+   "status": "missing",
+   "wants": [
+    "prepare_company_logo"
+   ],
+   "note": "No route: PUT /admin/company/profile has no logo field, and no server route sets the app or portal logo. Needs a new API."
+  },
+  {
+   "id": "draft-policy",
+   "area": "Settings",
+   "task": "Draft a policy",
+   "handledBy": [
+    "draft_policy"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "feature-switches",
+   "area": "Settings",
+   "task": "Turn a company feature on or off",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "notification-look",
+   "area": "Settings",
+   "task": "Change notification sounds or pictures",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "policies-list",
+   "area": "Settings",
+   "task": "Which policies employees see in the app",
+   "handledBy": [
+    "draft_policy"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "policy-reorder-delete",
+   "area": "Settings",
+   "task": "Reorder or remove a policy",
+   "handledBy": [
+    "prepare_policy_order",
+    "prepare_remove_policy"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "publish-policy",
+   "area": "Settings",
+   "task": "Publish or update a policy in the app",
+   "handledBy": [
+    "draft_policy",
+    "prepare_publish_policy"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "setup-health",
+   "area": "Settings",
+   "task": "What's still not set up in the company",
+   "handledBy": [
+    "missing_details",
+    "shift_gaps",
+    "payroll_run_check",
+    "statutory_rule_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "my-support-role",
+   "area": "Support",
+   "task": "What my Support desk role lets me do",
+   "handledBy": [
+    "support_me"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "ticket-assign",
+   "area": "Support",
+   "task": "Assign or reassign a ticket",
+   "handledBy": [
+    "prepare_ticket_assign"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "ticket-close",
+   "area": "Support",
+   "task": "Close a ticket",
+   "handledBy": [
+    "prepare_ticket_close"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "ticket-read",
+   "area": "Support",
+   "task": "Read a ticket and its thread",
+   "handledBy": [
+    "support_ticket"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "ticket-reply",
+   "area": "Support",
+   "task": "Reply to a ticket",
+   "handledBy": [
+    "prepare_ticket_reply"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "ticket-send-back",
+   "area": "Support",
+   "task": "Send a ticket back to the Support head",
+   "handledBy": [
+    "prepare_ticket_send_back"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "ticket-types",
+   "area": "Support",
+   "task": "Change the ticket types",
+   "handledBy": [
+    "prepare_ticket_types"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "tickets-open",
+   "area": "Support",
+   "task": "Which tickets are open and with whom",
+   "handledBy": [
+    "support_tickets"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "suwi-activity",
+   "area": "Suwi",
+   "task": "What Suwi was asked and what it did",
+   "handledBy": [
+    "suwi_activity"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "suwi-budget",
+   "area": "Suwi",
+   "task": "How much of this month's Suwi budget is used",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "suwi-cancel-card",
+   "area": "Suwi",
+   "task": "Cancel a prepared change before confirming",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "suwi-levels-view",
+   "area": "Suwi",
+   "task": "What Suwi may do in each area here",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "suwi-morning-noticed",
+   "area": "Suwi",
+   "task": "What needs my attention today",
+   "handledBy": [
+    "pending_requests",
+    "review_requests",
+    "attendance_summary",
+    "claims_to_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "suwi-on-off-levels",
+   "area": "Suwi",
+   "task": "Turn Suwi on or off, or change what it may do",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "suwi-timings",
+   "area": "Suwi",
+   "task": "How fast Suwi is answering",
+   "handledBy": [
+    "suwi_timings"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "suwi-undo",
+   "area": "Suwi",
+   "task": "Undo something Suwi did",
+   "handledBy": [
+    "agent"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "employee-tax-declaration",
+   "area": "Tax",
+   "task": "See or edit one person's tax declaration",
+   "handledBy": [
+    "tax_proofs_status"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "fbp-bills",
+   "area": "Tax",
+   "task": "Approve or reject FBP bills",
+   "handledBy": [
+    "fbp_bills",
+    "prepare_decide_fbp_bills",
+    "read_bill"
+   ],
+   "status": "needs-yes"
+  },
+  {
+   "id": "fbp-splits",
+   "area": "Tax",
+   "task": "Who declared their FBP split",
+   "handledBy": [
+    "fbp_splits"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "file-returns",
+   "area": "Tax",
+   "task": "File PF, ESI, PT or TDS returns",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "form16-upload",
+   "area": "Tax",
+   "task": "Give employees their Form 16",
+   "handledBy": [
+    "dashboard_help"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "generate-form16",
+   "area": "Tax",
+   "task": "Generate Form 16",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "national-tax-rates",
+   "area": "Tax",
+   "task": "Change national tax slabs or statutory rates",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "review-investment-proofs",
+   "area": "Tax",
+   "task": "Approve or send back investment proofs",
+   "handledBy": [
+    "tax_proofs_status",
+    "prepare_review_proofs"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-fbp-deadlines",
+   "area": "Tax",
+   "task": "Rule: FBP bill and split deadlines",
+   "handledBy": [
+    "tax_proofs_status"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-proof-deadline",
+   "area": "Tax",
+   "task": "Rule: investment proof upload window",
+   "handledBy": [
+    "tax_proofs_status"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "statutory-apply-fix",
+   "area": "Tax",
+   "task": "Apply a statutory fix Suwi found",
+   "handledBy": [
+    "statutory_rule_check",
+    "prepare_statutory_change"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "statutory-components-edit",
+   "area": "Tax",
+   "task": "Turn on or change EPF, ESI, bonus or a state's PT",
+   "handledBy": [
+    "statutory_rule_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "statutory-rule-check",
+   "area": "Tax",
+   "task": "Check our PT, LWF, bonus and PF settings against this year's rules",
+   "handledBy": [
+    "statutory_rule_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "tax-details-change",
+   "area": "Tax",
+   "task": "Update the company's PAN, TAN or TDS circle",
+   "handledBy": [
+    "prepare_tax_details_change"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "tax-details-view",
+   "area": "Tax",
+   "task": "See the company's tax details",
+   "handledBy": [
+    "company_details"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "tax-proof-reminder",
+   "area": "Tax",
+   "task": "Remind people to submit declarations or proofs",
+   "handledBy": [
+    "tax_proofs_status",
+    "prepare_tax_proof_reminder"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "tax-proofs-status",
+   "area": "Tax",
+   "task": "Where everyone's tax declaration and proofs stand",
+   "handledBy": [
+    "tax_proofs_status"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "why-tax-this-month",
+   "area": "Tax",
+   "task": "Why income tax changed on a payslip",
+   "handledBy": [
+    "payslip_explain"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "add-holiday",
+   "area": "Time Office",
+   "task": "Add a holiday",
+   "handledBy": [
+    "holiday_bank",
+    "prepare_add_holiday"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "approve-correction",
+   "area": "Time Office",
+   "task": "Approve or decline an attendance correction",
+   "handledBy": [
+    "pending_requests",
+    "prepare_decide_correction"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "approve-decline-leave",
+   "area": "Time Office",
+   "task": "Approve or decline a leave request",
+   "handledBy": [
+    "pending_requests",
+    "prepare_decide_leave"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "approve-many-leaves",
+   "area": "Time Office",
+   "task": "Approve many leave requests at once",
+   "handledBy": [
+    "pending_requests",
+    "prepare_decide_leave"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "approve-ool-checkins",
+   "area": "Time Office",
+   "task": "Approve out-of-location check-ins",
+   "handledBy": [
+    "pending_requests",
+    "prepare_decide_checkins"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "approve-overtime",
+   "area": "Time Office",
+   "task": "Approve or decline overtime",
+   "handledBy": [
+    "pending_requests",
+    "prepare_decide_overtime"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "assign-shift",
+   "area": "Time Office",
+   "task": "Put a person or team on a shift template",
+   "handledBy": [
+    "prepare_assign_shift",
+    "prepare_bulk_assign"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "auto-approve-escalation",
+   "area": "Time Office",
+   "task": "Auto-approve or escalate requests after some days",
+   "handledBy": [],
+   "status": "never"
+  },
+  {
+   "id": "bulk-mark-day",
+   "area": "Time Office",
+   "task": "Mark one date the same for many people",
+   "handledBy": [
+    "prepare_bulk_mark_day"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "cancel-approved-leave",
+   "area": "Time Office",
+   "task": "Cancel an approved leave for someone",
+   "handledBy": [
+    "prepare_cancel_leave"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "change-approvers",
+   "area": "Time Office",
+   "task": "Change who approves leave or corrections",
+   "handledBy": [
+    "explain_shift_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "change-leave-type",
+   "area": "Time Office",
+   "task": "Add, change or remove a leave type",
+   "handledBy": [
+    "leave_type_settings",
+    "prepare_leave_type_change"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "company-calendar",
+   "area": "Time Office",
+   "task": "Open the company calendar for a month",
+   "handledBy": [
+    "attendance_summary",
+    "person_attendance"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "correct-one-day",
+   "area": "Time Office",
+   "task": "Mark one person's day present, half day or absent",
+   "handledBy": [
+    "person_attendance",
+    "prepare_correct_day"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "create-shift-template",
+   "area": "Time Office",
+   "task": "Create a new shift template",
+   "handledBy": [
+    "prepare_create_shift_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "decided-requests-history",
+   "area": "Time Office",
+   "task": "Leave, overtime or corrections already decided",
+   "handledBy": [
+    "request_history"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "delete-shift-template",
+   "area": "Time Office",
+   "task": "Delete a shift template",
+   "handledBy": [
+    "shift_templates"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "edit-shift-template",
+   "area": "Time Office",
+   "task": "Change a rule on a shift template",
+   "handledBy": [
+    "explain_shift_template",
+    "prepare_edit_shift_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "explain-attendance-mark",
+   "area": "Time Office",
+   "task": "What a day mark means (half day, LOP, missed punch)",
+   "handledBy": [
+    "person_policy_summary",
+    "payroll_term"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "explain-shift-template",
+   "area": "Time Office",
+   "task": "Explain a shift template or someone's rules",
+   "handledBy": [
+    "explain_shift_template",
+    "person_policy_summary",
+    "shift_templates"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "export-attendance",
+   "area": "Time Office",
+   "task": "Export the attendance report",
+   "handledBy": [
+    "export_list",
+    "attendance_summary"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "face-check-failures",
+   "area": "Time Office",
+   "task": "Who failed face check, and who hasn't set it up",
+   "handledBy": [
+    "face_check_status"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "face-check-reset",
+   "area": "Time Office",
+   "task": "Reset someone's face check",
+   "handledBy": [
+    "dashboard_help"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "face-check-settings",
+   "area": "Time Office",
+   "task": "Turn face check on or change its strictness",
+   "handledBy": [
+    "prepare_face_check_settings"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "holiday-list",
+   "area": "Time Office",
+   "task": "See the holiday list",
+   "handledBy": [
+    "holiday_bank"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "lates-in-period",
+   "area": "Time Office",
+   "task": "Who was late often in a period",
+   "handledBy": [
+    "attendance_summary",
+    "team_attendance_patterns"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "leave-balance-import",
+   "area": "Time Office",
+   "task": "Upload leave balances from a spreadsheet",
+   "handledBy": [
+    "leave_balance_import_plan",
+    "prepare_leave_balance_import",
+    "people_import_plan"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "leave-balance-person",
+   "area": "Time Office",
+   "task": "One person's leave balance",
+   "handledBy": [
+    "leave_balance"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "leave-cancellation-requests",
+   "area": "Time Office",
+   "task": "Answer an employee's request to cancel leave",
+   "handledBy": [
+    "pending_requests",
+    "prepare_cancel_leave"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "leave-in-range",
+   "area": "Time Office",
+   "task": "Leave taken or planned in a week or month",
+   "handledBy": [
+    "attendance_summary",
+    "export_list"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "leave-types-list",
+   "area": "Time Office",
+   "task": "What leave types we have and how much",
+   "handledBy": [
+    "leave_type_settings"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "leave-used-up",
+   "area": "Time Office",
+   "task": "Who has used up a leave type",
+   "handledBy": [
+    "dashboard_help"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "mark-leave-for-someone",
+   "area": "Time Office",
+   "task": "Record a day as leave for someone",
+   "handledBy": [
+    "leave_balance",
+    "prepare_correct_day"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "missed-punches",
+   "area": "Time Office",
+   "task": "Who missed punches",
+   "handledBy": [
+    "attendance_summary"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "monthly-leave-credit",
+   "area": "Time Office",
+   "task": "How the monthly leave credit works",
+   "handledBy": [
+    "leave_monthly_credit"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "move-to-geotag",
+   "area": "Time Office",
+   "task": "Switch people to geotagged punching",
+   "handledBy": [
+    "prepare_move_to_geotag",
+    "prepare_bulk_assign"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "offices-geofence",
+   "area": "Time Office",
+   "task": "Add an office or change its punch radius",
+   "handledBy": [
+    "prepare_office"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "ool-checkins-list",
+   "area": "Time Office",
+   "task": "Out-of-location punches in a period",
+   "handledBy": [
+    "ool_checkins"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "overdue-requests",
+   "area": "Time Office",
+   "task": "Which requests are overdue and with whom",
+   "handledBy": [
+    "review_requests"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "overtime-eligibility",
+   "area": "Time Office",
+   "task": "Turn overtime on or off for one person",
+   "handledBy": [
+    "prepare_overtime_eligibility"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "overtime-paid-or-comp-off",
+   "area": "Time Office",
+   "task": "Is overtime paid or given as comp-off",
+   "handledBy": [
+    "explain_shift_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "pay-cycle-days",
+   "area": "Time Office",
+   "task": "Which dates a month's attendance counts for",
+   "handledBy": [
+    "pay_cycle"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "pending-requests-overview",
+   "area": "Time Office",
+   "task": "See every request waiting for a decision",
+   "handledBy": [
+    "pending_requests",
+    "review_requests"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "person-attendance-month",
+   "area": "Time Office",
+   "task": "One person's attendance for a month",
+   "handledBy": [
+    "person_attendance",
+    "attendance_summary"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "punch-log",
+   "area": "Time Office",
+   "task": "See punches: in office, outside, or waiting",
+   "handledBy": [
+    "attendance_summary",
+    "team_attendance_patterns"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "refund-leave-on-holiday",
+   "area": "Time Office",
+   "task": "Give back leave taken on a day later made a holiday",
+   "handledBy": [
+    "holiday_bank",
+    "prepare_refund_holiday_leave"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "remind-managers-requests",
+   "area": "Time Office",
+   "task": "Remind managers about requests waiting on them",
+   "handledBy": [
+    "review_requests",
+    "prepare_remind_request_managers"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "remove-holiday",
+   "area": "Time Office",
+   "task": "Remove a holiday",
+   "handledBy": [
+    "holiday_bank",
+    "prepare_remove_holiday"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "remove-hr-mark",
+   "area": "Time Office",
+   "task": "Undo an HR mark on a day",
+   "handledBy": [
+    "person_attendance"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "remove-late-or-early-mark",
+   "area": "Time Office",
+   "task": "Remove a late or early-exit mark",
+   "handledBy": [
+    "person_attendance",
+    "prepare_correct_day"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-correction-backdate",
+   "area": "Time Office",
+   "task": "Rule: correction raised further back than allowed",
+   "handledBy": [
+    "explain_shift_template",
+    "prepare_correct_day"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-correction-future-or-pending",
+   "area": "Time Office",
+   "task": "Rule: no correction for a future day or one already pending",
+   "handledBy": [
+    "pending_requests"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-correction-outcome",
+   "area": "Time Office",
+   "task": "Rule: what an absent or half day may be corrected to",
+   "handledBy": [
+    "explain_shift_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-correction-trigger",
+   "area": "Time Office",
+   "task": "Rule: this kind of day can't be corrected",
+   "handledBy": [
+    "explain_shift_template",
+    "prepare_correct_day"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-half-day-thresholds",
+   "area": "Time Office",
+   "task": "Rule: why a day became a half day or absent",
+   "handledBy": [
+    "explain_shift_template",
+    "person_attendance"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-holiday-location",
+   "area": "Time Office",
+   "task": "Rule: a holiday that isn't for this person's location",
+   "handledBy": [
+    "holiday_bank",
+    "person_details"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-hr-mark-locked-month",
+   "area": "Time Office",
+   "task": "Rule: HR marks reach only open months",
+   "handledBy": [
+    "prepare_correct_day",
+    "payroll_run_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-late-grace",
+   "area": "Time Office",
+   "task": "Rule: why someone was marked late (grace minutes)",
+   "handledBy": [
+    "explain_shift_template",
+    "punch_attempts"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-advance-limit",
+   "area": "Time Office",
+   "task": "Rule: leave applied further ahead than allowed",
+   "handledBy": [
+    "person_policy_summary",
+    "leave_type_settings"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-approver-hr-override",
+   "area": "Time Office",
+   "task": "Rule: who may decide this request (approver, HR override)",
+   "handledBy": [
+    "explain_shift_template",
+    "prepare_decide_leave"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-backdate-window",
+   "area": "Time Office",
+   "task": "Rule: leave further back than the leave type allows",
+   "handledBy": [
+    "person_policy_summary",
+    "leave_type_settings",
+    "prepare_correct_day"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-balance-short",
+   "area": "Time Office",
+   "task": "Rule: not enough leave balance (pending counts too)",
+   "handledBy": [
+    "leave_balance",
+    "prepare_set_leave_total",
+    "prepare_correct_day"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-cancel-window",
+   "area": "Time Office",
+   "task": "Rule: leave that started can't be cancelled by the employee",
+   "handledBy": [
+    "prepare_cancel_leave",
+    "payroll_run_check"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-half-day-one-date",
+   "area": "Time Office",
+   "task": "Rule: a half day is for one date only",
+   "handledBy": [
+    "dashboard_help"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-max-days",
+   "area": "Time Office",
+   "task": "Rule: one leave request can't be over 30 days",
+   "handledBy": [
+    "dashboard_help"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-monthly-reset",
+   "area": "Time Office",
+   "task": "Rule: a leave type that closes every month",
+   "handledBy": [
+    "leave_type_settings",
+    "leave_balance"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-not-backdatable",
+   "area": "Time Office",
+   "task": "Rule: this leave type can't be applied for a past date",
+   "handledBy": [
+    "person_policy_summary",
+    "leave_type_settings",
+    "prepare_correct_day"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-only-offs",
+   "area": "Time Office",
+   "task": "Rule: the dates are all week-offs or holidays",
+   "handledBy": [
+    "person_policy_summary",
+    "holiday_bank"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-overlap",
+   "area": "Time Office",
+   "task": "Rule: leave already exists on those dates",
+   "handledBy": [
+    "attendance_summary",
+    "prepare_cancel_leave"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-type-not-on-template",
+   "area": "Time Office",
+   "task": "Rule: that leave type isn't on the person's template",
+   "handledBy": [
+    "person_policy_summary",
+    "prepare_leave_type_change",
+    "prepare_assign_shift"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-leave-unlimited",
+   "area": "Time Office",
+   "task": "Rule: unpaid or untracked leave has no balance",
+   "handledBy": [
+    "person_policy_summary",
+    "leave_type_settings"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-missed-punch-mark",
+   "area": "Time Office",
+   "task": "Rule: what a missed punch counts as",
+   "handledBy": [
+    "explain_shift_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-not-in-sowaka",
+   "area": "Time Office",
+   "task": "Rule asked for that Sowaka doesn't have (sandwich, probation, gender)",
+   "handledBy": [
+    "leave_type_settings"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-outside-location",
+   "area": "Time Office",
+   "task": "Rule: punch from outside every office (geotag)",
+   "handledBy": [
+    "explain_shift_template",
+    "person_policy_summary"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-overtime-backdate",
+   "area": "Time Office",
+   "task": "Rule: overtime claimed further back than allowed",
+   "handledBy": [
+    "explain_shift_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-overtime-duration",
+   "area": "Time Office",
+   "task": "Rule: overtime is a half or full day; full day needs full hours",
+   "handledBy": [
+    "explain_shift_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-overtime-not-eligible",
+   "area": "Time Office",
+   "task": "Rule: overtime is off for this person, team or shift",
+   "handledBy": [
+    "explain_shift_template",
+    "person_details"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-punch-out-gap",
+   "area": "Time Office",
+   "task": "Rule: punch out too soon after punching in",
+   "handledBy": [
+    "punch_attempts"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-request-needs-manager",
+   "area": "Time Office",
+   "task": "Rule: requests need an active reporting manager",
+   "handledBy": [
+    "person_details",
+    "prepare_change_manager"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-shift-starts-next-day",
+   "area": "Time Office",
+   "task": "Rule: a new shift assignment starts the next day",
+   "handledBy": [
+    "prepare_assign_shift"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-week-off-pattern",
+   "area": "Time Office",
+   "task": "Rule: which days are off for someone",
+   "handledBy": [
+    "person_policy_summary",
+    "explain_shift_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "rule-year-end-carry-encash",
+   "area": "Time Office",
+   "task": "Rule: what happens to unused leave at year end",
+   "handledBy": [
+    "leave_type_settings",
+    "leave_balance"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "set-default-shift",
+   "area": "Time Office",
+   "task": "Make a shift template the Default",
+   "handledBy": [
+    "shift_templates"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "set-leave-total",
+   "area": "Time Office",
+   "task": "Change one person's leave total for the year",
+   "handledBy": [
+    "leave_balance",
+    "prepare_set_leave_total"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "shift-gaps",
+   "area": "Time Office",
+   "task": "Who has no shift template or punches oddly",
+   "handledBy": [
+    "shift_gaps",
+    "shift_templates"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "team-attendance-patterns",
+   "area": "Time Office",
+   "task": "Weekly attendance patterns per manager",
+   "handledBy": [
+    "team_attendance_patterns"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "today-attendance",
+   "area": "Time Office",
+   "task": "Who is in, late or absent today",
+   "handledBy": [
+    "attendance_summary"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "unassign-shift",
+   "area": "Time Office",
+   "task": "Take people off a shift template",
+   "handledBy": [
+    "shift_templates"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "upload-holidays",
+   "area": "Time Office",
+   "task": "Upload a holiday list from a file",
+   "handledBy": [
+    "holiday_bank"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "week-offs",
+   "area": "Time Office",
+   "task": "Change weekly offs",
+   "handledBy": [
+    "explain_shift_template",
+    "prepare_edit_shift_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "who-on-leave-day",
+   "area": "Time Office",
+   "task": "Who is on leave today or on a given day",
+   "handledBy": [
+    "attendance_summary"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "why-marked-late-or-punch-failed",
+   "area": "Time Office",
+   "task": "Why someone was marked late or a punch failed",
+   "handledBy": [
+    "punch_attempts",
+    "person_attendance",
+    "explain_shift_template"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "work-from-home-day",
+   "area": "Time Office",
+   "task": "Count a work-from-home day",
+   "handledBy": [
+    "prepare_correct_day",
+    "prepare_bulk_mark_day"
+   ],
+   "status": "covered"
+  }
+ ]
+}

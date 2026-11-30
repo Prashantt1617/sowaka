@@ -7,7 +7,7 @@ import { tabsForRequest } from '../../models/dashboard-tabs';
 import { hasAllDashboardTabs } from '../../middleware/admin.middleware';
 import { liabilitySummary, payrollSummary, ptAnnualReturn, ptSummary, salaryRegister } from '../../services/payrollReports.service';
 import { attendanceReport } from '../../services/attendance-report.service';
-import { defineTools, num, rupees, str, SuwiContext, SuwiLink } from '../tools';
+import { defineTools, dmy, listTable, num, rupees, str, SuwiContext, SuwiLink, viewLink } from '../tools';
 import { allRuns, bestByPeriod, fyOfPeriod, isPeriod, lastDayOf, monthLabel } from './payroll-common';
 
 const REPORTS = {
@@ -62,6 +62,9 @@ defineTools({
     const dep = norm(i.department), who = norm(i.name);
     const criteria: string[] = [];
     const links: SuwiLink[] = [{ label: `Open ${R.title} in Reports`, view: key === 'attendance' ? 'attendancereport' : 'payrollreports' }];
+    /** The same report on the Reports page (payroll reports take no filters from a link; they open on the list). */
+    const report = viewLink(R.title, 'payrollreports');
+    const table = <T,>(rows: T[], cols: [string, (x: T) => unknown][]) => listTable(`${R.title}, ${criteria[0] ?? ''}`.replace(/, $/, ''), rows, cols, report);
     if (key !== 'attendance') criteria.push(drafts ? 'Includes runs not yet submitted (drafts)' : 'Submitted runs only (approved or paid)');
     const defaultMonth = isPeriod(i.month) ? i.month : drafts ? latest : latestFinal ?? latest;
 
@@ -71,7 +74,9 @@ defineTools({
       criteria.unshift(from === to ? monthLabel(from) : `${monthLabel(from)} to ${monthLabel(to)}`);
       if (key === 'summary') {
         const r = await payrollSummary(ctx.userId, from, to, opts);
+        const t = table(r.sections.flatMap((sec) => sec.rows.map((x) => ({ section: sec.title, name: x.name, paise: x.paise }))), [['Section', (x) => x.section], ['Component', (x) => x.name], ['Amount', (x) => rupees(x.paise)]]);
         return {
+          ...(t ? { tables: [t] } : {}),
           data: {
             report: R.title, criteria, runsIncluded: r.runs.map((x) => `${x.period} (${x.status})`), employees: r.employees,
             sections: r.sections.map((s) => ({ title: s.title, rows: s.rows.slice(0, limit).map((x) => ({ name: x.name, amount: rupees(x.paise) })), more: Math.max(0, s.rows.length - limit), total: `${s.totalLabel}: ${rupees(s.totalPaise)}` })),
@@ -82,7 +87,8 @@ defineTools({
         };
       }
       const r = await liabilitySummary(ctx.userId, from, to, opts);
-      return { data: { report: R.title, criteria, runsIncluded: r.runs.map((x) => `${x.period} (${x.status})`), rows: r.rows.map((x) => ({ name: x.name, employee: rupees(x.employeePaise), employer: rupees(x.employerPaise), total: rupees(x.totalPaise) })), total: rupees(r.totalPaise) }, links };
+      const t = table(r.rows, [['Owed for', (x) => x.name], ['Employee share', (x) => rupees(x.employeePaise)], ['Employer share', (x) => rupees(x.employerPaise)], ['Total', (x) => rupees(x.totalPaise)]]);
+      return { ...(t ? { tables: [t] } : {}), data: { report: R.title, criteria, runsIncluded: r.runs.map((x) => `${x.period} (${x.status})`), rows: r.rows.map((x) => ({ name: x.name, employee: rupees(x.employeePaise), employer: rupees(x.employerPaise), total: rupees(x.totalPaise) })), total: rupees(r.totalPaise) }, links };
     }
 
     if (key === 'register' || key === 'pt') {
@@ -96,7 +102,8 @@ defineTools({
       if (key === 'pt') {
         const r = await ptSummary(ctx.userId, month, opts);
         const rows = r.rows.filter((x) => !who || norm(x.name).includes(who));
-        return { data: { report: R.title, criteria, run: r.run?.status ?? unsubmitted ?? 'no run', people: rows.length, rows: rows.slice(0, limit).map((x) => ({ employeeId: x.employeeId, name: x.name, workLocation: x.workLocation, pt: rupees(x.ptPaise) })), total: rupees(rows.reduce((t, x) => t + x.ptPaise, 0)) }, links };
+        const t = table(rows, [['Employee', (x) => x.name], ['Employee ID', (x) => x.employeeId ?? ''], ['Work location', (x) => x.workLocation ?? ''], ['PT', (x) => rupees(x.ptPaise)]]);
+        return { ...(t ? { tables: [t] } : {}), data: { report: R.title, criteria, run: r.run?.status ?? unsubmitted ?? 'no run', people: rows.length, rows: rows.slice(0, limit).map((x) => ({ employeeId: x.employeeId, name: x.name, workLocation: x.workLocation, pt: rupees(x.ptPaise) })), total: rupees(rows.reduce((t, x) => t + x.ptPaise, 0)) }, links };
       }
       const r = await salaryRegister(ctx.userId, month, opts);
       let rows = r.rows.filter((x) => (!dep || norm(x.department).includes(dep)) && (!who || norm(x.name).includes(who)) && x.lopDays >= num(i.minLopDays, 0));
@@ -105,7 +112,12 @@ defineTools({
       const by: Record<string, (x: (typeof rows)[number]) => number> = { net: (x) => x.netPayPaise, gross: (x) => x.grossPaise, lop: (x) => x.lopDays, tax: (x) => x.incomeTaxPaise };
       if (by[sort]) { rows = [...rows].sort((a, b) => by[sort](b) - by[sort](a)); criteria.push(`Sorted by ${sort}, highest first`); }
       const sum = (f: (x: (typeof rows)[number]) => number) => rows.reduce((t, x) => t + f(x), 0);
+      const t = table(rows, [
+        ['Employee', (x) => x.name], ['Department', (x) => x.department], ['Paid days', (x) => `${x.paidDays}/${x.baseDays}`], ['LOP days', (x) => x.lopDays],
+        ['Gross', (x) => rupees(x.grossPaise)], ['Net pay', (x) => rupees(x.netPayPaise)],
+      ]);
       return {
+        ...(t ? { tables: [t] } : {}),
         data: {
           report: R.title, criteria, run: r.run?.status ?? unsubmitted ?? 'no run for this month', people: rows.length,
           rows: rows.slice(0, limit).map((x) => ({ userId: x.userId, employeeId: x.employeeId, name: x.name, department: x.department, paymentMode: x.paymentMode || 'not set', days: `${x.paidDays}/${x.baseDays}`, lopDays: x.lopDays, gross: rupees(x.grossPaise), deductions: rupees(x.totalDeductionsPaise), incomeTax: rupees(x.incomeTaxPaise), reimbursements: rupees(x.reimbursementsPaise), netPay: rupees(x.netPayPaise) })),
@@ -121,7 +133,8 @@ defineTools({
       const fy = typeof i.fy === 'string' && /^\d{4}-\d{2}$/.test(i.fy) ? i.fy : fyOfPeriod(ctx.today.slice(0, 7));
       criteria.unshift(`FY ${fy}`);
       const r = await ptAnnualReturn(ctx.userId, fy, opts);
-      return { data: { report: R.title, criteria, rows: r.rows.map((x) => ({ periodEnd: x.periodEnd, status: x.status, employees: x.employees, pt: rupees(x.ptPaise) })), total: rupees(r.totalPaise) }, links };
+      const t = table(r.rows, [['Period end', (x) => dmy(x.periodEnd) || x.periodEnd], ['Run', (x) => x.status], ['Employees', (x) => x.employees], ['PT', (x) => rupees(x.ptPaise)]]);
+      return { ...(t ? { tables: [t] } : {}), data: { report: R.title, criteria, rows: r.rows.map((x) => ({ periodEnd: x.periodEnd, status: x.status, employees: x.employees, pt: rupees(x.ptPaise) })), total: rupees(r.totalPaise) }, links };
     }
 
     // Attendance.
@@ -147,7 +160,11 @@ defineTools({
     if (num(i.minAbsent, 0)) criteria.push(`At least ${i.minAbsent} absences`);
     rows = rows.sort((a, b) => b.absent - a.absent || b.late - a.late);
     const total = (k: 'present' | 'halfDay' | 'late' | 'early' | 'missed' | 'absent' | 'leave' | 'unpaidLeave') => rows.reduce((t, x) => t + x[k], 0);
+    const att = listTable(`Attendance, ${dmy(from)} to ${dmy(to)}`, rows, [
+      ['Employee', (x) => x.name], ['Department', (x) => x.department], ['Present', (x) => x.present], ['Late', (x) => x.late], ['Absent', (x) => x.absent], ['Leave', (x) => x.leave],
+    ], viewLink('Attendance report', 'attendancereport', { from, to, dept: i.department ? str(i.department) : undefined }));
     return {
+      ...(att ? { tables: [att] } : {}),
       data: { report: R.title, criteria, people: rows.length, rows: rows.slice(0, limit), more: Math.max(0, rows.length - limit), totals: { present: total('present'), halfDays: total('halfDay'), lates: total('late'), earlyExits: total('early'), missedPunches: total('missed'), absences: total('absent'), leaveDays: total('leave'), leaveWithoutPayDays: total('unpaidLeave') } },
       links,
     };

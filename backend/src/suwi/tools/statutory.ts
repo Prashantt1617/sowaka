@@ -9,7 +9,7 @@ import { stateDefaultsOf } from '../../shared/payroll/statutory-config';
 import { getStatutoryOverview, statutorySettingsFor, updateStatutorySettings } from '../../services/statutorySettings.service';
 import { LwfRule, PtRule } from '../../models/statutoryRule.model';
 import { MinWageRow } from '../../models/statutorySettings.model';
-import { defineTools, rupees, str, SuwiContext } from '../tools';
+import { defineTools, listTable, rupees, str, SuwiContext, viewLink } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 
 
@@ -80,7 +80,9 @@ defineTools(
     api: { method: 'GET', path: '/admin/payroll/statutory-settings' },
     async run(ctx) {
       const { diffs, notes, states, fy } = await statutoryDiffs(ctx);
+      const table = listTable(`Statutory settings that differ, FY ${fy}`, diffs, [['Setting', (d) => d.title], ['Yours', (d) => d.yours], ['National rule', (d) => d.shipped], ['Why it matters', (d) => d.why]], viewLink('Statutory Components', 'statutorycomponents'));
       return {
+        ...(table ? { tables: [table] } : {}),
         data: { fy, workStates: states, proposals: diffs.map(({ key, title: t, yours, shipped, why }) => ({ key, title: t, yours, shipped, why })), notes, upToDate: diffs.length === 0 },
         links: [{ label: 'Open Statutory Components', view: 'statutorycomponents' }],
       };

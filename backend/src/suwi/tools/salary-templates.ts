@@ -9,7 +9,7 @@ import { createSalaryTemplate, deleteSalaryTemplate, previewSalaryTemplate, upda
 import { catalogWithStandard } from '../../services/standardComponents.service';
 import { PayHead } from '../../models/payHead.model';
 import { SalaryTemplate, SalaryTemplateComponent } from '../../models/salaryTemplate.model';
-import { defineTools, num, rupees, str, SuwiContext } from '../tools';
+import { defineTools, listTable, num, rupees, str, SuwiContext, SuwiTable, viewLink } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { describeComputed, monthName, whyLines } from './payroll-actions';
 
@@ -131,7 +131,16 @@ defineTools(
         standardNotAddedYet: ownCodes.has(h.code) ? undefined : true,
       });
       const rows = all.filter((h) => !t || norm(`${h.name} ${h.code} ${h.payslipName ?? ''}`).includes(t)).map(row);
-      return { data: { total: rows.length, components: rows.slice(0, 60) }, links: [{ label: 'Open salary components', view: 'payheads' }] };
+      const cap = (x: string) => `${x[0]?.toUpperCase() ?? ''}${x.slice(1)}`;
+      const table = listTable('Salary components', rows, [
+        ['Component', (r) => r.name], ['Code', (r) => r.code], ['Category', (r) => cap(r.category)], ['Calculation', (r) => r.calculation],
+        ['Taxable', (r) => (r.taxable === undefined ? '—' : r.taxable)], ['Added', (r) => (r.standardNotAddedYet ? 'Standard, not added yet' : r.active ? 'Yes' : 'Switched off')],
+      ], viewLink('Salary Components', 'payheads'));
+      return {
+        ...(table ? { tables: [table] } : {}),
+        data: { total: rows.length, components: rows.slice(0, 60), ...(table ? { shownToHr: `HR sees all ${rows.length} components in the table under your answer: answer the question, and do not list them all again.` } : {}) },
+        links: [{ label: 'Open salary components', view: 'payheads' }],
+      };
     },
   },
   {
@@ -149,10 +158,23 @@ defineTools(
       const counts = await salaryStructures().aggregate<{ _id: string; n: number }>([{ $match: { org: ctx.org } }, { $group: { _id: '$salaryTemplateCode', n: { $sum: 1 } } }]).toArray();
       const n = new Map(counts.map((c) => [c._id, c.n]));
       const one = i.code ? all.find((t) => t.code.toLowerCase() === str(i.code).toLowerCase() || norm(t.name) === norm(i.code)) : undefined;
+      const templates = (one ? [one] : all).map((t) => ({ ...describeTemplate(t, byCode), people: n.get(t.code) ?? 0 }));
+      const peopleOnIt = one ? (await peopleOn(ctx.org, one.code)).map((p) => ({ userId: p.userId, name: p.name, annualCtc: rupees(p.annualCtcPaise) })) : undefined;
+      const report = viewLink('Salary Templates', 'templates');
+      const tables = (one ? [
+        listTable(`${one.name}: components`, templates[0].components, [['Component', (c) => c.name], ['Code', (c) => c.code], ['Category', (c) => c.category ?? ''], ['Rule', (c) => c.rule]], report),
+        listTable(`People on ${one.name}`, peopleOnIt ?? [], [['Employee', (p) => p.name], ['Annual CTC', (p) => p.annualCtc]], report),
+      ] : [
+        listTable('Salary templates', templates, [
+          ['Template', (t) => t.name], ['Code', (t) => t.code], ['Components', (t) => t.components.length], ['Balancing', (t) => t.balancingComponent ?? '—'], ['People', (t) => t.people], ['On', (t) => t.active !== false],
+        ], report),
+      ]).filter((x): x is SuwiTable => Boolean(x));
       return {
+        ...(tables.length ? { tables } : {}),
         data: {
-          templates: (one ? [one] : all).map((t) => ({ ...describeTemplate(t, byCode), people: n.get(t.code) ?? 0 })),
-          ...(one ? { peopleOnIt: (await peopleOn(ctx.org, one.code)).map((p) => ({ userId: p.userId, name: p.name, annualCtc: rupees(p.annualCtcPaise) })) } : {}),
+          templates,
+          ...(peopleOnIt ? { peopleOnIt } : {}),
+          ...(peopleOnIt && peopleOnIt.length > 1 ? { shownToHr: `HR sees the ${peopleOnIt.length} people on it in the table under your answer: do not list them.` } : {}),
         },
         links: [{ label: 'Open salary templates', view: 'templates' }],
       };

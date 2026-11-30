@@ -5,9 +5,18 @@
 // "not set".
 import { shiftTemplates, users } from '../../config/db';
 import { User } from '../../models/user.model';
-import { defineTools, num, str, SuwiContext, teamScoped, viewLink } from '../tools';
+import { defineTools, dmy, listTable, num, str, SuwiContext, teamScoped, viewLink } from '../tools';
 import { subtreeOf } from '../../services/manager-scope';
 import { peopleWith } from '../toolCache';
+import { applyWhere, linkWhere, NO_WHERE, readWhere, WHERE_INPUT, WHERE_NOTE, whereChips } from '../filters';
+
+/** A person's fields for `where` (search_people). */
+const PERSON_FIELDS = (byId: Map<string, Person>): Record<string, (p: Person) => unknown> => ({
+  name: (p) => p.name, employeeId: (p) => p.employeeId, department: (p) => p.department, designation: (p) => p.designation,
+  location: (p) => p.location ?? p.branch, employeeType: (p) => p.employeeType, type: (p) => p.employeeType, email: (p) => p.email,
+  joined: (p) => isoDay(p.joiningDate), date: (p) => isoDay(p.joiningDate), gender: (p) => p.gender,
+  managerName: (p) => byId.get(p.managerUserId ?? '')?.name,
+});
 
 export const ACTIVE = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] } } as const;
 export const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -102,7 +111,7 @@ defineTools(
     name: 'search_people',
     area: 'people',
     label: (i) => (i.reportsTo ? `${i.reportsTo}'s team` : i.text ? `People matching "${i.text}"` : 'The employee list'),
-    description: "Find employees in this company. Filter by free text (name, employee ID, email, designation, department, location), by department, designation, location, a manager's team (reportsTo = manager's name; includeIndirect for everyone below them), employee type, joined after/before (YYYY-MM-DD, both days included), or people missing a detail. For \"who joined in the last N days / this month / since X\" ALWAYS pass joinedAfter (and joinedBefore when there is an end) instead of reading the whole list, and give `total` as the number: rows are capped by limit, so never count or filter the rows yourself. Each row has userId, name, employeeId, designation, department, location, manager, type, joining date, the org path (managers up to the top) and `empty`: the fields blank on the record. Fields not in the result are hidden, not empty.",
+    description: "Find employees in this company. Filter by free text (name, employee ID, email, designation, department, location), by department, designation, location, a manager's team (reportsTo = manager's name; includeIndirect for everyone below them), employee type, joined after/before (YYYY-MM-DD, both days included), or people missing a detail. For \"who joined in the last N days / this month / since X\" ALWAYS pass joinedAfter (and joinedBefore when there is an end) instead of reading the whole list, and give `total` as the number: rows are capped by limit, so never count or filter the rows yourself. Each row has userId, name, employeeId, designation, department, location, manager, type, joining date, the org path (managers up to the top) and `empty`: the fields blank on the record. Fields not in the result are hidden, not empty." + WHERE_NOTE,
     input_schema: {
       type: 'object',
       properties: {
@@ -112,6 +121,7 @@ defineTools(
         joinedAfter: { type: 'string' }, joinedBefore: { type: 'string' },
         missing: { type: 'string', enum: ['manager', 'designation', 'department', 'location', 'employeeId', 'phone', 'birthday', 'gender', 'joiningDate', 'email'] },
         limit: { type: 'number', description: 'Default 25, max 200' },
+        ...WHERE_INPUT,
       },
     },
     api: { method: 'GET', path: '/admin/employees' },
@@ -125,7 +135,10 @@ defineTools(
         pool = teamOf(lead.userId, all, i.includeIndirect === true);
       }
       const t = norm(i.text), dep = norm(i.department), des = norm(i.designation), loc = norm(i.location);
-      const rows = pool.filter((p) => {
+      // `where` (filters.ts) only: reportsTo above keeps its own default of direct reports.
+      const narrowed = applyWhere(pool, i.where && typeof i.where === 'object' ? await readWhere(ctx, { where: i.where }) : NO_WHERE, PERSON_FIELDS(byId), (p) => p.userId);
+      const w = narrowed.where;
+      const rows = narrowed.rows.filter((p) => {
         const hay = norm([p.name, p.employeeId, p.email, p.designation, p.department, p.location ?? p.branch].join(' '));
         if (t && !t.split(' ').every((w) => hay.includes(w))) return false;
         if (dep && !norm(p.department).includes(dep)) return false;
@@ -153,19 +166,21 @@ defineTools(
       const tables = byJoining || shown.length > 8 ? [{
         title: `${byJoining ? `Joined ${typeof i.joinedAfter === 'string' ? `from ${i.joinedAfter}` : ''}${typeof i.joinedBefore === 'string' ? ` to ${i.joinedBefore}` : typeof i.joinedAfter === 'string' ? ` to ${ctx.today}` : ''}`.replace(/\s+/g, ' ').trim() : lead ? `${lead.name}'s team` : 'People'} (${rows.length})`,
         columns: ['Who', 'Joined', 'Designation', 'Department'],
-        rows: shown.map((p) => [p.name, isoDay(p.joiningDate) ?? '—', p.designation || '—', p.department || '—']),
+        rows: shown.map((p) => [p.name, dmy(isoDay(p.joiningDate)) || '—', p.designation || '—', p.department || '—']),
+        report: w.given ? linkWhere({ ...employeesLink(str(i.text), dep ? rows.map((p) => p.department) : []), label: 'Employees' }, w) : lead ? { label: `${lead.name.split(' ')[0]}'s org chart`, userId: lead.userId, tab: 'orgchart' } : { ...employeesLink(str(i.text), dep ? rows.map((p) => p.department) : []), label: 'Employees' },
       }] : undefined;
       return {
         ...(tables && shown.length ? { tables } : {}),
         data: {
           total: rows.length,
+          ...(w.given ? { where: whereChips(w) } : {}), ...(narrowed.ignored.length ? { ignoredFilters: narrowed.ignored } : {}),
           ...(tables && shown.length ? { shownToHr: `HR sees all ${shown.length} in the table under your answer: give the total (${rows.length}) and anything notable in one or two sentences, and do not list the people.` } : {}),
           ...(lead ? { team: { of: lead.name, userId: lead.userId, designation: lead.designation || null, direct: teamOf(lead.userId, all, false).length, total: teamOf(lead.userId, all, true).length, showing: i.includeIndirect === true ? 'everyone below them' : 'direct reports' } } : {}),
           people: shown.map((p) => view(p, byId)),
           note: rows.length > limit ? `Showing ${limit} of ${rows.length}` : undefined,
           hidden: HIDDEN_NOTE,
         },
-        links: [lead ? { label: `Open ${lead.name.split(' ')[0]}'s org chart`, userId: lead.userId, tab: 'orgchart' } : employeesLink(str(i.text), dep ? rows.map((p) => p.department) : [])],
+        links: [w.given ? linkWhere(employeesLink(str(i.text), dep ? rows.map((p) => p.department) : []), w) : lead ? { label: `Open ${lead.name.split(' ')[0]}'s org chart`, userId: lead.userId, tab: 'orgchart' } : employeesLink(str(i.text), dep ? rows.map((p) => p.department) : [])],
       };
     },
   },
@@ -217,7 +232,17 @@ defineTools(
         return Object.fromEntries(Object.entries(m).sort((a, b) => b[1] - a[1]));
       };
       const by = str(i.by);
+      // The split asked for (department by default) as a table, from the counts above.
+      const splitBy = (by || 'department') as 'department' | 'location' | 'designation' | 'employeeType' | 'manager';
+      const SPLIT: Record<typeof splitBy, [string, (p: Person) => string | undefined]> = {
+        department: ['Department', (p) => p.department], location: ['Location', (p) => p.location ?? p.branch], designation: ['Designation', (p) => p.designation],
+        employeeType: ['Type', (p) => p.employeeType], manager: ['Manager', (p) => byId.get(p.managerUserId ?? '')?.name],
+      };
+      const [splitName, splitKey] = SPLIT[splitBy] ?? SPLIT.department;
+      const split = listTable(`Headcount by ${splitName.toLowerCase()}${lead ? ` under ${lead.name}` : ''} (${pool.length})`, Object.entries(count(splitKey)), [[splitName, ([k]) => k], ['People', ([, n]) => n]],
+        lead ? { label: `${lead.name.split(' ')[0]}'s org chart`, userId: lead.userId, tab: 'orgchart' } : viewLink('Employees', 'employees'));
       return {
+        ...(split ? { tables: [split] } : {}),
         data: {
           total: pool.length,
           byStatus: count((p) => p.lifecycleStatus ?? 'active'),

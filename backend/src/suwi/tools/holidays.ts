@@ -50,7 +50,7 @@ defineTools(
           holidays: all.slice(0, 60).map((h) => ({ id: h.id, name: h.name, date: h.date, location: where(h.state), type: h.type })),
           note: all.length ? 'HR sees them all in the table.' : 'No Holiday Bank holidays in this range.',
         },
-        tables: all.length ? [{ title: `Holiday Bank, ${niceDate(from)} to ${niceDate(to)}`, columns: ['Date', 'Holiday', 'Locations', 'Type'], rows: all.map((h) => [niceDate(h.date), h.name, where(h.state), h.type]) }] : [],
+        tables: all.length ? [{ title: `Holiday Bank, ${niceDate(from)} to ${niceDate(to)}`, columns: ['Date', 'Holiday', 'Locations', 'Type'], rows: all.map((h) => [niceDate(h.date), h.name, where(h.state), h.type]), report: { label: 'Holiday Bank', view: 'holidaybank' } }] : [],
         links: [{ label: 'Open Holiday Bank', view: 'holidaybank' }],
       };
     },

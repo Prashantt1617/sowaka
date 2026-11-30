@@ -11,6 +11,8 @@ import type { LoadState } from '../ui';
 import { PersonAvatar } from '../PersonAvatar';
 import { btn, btnClass, cellName, cellSub, TH, toolbar } from '../ds';
 import { IconDownload } from '../icons';
+import { linkFit, LEAVE_FIELDS } from '../linkFilters';
+import { LinkFilterChips } from './LinkFilterChips';
 import { LeaveCalendar } from './LeaveCalendar';
 import {
   chartDaysOf, needsActionSummary, overlaps, peopleTotals, pendingFacts, perDay, periodRange, plural, stepRange, weekOffsetOf,
@@ -127,14 +129,17 @@ export function LeaveRequests() {
   const inPeriodAll = useMemo(() => s.leaves.filter((l) => overlaps(l, range.from, range.to)), [s.leaves, range.from, range.to]);
   // Search, department and leave type (every filter but Status, which the tiles pick): the tiles,
   // the status counts and the list all read this same set, so the numbers follow the filters.
+  // A Suwi link's own filters (a manager's team, any field) count as base filters too.
+  const fitsLink = useMemo(() => linkFit(s.linkFilters, 'leave', LEAVE_FIELDS, s.teamIds, (r) => r.submitterId), [s.linkFilters, s.teamIds]);
   const fitsBase = (r: Leave) => {
+    if (!fitsLink(r)) return false;
     const q = s.leaveSearch.trim().toLowerCase();
     if (q && !r.name.toLowerCase().includes(q)) return false;
     if (s.leaveType !== 'all' && r.type !== s.leaveType) return false;
     if (dept !== 'all' && r.team !== dept) return false;
     return true;
   };
-  const inPeriod = useMemo(() => inPeriodAll.filter(fitsBase), [inPeriodAll, s.leaveSearch, s.leaveType, dept]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inPeriod = useMemo(() => inPeriodAll.filter(fitsBase), [inPeriodAll, s.leaveSearch, s.leaveType, dept, fitsLink]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chartDays = chartDaysOf(range);
   const totals = useMemo(() => peopleTotals(perDay(inPeriod, chartDays)), [inPeriod, chartDays.join()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -159,7 +164,7 @@ export function LeaveRequests() {
 
   const departments = useMemo(() => [...new Set(s.leaves.map((l) => l.team))].sort(), [s.leaves]);
   // A cancellation request waits on HR whatever its leave's dates, so its tab reads every date.
-  const cancellations = useMemo(() => s.leaves.filter((r) => r.cancelRequest?.status === 'Pending' && fitsBase(r)), [s.leaves, s.leaveSearch, s.leaveType, dept]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cancellations = useMemo(() => s.leaves.filter((r) => r.cancelRequest?.status === 'Pending' && fitsBase(r)), [s.leaves, s.leaveSearch, s.leaveType, dept, fitsLink]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => {
     // Search, type and department are already applied (inPeriod, cancellations).
     let out = s.leaveStatus === 'Cancellation' ? cancellations.slice() : inPeriod.slice();
@@ -273,6 +278,7 @@ export function LeaveRequests() {
               <div style={{ flex: 1, minWidth: 240, display: 'flex' }}>
                 <SearchInput value={s.leaveSearch} onChange={s.setLeaveSearch} placeholder="Search by employee…" width="100%" />
               </div>
+              <LinkFilterChips view="leave" fields={LEAVE_FIELDS} />
               <FiltersButton open={filters.open} active={filters.active} onClick={filters.toggle} />
               <button onClick={exportRows} disabled={rows.length === 0} className={btnClass()} style={btn()}>
                 <IconDownload stroke="currentColor" /> Export

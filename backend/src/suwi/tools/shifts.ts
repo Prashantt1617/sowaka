@@ -7,7 +7,7 @@ import { ObjectId } from 'mongodb';
 import { shiftAssignments, shiftTemplates, users } from '../../config/db';
 import { ShiftTemplate } from '../../models/shift.model';
 import { assignShiftToUsers, getOrgShiftPolicy, mergeTemplatePolicy, policyForUser, shiftPolicyViewOf, unassignShiftUsers } from '../../services/shift.service';
-import { defineTools, str, SuwiContext } from '../tools';
+import { defineTools, listTable, str, SuwiContext, SuwiTable } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { ACTIVE, addDays, appShowsLine, isDate, istToday, niceDate, norm, resolveTeam } from './team';
 
@@ -111,18 +111,22 @@ defineTools(
       const all = await liveTemplates(ctx);
       const orgPolicy = await getOrgShiftPolicy(ctx.org);
       const assigned = new Set(all.filter((t) => t.active).flatMap((t) => t.assignedUserIds ?? []));
-      const data: Record<string, unknown> = {
-        templates: all.map((t) => {
-          const v = shiftPolicyViewOf(mergeTemplatePolicy(orgPolicy, t));
-          return { name: t.name, people: (t.assignedUserIds ?? []).length, isDefault: Boolean(t.isDefault), active: t.active, start: v.startTime, end: v.endTime, punchFormat: v.correction.punchFormat, weeklyOff: weeklyOffWords(v.weeklyOff), lateGraceMinutes: v.lateMarkingEnabled ? v.lateGraceMinutes : null };
-        }),
-      };
+      const templates = all.map((t) => {
+        const v = shiftPolicyViewOf(mergeTemplatePolicy(orgPolicy, t));
+        return { name: t.name, people: (t.assignedUserIds ?? []).length, isDefault: Boolean(t.isDefault), active: t.active, start: v.startTime, end: v.endTime, punchFormat: v.correction.punchFormat, weeklyOff: weeklyOffWords(v.weeklyOff), lateGraceMinutes: v.lateMarkingEnabled ? v.lateGraceMinutes : null };
+      });
+      const data: Record<string, unknown> = { templates };
+      const tables: (SuwiTable | undefined)[] = [listTable(`Shift templates (${templates.length})`, templates, [
+        ['Template', (t) => `${t.name}${t.isDefault ? ' (Default)' : ''}${t.active ? '' : ' (off)'}`], ['People', (t) => t.people], ['Timings', (t) => `${t.start}–${t.end}`], ['Punch format', (t) => t.punchFormat], ['Weekly off', (t) => t.weeklyOff],
+      ], { label: 'Shift templates', view: 'shifttypes' })];
       if (i.includeUnassigned) {
         const people = await users().find({ org: ctx.org, ...ACTIVE } as never, { projection: { _id: 0, userId: 1, name: 1, department: 1 } }).toArray();
         const un = people.filter((p) => !assigned.has(p.userId));
         data.notAssigned = { count: un.length, onTemplate: all.find((t) => t.isDefault)?.name ?? 'the org policy', people: un.slice(0, 40) };
+        tables.push(listTable(`Not assigned a template (${un.length})`, un.slice(0, 300), [['Who', (p) => p.name], ['Department', (p) => p.department || '—']], { label: 'Bulk assign', view: 'shiftbulk' }));
       }
-      return { data, links: [{ label: 'Open shift templates', view: 'shifttypes' }, { label: 'Open bulk assign', view: 'shiftbulk' }] };
+      const shown = tables.filter((t): t is SuwiTable => Boolean(t));
+      return { data, ...(shown.length ? { tables: shown } : {}), links: [{ label: 'Open shift templates', view: 'shifttypes' }, { label: 'Open bulk assign', view: 'shiftbulk' }] };
     },
   },
   {

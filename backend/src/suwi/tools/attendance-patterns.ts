@@ -7,7 +7,7 @@ import { attendanceRecords, offices, shiftTemplates, users } from '../../config/
 import { attendanceReport } from '../../services/attendance-report.service';
 import { listOutOfLocationForAdmin } from '../../services/attendance.service';
 import { placeLabel } from '../../services/geofence.service';
-import { defineTools, num, str, SuwiContext } from '../tools';
+import { defineTools, listTable, num, shortRange, str, SuwiContext, SuwiTable, viewLink } from '../tools';
 import { peopleWith } from '../toolCache';
 import { countReport, DEVICE_SYNC_NOTE } from './attendance';
 import { ACTIVE, addDays, isDate, rangeOf, weekdayOf } from './team';
@@ -75,7 +75,14 @@ defineTools(
       const missing = [...per.entries()].filter(([uid, c]) => inScope(uid) && c.missed >= minMissed).map(([uid, c]) => ({ ...who(uid), missedPunches: c.missed, days: c.missedDays, punchFormat: report.people[uid]?.punchFormat })).sort((a, b) => b.missedPunches - a.missedPunches);
       const away = [...far.entries()].filter(([uid]) => inScope(uid)).map(([uid, list]) => ({ ...who(uid), punches: list.length, days: list.slice(0, 8) })).sort((a, b) => b.punches - a.punches);
       const limit = num(i.limit, 25, 1, 200);
+      const range = viewLink('Attendance report', 'attendancereport', { from, to });
+      const tables = [
+        listTable(`On the Default only (${onDefaultOnly.length})`, onDefaultOnly.slice(0, 300), [['Who', (p) => p.name], ['Department', (p) => p.department || '—'], ['Manager', (p) => p.manager || '—']], { label: 'Shift templates', view: 'shifttypes' }),
+        listTable(`Missed ${minMissed}+ punches · ${shortRange(from, to)} (${missing.length})`, missing.slice(0, 300), [['Who', (p) => p.name], ['Department', (p) => p.department || '—'], ['Missed', (p) => p.missedPunches], ['Shift', (p) => p.shift]], range),
+        listTable(`Punches away from the office · ${shortRange(from, to)} (${away.length})`, away.slice(0, 300), [['Who', (p) => p.name], ['Department', (p) => p.department || '—'], ['Punches', (p) => p.punches], ['Shift', (p) => p.shift]], { label: 'OOL check-ins', view: 'oolcheckins' }),
+      ].filter((t): t is SuwiTable => Boolean(t));
       return {
+        ...(tables.length ? { tables } : {}),
         data: {
           from, to,
           onDefaultOnly: { count: onDefaultOnly.length, template: def?.name ?? 'the org policy', people: onDefaultOnly.slice(0, limit), note: 'These people were never assigned a template, so any change to the Default changes their rules too.' },
@@ -118,7 +125,11 @@ defineTools(
         groups.set(key, g);
       }
       const summary = [...groups.entries()].map(([group, g]) => ({ [by]: group, ...(g.managerUserId ? { managerUserId: g.managerUserId } : {}), people: g.people, flagged: g.missedPunches.length + g.mondayLates.length + g.farPunches.length, missedPunches: g.missedPunches, mondayLates: g.mondayLates, farPunches: g.farPunches })).sort((a, b) => b.flagged - a.flagged);
+      const patterns = listTable(`Patterns by ${by} · ${shortRange(from, to)}`, summary.filter((g) => g.flagged > 0).slice(0, 300), [
+        [by === 'manager' ? 'Manager' : 'Department', (g) => (g as Record<string, unknown>)[by]], ['People', (g) => g.people], ['Missed punches', (g) => g.missedPunches.length], ['Monday lates', (g) => g.mondayLates.length], ['Away from office', (g) => g.farPunches.length],
+      ], viewLink('Attendance report', 'attendancereport', { from, to, dept: by === 'department' && summary.length === 1 ? String((summary[0] as Record<string, unknown>)[by]) : undefined }));
       return {
+        ...(patterns ? { tables: [patterns] } : {}),
         data: {
           from, to, groupBy: by, peopleWithPunches: punched.size,
           ...(punched.size === 0 ? { noData: `Nobody has a punch between ${from} and ${to}, so there are no patterns to report. If punches come from a biometric device, check it has synced; other attendance tools will show the same.` } : {}),

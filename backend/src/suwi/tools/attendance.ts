@@ -3,7 +3,7 @@
 // Lates are also clustered by weekday, and every count comes with the days
 // behind it so an answer can link to them.
 import { attendanceReport, employeeCalendar } from '../../services/attendance-report.service';
-import { defineTools, inTeam, num, shortRange, str, SuwiLink, viewLink } from '../tools';
+import { defineTools, inTeam, listTable, num, shortRange, str, SuwiLink, SuwiTable, viewLink } from '../tools';
 import { addDays, rangeOf, weekdayOf } from './team';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -75,11 +75,19 @@ function dayLists(r: Awaited<ReturnType<typeof attendanceReport>>, date: string,
 export type DayCategory = 'onLeave' | 'absent' | 'late' | 'missedPunch' | 'notPunchedInYet';
 const DAY_TITLE: Record<DayCategory, string> = { onLeave: 'On leave', absent: 'Absent', late: 'Late', missedPunch: 'Missed a punch', notPunchedInYet: 'Not punched in yet' };
 
-/** One day's lists as the panel's tables, one per non-empty category (only `want`'s when given). */
-export function dayTables(day: ReturnType<typeof dayLists>, want?: DayCategory[]) {
+/** The company calendar's metric for each day list (CompanyCalendar.tsx); absent / not in yet have none. */
+const DAY_METRIC: Partial<Record<DayCategory, string>> = { onLeave: 'leave', late: 'late', missedPunch: 'missed' };
+/** Where one day's list is on the dashboard: the company calendar on that day (and metric), else the attendance report. */
+export function dayReport(date: string, c: DayCategory, dept?: string): SuwiLink {
+  const metric = DAY_METRIC[c];
+  return metric ? viewLink('Company calendar', 'companycalendar', { date, dept, status: metric }) : viewLink('Attendance report', 'attendancereport', { from: date, to: date, dept });
+}
+
+/** One day's lists as the panel's tables, one per non-empty category (only `want`'s when given), each with its page. */
+export function dayTables(day: ReturnType<typeof dayLists>, want?: DayCategory[], dept?: string) {
   const pick = (c: DayCategory) => !want || want.includes(c);
-  const out: { title: string; columns: string[]; rows: (string | number)[][] }[] = [];
-  const add = (c: DayCategory, columns: string[], rows: (string | number)[][]) => { if (pick(c) && rows.length) out.push({ title: `${DAY_TITLE[c]} · ${day.date} (${day.counts[c]})`, columns, rows }); };
+  const out: SuwiTable[] = [];
+  const add = (c: DayCategory, columns: string[], rows: (string | number)[][]) => { if (pick(c) && rows.length) out.push({ title: `${DAY_TITLE[c]} · ${day.date} (${day.counts[c]})`, columns, rows, report: dayReport(day.date, c, dept) }); };
   add('onLeave', ['Who', 'Leave', 'Part'], day.onLeave.map((p) => [p.name, `${p.type}${p.paid ? '' : ' (unpaid)'}`, p.part === 'half' ? 'Half day' : 'Full day']));
   add('absent', ['Who'], day.absent.map((p) => [p.name]));
   add('late', ['Who', 'Late by', 'In at'], day.late.map((p) => [p.name, `${p.minutes} min`, p.in ?? '']));
@@ -146,8 +154,15 @@ defineTools(
         const p = r.people[uid];
         return (!dep || (p?.department ?? '').toLowerCase().includes(dep)) && (!mgr || (p?.manager ?? '').toLowerCase().includes(mgr));
       }) : undefined;
+      const links = reportLinks(from, to, rows.map((x) => x.department), dep, want);
+      // The report's department filter, when the rows are all in the one department asked about.
+      const dept = (links[0].param ?? '').match(/(?:^|&)dept=([^&]*)/)?.[1];
+      const perPerson = oneDay && !filtered ? undefined : listTable(`Attendance · ${shortRange(from, to)} (${rows.length})`, rows.slice(0, 300), [
+        ['Who', (x) => x.name], ['Department', (x) => x.department || '—'], ['Late', (x) => x.late], ['Early exits', (x) => x.early], ['Missed punches', (x) => x.missed], ['Absent', (x) => x.absent],
+      ], viewLink('Attendance report', 'attendancereport', { from, to, dept: dept ? decodeURIComponent(dept) : undefined }));
+      const tables = [...(day ? dayTables(day, undefined, dept ? decodeURIComponent(dept) : undefined) : []), ...(perPerson ? [perPerson] : [])];
       return {
-        ...(day ? { tables: dayTables(day) } : {}),
+        ...(tables.length ? { tables } : {}),
         ...(to >= ctx.today ? { live: true } : {}),
         data: {
           from, to, peopleInReport: Object.keys(r.people).length, matching: rows.length,
@@ -158,7 +173,7 @@ defineTools(
           ...(oneDay && !filtered ? {} : { rows: rows.slice(0, limit) }),
           note: `Working days only; weekly offs and holidays follow each person's shift and location. Day lists hold up to 8 dates each.${to >= ctx.today ? ' Today is not over: someone with no punch yet today is counted as notPunchedInYet, not absent.' : ''} ${DEVICE_SYNC_NOTE}`,
         },
-        links: reportLinks(from, to, rows.map((x) => x.department), dep, want),
+        links,
       };
     },
   },

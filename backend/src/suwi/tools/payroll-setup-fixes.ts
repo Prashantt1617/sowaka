@@ -14,7 +14,7 @@ import { previewSalaryStructure, upsertSalaryStructure } from '../../services/sa
 import { getOrgSetup, updateOrgSetup } from '../../services/orgSetup.service';
 import { payrollPeriodRange } from '../../services/payroll-inputs.service';
 import { createReimbursementType, deleteReimbursementType, listReimbursementTypes, updateReimbursementType } from '../../services/reimbursement-type.service';
-import { defineTools, num, rupees, str, SuwiContext } from '../tools';
+import { defineTools, dmy, listTable, num, rupees, str, SuwiContext, viewLink } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { findPerson, norm } from './people';
 import { addMonths, isPeriod, monthLabel } from './payroll-common';
@@ -71,7 +71,7 @@ defineTools(
           people: rows.map((r) => ({ name: r.name, employeeId: r.employeeId, employeeType: r.employeeType, template: r.template, salary: r.status, annualCtcAsSaved: rupees(r.annualCtcPaise), thatIsAMonth: rupees(Math.round(r.annualCtcPaise / 12)), ifItWasMonthly: `${rupees(r.annualCtcPaise * 12)} a year` })),
           note: rows.length ? 'These may be monthly figures saved in the yearly box, or genuinely low pay. Confirm with HR, then prepare_fix_monthly_ctc for the ones to multiply by 12.' : 'No CTC looks like a monthly amount.',
         },
-        tables: rows.length ? [{ title: 'CTCs that look monthly', columns: ['Person', 'Template', 'Annual CTC saved', 'A month', '×12'], rows: rows.map((r) => [r.name, r.template ?? '—', rupees(r.annualCtcPaise), rupees(Math.round(r.annualCtcPaise / 12)), rupees(r.annualCtcPaise * 12)]) }] : undefined,
+        tables: rows.length ? [{ report: viewLink('Salary Templates', 'templates'), title: 'CTCs that look monthly', columns: ['Person', 'Template', 'Annual CTC saved', 'A month', '×12'], rows: rows.map((r) => [r.name, r.template ?? '—', rupees(r.annualCtcPaise), rupees(Math.round(r.annualCtcPaise / 12)), rupees(r.annualCtcPaise * 12)]) }] : undefined,
         links: [{ label: 'Open salary templates', view: 'templates' }],
       };
     },
@@ -159,7 +159,12 @@ defineTools(
       };
       const setup = await getOrgSetup(ctx.userId);
       const s = setup.paySchedule;
+      const own = rows.filter((r) => r.period !== DEFAULT_PAYROLL_PERIOD).sort((a, b) => a.period.localeCompare(b.period));
+      const table = listTable('Months with their own pay dates', own, [
+        ['Month', (r) => monthLabel(r.period)], ['From', (r) => dmy(r.from)], ['To', (r) => dmy(r.to)], ['Base days', (r) => r.baseDays ?? ''], ['Note', (r) => r.note ?? ''],
+      ], viewLink('Pay Schedule', 'payschedule'));
       return {
+        ...(table ? { tables: [table] } : {}),
         data: {
           cycle: !cycle ? 'The calendar month (1st to the last day): no pay cycle is set for this company.' : startDay === 1 ? 'The calendar month (1st to the last day).' : `The ${ordinal(startDay)} to the ${ordinal(startDay - 1)}: a month's run pays from the ${ordinal(startDay)} of the month before to the ${ordinal(startDay - 1)} of the month.`,
           current: await range(thisMonth), next: await range(addMonths(thisMonth, 1)),
@@ -239,7 +244,12 @@ defineTools(
     api: { method: 'GET', path: '/admin/reimbursement-types' },
     async run(ctx) {
       const types = await listReimbursementTypes(ctx.userId);
+      const table = listTable('Claim types', types, [
+        ['Type', (t) => t.name], ['Limit per claim', (t) => (t.maxLimit > 0 ? rupees(Math.round(t.maxLimit * 100)) : 'No limit')], ['Back-dated up to', (t) => `${t.backdateDays} days`],
+        ['Salary component', (t) => t.payHeadCode ?? '—'], ['On', (t) => t.active],
+      ], viewLink('Reimbursement Types', 'reimbursementtypes'));
       return {
+        ...(table ? { tables: [table] } : {}),
         data: {
           types: types.map((t) => ({ name: t.name, limitPerClaim: t.maxLimit > 0 ? rupees(Math.round(t.maxLimit * 100)) : 'no limit', backdateDays: t.backdateDays, billsForSalaryComponent: t.payHeadCode, on: t.active, description: t.description || undefined })),
           note: 'Limits are per claim. There is no per-day limit and no bill-required setting.',

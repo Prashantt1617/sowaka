@@ -121,7 +121,8 @@ defineTools({
           ? `HR sees all ${table.rows.length} rows in the table under your answer: do not list them. Suwi can't hand over a file yet: the ${link.label.replace(/^Open /, '')} button opens the page that downloads it.`
           : 'Nothing matches, so there is nothing to export.',
       },
-      ...(table.rows.length ? { tables: [table] } : {}),
+      // The table's "See all in …" is the page whose Export downloads it ("Open Employees (Export list)" → "Employees").
+      ...(table.rows.length ? { tables: [{ ...table, report: { ...link, label: link.label.replace(/^Open (the )?/, '').replace(/\s*\(.*\)$/, '') } }] } : {}),
       links: [link],
     };
   },

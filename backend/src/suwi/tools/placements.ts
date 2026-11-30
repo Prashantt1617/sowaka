@@ -6,7 +6,7 @@
 import { listPlacementsForAdmin, placementsOn, placementsSummary, updatePlacement } from '../../services/placements.service';
 import { PLACEMENT_STATUSES } from '../../models/placement.model';
 import { defineExecutor, propose } from '../proposals';
-import { defineTools, str, SuwiContext, ToolOutput } from '../tools';
+import { defineTools, str, SuwiContext, ToolOutput, viewLink } from '../tools';
 import { norm } from './people';
 
 const LINK = { label: 'Open Placements', view: 'placements' };
@@ -34,7 +34,7 @@ defineTools({
     const rows = list.map(rowOf);
     return {
       data: { clients: summary.clients, candidates: summary.customers, placements: summary.placements, shown: rows.length, list: rows.slice(0, 60), ...(rows.length > 60 ? { more: rows.length - 60 } : {}) },
-      tables: rows.length ? [{ title: 'Placements', columns: ['Candidate', 'Client', 'Position', 'Status', 'Interview', 'Joining'], rows: rows.slice(0, 200).map((r) => [r.candidate, r.client, r.position, r.status, r.interview ?? '—', r.joining ?? '—']) }] : undefined,
+      tables: rows.length ? [{ title: 'Placements', columns: ['Candidate', 'Client', 'Position', 'Status', 'Interview', 'Joining'], rows: rows.slice(0, 200).map((r) => [r.candidate, r.client, r.position, r.status, r.interview ?? '—', r.joining ?? '—']), report: viewLink('Placements', 'placements') }] : undefined,
       links: [LINK],
     };
   },

@@ -9,7 +9,7 @@ import { kpiTemplates, payslips, users } from '../../config/db';
 import { updateEmployeeDetailsForAdmin } from '../../services/admin.service';
 import { getCompanySettings, updateCompanySettings } from '../../services/company-settings.service';
 import { defineExecutor, propose } from '../proposals';
-import { defineTools, str, SuwiContext } from '../tools';
+import { defineTools, listTable, str, SuwiContext } from '../tools';
 import { Person, roster } from './people';
 
 type Kind = 'designation' | 'department';
@@ -190,7 +190,11 @@ defineTools(
         const keys = [...counts.keys()].map((n) => [n, keyOf(n)] as const);
         data.maybeRelated = keys.flatMap(([a, ka]) => keys.filter(([b, kb]) => a < b && ka !== kb && (ka.includes(kb) || kb.includes(ka))).map(([b]) => ({ a, b, peopleA: counts.get(a) ?? 0, peopleB: counts.get(b) ?? 0 }))).slice(0, 20);
       }
-      return { data, links: [{ label: kind === 'designation' ? 'Open designations' : 'Open departments', view: plural(kind) }] };
+      const page = { label: kind === 'designation' ? 'Designations' : 'Departments', view: plural(kind) };
+      const table = listTable(`${kind === 'designation' ? 'Designations' : 'Departments'} spelt more than one way (${groups.length})`, groups.slice(0, 300), [
+        ['Names in use', (g) => g.names.map((n) => `${n.name} (${n.people})`).join(', ')], ['People', (g) => g.people], ['Suggested', (g) => g.suggested], ['Why', (g) => g.reason],
+      ], page);
+      return { data, ...(table ? { tables: [table] } : {}), links: [{ label: kind === 'designation' ? 'Open designations' : 'Open departments', view: plural(kind) }] };
     },
   },
   {

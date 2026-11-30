@@ -50,7 +50,7 @@ defineTools({
         people, rows: rows.slice(0, num(i.limit, 25, 1, 300)),
         note: 'Used counts approved leave only (pending is not taken off). Monthly types show this month\'s figure.',
       },
-      tables: rows.length ? [{ title: `Leave balances ${year}`, columns: ['Who', 'Department', 'Type', 'Total', 'Used', 'Left'], rows: rows.slice(0, 300).map((r) => [r.name, r.department || '—', r.type, r.total, r.used, r.left]) }] : undefined,
+      tables: rows.length ? [{ title: `Leave balances ${year}`, columns: ['Who', 'Department', 'Type', 'Total', 'Used', 'Left'], rows: rows.slice(0, 300).map((r) => [r.name, r.department || '—', r.type, r.total, r.used, r.left]), report: { label: 'Leave balances', view: 'leavebalances', ...(new Set(rows.map((r) => r.userId)).size === 1 ? { param: `q=${encodeURIComponent(rows[0].name)}` } : {}) } }] : undefined,
       links: [{ label: 'Open leave balances', view: 'leavebalances' }],
     };
   },

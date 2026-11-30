@@ -230,13 +230,13 @@ export function SuwiPanel() {
               <div className="sm-col">
                 <div className={m.error ? 'sm-b err' : 'sm-b'}>
                   <Markdown text={m.answer.text} onPerson={(id) => s.openProfile(id)} />
-                  {(m.answer.tables ?? []).map((t) => <AnswerTable key={t.title} t={t} />)}
+                  {(m.answer.tables ?? []).map((t) => <AnswerTable key={t.title} t={t} onOpen={openLink} />)}
                   {m.answer.links.length > 0 && (
                     <div className="sora-acts">
                       {m.answer.links.map((l) => (l.file ? <FileDownload key={l.label} label={l.label} file={l.file} /> : <button key={l.label} type="button" onClick={() => openLink(l)} className="suwi-btn">{l.label} ›</button>))}
                     </div>
                   )}
-                  {!m.error && m.answer.id && <AnswerFeedback id={m.answer.id} />}
+                  {SHOW_FEEDBACK && !m.error && m.answer.id && <AnswerFeedback id={m.answer.id} />}
                   {m.answer.checked.length > 0 && (
                     <details className="sora-why">
                       <summary>What I checked</summary>
@@ -355,6 +355,10 @@ function FileDownload({ label, file }: { label: string; file: NonNullable<SuwiLi
   );
 }
 
+/** 👍 / 👎 under answers: off for now (30 Nov 2026, owner: "I don't want feedback from users for now"). Suwi still learns from
+ * its other signals (can't answers, failed lookups, rephrases, cancelled cards); set true to bring the buttons back. */
+const SHOW_FEEDBACK = false;
+
 const REASONS: { key: SuwiFeedbackReason; label: string }[] = [
   { key: 'wrong', label: 'Wrong' }, { key: 'incomplete', label: 'Incomplete' }, { key: 'too_long', label: 'Too long' }, { key: 'cant_do', label: "Couldn't do it" },
 ];
@@ -415,8 +419,8 @@ function BulkGuideCard({ area, onPick }: { area: SuwiBulkArea; onPick: (text: st
 }
 
 /** A bulk card's people: current and new value each, then who was left out and why. */
-/** A list from the data, under the answer: the first 8 rows, then all on request. */
-function AnswerTable({ t }: { t: SuwiTable }) {
+/** A list from the data, under the answer: the first 8 rows, then all on request, or the same list on its report page. */
+function AnswerTable({ t, onOpen }: { t: SuwiTable; onOpen: (l: SuwiLink) => void }) {
   const [all, setAll] = useState(false);
   const rows = all ? t.rows : t.rows.slice(0, 8);
   return (
@@ -429,6 +433,12 @@ function AnswerTable({ t }: { t: SuwiTable }) {
         </table>
       </div>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        {/* Owner's note (30 Nov 2026): "show the answer in tables and give an option to see more on the report". */}
+        {t.report && (t.report.view || t.report.userId) && (
+          <button type="button" className="suwi-whyb" onClick={() => onOpen(t.report!)}>
+            {t.rows.length > 8 && !all ? `${t.rows.length - 8} more · ` : ''}See all in {t.report.label.replace(/^(See (all )?in|Open)\s+/i, '')} →
+          </button>
+        )}
         {t.rows.length > 8 && <button type="button" className="suwi-whyb" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${t.rows.length}`}</button>}
         {/* Every table Suwi shows downloads as it is (24 Nov 2026: "Export November attendance" gives the file). */}
         <button type="button" className="suwi-whyb" onClick={() => downloadCsv(`${t.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'suwi-table'}.csv`, t.columns.map((c, j) => ({ header: c, value: (r: (string | number)[]) => r[j] ?? '' })), t.rows)}>Download CSV</button>

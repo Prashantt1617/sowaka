@@ -9,7 +9,7 @@ import { employeeCalendar } from '../../services/attendance-report.service';
 import { epfCeilingForPeriod } from '../../shared/payroll/statutory-config';
 import { statutoryConfigForPeriod } from '../../services/payrollConfig.service';
 import { notFbpBillFilter } from '../../services/reimbursementBills.service';
-import { defineTools, rupees, str, SuwiContext, viewLink } from '../tools';
+import { defineTools, listTable, rupees, str, SuwiContext, viewLink } from '../tools';
 import { allRuns, bestByPeriod, daysInMonth, delta, lastDayOf, monthLabel, pct, showLines, slipLines, slipsOfRun, STATUS_LABEL, StoredRun, StoredSlip, taxSource } from './payroll-common';
 import { payslips } from '../../config/db';
 import { arrearsItemText, employedDaysOf, lossOfPayDaysOf, lossOfPayPaiseOf, notEmployedDaysOf, notEmployedPaiseOf, notEmployedWords, salarySplitText } from '../../services/payslipDays';
@@ -172,8 +172,8 @@ defineTools(
     async run(ctx, i) {
       const { person, candidates } = await personFor(ctx, str(i.userId), str(i.name));
       if (!person) {
-        if (candidates.length) return { data: { found: false, ambiguous: true, candidates, note: 'Several people match: ask which one (or call again with their userId).' } };
-        return { data: { found: false, note: str(i.userId) || str(i.name) ? 'No one by that name or id in this company.' : 'Say whose payslip: a name or userId.' } };
+        if (candidates.length) return { data: { found: false, ambiguous: true, candidates, note: 'Several people match: ask which one (or call again with their userId).' }, links: [viewLink('Open employees', 'employees', { q: str(i.name) })] };
+        return { data: { found: false, note: str(i.userId) || str(i.name) ? 'No one by that name or id in this company.' : 'Say whose payslip: a name or userId.' }, links: [{ label: 'Open payroll runs', view: 'payruns' }] };
       }
       const userId = person.userId;
       const runs = bestByPeriod(await allRuns(ctx.org));
@@ -378,9 +378,14 @@ defineTools(
       const pending = waiting.filter((c) => c.status === 'pending');
       const approvedNotOnRun = waiting.filter((c) => c.status === 'approved' && !onRuns.has((c as { _id?: ObjectId })._id?.toHexString() ?? ''));
       const paise = (list: typeof waiting) => list.reduce((t, c) => t + Math.round((c.amount ?? 0) * 100), 0);
+      const table = prev ? listTable(`What moved payroll cost, ${monthLabel(month)} against ${monthLabel(prev.period)}`, causes, [
+        ['Cause', (c) => c.cause], ['Cost change', (c) => c.costChange], ['Net pay change', (c) => c.netPayChange], ['People', (c) => list.find((x) => x.cause === c.cause)?.people.length ?? c.people.length],
+      ], viewLink('Payroll Reports', 'payrollreports')) : undefined;
 
       return {
+        ...(table ? { tables: [table] } : {}),
         data: {
+          ...(table ? { shownToHr: 'HR sees each cause with its cost and net pay change in the table under your answer: explain the biggest ones in a sentence or two, and do not list every cause again.' } : {}),
           month: monthLabel(month), runStatus: STATUS_LABEL[run.status] ?? run.status,
           previousMonth: prev ? monthLabel(prev.period) : null, previousRunStatus: prev ? STATUS_LABEL[prev.status] ?? prev.status : null,
           thisMonth: show(T),

@@ -10,7 +10,7 @@ import { peopleTasks } from '../../services/peopleTasks.service';
 import { notFbpBillFilter } from '../../services/reimbursementBills.service';
 import { statutorySettingsFor } from '../../services/statutorySettings.service';
 import { tdsConfigsFor } from '../../services/tds.service';
-import { defineTools, rupees, viewLink } from '../tools';
+import { defineTools, listTable, rupees, viewLink } from '../tools';
 import { allRuns, bestByPeriod, daysInMonth, delta, fyOfPeriod, lastDayOf, monthLabel, pct, slipLines, slipsOfRun, STATUS_LABEL, taxSource } from './payroll-common';
 
 type Item = { person?: { userId: string; name: string }; what: string; numbers?: string; fix?: string };
@@ -154,8 +154,15 @@ defineTools({
     const t = open.totals;
     const prevRun = prevPeriod ? best.get(prevPeriod)! : undefined;
     const net = (x: typeof t) => x.netPaise + x.reimbursementsPaise;
+    const runLink = viewLink(`Open the ${monthLabel(period)} run`, 'payruns', { month: period });
+    const checks = [...blockers.map((b) => ({ kind: 'Blocker', ...b })), ...flags.map((f) => ({ kind: 'Flag', ...f }))];
+    const table = listTable(`${monthLabel(period)} run: blockers and flags`, checks, [
+      ['Kind', (c) => c.kind], ['Person', (c) => c.person?.name ?? '—'], ['What', (c) => c.what], ['Numbers', (c) => c.numbers ?? ''], ['Fix', (c) => c.fix ?? ''],
+    ], { ...runLink, label: 'Payroll Runs' });
     return {
+      ...(table ? { tables: [table] } : {}),
       data: {
+        ...(table ? { shownToHr: `HR sees every blocker and flag in the table under your answer: give the counts and the ones that matter most, and do not list them all again.` } : {}),
         currentRun: { period, month: monthLabel(period), status: STATUS_LABEL[open.status] ?? open.status, people: open.employeeCount, gross: rupees(t.grossPaise), deductions: rupees(t.employeeDeductionsPaise), netPay: rupees(net(t)), reimbursements: rupees(t.reimbursementsPaise), lastCalculated: open.updatedAt.toISOString().slice(0, 10) },
         comparedWith: prevRun ? { month: monthLabel(prevRun.period), status: STATUS_LABEL[prevRun.status], people: prevSlips.length, netPay: rupees(net(prevRun.totals)), netPayChange: delta(net(t) - net(prevRun.totals)) } : null,
         ready: blockers.length ? 'Blocked' : flags.length ? 'No blockers; check the flags, then submit' : 'No blockers or flags',

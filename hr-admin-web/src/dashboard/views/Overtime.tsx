@@ -12,6 +12,8 @@ import type { LoadState } from '../ui';
 import { PersonAvatar } from '../PersonAvatar';
 import { btn, btnClass, cellName, cellSub, TH, toolbar, TR } from '../ds';
 import { IconDownload } from '../icons';
+import { linkFit, OT_FIELDS } from '../linkFilters';
+import { LinkFilterChips } from './LinkFilterChips';
 import { chartDaysOf, dayLabel, daysSince, PENDING_ROW, periodRange, plural, SLOW_DAYS, stepRange, todayISO } from './leaveDays';
 import { DayBars, NeedsActionShell, PendingChip, PeriodStepper, StatTile, Swatch, Waiting } from './leaveParts';
 import type { PeriodUnit } from './leaveParts';
@@ -106,10 +108,12 @@ export function Overtime() {
   // By the day the overtime was worked.
   // Search and department (every filter but Status and Given as, which the tiles pick): the tiles,
   // the chart, the status counts and the list all read this same set, so the numbers follow the filters.
+  // A Suwi link's own filters (a manager's team, any field) count as base filters too.
+  const fitsLink = useMemo(() => linkFit(s.linkFilters, 'overtime', OT_FIELDS, s.teamIds, (r) => r.submitterId), [s.linkFilters, s.teamIds]);
   const inPeriod = useMemo(() => {
     const q = s.otSearch.trim().toLowerCase();
-    return s.ots.filter((r) => inDateRange(r.refISO, range.from, range.to) && (!q || r.name.toLowerCase().includes(q)) && (dept === 'all' || r.team === dept));
-  }, [s.ots, range.from, range.to, s.otSearch, dept]);
+    return s.ots.filter((r) => inDateRange(r.refISO, range.from, range.to) && (!q || r.name.toLowerCase().includes(q)) && (dept === 'all' || r.team === dept) && fitsLink(r));
+  }, [s.ots, range.from, range.to, s.otSearch, dept, fitsLink]);
 
   const chartDays = chartDaysOf(range);
   const totals = useMemo(() => {
@@ -212,6 +216,7 @@ export function Overtime() {
               <div style={{ flex: 1, minWidth: 240, display: 'flex' }}>
                 <SearchInput value={s.otSearch} onChange={s.setOtSearch} placeholder="Search by employee…" width="100%" />
               </div>
+              <LinkFilterChips view="overtime" fields={OT_FIELDS} />
               <FiltersButton open={filters.open} active={filters.active} onClick={filters.toggle} />
               <button onClick={exportRows} disabled={rows.length === 0} className={btnClass()} style={btn()}>
                 <IconDownload stroke="currentColor" /> Export

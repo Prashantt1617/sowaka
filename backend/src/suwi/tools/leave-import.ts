@@ -58,7 +58,7 @@ defineTools(
       const { file, rows } = sheetRows(ctx);
       const plan = (await planLeaveImport(ctx.userId, { rows, mapping: mappingOf(i.mapping), year: i.year === undefined ? undefined : num(i.year, Number(ctx.today.slice(0, 4)), 2000, 2100) })).plan;
       const skip = new Set(rowsOf(i.skipRows));
-      return { data: { file, ...facts(plan, skip) }, tables: plan.changes.length ? [changeTable(plan, skip)] : undefined, links: [{ label: 'Open leave balances', view: 'leavebalances' }] };
+      return { data: { file, ...facts(plan, skip) }, tables: plan.changes.length ? [{ ...changeTable(plan, skip), report: { label: 'Leave balances', view: 'leavebalances' } }] : undefined, links: [{ label: 'Open leave balances', view: 'leavebalances' }] };
     },
   },
   {

@@ -8,13 +8,17 @@ import { Card, DateRange, EmptyRow, ListPending, LoadingFigure, PageActions, Pil
 import { PersonAvatar } from '../PersonAvatar';
 import { btn, btnClass, cellName, cellSub, iconBtn, TH, toolbar, TR } from '../ds';
 import { IconCheck, IconDownload, IconEye, IconFile, IconX } from '../icons';
+import { linkFit, RB_FIELDS } from '../linkFilters';
+import { LinkFilterChips } from './LinkFilterChips';
 
 const COLS = '1.5fr 1fr 1fr 1fr 1fr 1.5fr 1.2fr 1fr 1.1fr';
 
 export function Reimbursements() {
   const s = useStore();
   const st = s.listState('claims');
-  const ranged = s.rbs.filter((r) => inDateRange(r.refISO, s.rbFrom, s.rbTo));
+  // A Suwi link's own filters (a manager's team, any field) narrow the base set, so the totals follow.
+  const fitsLink = linkFit(s.linkFilters, 'reimbursements', RB_FIELDS, s.teamIds, (r) => r.submitterId);
+  const ranged = s.rbs.filter((r) => inDateRange(r.refISO, s.rbFrom, s.rbTo) && fitsLink(r));
   const rtot = ranged.reduce((a, r) => a + r.amountN, 0);
   const rpend = ranged.filter((r) => r.status === 'Pending').reduce((a, r) => a + r.amountN, 0);
   const summary = {
@@ -80,6 +84,7 @@ export function Reimbursements() {
         <div style={{ flex: 1, minWidth: 262, display: 'flex' }}>
           <SearchInput value={s.rbSearch} onChange={s.setRbSearch} placeholder="Search by employee…" width="100%" />
         </div>
+        <LinkFilterChips view="reimbursements" fields={RB_FIELDS} />
         <SelectBox value={s.rbType} onChange={s.setRbType}>
           <option value="all">All types</option>
           <option value="Travel">Travel</option>

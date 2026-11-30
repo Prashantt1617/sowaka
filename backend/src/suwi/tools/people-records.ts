@@ -8,7 +8,7 @@ import { listEmployeeActivity } from '../../services/employee-activity.service';
 import { importTemplate } from '../../services/employeeImport.service';
 import { assignManager, removeManager } from '../../services/reporting.service';
 import { defineExecutor, propose } from '../proposals';
-import { defineTools, num, str } from '../tools';
+import { defineTools, dmy, num, str } from '../tools';
 import { waitingOn } from './manager';
 import { findPerson, roster, teamOf } from './people';
 
@@ -77,6 +77,7 @@ defineTools({
       data: max === null
         ? { limit: 'none', used, note: 'This company has no account limit.' }
         : { limit: max, used, left: Math.max(0, max - used), full: used >= max, ...(used >= max ? { note: 'The limit is reached: adding someone needs Sowaka to raise it, or an account freed (someone who left).' } : {}) },
+      links: [{ label: 'Open employees', view: 'employees' }],
     };
   },
 });
@@ -96,7 +97,7 @@ defineTools({
     const cols = t.accepted.filter((c) => ctx.payroll || !PAY.test(c.hint));
     return {
       data: { columns: cols.map((c) => ({ header: c.header, alsoAccepted: c.aliases.slice(0, 4), needs: c.hint || null })), rowsInTemplate: t.rows.length, note: 'The downloadable template on Import employees comes filled with everyone\'s current details; change cells and upload it back.' },
-      tables: [{ title: 'Import columns', columns: ['Column', 'Also accepted', 'Notes'], rows: cols.map((c) => [c.header, c.aliases.slice(0, 3).join(', ') || '—', c.hint || '—']) }],
+      tables: [{ title: 'Import columns', columns: ['Column', 'Also accepted', 'Notes'], rows: cols.map((c) => [c.header, c.aliases.slice(0, 3).join(', ') || '—', c.hint || '—']), report: { label: 'Import employees', view: 'employeeimport' } }],
       links: [{ label: 'Open Import employees', view: 'employeeimport' }],
     };
   },
@@ -128,7 +129,7 @@ defineTools({
       }));
     return {
       data: { name: person.name, activity: rows, more, ...(more && rows.length ? { olderThan: rows[rows.length - 1].id } : {}) },
-      tables: rows.length ? [{ title: `${person.name}: activity`, columns: ['When (UTC)', 'By', 'What', 'Change'], rows: rows.map((r) => [r.on, `${r.by ?? '—'}${r.via !== 'dashboard' ? ` (${r.via})` : ''}`, r.what, r.changes.map((c) => ('change' in c ? `${c.field}: ${c.change}` : `${c.field}: ${c.from} → ${c.to}`)).join('; ') || '—']) }] : undefined,
+      tables: rows.length ? [{ title: `${person.name}: activity`, columns: ['When (UTC)', 'By', 'What', 'Change'], rows: rows.map((r) => [r.on, `${r.by ?? '—'}${r.via !== 'dashboard' ? ` (${r.via})` : ''}`, r.what, r.changes.map((c) => ('change' in c ? `${c.field}: ${c.change}` : `${c.field}: ${c.from} → ${c.to}`)).join('; ') || '—']), report: { label: `${person.name.split(' ')[0]}'s activity`, userId: person.userId, tab: 'activity' } }] : undefined,
       links: [profileLink(person, 'activity')],
     };
   },
@@ -154,7 +155,7 @@ defineTools({
     const docs = await docsOf(ctx.userId, person.userId, seesCandidateDocuments(ctx.user));
     return {
       data: { name: person.name, count: docs.length, documents: docs },
-      tables: docs.length ? [{ title: `${person.name}: documents`, columns: ['Document', 'Type', 'Uploaded', 'From'], rows: docs.map((d) => [d.name, d.type ?? '—', d.uploaded ?? '—', d.source]) }] : undefined,
+      tables: docs.length ? [{ title: `${person.name}: documents`, columns: ['Document', 'Type', 'Uploaded', 'From'], rows: docs.map((d) => [d.name, d.type ?? '—', dmy(d.uploaded) || d.uploaded || '—', d.source]), report: { label: `${person.name.split(' ')[0]}'s profile`, userId: person.userId, tab: 'profile' } }] : undefined,
       links: [profileLink(person, 'profile')],
     };
   },

@@ -169,7 +169,7 @@ defineTools(
     async run(ctx, i) {
       const person = await findPerson(ctx, i.person ?? i.userId);
       const m = await material(ctx, person, i.period);
-      if (!m.assigned.length) return { data: { drafted: false, person: person.name, cycle: cycleName(m.period), message: `No KPI parameters are assigned to ${person.name} for the ${cycleName(m.period)} cycle, so no review can be given yet. HR assigns them under KPI › Bulk assign or with prepare_assign_kpi_template.` } };
+      if (!m.assigned.length) return { data: { drafted: false, person: person.name, cycle: cycleName(m.period), message: `No KPI parameters are assigned to ${person.name} for the ${cycleName(m.period)} cycle, so no review can be given yet. HR assigns them under KPI › Bulk assign or with prepare_assign_kpi_template.` }, links: [{ label: 'Open KPI bulk assign', view: 'kpibulk' }] };
       const d = await modelDraft(person, factDraft(person, m.assigned, m.facts), m.facts);
       return {
         data: {

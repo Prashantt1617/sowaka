@@ -12,7 +12,7 @@ import { typesForOrg } from '../../services/reimbursement-type.service';
 import { billCategories, billsByComponent, reimbursementsPaidBefore } from '../../services/reimbursementBills.service';
 import { tdsConfigsFor } from '../../services/tds.service';
 import { fyOf, roundToTenRupees, taxOnIncome } from '../../shared/payroll/tds';
-import { defineTools, monthOf, num, rupees, str, SuwiContext, viewLink } from '../tools';
+import { defineTools, dmy, listTable, monthOf, num, rupees, str, SuwiContext, SuwiTable, viewLink } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { BillRead, billTags, readBill, readClaimIds, receiptHash, sameBillElsewhere } from './bills';
 
@@ -156,8 +156,16 @@ defineTools(
       const clean = rows.filter((r) => !r.checks.length);
       const check = rows.filter((r) => r.checks.length);
       const sum = (xs: CheckedClaim[]) => xs.reduce((s, r) => s + r.amount, 0);
+      const report = viewLink('Reimbursements', 'reimbursements', { status: 'Pending' });
+      const claimCols: [string, (c: CheckedClaim) => unknown][] = [['Employee', (c) => c.name], ['Type', (c) => title(c.type)], ['Amount', (c) => inr(c.amount)], ['Expense date', (c) => dmy(c.expenseDate)], ['Days waiting', (c) => c.daysWaiting]];
+      const tables = [
+        listTable('Pending claims that need a look', check, [...claimCols, ['Why', (c) => c.checks.join('; ')]], report),
+        listTable('Pending claims that look clean', clean, claimCols, report),
+      ].filter((t): t is SuwiTable => Boolean(t));
       return {
+        ...(tables.length ? { tables } : {}),
         data: {
+          ...(tables.length ? { shownToHr: 'HR sees every claim in the tables under your answer: give the counts, totals and anything notable, and do not list the claims.' } : {}),
           pending: rows.length, totalAmount: sum(rows),
           clean: { count: clean.length, amount: sum(clean), claims: clean.slice(0, limit) },
           needsALook: { count: check.length, amount: sum(check), claims: check.slice(0, limit) },
@@ -201,8 +209,15 @@ defineTools(
       const rows = [...per.values()].sort((a, b) => (b.approved.amount + b.paid.amount + b.pending.amount) - (a.approved.amount + a.paid.amount + a.pending.amount));
       const tot = (k: 'approved' | 'paid' | 'pending' | 'declined') => rows.reduce((s, r) => s + r[k].amount, 0);
       const types = await typesForOrg(ctx.org);
+      const reportLink = uid && rows[0] ? viewLink('Reimbursements', 'reimbursements', { q: rows[0].name, status: 'all' }) : viewLink('Reimbursements', 'reimbursements');
+      const table = rows.length > 1 ? listTable('Claims per person', rows, [
+        ['Employee', (r) => r.name], ['Department', (r) => r.department], ['Approved', (r) => inr(r.approved.amount)],
+        ['Paid', (r) => inr(r.paid.amount)], ['Pending', (r) => inr(r.pending.amount)], ['Declined', (r) => inr(r.declined.amount)],
+      ], reportLink) : undefined;
       return {
+        ...(table ? { tables: [table] } : {}),
         data: {
+          ...(table ? { shownToHr: `HR sees all ${rows.length} people in the table under your answer: give the totals and anything notable, and do not list the people.` } : {}),
           period: period === 'month' ? month : period === 'fy' ? `FY ${fyOf(month).fy}` : 'all time', people: rows.length, claims: all.length,
           totals: { approved: tot('approved'), paid: tot('paid'), pending: tot('pending'), declined: tot('declined') },
           limits: types.filter((t) => t.active).map((t) => ({ type: t.name, perClaim: t.maxLimit || null, backdateDays: t.backdateDays ?? 30, salaryComponent: t.payHeadCode ?? null })),

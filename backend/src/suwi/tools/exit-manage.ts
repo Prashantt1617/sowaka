@@ -9,7 +9,7 @@ import { EXIT_INTERVIEW_REASONS } from '../../models/user.model';
 import { closeCase, endAccessNow, exitDetail, listExits, saveInterview, setClearance, withdrawExit } from '../../services/exit.service';
 import { lifecycleEnabled } from '../../services/lifecycle/emails';
 import { defineExecutor, propose } from '../proposals';
-import { defineTools, str, SuwiContext } from '../tools';
+import { defineTools, dmy, str, SuwiContext } from '../tools';
 import { norm } from './people';
 import { niceDate } from './team';
 
@@ -65,7 +65,7 @@ defineTools({
         absconding: e.kind === 'absconded' ? { caseOpen: e.caseOpen, closedAt: e.caseClosedAt?.slice(0, 10) ?? null } : undefined,
         settlement: settlement ? (ctx.payroll ? { status: e.settlement?.status ?? null, payable: e.settlement ? `₹${Math.round(e.settlement.payablePaise / 100).toLocaleString('en-IN')}` : null } : { status: e.settlement?.status ?? null }) : 'not started',
       },
-      tables: [{ title: `${e.name}'s clearance`, columns: ['Item', 'Team', 'Done', 'By'], rows: e.clearance.map((c) => [c.label, c.team ?? '—', c.done ? `Yes${c.doneAt ? `, ${c.doneAt.slice(0, 10)}` : ''}` : 'No', c.doneByName || '—']) }],
+      tables: [{ title: `${e.name}'s clearance`, columns: ['Item', 'Team', 'Done', 'By'], rows: e.clearance.map((c) => [c.label, c.team ?? '—', c.done ? `Yes${c.doneAt ? `, ${dmy(c.doneAt)}` : ''}` : 'No', c.doneByName || '—']), report: profile(e) }],
       links: [profile(e)],
     };
   },

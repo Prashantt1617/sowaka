@@ -5,7 +5,7 @@
 // media, the whole editor) stays in the editor; single steps change with prepare_lifecycle_template.
 import { templateDesign } from '../../services/lifecycle/design';
 import { listTemplates } from '../../services/lifecycle/templates';
-import { defineTools, str } from '../tools';
+import { defineTools, listTable, str } from '../tools';
 import { lifecycleOff } from './lifecycle-common';
 import { norm } from './people';
 
@@ -33,7 +33,10 @@ defineTools({
     for (const k of d.tasks) add(k.stage, `Task: ${k.title}`);
     for (const c of d.checkins) add(c.stage, `Check-in: ${c.title} (${c.questions.length} question${c.questions.length === 1 ? '' : 's'})`);
     for (const k of d.team.tasks) add(k.stage, `${String(k.role).toUpperCase()}: ${k.title}${k.everyMonth ? ', every month' : ''}`);
+    const link = { label: 'Open Templates', view: 'lifecycle_templates' };
+    const table = listTable(`${d.name}: by stage`, Object.entries(byStage).flatMap(([s, lines]) => lines.map((line) => ({ s, line }))), [['Stage', (x) => x.s], ['What', (x) => x.line]], link);
     return {
+      ...(table ? { tables: [table] } : {}),
       data: {
         template: d.name, default: d.isDefault, updated: d.updatedAt?.slice(0, 10) ?? null, byStage,
         videos: d.watch.map((w) => (w as { title?: string }).title ?? 'video'), trainings: d.trainings.map((w) => (w as { title?: string }).title ?? 'training'), trainingsCalled: d.labels.trainings,

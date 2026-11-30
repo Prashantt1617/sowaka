@@ -10,7 +10,7 @@ import { connectPosts, gameScores } from '../../config/db';
 import { listCompanyHolidays } from '../../services/holiday.service';
 import { defaultTemplateFor, getOrgShiftPolicy, isWeekOffDay, mergeTemplatePolicy } from '../../services/shift.service';
 import { pointEvents } from '../../services/points-ledger.service';
-import { defineTools, monthOf, str, SuwiContext } from '../tools';
+import { defineTools, dmy, listTable, monthOf, str, SuwiContext, viewLink } from '../tools';
 import { activeRoster, addDays, DraftPost, draftPost, istDate, istWeekday, lastDates, MIN_GROUP, monthName, nextMonth, officeOf, proposePosts, RosterPerson } from './connect';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -131,9 +131,11 @@ defineTools(
     api: { method: 'GET', path: '/admin/games' },
     async run(ctx, i) {
       const plan = await buildPlan(ctx, monthOf(i.month, ctx.today), str(i.office));
+      const table = listTable(`Suggested plan · ${plan.month}`, plan.offices.flatMap((o) => o.suggestions.map((x) => ({ ...x, office: o.office }))), [['Date', (x) => dmy(x.date)], ['Office', (x) => x.office], ['What', (x) => x.what], ['Kind', (x) => x.kind.replace(/_/g, ' ')]], viewLink('Engagement plan', 'engagementplan'));
       return {
-        data: { ...plan, note: 'Suggestions, not decisions. Offices are the people\'s work location on their profile. Connect cannot schedule a post for later: event posts announce a future date and go up when confirmed; Relay and Secret Squad sessions are set up by hand on their pages.' },
-        links: [{ label: 'Open the feed', view: 'feed' }, { label: 'Open games', view: 'games' }, { label: 'Open holiday bank', view: 'holidaybank' }],
+        ...(table ? { tables: [table] } : {}),
+        data: { ...plan, ...(table ? { shownToHr: 'HR sees every suggestion (date, office, what) in the table under your answer: give the reasons and anything notable, do not list them again.' } : {}), note: 'Suggestions, not decisions. Offices are the people\'s work location on their profile. Connect cannot schedule a post for later: event posts announce a future date and go up when confirmed; Relay and Secret Squad sessions are set up by hand on their pages.' },
+        links: [{ label: 'Open the engagement plan', view: 'engagementplan' }, { label: 'Open the feed', view: 'feed' }, { label: 'Open games', view: 'games' }, { label: 'Open holiday bank', view: 'holidaybank' }],
       };
     },
   },

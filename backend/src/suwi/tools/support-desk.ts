@@ -7,12 +7,12 @@
 import { users } from '../../config/db';
 import { assignTicket, editTopics, getStaffTicket, listAssignees, listStaffTickets, listTopics, postStaffMessage, resolveTicket, sendBackTicket, supportMe } from '../../services/support.service';
 import { defineExecutor, propose } from '../proposals';
-import { defineTools, str, SuwiContext, ToolOutput } from '../tools';
+import { defineTools, dmy, str, SuwiContext, ToolOutput, viewLink } from '../tools';
 import { norm } from './people';
 
 const SUPPORT_LINK = { label: 'Open Support', view: 'support' };
 const STATUS_LABEL: Record<string, string> = { open: 'New (nobody has it)', assigned: 'Assigned', resolved: 'Resolved' };
-const NO_ROLE: ToolOutput = { data: { available: false, message: 'The Support desk needs a Support role (head or staff), given in People › Accesses. You do not have one, so there are no tickets to show or answer.' } };
+const NO_ROLE: ToolOutput = { data: { available: false, message: 'The Support desk needs a Support role (head or staff), given in People › Accesses. You do not have one, so there are no tickets to show or answer.' }, links: [{ label: 'Open Accesses', view: 'usersroles' }] };
 
 type Actor = Parameters<typeof supportMe>[0];
 const roleOf = (ctx: SuwiContext) => supportMe(ctx.user as Actor).role;
@@ -58,7 +58,7 @@ defineTools({
   api: { method: 'GET', path: '/admin/support/me' },
   async run(ctx) {
     const me = supportMe(ctx.user as Actor);
-    return { data: { role: me.role ?? 'none', canEditTicketTypes: me.canEditTopics, ...(me.role ? {} : { note: 'A Support role is given in People › Accesses.' }) }, ...(me.role ? { links: [SUPPORT_LINK] } : {}) };
+    return { data: { role: me.role ?? 'none', canEditTicketTypes: me.canEditTopics, ...(me.role ? {} : { note: 'A Support role is given in People › Accesses.' }) }, links: [me.role ? SUPPORT_LINK : { label: 'Open Accesses', view: 'usersroles' }] };
   },
 });
 
@@ -75,12 +75,12 @@ defineTools({
     const role = roleOf(ctx);
     if (!role) return NO_ROLE;
     const view = str(i.view) || (role === 'head' ? 'new' : 'mine');
-    if (role !== 'head' && view !== 'mine') return { data: { message: 'Support staff see only the tickets on their own desk (view mine).' } };
+    if (role !== 'head' && view !== 'mine') return { data: { message: 'Support staff see only the tickets on their own desk (view mine).' }, links: [SUPPORT_LINK] };
     const { tickets, counts } = await listStaffTickets(ctx.user as Actor, view);
     const rows = tickets.map(rowOf);
     return {
       data: { view, role, counts: role === 'head' ? counts : { mine: counts.mine }, tickets: rows.slice(0, 50), ...(rows.length > 50 ? { more: rows.length - 50 } : {}) },
-      tables: rows.length ? [{ title: `Support tickets · ${view}`, columns: ['Ticket', 'From', 'Topic', 'Status', 'With', 'Last message'], rows: rows.map((r) => [r.ticket, r.from, r.topic, r.status, r.with ?? '—', r.lastMessage]) }] : undefined,
+      tables: rows.length ? [{ title: `Support tickets · ${view}`, columns: ['Ticket', 'From', 'Topic', 'Status', 'With', 'Last message'], rows: rows.map((r) => [r.ticket, r.from, r.topic, r.status, r.with ?? '—', dmy(r.lastMessage)]), report: viewLink('Support tickets', 'support') }] : undefined,
       links: [SUPPORT_LINK],
     };
   },

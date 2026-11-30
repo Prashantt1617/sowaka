@@ -108,7 +108,7 @@ defineTools(
       const [existing, settings] = await Promise.all([overlaps(ctx, key, title, body), settingsNeeded(ctx, `${title}\n${body}`)]);
       return {
         data: { draft: { key, title, summary, body }, existingPolicies: existing, settingsNeeded: settings, note: 'Compare the draft with existingPolicies for contradictions (different numbers for the same thing) and say so plainly. The settings are suggestions: name them, do not change them here.' },
-        links: [],
+        links: [{ label: 'Open policies', view: 'policies' }],
       };
     },
   },

@@ -8,7 +8,9 @@
 //    company (updateFaceIdSettingsForAdmin, PATCH /admin/face-id/settings). Strictness (the match and screen
 //    thresholds) is a server setting, not the page's, so Suwi says so. Undo switches it back.
 import { faceIdOverviewForAdmin, listFaceChecksForAdmin, resetFaceIdForAdmin, updateFaceIdSettingsForAdmin } from '../../services/face-id.service';
-import { defineTools, num, str } from '../tools';
+import { defineTools, num, str, SuwiLink } from '../tools';
+
+const FACE_PAGE: SuwiLink = { label: 'Face check', view: 'faceid' };
 import { defineExecutor, propose } from '../proposals';
 import { findPerson } from './people';
 import { isDate } from './team';
@@ -38,8 +40,8 @@ defineTools(
           note: 'Times are UTC as the log keeps them. A reset is not a failure.',
         },
         tables: [
-          ...(i.failedOnly !== true && notSetUp.length ? [{ title: 'Face check not set up', columns: ['Who', 'Department'], rows: notSetUp.slice(0, 300).map((p) => [p.name, p.department ?? '—']) }] : []),
-          ...(i.notSetUp !== true && failed.length ? [{ title: 'Failed face checks', columns: ['Who', 'When', 'Check', 'Why'], rows: failed.slice(0, 300).map((c) => [c.name, c.at, c.kind, c.reason]) }] : []),
+          ...(i.failedOnly !== true && notSetUp.length ? [{ title: 'Face check not set up', columns: ['Who', 'Department'], rows: notSetUp.slice(0, 300).map((p) => [p.name, p.department ?? '—']), report: FACE_PAGE }] : []),
+          ...(i.notSetUp !== true && failed.length ? [{ title: 'Failed face checks', columns: ['Who', 'When', 'Check', 'Why'], rows: failed.slice(0, 300).map((c) => [c.name, c.at, c.kind, c.reason]), report: FACE_PAGE }] : []),
         ],
         links: [{ label: 'Open face check', view: 'faceid' }],
       };
