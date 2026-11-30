@@ -94,7 +94,7 @@ defineTools(
     name: 'contests',
     area: 'connect',
     label: (i) => (i.contest ? `Contest: ${i.contest}` : 'Contests'),
-    description: 'Connect contests (Most Likely, Best Photo, Caption This), newest first: each one\'s status (live or closed), when it closes, entries, votes, people taking part and the leader so far; and who took part in the last 30 days. With contest (an id or words from its title/task), that one contest\'s results: ranked entries, nominations, who has not taken part yet, and taking part by department and office. Use for "who won the photo contest", "how is the Most Likely contest going". Closing a contest early sends its results notification, so Suwi does not close contests: HR does that on the Contests page.',
+    description: 'Connect contests (Most Likely, Best Photo, Caption This), newest first: each one\'s status (live or closed), when it closes, entries, votes, people taking part and the leader so far; and who took part in the last 30 days. With contest (an id or words from its title/task), that one contest\'s results: ranked entries, nominations, who has not taken part yet, and taking part by department and office. Use for "who won the photo contest", "how is the Most Likely contest going". To close one early (it sends the results push) use prepare_close_contest.',
     input_schema: { type: 'object', properties: { contest: { type: 'string', description: 'Contest id or words from it' }, status: { type: 'string', enum: ['live', 'closed', 'any'] }, limit: { type: 'number' } } },
     api: { method: 'GET', path: '/admin/engagement/contests' },
     async run(ctx, i) {

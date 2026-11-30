@@ -93,3 +93,7 @@ import './tools/lifecycle-letter-send';
 import './tools/lifecycle-letter-templates';
 import './tools/placements-records';
 import './tools/lifecycle-template-design';
+import './tools/payroll-views';
+import './tools/engagement-notify';
+import './tools/people-switches';
+import './tools/lifecycle-bank-pf';

@@ -801,20 +801,14 @@ const REMINDER_SCENARIO = 'app_usage_reminder';
 const REMINDER_GAP_MS = 7 * DAY_MS;
 const MAX_REMINDERS = 2000;
 
-/**
- * One push (and inbox row) to people HR picked on the App usage page. Only
- * people of the caller's org who have signed in before get it (anyone else
- * has no phone to push to), never the caller, and nobody twice in a week, so
- * pressing the button again cannot pile reminders on anyone.
- */
-export async function remindPeople(
-  caller: { userId: string; org: string },
-  input: { userIds?: unknown },
-): Promise<{ sent: number; skipped: number }> {
+/** The reminder push, word for word (Suwi's card shows it before Confirm). */
+export const USAGE_REMINDER = { title: 'Your team is on Sowaka', body: 'See what’s new from your colleagues: posts, games and contests.' } as const;
+
+/** Who a reminder to these people would actually reach: signed in before, still here, not reminded in the last 7 days. */
+export async function reminderAudience(caller: { userId: string; org: string }, input: { userIds?: unknown }): Promise<{ asked: string[]; to: string[] }> {
   const asked = Array.isArray(input.userIds) ? [...new Set(input.userIds.filter((v): v is string => typeof v === 'string' && v.length > 0))] : [];
   if (!asked.length) throw new AdminError(400, 'Pick at least one person');
   if (asked.length > MAX_REMINDERS) throw new AdminError(400, `At most ${MAX_REMINDERS} people at a time`);
-  if (!notifiesOrg(caller.org)) throw new AdminError(409, 'Notifications are switched off for this company on this server');
   const [eligible, recent] = await Promise.all([
     users()
       .find(
@@ -827,15 +821,31 @@ export async function remindPeople(
       .toArray(),
   ]);
   const remindedLately = new Set(recent.map((r) => r.userId));
-  const to = eligible.map((u) => u.userId).filter((id) => !remindedLately.has(id));
+  return { asked, to: eligible.map((u) => u.userId).filter((id) => !remindedLately.has(id)) };
+}
+
+/**
+ * One push (and inbox row) to people HR picked on the App usage page. Only
+ * people of the caller's org who have signed in before get it (anyone else
+ * has no phone to push to), never the caller, and nobody twice in a week, so
+ * pressing the button again cannot pile reminders on anyone.
+ */
+export async function remindPeople(
+  caller: { userId: string; org: string },
+  input: { userIds?: unknown },
+): Promise<{ sent: number; skipped: number }> {
+  const asked = Array.isArray(input.userIds) ? input.userIds : [];
+  if (!asked.length) throw new AdminError(400, 'Pick at least one person');
+  if (!notifiesOrg(caller.org)) throw new AdminError(409, 'Notifications are switched off for this company on this server');
+  const { asked: unique, to } = await reminderAudience(caller, input);
   if (to.length) {
     await notifyUsers(to, {
       scenario: REMINDER_SCENARIO,
-      title: 'Your team is on Sowaka',
-      body: 'See what’s new from your colleagues: posts, games and contests.',
+      title: USAGE_REMINDER.title,
+      body: USAGE_REMINDER.body,
       // No destination the app knows: tapping it opens the app on the feed.
       data: { destination: 'feed' },
     });
   }
-  return { sent: to.length, skipped: asked.length - to.length };
+  return { sent: to.length, skipped: unique.length - to.length };
 }

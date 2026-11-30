@@ -100,6 +100,12 @@ export interface SuwiTool {
    * unless SUWI_PAY_ACTIONS lists it (payActionsOn): the owner turns these on separately.
    */
   movesPay?: boolean;
+  /**
+   * Its change sends a notification (a push, an email, an announcement in the app) to people other than the
+   * asker. Switched off for every company unless SUWI_NOTIFY_ACTIONS lists it (notifyActionsOn). The card shows
+   * the exact title, text, audience count and when, word for word, before Confirm.
+   */
+  sendsNotice?: boolean;
   /** A tool that needs longer than the usual lookup limit (orchestrator.ts), in ms: e.g. building a zip of bills. */
   timeoutMs?: number;
   run: (ctx: SuwiContext, input: Record<string, unknown>) => Promise<ToolOutput>;
@@ -110,6 +116,7 @@ export function defineTools(...tools: SuwiTool[]) {
   for (const t of tools) {
     if (REGISTRY.has(t.name)) throw new Error(`Suwi tool ${t.name} defined twice`);
     if (t.movesPay && !t.acts) throw new Error(`Suwi tool ${t.name}: movesPay is for prepared actions (acts) only`);
+    if (t.sendsNotice && !t.acts) throw new Error(`Suwi tool ${t.name}: sendsNotice is for prepared actions (acts) only`);
     // Read-only tools answer from what was kept on unchanged data (toolCache.ts); changes never are.
     if (!t.acts) {
       const body = t.run.bind(t);
@@ -166,9 +173,20 @@ export function payActionsOn(org: string): boolean {
   return Boolean(org) && list.includes(org);
 }
 
+/**
+ * Actions that send a notification (30 Nov 2026): built but off, exactly like pay actions. On only for the
+ * companies SUWI_NOTIFY_ACTIONS lists, comma-separated org ids; unset or empty = off for everyone. Read on every
+ * call; also checked on propose, Confirm and Undo (proposals.ts).
+ */
+export function notifyActionsOn(org: string): boolean {
+  const list = (process.env.SUWI_NOTIFY_ACTIONS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  return Boolean(org) && list.includes(org);
+}
+
 /** May this person use this tool? The same checks as the API it stands for. */
 export function toolAllowed(ctx: SuwiContext, t: SuwiTool): boolean {
   if (t.movesPay && !payActionsOn(ctx.org)) return false;
+  if (t.sendsNotice && !notifyActionsOn(ctx.org)) return false;
   if (teamScoped(ctx.user) && !TEAM_TOOLS.has(t.name)) return false;
   if (t.payroll && !ctx.payroll) return false;
   if (t.acts && ctx.levels[t.area] !== 'act') return false;
