@@ -17,12 +17,30 @@ const TOPICS: { ask: RegExp; title: RegExp }[] = [
   { ask: /claims?\b|reimburs|bills?\b/i, title: /claim|reimburs|bill/i },
   { ask: /correction|regulari[sz]/i, title: /correction/i },
   { ask: /out of location|geotag|outside (the )?office/i, title: /location|office/i },
+  { ask: /\bjoin|new hire|joiner|onboard/i, title: /join|onboard/i },
+  { ask: /leaving|resign|\bexit|left the company|notice period|offboard/i, title: /exit|leav|offboard|notice/i },
+  { ask: /missing|without (a |an )?(pan|bank|uan|salary|manager|shift)|no (pan|bank|uan|salary|manager|shift)/i, title: /missing|without|no /i },
+  { ask: /birthday|anniversar/i, title: /birthday|anniversar/i },
+  { ask: /review|kpi|appraisal|feedback/i, title: /review|kpi|feedback/i },
 ];
 
+const STOP = new Set(['the', 'a', 'an', 'of', 'in', 'on', 'for', 'and', 'or', 'to', 'who', 'what', 'which', 'how', 'many', 'is', 'are', 'was', 'were', 'show', 'me', 'list', 'all', 'my', 'our', 'today', 'this', 'last', 'next', 'week', 'month', 'kon', 'kaun', 'hai', 'hain', 'ka', 'ki', 'ke', 'aaj', 'ajj', 'suwi', 'please', 'with', 'by', 'from', 'than', 'more', 'less']);
+const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)).map((w) => w.replace(/(ies|es|s)$/, '')));
+
+/**
+ * The tables to draw for this question: by the named topics above, else by shared words between the question and
+ * the table titles (any area: claims, KPIs, joiners, exits…). A table nothing in the question points to is dropped
+ * when another one is pointed to; a broad question that names none keeps them all.
+ */
 export function tablesAsked(question: string, tables: SuwiTable[]): SuwiTable[] {
   if (tables.length <= 1) return tables;
   const asked = TOPICS.filter((t) => t.ask.test(question));
-  if (!asked.length) return tables;
-  const kept = tables.filter((tb) => asked.some((t) => t.title.test(tb.title)));
-  return kept.length ? kept : tables;
+  if (asked.length) {
+    const kept = tables.filter((tb) => asked.some((t) => t.title.test(tb.title)));
+    if (kept.length) return kept;
+  }
+  const q = words(question);
+  const scored = tables.map((tb) => ({ tb, n: [...words(tb.title.split(' · ')[0])].filter((w) => q.has(w)).length }));
+  const best = Math.max(...scored.map((s) => s.n));
+  return best > 0 ? scored.filter((s) => s.n === best).map((s) => s.tb) : tables;
 }
