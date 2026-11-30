@@ -13,6 +13,7 @@ import { users } from '../config/db';
 import { logger } from '../utils/logger';
 import { askSuwi } from './agent';
 import { cancelProposal, confirmProposal, undoProposal } from './proposals';
+import { openSuwiExport } from '../services/s3-receipt.service';
 import { auditCol, proposalsCol, LEVEL_LABEL, saveSettings, settingsFor, spentThisMonthUsd } from './store';
 import { llmConfigured, SUWI_MODEL, SUWI_PROVIDER } from './llm';
 import { SUWI_AREAS } from './tools';
@@ -149,6 +150,29 @@ suwiRouter.post('/feedback', async (req, res, next) => {
     );
     if (!r.matchedCount) { res.status(404).json({ success: false, message: 'That answer is no longer here' }); return; }
     res.json({ success: true });
+  } catch (e) { fail(res, e, next); }
+});
+
+/**
+ * A file Suwi made (the bills zip), streamed through the API so the panel can show progress and save it
+ * in the chat. Only from the asker's own company folder, and only for the person who asked for it.
+ */
+suwiRouter.get('/exports/:id/:name', async (req, res, next) => {
+  try {
+    const u = me(req);
+    const id = String(req.params.id);
+    const name = String(req.params.name);
+    if (!/^[0-9a-f-]{36}$/.test(id) || !/^[\w.\- ]{1,120}$/.test(name)) { res.status(400).json({ success: false, message: 'That file name is not valid' }); return; }
+    const key = `suwi-exports/${String(u.org).replace(/[^\w-]/g, '_')}/${id}/${name}`;
+    const file = await openSuwiExport(key).catch(() => null);
+    if (!file?.body) { res.status(404).json({ success: false, message: 'That download has expired. Ask Suwi again for a fresh one.' }); return; }
+    if (file.madeBy && file.madeBy !== u.userId) { res.status(403).json({ success: false, message: 'This download was made for someone else' }); return; }
+    res.setHeader('Content-Type', file.contentType || 'application/zip');
+    if (file.size) res.setHeader('Content-Length', String(file.size));
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    file.body.on('error', (e) => { res.destroy(e as Error); });
+    file.body.pipe(res);
   } catch (e) { fail(res, e, next); }
 });
 

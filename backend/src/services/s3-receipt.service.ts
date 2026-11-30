@@ -220,7 +220,7 @@ export async function deleteReimbursementReceipt(objectKey: string) {
  * disk under suwi-exports/<org>/, linked for an hour as an attachment, and
  * removed by the caller after that.
  */
-export async function uploadSuwiExport(org: string, fileName: string, path: string, size: number, contentType: string) {
+export async function uploadSuwiExport(org: string, fileName: string, path: string, size: number, contentType: string, madeBy?: string) {
   validateConfiguration();
   const { createReadStream } = await import('node:fs');
   const objectKey = `suwi-exports/${org.replace(/[^\w-]/g, '_')}/${randomUUID()}/${fileName.replace(/[^\w.\- ]+/g, '_')}`;
@@ -231,10 +231,18 @@ export async function uploadSuwiExport(org: string, fileName: string, path: stri
       Body: createReadStream(path),
       ContentType: contentType,
       ContentLength: size,
+      ...(madeBy ? { Metadata: { 'made-by': madeBy } } : {}),
       ...s3EncryptionParams(),
     }),
   );
   return objectKey;
+}
+
+/** A Suwi download for the panel to fetch through the API (with progress): the file, its size and who made it. */
+export async function openSuwiExport(objectKey: string) {
+  validateConfiguration();
+  const out = await getClient().send(new GetObjectCommand({ Bucket: env.s3.bucket, Key: objectKey }));
+  return { body: out.Body as NodeJS.ReadableStream | undefined, size: out.ContentLength, contentType: out.ContentType, madeBy: out.Metadata?.['made-by'] };
 }
 
 export async function presignSuwiExport(objectKey: string, fileName: string, expiresIn = 3600) {

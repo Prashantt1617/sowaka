@@ -134,7 +134,7 @@ defineTools({
       await zip.add('claims.csv', Buffer.from(`﻿${[header.join(','), ...lines].join('\r\n')}\r\n`, 'utf8'));
       const size = await zip.finish();
       const fileName = `bills-${safe(describe(f), 50).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'all'}-${ctx.today}.zip`;
-      const key = await uploadSuwiExport(ctx.org, fileName, path, size, 'application/zip');
+      const key = await uploadSuwiExport(ctx.org, fileName, path, size, 'application/zip', ctx.userId);
       void sweepSuwiExports(ctx.org, KEEP_MS).catch(() => undefined);
       setTimeout(() => { deleteSuwiExport(key).catch((e) => logger.warn('Suwi bills zip not removed', { key }, e)); }, KEEP_MS).unref();
       const url = await presignSuwiExport(key, fileName);
@@ -144,7 +144,8 @@ defineTools({
           withoutBill: claims.length - withBill.length, couldNotFetch: failed.length, people: ids.length,
           note: 'The zip is ready: HR downloads it with the Download button under your answer (link works for one hour). Do not paste a link.',
         },
-        links: [{ label: `Download ${fileOf.size} bills (.zip)`, url }, { label: 'Open reimbursements', view: 'reimbursements' }],
+        // `file`: the panel downloads it through the API inside the chat, with progress; `url` is the direct link for older panels.
+        links: [{ label: `Download ${fileOf.size} bills (.zip)`, url, file: { path: `/suwi/exports/${key.split('/').slice(-2).map(encodeURIComponent).join('/')}`, name: fileName, size } }, { label: 'Open reimbursements', view: 'reimbursements' }],
       };
     } finally {
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);

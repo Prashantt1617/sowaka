@@ -8,7 +8,7 @@ import { useStore, type SuwiBulkArea } from '../store';
 import type { View } from '../theme';
 import { IconClose } from '../icons';
 import { ApiError } from '../../services/http';
-import { askSuwi, cancelSuwiAction, confirmSuwiAction, sendSuwiFeedback, undoSuwiAction, type SuwiFeedbackReason, type SuwiAnswer, type SuwiHistoryTurn, type SuwiLink, type SuwiProposal, type SuwiTable } from '../../services/suwi';
+import { askSuwi, cancelSuwiAction, confirmSuwiAction, downloadSuwiFile, sendSuwiFeedback, undoSuwiAction, type SuwiFeedbackReason, type SuwiAnswer, type SuwiHistoryTurn, type SuwiLink, type SuwiProposal, type SuwiTable } from '../../services/suwi';
 import { Markdown } from './markdown';
 import { downloadCsv } from '../export';
 import { BULK_GUIDES } from './bulkGuide';
@@ -232,7 +232,7 @@ export function SuwiPanel() {
                   {(m.answer.tables ?? []).map((t) => <AnswerTable key={t.title} t={t} />)}
                   {m.answer.links.length > 0 && (
                     <div className="sora-acts">
-                      {m.answer.links.map((l) => <button key={l.label} type="button" onClick={() => openLink(l)} className="suwi-btn">{l.label} ›</button>)}
+                      {m.answer.links.map((l) => (l.file ? <FileDownload key={l.label} label={l.label} file={l.file} /> : <button key={l.label} type="button" onClick={() => openLink(l)} className="suwi-btn">{l.label} ›</button>))}
                     </div>
                   )}
                   {!m.error && m.answer.id && <AnswerFeedback id={m.answer.id} />}
@@ -305,6 +305,52 @@ export function SuwiPanel() {
         </div>
       )}
     </aside>
+  );
+}
+
+/** A file Suwi made: downloaded right here in the chat, with its progress, then saved by the browser. */
+function FileDownload({ label, file }: { label: string; file: NonNullable<SuwiLink['file']> }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
+  const [share, setShare] = useState(0);
+  const [error, setError] = useState('');
+  const blobRef = useRef<Blob | null>(null);
+  const save = (b: Blob) => {
+    const url = URL.createObjectURL(b);
+    const a = document.createElement('a');
+    a.href = url; a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
+  const start = async () => {
+    if (state === 'busy') return;
+    if (blobRef.current) { save(blobRef.current); return; }
+    setState('busy'); setShare(0); setError('');
+    try {
+      const b = await downloadSuwiFile(file.path, file.size, setShare);
+      blobRef.current = b;
+      save(b);
+      setState('done');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not download that file. Try again.');
+      setState('error');
+    }
+  };
+  const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
+  const pct = Math.round(share * 100);
+  return (
+    <div className="suwi-dl">
+      <button type="button" onClick={() => void start()} disabled={state === 'busy'} className="suwi-btn" aria-live="polite">
+        {state === 'busy' ? `Downloading ${pct}%…` : state === 'done' ? 'Downloaded ✓ · Save again' : state === 'error' ? 'Try the download again' : `${label} · ${mb(file.size)}`}
+      </button>
+      {state === 'busy' && (
+        <div className="suwi-dl-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Download progress">
+          <span style={{ width: `${pct}%` }} />
+        </div>
+      )}
+      {state === 'busy' && <small className="suwi-dl-t">{mb(share * file.size)} of {mb(file.size)}</small>}
+      {state === 'done' && <small className="suwi-dl-t">Saved as {file.name}</small>}
+      {state === 'error' && <small className="suwi-dl-t err">{error}</small>}
+    </div>
   );
 }
 
