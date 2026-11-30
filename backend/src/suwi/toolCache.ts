@@ -157,10 +157,23 @@ const lastPrerun = new Map<string, string>();
 /** For checks: forget when each company was last asked ahead. */
 export function __resetPrerunForCheck(): void { lastPrerun.clear(); }
 
+/**
+ * Lookups people rarely ask (added in the 30 Nov 2026 upgrade): not asked ahead. Asking all 157 no-input
+ * tools ahead took Convrse's boot warm-up from 5 to 11.6 minutes, past the deploy's ready limit; these are
+ * worked out the first time someone asks instead (then kept as usual).
+ */
+const NOT_AHEAD = new Set([
+  'account_limit', 'app_policies', 'app_usage', 'claims_history', 'claims_list', 'closed_journeys', 'contests', 'employee_activity',
+  'employee_documents', 'engagement_calendar', 'exit_detail', 'exit_settings', 'explain', 'face_check_status', 'form16_status',
+  'games_overview', 'handover_files', 'import_template', 'joiner_surveys', 'journey_tasks', 'leave_balance_import_plan',
+  'leave_balances_list', 'letter_templates', 'lifecycle_letters', 'offices', 'ool_checkins', 'placements_summary',
+  'preboarding_profile', 'request_history', 'review_cycle', 'support_me', 'support_ticket', 'support_tickets', 'template_design',
+]);
+
 /** The read-only tools that need no input: the ones worth asking ahead, with the asker's own access. */
 export function prerunnable(tools: SuwiTool[]): SuwiTool[] {
   return tools.filter((t) => {
-    if (t.acts) return false;
+    if (t.acts || NOT_AHEAD.has(t.name)) return false;
     const required = (t.input_schema as { required?: unknown }).required;
     return !Array.isArray(required) || required.length === 0;
   });
