@@ -236,7 +236,7 @@ export function SuwiPanel() {
                       {m.answer.links.map((l) => (l.file ? <FileDownload key={l.label} label={l.label} file={l.file} /> : <button key={l.label} type="button" onClick={() => openLink(l)} className="suwi-btn">{l.label} ›</button>))}
                     </div>
                   )}
-                  {!m.error && m.answer.id && <AnswerFeedback id={m.answer.id} />}
+                  {SHOW_FEEDBACK && !m.error && m.answer.id && <AnswerFeedback id={m.answer.id} />}
                   {m.answer.checked.length > 0 && (
                     <details className="sora-why">
                       <summary>What I checked</summary>
@@ -354,6 +354,10 @@ function FileDownload({ label, file }: { label: string; file: NonNullable<SuwiLi
     </div>
   );
 }
+
+/** 👍 / 👎 under answers: off for now (30 Nov 2026, owner: "I don't want feedback from users for now"). Suwi still learns from
+ * its other signals (can't answers, failed lookups, rephrases, cancelled cards); set true to bring the buttons back. */
+const SHOW_FEEDBACK = false;
 
 const REASONS: { key: SuwiFeedbackReason; label: string }[] = [
   { key: 'wrong', label: 'Wrong' }, { key: 'incomplete', label: 'Incomplete' }, { key: 'too_long', label: 'Too long' }, { key: 'cant_do', label: "Couldn't do it" },
