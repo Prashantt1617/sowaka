@@ -327,9 +327,12 @@ async function answer(
   // question): when Suwi's last reply asked something, or the person's last message asked for a change, the reply
   // goes to the full loop, which has the whole chat and can prepare the card.
   const lastSuwi = [...history].reverse().find((h) => h.role === 'assistant');
-  const lastAsked = [...history].reverse().find((h) => h.role === 'user');
+  const recentAsks = history.filter((h) => h.role === 'user').slice(-3).map((h) => (typeof h.content === 'string' ? h.content : ''));
+  // "do it for me", "can you do that", "why can't you…": the person wants Suwi to act, in this message or the last few.
+  const DO_IT = /\b(do it|do that|for me|you do|can'?t you|cannot you|why (can'?t|don'?t|won'?t) you|go ahead|karo|kar do|kardo)\b/i;
   const continuing = (typeof lastSuwi?.content === 'string' && /\?\s*$/.test(lastSuwi.content.trim()))
-    || (typeof lastAsked?.content === 'string' && asksForChange(ctx, lastAsked.content));
+    || DO_IT.test(question)
+    || recentAsks.some((t) => asksForChange(ctx, t) || DO_IT.test(t));
   if (!attachment && !sheetWork && process.env.SUWI_ROUTER !== '0' && !asksForChange(ctx, question) && !continuing) {
     const routed = await routeAndWrite(ctx, { question, page, companyName: company?.name ?? ctx.org, history, started, onProgress, onPartial, voice, memory: describeMemory(mem) }).catch(() => null);
     if (routed) {
