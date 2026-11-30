@@ -44,6 +44,8 @@ export interface SuwiContext {
 
 export interface SuwiLink {
   label: string; view?: string; userId?: string; tab?: string;
+  /** A file to download (a signed link Suwi made, e.g. the bills zip): the panel opens it as a download. */
+  url?: string;
   /** Opens the review page for this person and cycle with these scores and comments filled in (reviewChat.ts). */
   review?: { userId: string; period: string; parameters: { parameterId: string; score: number; note: string }[] };
 }
@@ -77,6 +79,8 @@ export interface SuwiTool {
   payroll?: boolean;
   /** Prepares a change: offered only where the area is set to "Act after you confirm". */
   acts?: boolean;
+  /** A tool that needs longer than the usual lookup limit (orchestrator.ts), in ms: e.g. building a zip of bills. */
+  timeoutMs?: number;
   run: (ctx: SuwiContext, input: Record<string, unknown>) => Promise<ToolOutput>;
 }
 

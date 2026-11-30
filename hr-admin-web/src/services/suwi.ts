@@ -3,7 +3,7 @@ import { api } from './http';
 
 /** A review Suwi walked a manager through: opens the review page with these scores and comments filled in. */
 export type SuwiReviewPrefill = { userId: string; period: string; parameters: { parameterId: string; score: number; note: string }[] };
-export type SuwiLink = { label: string; view?: string; userId?: string; tab?: string; review?: SuwiReviewPrefill };
+export type SuwiLink = { label: string; view?: string; userId?: string; tab?: string; review?: SuwiReviewPrefill; url?: string };
 export type SuwiProposal = {
   id: string; kind: string; area: string; title: string; summary: string;
   lines: { text: string; why?: string; tone?: 'info' | 'warn' }[];
@@ -14,7 +14,11 @@ export type SuwiProposal = {
 };
 /** A list Suwi shows as a table under its answer (drawn from the data, not written by the model). */
 export type SuwiTable = { title: string; columns: string[]; rows: (string | number)[][] };
-export type SuwiAnswer = { text: string; checked: string[]; links: SuwiLink[]; proposals: SuwiProposal[]; costUsd: number; tables?: SuwiTable[]; path?: SuwiPath };
+export type SuwiAnswer = { text: string; checked: string[]; links: SuwiLink[]; proposals: SuwiProposal[]; costUsd: number; tables?: SuwiTable[]; path?: SuwiPath; followUps?: string[]; id?: string };
+/** 👍 / 👎 on one answer; a 👎 may say why. */
+export type SuwiFeedbackReason = 'wrong' | 'incomplete' | 'too_long' | 'cant_do' | 'other';
+export const sendSuwiFeedback = (id: string, vote: 'up' | 'down', reason?: SuwiFeedbackReason) =>
+  api('/suwi/feedback', { method: 'POST', body: { id, vote, ...(reason ? { reason } : {}) } });
 export type SuwiPath = 'instant' | 'model' | 'cache' | 'planner' | 'prepared' | 'router';
 export type SuwiHistoryTurn = { role: 'user' | 'assistant'; text: string };
 

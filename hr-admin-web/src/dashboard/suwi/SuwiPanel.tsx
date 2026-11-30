@@ -8,7 +8,7 @@ import { useStore, type SuwiBulkArea } from '../store';
 import type { View } from '../theme';
 import { IconClose } from '../icons';
 import { ApiError } from '../../services/http';
-import { askSuwi, cancelSuwiAction, confirmSuwiAction, undoSuwiAction, type SuwiAnswer, type SuwiHistoryTurn, type SuwiLink, type SuwiProposal, type SuwiTable } from '../../services/suwi';
+import { askSuwi, cancelSuwiAction, confirmSuwiAction, sendSuwiFeedback, undoSuwiAction, type SuwiFeedbackReason, type SuwiAnswer, type SuwiHistoryTurn, type SuwiLink, type SuwiProposal, type SuwiTable } from '../../services/suwi';
 import { Markdown } from './markdown';
 import { downloadCsv } from '../export';
 import { BULK_GUIDES } from './bulkGuide';
@@ -157,6 +157,14 @@ export function SuwiPanel() {
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(draft); } };
   const updateProposal = (p: SuwiProposal) => setMsgs((m) => m.map((x) => (x.role === 'assistant' ? { ...x, answer: { ...x.answer, proposals: x.answer.proposals.map((q) => (q.id === p.id ? p : q)) } } : x)));
   const openLink = (l: SuwiLink) => {
+    // A file Suwi made (the bills zip): a signed link that downloads straight from storage.
+    if (l.url) {
+      if (!/^https:\/\//.test(l.url)) return;
+      const a = document.createElement('a');
+      a.href = l.url; a.rel = 'noopener'; a.target = '_blank';
+      document.body.appendChild(a); a.click(); a.remove();
+      return;
+    }
     if (l.review) {
       // The review page, filled in with what the manager told Suwi. HR reviewing their own reports sees it under
       // their own team on Performance Reviews.
@@ -227,6 +235,7 @@ export function SuwiPanel() {
                       {m.answer.links.map((l) => <button key={l.label} type="button" onClick={() => openLink(l)} className="suwi-btn">{l.label} ›</button>)}
                     </div>
                   )}
+                  {!m.error && m.answer.id && <AnswerFeedback id={m.answer.id} />}
                   {m.answer.checked.length > 0 && (
                     <details className="sora-why">
                       <summary>What I checked</summary>
@@ -235,6 +244,12 @@ export function SuwiPanel() {
                   )}
                 </div>
                 {m.answer.proposals.map((p) => <ProposalCard key={p.id} p={p} onChange={updateProposal} />)}
+                {/* What to ask next: on the latest answer only, so the thread stays clean. */}
+                {!busy && i === msgs.length - 1 && (m.answer.followUps ?? []).length > 0 && (
+                  <div className="sora-next">
+                    {m.answer.followUps!.map((f) => <button key={f} type="button" onClick={() => void ask(f)} className="sora-chip">{f}</button>)}
+                  </div>
+                )}
               </div>
             </div>
           )))}
@@ -255,7 +270,7 @@ export function SuwiPanel() {
         <div className="sora-f">
           {!busy && (
             <div className="sora-chips">
-              {!guide && prompts.map((p) => <button key={p} type="button" onClick={() => void ask(p)} className="sora-chip">{p}</button>)}
+              {!guide && !((msgs[msgs.length - 1] as { answer?: SuwiAnswer } | undefined)?.answer?.followUps?.length) && prompts.map((p) => <button key={p} type="button" onClick={() => void ask(p)} className="sora-chip">{p}</button>)}
               {/* No Bulk assign chip here (24 Nov 2026, HR); it only shows, to switch it off, while a section's Bulk assign has it on. */}
               {bulk && (
                 <button type="button" onClick={() => s.setSuwiBulk(null)} aria-pressed className="sora-chip sora-bulk on">Bulk assign · on</button>
@@ -290,6 +305,30 @@ export function SuwiPanel() {
         </div>
       )}
     </aside>
+  );
+}
+
+const REASONS: { key: SuwiFeedbackReason; label: string }[] = [
+  { key: 'wrong', label: 'Wrong' }, { key: 'incomplete', label: 'Incomplete' }, { key: 'too_long', label: 'Too long' }, { key: 'cant_do', label: "Couldn't do it" },
+];
+/** 👍 / 👎 under an answer: what Suwi learns from (the learning loop). A 👎 asks why in one tap. */
+function AnswerFeedback({ id }: { id: string }) {
+  const [vote, setVote] = useState<'up' | 'down' | null>(null);
+  const [why, setWhy] = useState<SuwiFeedbackReason | null>(null);
+  const send = (v: 'up' | 'down', r?: SuwiFeedbackReason) => { setVote(v); if (r) setWhy(r); void sendSuwiFeedback(id, v, r).catch(() => undefined); };
+  return (
+    <div className="sora-fb">
+      {vote === null && <>
+        <button type="button" className="sora-fb-b" aria-label="Good answer" title="Good answer" onClick={() => send('up')}>👍</button>
+        <button type="button" className="sora-fb-b" aria-label="Not helpful" title="Not helpful" onClick={() => send('down')}>👎</button>
+      </>}
+      {vote === 'up' && <span className="sora-fb-t">Thanks!</span>}
+      {vote === 'down' && !why && <>
+        <span className="sora-fb-t">What was off?</span>
+        {REASONS.map((r) => <button key={r.key} type="button" className="suwi-whyb" onClick={() => send('down', r.key)}>{r.label}</button>)}
+      </>}
+      {vote === 'down' && why && <span className="sora-fb-t">Thanks, Suwi will learn from this.</span>}
+    </div>
   );
 }
 
