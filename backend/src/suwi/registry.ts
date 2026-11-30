@@ -74,3 +74,4 @@ import './tools/kpi-template-delete';
 import './tools/org-lists-remove';
 import './tools/app-policies';
 import './tools/account-limit';
+import './tools/lifecycle-more';
