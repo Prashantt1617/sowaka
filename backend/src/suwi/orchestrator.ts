@@ -16,10 +16,12 @@
  */
 import { callModel, costUsd, LlmMessage, SUWI_MODEL } from './llm';
 import { SUWI_SMALL_MODEL } from './digest';
-import { SuwiContext, SuwiLink, SuwiTable, SuwiTool, teamScoped, toolAllowed, toolByName, toolsFor } from './tools';
+import { defaultLinks, SuwiContext, SuwiLink, SuwiTable, SuwiTool, teamScoped, toolAllowed, toolByName, toolsFor } from './tools';
 import { LEVEL_LABEL } from './store';
 import { SUWI_AREAS } from './tools';
 import { finish, NEXT_RULE, streamable, VOICE_RULES } from './voice';
+import { relevantTools } from './areas';
+import { lessonHints } from './lessons';
 
 export type RouteMode = 'lookup' | 'draft' | 'analysis' | 'act';
 export interface RoutedCall { tool: string; args: Record<string, unknown> }
@@ -92,18 +94,21 @@ export function routerTools(ctx: SuwiContext): SuwiTool[] {
   return toolsFor(ctx).filter((t) => !t.acts).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function routerSystem(ctx: SuwiContext, tools: SuwiTool[]): string {
-  // Fixed part first (cacheable), per-person part last.
+function routerSystem(ctx: SuwiContext, tools: SuwiTool[], examples: string[] = []): string {
+  // Fixed part first (cacheable), per-person part last, then the lessons that fit this question (lessons.ts).
   return `You choose the data lookups for Suwi, an HR assistant. Reply with JSON only, no prose:
 {"calls":[{"tool":"<name>","args":{...}}],"mode":"lookup|draft|analysis|act"}
 Rules:
 - Pick every lookup needed in one go, at most ${MAX_CALLS}. Prefer one broad lookup over several narrow ones. Use only tools from the list, with their parameters (* = required). Dates are YYYY-MM-DD, months YYYY-MM.
 - A person named in the question: use their name as the query/name argument the tool takes (search_people finds people by name).
 - mode: "act" when they ask to change something (approve, assign, create, delete, remind, move, post…); "draft" when they ask you to write something (a letter, policy, post, review text); "analysis" for why/compare/trends/recommendations; otherwise "lookup".
-- No data needed (a greeting, "what can you do", how-to questions answered by dashboard_help): use dashboard_help for how-to, else calls = [].
+- No data needed (a greeting, "what can you do", how-to questions answered by dashboard_help): use dashboard_help for how-to and where-is-it, explain for what a term means (add payroll_term when they ask for this company's rate or rule), else calls = [].
+- "Why did <name>'s net pay / salary drop (or go up)": payslip_explain with their name (it finds them); add the month if they gave one.
 Tools:
 ${tools.map(catalogueLine).join('\n')}
-Today: ${ctx.today} (India time). Asking: ${ctx.user.name}. "Me", "my team", "my reports" mean ${ctx.user.name}: their team is search_people with reportsTo = "${ctx.user.name}" (includeIndirect true for everyone below them).${teamScoped(ctx.user) ? ` ${ctx.user.name} is a manager: every tool already returns only their own team.` : ''}`;
+Today: ${ctx.today} (India time). Asking: ${ctx.user.name}. "Me", "my team", "my reports" mean ${ctx.user.name}: their team is search_people with reportsTo = "${ctx.user.name}" (includeIndirect true for everyone below them).${teamScoped(ctx.user) ? ` ${ctx.user.name} is a manager: every tool already returns only their own team.` : ''}${examples.length ? `
+Examples (approved by this company's HR from past questions; when the question is like one, do the same, filling in its placeholders):
+${examples.map((e) => `- ${e}`).join('\n')}` : ''}`;
 }
 
 function writerSystem(ctx: SuwiContext, companyName: string, mode: RouteMode, voice = false): string {
@@ -217,7 +222,9 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   memory?: string; voice?: boolean;
   started: number; onProgress?: (checking: string) => void; onPartial?: (soFar: string) => void;
 }): Promise<OrchestratedAnswer | null> {
-  const tools = routerTools(ctx);
+  // Only the areas this question is about (areas.ts): a shorter list for the router to read, so it answers sooner.
+  // A follow-up in a chat keeps the whole list: it may reuse a lookup from another area.
+  const tools = input.memory ? routerTools(ctx) : relevantTools(routerTools(ctx), input.question, input.page);
   const rounds: Round[] = [];
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   let cost = 0;
@@ -229,10 +236,12 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   };
   const recent = input.history.slice(-4).map((h) => `${h.role === 'user' ? 'Q' : 'A'}: ${typeof h.content === 'string' ? h.content.slice(0, 600) : ''}`).join('\n');
 
+  // Approved lessons that fit (only ones this person may be answered with, only tools they were offered).
+  const examples = await lessonHints(ctx, input.question, tools).catch(() => [] as string[]);
   const route = async (extra = ''): Promise<RouterPlan | null> => {
     const started = Date.now();
     const asked = `${recent ? `Earlier in this chat:\n${recent}\n\n` : ''}${input.memory ? `${input.memory}\n\n` : ''}Question: ${input.question}\nPage: ${input.page || 'overview'}${extra ? `\nAlso needed: ${extra}` : ''}`;
-    const reply = await callModel({ model: SUWI_SMALL_MODEL, thinking: 'minimal', maxTokens: 400, system: routerSystem(ctx, tools), messages: [{ role: 'user', content: asked }] });
+    const reply = await callModel({ model: SUWI_SMALL_MODEL, thinking: 'minimal', maxTokens: 400, system: routerSystem(ctx, tools, examples), messages: [{ role: 'user', content: asked }] });
     count('router', reply.model || SUWI_SMALL_MODEL, Date.now() - started, reply.usage);
     const text = reply.content.filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('');
     return parsePlan(ctx, text);
@@ -281,9 +290,11 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   let followUps: string[] = [];
   if (input.voice) ({ text, followUps } = finish(text));
   if (!text) text = "I couldn't find an answer to that.";
+  // Data read but no button back: point at the report the numbers came from.
+  const links = [...gathered.links, ...defaultLinks(ctx, gathered.tools.filter((t) => t.ok).map((t) => t.name), gathered.links)];
   return {
     followUps, lookups: plan.calls,
-    text, checked: gathered.checked, links: gathered.links.slice(0, 6), tables: gathered.tables, live: gathered.live,
+    text, checked: gathered.checked, links: links.slice(0, 6), tables: gathered.tables, live: gathered.live,
     tools: gathered.tools, rounds, costUsd: cost, tokens, ...(firstTextMs !== undefined ? { firstTextMs } : {}), mode: plan.mode, writer: w.model,
   };
 }

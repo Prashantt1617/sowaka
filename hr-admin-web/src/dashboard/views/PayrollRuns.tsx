@@ -1,9 +1,10 @@
 // Payroll Runs — create a monthly run, review and correct the payslips, then
 // submit it: a submitted run is final (no second approval). Loss of pay comes
 // from the attendance calendar; HR corrects the days there, not on the run.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useStore } from '../store';
+import { viewFilters } from '../viewLink';
 import { ApiError } from '../../services/http';
 import {
   createRun,
@@ -50,7 +51,7 @@ function thisMonth(): string {
 }
 
 export function PayrollRuns() {
-  const { flash } = useStore();
+  const { flash, viewParam } = useStore();
   const [runs, setRuns] = useState<PayrollRunDTO[]>([]);
   // Skeleton until the first load; a refresh after an action keeps the list up.
   const [state, setState] = useState<LoadState>('loading');
@@ -74,6 +75,17 @@ export function PayrollRuns() {
     void loadRuns();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Opened from a link on a month (Suwi's "Open the November 2026 run"): that month, and its run once the list is in.
+  // Once per link, so closing the run (or the list refreshing) does not open it again.
+  const wantMonth = viewFilters(viewParam).month;
+  const openedFor = useRef('');
+  useEffect(() => {
+    if (!wantMonth || openedFor.current === viewParam) return;
+    setPeriod(wantMonth);
+    const run = runs.find((r) => r.period === wantMonth);
+    if (run) { setOpenId(run.id); openedFor.current = viewParam; }
+  }, [wantMonth, runs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadDetail = async (id: string) => {
     const d = await getRun(id);

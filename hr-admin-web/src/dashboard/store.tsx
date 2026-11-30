@@ -4,7 +4,7 @@ import type { SuwiReviewPrefill } from '../services/suwi';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { View, ReqStatus, FeedbackStatus } from './theme';
-import { viewHash } from './viewLink';
+import { viewFilters, viewHash } from './viewLink';
 import { TITLES } from './theme';
 import { emptyForm } from './seed';
 import type { Correction, Emp, FbEmp, Feedback, FbMgr, Leave, OtChoice, Overtime, Reimb, UserForm } from './seed';
@@ -673,6 +673,35 @@ function useProvideStore() {
       flash(`${f.name.trim()} added and welcomed in Connect`);
     } catch (e) { handleError(e); }
   };
+
+  // A link that opens a list page on filters (Suwi's "Open pending leave", "Ravi's claims"): the list
+  // pages read their filters from the store, so the link's are put there when the page opens on it.
+  useEffect(() => {
+    const f = viewFilters(viewParam);
+    if (!Object.keys(f).some((k) => f[k as keyof typeof f])) return;
+    const status = (allowed: string[]) => (f.status && allowed.includes(f.status) ? f.status : undefined);
+    const REQ = ['all', 'Pending', 'Approved', 'Declined', 'Paid', 'Cancelled'];
+    if (view === 'leave') {
+      const st = status([...REQ, 'Cancellation']);
+      if (st) setLeaveStatus(st as LeaveTabFilter);
+      setLeaveSearch(f.q ?? '');
+    } else if (view === 'overtime') {
+      const st = status(REQ);
+      if (st) setOtStatus(st as LeaveStatusFilter);
+      setOtSearch(f.q ?? '');
+    } else if (view === 'attendance') {
+      const st = status(REQ);
+      if (st) setCorrStatus(st as LeaveStatusFilter);
+      setCorrSearch(f.q ?? '');
+    } else if (view === 'reimbursements') {
+      const st = status(REQ);
+      if (st) setRbStatus(st as LeaveStatusFilter);
+      setRbSearch(f.q ?? '');
+    } else if (view === 'employees') {
+      setEmpSearch(f.q ?? '');
+      setEmpTeam(f.dept ?? 'all');
+    }
+  }, [view, viewParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // overview cross-navigation
   const goOvertimeRow = (id: string) => {

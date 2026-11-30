@@ -129,3 +129,10 @@ export const form16HiddenText = (text: string) =>
     .replace(/,? and employees download them in the app under Payroll › Downloads › Form 16\./g, `. ${FORM16_HIDDEN_NOTE}`)
     .replace(/Employees download it in the app under Payroll › Downloads › Form 16\./g, FORM16_HIDDEN_NOTE)
     .replace(/ and employees download them in the app/g, '; it is hidden in the app for this company until Sowaka switches it on');
+
+/**
+ * Where HR uploads Form 16. The upload card came off Payroll Runs on 24 Nov 2026 (HR asked), and no
+ * other dashboard page has one, so Suwi must not send anyone to look for it.
+ */
+export const FORM16_UPLOAD_NOTE =
+  'The dashboard has no Form 16 upload page at the moment (the card on Payroll Runs was taken off on 24 Nov 2026): ask Sowaka support to upload the PDFs (one per person, or a batch whose file names carry each PAN or employee ID).';

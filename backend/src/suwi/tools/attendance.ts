@@ -3,7 +3,7 @@
 // Lates are also clustered by weekday, and every count comes with the days
 // behind it so an answer can link to them.
 import { attendanceReport, employeeCalendar } from '../../services/attendance-report.service';
-import { defineTools, num, str } from '../tools';
+import { defineTools, inTeam, num, shortRange, str, SuwiLink, viewLink } from '../tools';
 import { addDays, rangeOf, weekdayOf } from './team';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -89,6 +89,22 @@ export function dayTables(day: ReturnType<typeof dayLists>, want?: DayCategory[]
 }
 export { dayLists };
 
+/** The company calendar's view for a status asked about (CompanyCalendar.tsx metrics). */
+const CALENDAR_METRIC: Record<string, string> = { late: 'late', early: 'early', half_day: 'half', missed_punch: 'missed', on_leave: 'leave', unpaid_leave: 'leave', present: 'present' };
+
+/**
+ * Buttons that open the Attendance report on the same dates (and department, when the rows are all in
+ * one), and for one day the company calendar on that day. The report's department filter takes the
+ * exact name, so a partial "sales" only goes through when it names one department.
+ */
+function reportLinks(from: string, to: string, departments: string[], asked: string, status: string): SuwiLink[] {
+  const named = asked ? [...new Set(departments.filter(Boolean))] : [];
+  const dept = named.length === 1 ? named[0] : undefined;
+  const links = [viewLink(`Attendance report, ${shortRange(from, to)}`, 'attendancereport', { from, to, dept })];
+  if (from === to) links.push(viewLink(`Company calendar, ${shortRange(from, to)}`, 'companycalendar', { date: from, dept, status: CALENDAR_METRIC[status] }));
+  return links;
+}
+
 defineTools(
   {
     name: 'attendance_summary',
@@ -142,7 +158,7 @@ defineTools(
           ...(oneDay && !filtered ? {} : { rows: rows.slice(0, limit) }),
           note: `Working days only; weekly offs and holidays follow each person's shift and location. Day lists hold up to 8 dates each.${to >= ctx.today ? ' Today is not over: someone with no punch yet today is counted as notPunchedInYet, not absent.' : ''} ${DEVICE_SYNC_NOTE}`,
         },
-        links: [{ label: 'Open attendance report', view: 'attendancereport' }],
+        links: reportLinks(from, to, rows.map((x) => x.department), dep, want),
       };
     },
   },
@@ -155,6 +171,8 @@ defineTools(
     api: { method: 'GET', path: '/admin/employees/x/calendar' },
     async run(ctx, i) {
       const month = typeof i.month === 'string' && /^\d{4}-\d{2}$/.test(i.month) ? i.month : ctx.today.slice(0, 7);
+      // The calendar service reads anyone in the company; the dashboard's route checks a manager's team first.
+      await inTeam(ctx, str(i.userId));
       const cal = await employeeCalendar(ctx.userId, str(i.userId), month);
       const lateDays = cal.days.filter((d) => d.lateByMinutes > 0).map((d) => `${d.date} (${weekdayOf(d.date)}, ${d.lateByMinutes} min)`);
       const earlyDays = cal.days.filter((d) => d.earlyByMinutes > 0).map((d) => `${d.date} (${d.earlyByMinutes} min)`);

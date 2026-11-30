@@ -10,7 +10,7 @@ import { peopleTasks } from '../../services/peopleTasks.service';
 import { notFbpBillFilter } from '../../services/reimbursementBills.service';
 import { statutorySettingsFor } from '../../services/statutorySettings.service';
 import { tdsConfigsFor } from '../../services/tds.service';
-import { defineTools, rupees } from '../tools';
+import { defineTools, rupees, viewLink } from '../tools';
 import { allRuns, bestByPeriod, daysInMonth, delta, fyOfPeriod, lastDayOf, monthLabel, pct, slipLines, slipsOfRun, STATUS_LABEL, taxSource } from './payroll-common';
 
 type Item = { person?: { userId: string; name: string }; what: string; numbers?: string; fix?: string };
@@ -162,7 +162,7 @@ defineTools({
         blockers, flags, info,
         note: 'Flags are things to look at, not errors: a run can be submitted with them. Submitting happens on Payroll Runs, not here.',
       },
-      links: [{ label: 'Open payroll runs', view: 'payruns' }, { label: 'Open People › Tasks', view: 'peopletasks' }],
+      links: [viewLink(`Open the ${monthLabel(period)} run`, 'payruns', { month: period }), { label: 'Open People › Tasks', view: 'peopletasks' }],
     };
   },
 });

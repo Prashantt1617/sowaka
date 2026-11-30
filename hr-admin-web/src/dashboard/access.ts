@@ -28,7 +28,7 @@ export function isTeamScope(user: AuthUser | null | undefined): boolean {
 
 /** Pages a manager (team scope) may never open, whatever their tabs say. */
 const TEAM_NEVER: AccessKey[] = [
-  'setup', 'suwi', 'suwitimings', 'overview', 'cuptv', 'usersroles', 'employeeimport', 'exits', 'exitsettings',
+  'setup', 'suwi', 'suwitimings', 'suwilessons', 'overview', 'cuptv', 'usersroles', 'employeeimport', 'exits', 'exitsettings',
   SALARY_DETAILS, 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'support',
   'kpi', 'kpitemplates', 'cycle', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
   // Hidden from managers too (24 Nov 2026, HR): People › Tasks and the whole Employee lifecycle.
@@ -82,6 +82,8 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   // Suwi is for everyone with dashboard access; what it can reach is decided per question.
   // Response times read every question in the company: dashboard admins only (as GET /suwi/timings).
   if (view === 'suwitimings') return user.dashboardAdmin === true;
+  // Lessons read every company question Suwi missed, and change how it answers: dashboard admins only (as GET /suwi/lessons).
+  if (view === 'suwilessons') return user.dashboardAdmin === true;
   if (view === 'suwi') return true;
   // Investment proofs and Statutory & tax settings go with payroll access, as the server decides it: Payroll Runs or Salary details.
   if (view === 'investmentproofs' || view === 'payrollconfig') return canOpen(user, 'payruns') || canOpen(user, SALARY_DETAILS);

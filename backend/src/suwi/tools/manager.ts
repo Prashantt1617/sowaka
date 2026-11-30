@@ -32,6 +32,7 @@ defineTools({
     const all = await roster(ctx);
     const byId = new Map(all.map((p) => [p.userId, p]));
     const person = await findPerson(ctx, i.person, all);
+    if (/^(none|nobody|no one|no manager|remove)$/i.test(String(i.newManager ?? '').trim())) throw new Error('To leave them with no reporting manager, use prepare_remove_manager');
     const manager = await findPerson(ctx, i.newManager, all);
     if (person.userId === manager.userId) throw new Error(`${person.name} cannot be their own manager`);
     if (person.managerUserId === manager.userId) return { data: { nothingToDo: true, message: `${person.name} already reports to ${manager.name}.` } };

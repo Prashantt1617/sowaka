@@ -4,7 +4,8 @@
 import { leaves, users } from '../../config/db';
 import { getMyLeaveBalance, setLeaveTotal } from '../../services/leave.service';
 import { leaveRulesFor } from '../../services/shift.service';
-import { defineTools, num, str, SuwiContext } from '../tools';
+import { defineTools, num, str, SuwiContext, teamScoped, viewLink } from '../tools';
+import { subtreeOf } from '../../services/manager-scope';
 import { defineExecutor, propose } from '../proposals';
 import { LIGHT_USER, peopleWith } from '../toolCache';
 
@@ -13,10 +14,12 @@ const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g
 /** One person in this company, by userId or by name; several candidates when a name is ambiguous. */
 async function findPerson(ctx: SuwiContext, userId: string, name: string) {
   const filter = { org: ctx.org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] } };
-  if (userId) return { person: await users().findOne({ ...filter, userId } as never, { projection: LIGHT_USER }), candidates: [] };
+  // A manager finds people in their own team only, as their dashboard does.
+  const team = teamScoped(ctx.user) ? await subtreeOf(ctx.org, ctx.userId) : null;
+  if (userId) return { person: team && !team.has(userId) ? null : await users().findOne({ ...filter, userId } as never, { projection: LIGHT_USER }), candidates: [] };
   const n = norm(name);
   if (!n) return { person: null, candidates: [] };
-  const all = await peopleWith<{ userId: string; name: string; department?: string; employeeId?: string }>(ctx.org, ['userId', 'name', 'department', 'employeeId']);
+  const all = (await peopleWith<{ userId: string; name: string; department?: string; employeeId?: string }>(ctx.org, ['userId', 'name', 'department', 'employeeId'])).filter((p) => !team || team.has(p.userId));
   const exact = all.filter((p) => norm(p.name) === n);
   const loose = exact.length ? exact : all.filter((p) => n.split(' ').every((w) => norm(p.name).includes(w)));
   if (loose.length === 1) return { person: await users().findOne({ ...filter, userId: loose[0].userId } as never, { projection: LIGHT_USER }), candidates: [] };
@@ -34,7 +37,7 @@ defineTools({
     const { person, candidates } = await findPerson(ctx, str(i.userId), str(i.name));
     if (!person) {
       if (candidates.length) return { data: { ambiguous: true, candidates, note: 'Several people match; ask with the userId.' } };
-      throw new Error(str(i.userId) || str(i.name) ? 'No one by that name or id in this company' : 'Say whose balance: a name or userId');
+      throw new Error(str(i.userId) || str(i.name) ? (teamScoped(ctx.user) ? 'No one by that name or id in your team' : 'No one by that name or id in this company') : 'Say whose balance: a name or userId');
     }
     const thisYear = Number(ctx.today.slice(0, 4));
     const year = num(i.year, thisYear, 2000, 2100);
@@ -57,7 +60,11 @@ defineTools({
           ...((t as { unpaid?: boolean }).unpaid ? { leaveWithoutPay: true, balance: 'unlimited; every approved day is loss of pay' } : {}),
         })),
       },
-      links: [{ label: `Open ${person.name.split(' ')[0]}'s requests`, userId: person.userId, tab: 'requests' }, { label: 'Open leave requests', view: 'leave' }],
+      links: [
+        { label: `Open ${person.name.split(' ')[0]}'s requests`, userId: person.userId, tab: 'requests' },
+        viewLink(`${person.name.split(' ')[0]} in Leave balances`, 'leavebalances', { q: person.name }),
+        viewLink(`${person.name.split(' ')[0]}'s leave requests`, 'leave', { q: person.name, status: 'all' }),
+      ],
     };
   },
 });

@@ -15,7 +15,7 @@ import { tdsConfigsFor } from '../../services/tds.service';
 import { form16ForHr } from '../../services/form16.service';
 import { findPayrollTerm, PAYROLL_TERMS } from '../content/payrollTerms';
 import { defineTools, rupees, str, SuwiContext, SuwiLink } from '../tools';
-import { form16HiddenText, form16InAppLine, fyOfPeriod, monthLabel } from './payroll-common';
+import { FORM16_UPLOAD_NOTE, form16HiddenText, form16InAppLine, fyOfPeriod, monthLabel } from './payroll-common';
 
 const pctOf = (r: number) => `${Math.round(r * 10000) / 100}%`;
 const calcText = (c: CalculationBasis | undefined, names: Map<string, string>) => {
@@ -39,7 +39,8 @@ async function componentSetting(ctx: SuwiContext, match: (h: { componentType: st
   }));
 }
 
-async function companySetting(ctx: SuwiContext, key: string): Promise<Setting> {
+/** This company's own setting behind a payroll card (the explain tool reads it too, for people with payroll access). */
+export async function companySetting(ctx: SuwiContext, key: string): Promise<Setting> {
   const period = ctx.today.slice(0, 7);
   const statLink = (label = 'Open Statutory Components'): SuwiLink => ({ label, view: 'statutorycomponents' });
   const s = await statutorySettingsFor(ctx.org);
@@ -181,13 +182,23 @@ async function companySetting(ctx: SuwiContext, key: string): Promise<Setting> {
           readyBy: status.readyBy,
           uploaded: `${status.counts.withForm16} of ${status.counts.employees} people have a Form 16 uploaded for FY ${status.fy}`,
           shownInApp: status.shownInApp,
-          note: `Sowaka does not generate Form 16 (Part A from TRACES, Part B from the payroll software or CA). HR uploads the PDFs on Payroll Runs › Form 16, one by one or in bulk named by PAN or employee ID. ${form16InAppLine(status.shownInApp)}`,
+          note: `Sowaka does not generate Form 16 (Part A from TRACES, Part B from the payroll software or CA). ${FORM16_UPLOAD_NOTE} ${form16InAppLine(status.shownInApp)}`,
         },
         links: [{ label: 'Open payroll runs', view: 'payruns' }],
       };
     }
     case 'fnf':
-      return { setting: { separateRun: false, note: 'A leaver is paid through the regular run up to their last day; encashment and recoveries are one-time amounts on that run.' }, links: [{ label: 'Open payroll runs', view: 'payruns' }] };
+      // The final settlement (People › Exits, since 16 Nov 2026): one statement per leaver, not a run type.
+      return {
+        setting: {
+          where: 'People › Exits › the person (or Employee lifecycle › Offboarding › Exit and settlement)',
+          holds: 'Months held since notice began, salary to the last working day, leave encashment by each leave type\'s rule, gratuity where due, less PF on salary and the year\'s remaining income tax',
+          notice: 'Notice pay and notice recovery are switched off: nothing is added or recovered for notice',
+          steps: 'HR checks it, may change a line with a reason, ticks clearance, approves (which freezes it) and marks it paid',
+          forOnePerson: 'final_settlement gives a leaver\'s statement line by line',
+        },
+        links: [{ label: 'Open exits', view: 'exits' }, { label: 'Open exit settings', view: 'exitsettings' }],
+      };
     default:
       return { setting: {}, links: [] };
   }
@@ -208,7 +219,11 @@ defineTools({
     // Form 16 hidden in the app here: the explanation must not promise employees a download.
     const hidden = (setting as { shownInApp?: boolean }).shownInApp === false;
     return {
-      data: { found: true, term: term.title, explanation: hidden ? form16HiddenText(term.explain) : term.explain, example: term.example, exampleNote: 'Round numbers for illustration; the company\'s own figures are under thisCompany.', thisCompany: setting },
+      data: {
+        found: true, term: term.title, explanation: hidden ? form16HiddenText(term.explain) : term.explain, inSowaka: hidden ? form16HiddenText(term.inSowaka) : term.inSowaka,
+        ...(term.example ? { example: term.example, exampleNote: 'Made-up numbers to show the arithmetic; the company\'s own figures are under thisCompany. Never quote a rate or limit that is not in thisCompany.' } : {}),
+        thisCompany: setting,
+      },
       links,
     };
   },
