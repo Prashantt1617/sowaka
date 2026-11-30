@@ -16,7 +16,7 @@ const STAGE_LABEL: Record<string, string> = { pre: 'Before joining', d1: 'Day 1'
 const SECTIONS = { meeting: 'meetings', task: 'tasks', checkin: 'checkins', access: 'accesses', team: 'team', video: 'watch', training: 'trainings' } as const;
 type Section = keyof typeof SECTIONS;
 type Row = { id: string; title: string; stage?: string } & Record<string, unknown>;
-const LINK = { label: 'Open Lifecycle templates', view: 'lifecycletemplates' };
+const LINK = { label: 'Open Templates', view: 'lifecycle_templates' };
 
 function rowsOf(d: TemplateDesign, s: Section): Row[] {
   if (s === 'team') return d.team.tasks as unknown as Row[];
