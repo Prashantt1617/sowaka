@@ -17,7 +17,7 @@ import { findPerson } from './people';
 
 const ONBOARDING_LINK = { label: 'Open Onboarding', view: 'onboarding' };
 const OFFBOARDING_LINK = { label: 'Open Offboarding', view: 'offboarding' };
-const KIND_LABEL: Record<string, string> = { offer: 'Offer letter', appointment: 'Appointment letter', nda: 'NDA', confirmation: 'Confirmation letter', extension: 'Probation extension', relieving: 'Relieving letter', experience: 'Experience letter' };
+const KIND_LABEL: Record<string, string> = { offer: 'Offer letter', appointment: 'Appointment letter', nda: 'NDA', confirmation: 'Confirmation letter', extension: 'Probation extension', relieving: 'Relieving letter' };
 const STATE_LABEL: Record<string, string> = { draft: 'Draft', ready: 'Ready (PDF made)', sent: 'Sent', opened: 'Opened', signed: 'Signed' };
 const PAY_LETTERS = new Set(['offer', 'appointment']);
 
@@ -27,7 +27,7 @@ defineTools({
   name: 'lifecycle_letters',
   area: 'people',
   label: (i) => `Letters${str(i.person) ? ` for ${str(i.person)}` : ''}`,
-  description: 'The letters on Employee lifecycle › Documents (offer, appointment, NDA, confirmation, probation extension, relieving, experience): each one\'s person, kind, reference number, state (draft, ready, sent, opened, signed), fields still missing and when it was emailed. For "Has Tanya signed her appointment letter?", "Which letters are still drafts?". person filters to one joiner or employee; kind and state filter too. Never shows the letter\'s values (pay). To make or send a letter use draft_letter or the Documents page.',
+  description: 'The letters on Employee lifecycle › Documents (offer, appointment, NDA, confirmation, probation extension, relieving): each one\'s person, kind, reference number, state (draft, ready, sent, opened, signed), fields still missing and when it was emailed. For "Has Tanya signed her appointment letter?", "Which letters are still drafts?". person filters to one joiner or employee; kind and state filter too. Never shows the letter\'s values (pay). To make or send a letter use draft_letter or the Documents page.',
   input_schema: {
     type: 'object',
     properties: {

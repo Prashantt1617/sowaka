@@ -74,3 +74,4 @@ import './tools/lifecycle-preboarding';
 import './tools/lifecycle-journey-setup';
 import './tools/placements';
 import './tools/lifecycle-template-manage';
+import './tools/lifecycle-letter-send';
