@@ -57,6 +57,14 @@ export function teamOf(managerId: string, all: Person[], indirect: boolean): Per
   return out;
 }
 
+/** "Under X": X found by name, ID or a misspelling, and everyone below them (direct and indirect). Null when nobody matches. */
+export async function teamFilter(ctx: SuwiContext, manager: unknown): Promise<{ lead: string; ids: Set<string> } | null> {
+  if (!str(manager)) return null;
+  const all = await roster(ctx);
+  const lead = await findPerson(ctx, manager, all).catch(() => null);
+  return lead ? { lead: lead.name, ids: new Set(teamOf(lead.userId, all, true).map((p) => p.userId)) } : null;
+}
+
 /** Letters to change, add or remove to turn one word into the other. */
 export function editDistance(a: string, b: string): number {
   if (Math.abs(a.length - b.length) > 2) return 3;

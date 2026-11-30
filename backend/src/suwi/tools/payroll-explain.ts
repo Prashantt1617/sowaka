@@ -182,9 +182,12 @@ defineTools(
       const mine = (await payslips().find({ org: ctx.org, userId }).sort({ period: -1 }).toArray() as StoredSlip[]).filter((s) => runs.get(s.period)?._id.toHexString() === s.runId);
       if (!mine.length) return { data: { found: true, name: person.name, note: 'No payslips for this person yet.' }, links: [{ label: `Open ${person.name}'s salary`, userId, tab: 'salary' }] };
       const want = typeof i.month === 'string' && /^\d{4}-\d{2}$/.test(i.month) ? i.month : mine[0].period;
-      const cur = mine.find((s) => s.period === want);
+      // A month with no payslip ("the last run" read as this month, 30 Nov 2026) falls back to their latest payslip, said so.
+      const asked = mine.find((s) => s.period === want);
+      const cur = asked ?? mine[0];
+      const movedFrom = asked ? null : want;
       if (!cur) return { data: { found: true, name: person.name, note: `No payslip for ${monthLabel(want)}. Months with one: ${mine.map((s) => s.period).join(', ')}.` }, links: [{ label: `Open ${person.name}'s salary`, userId, tab: 'salary' }] };
-      const prev = mine.find((s) => s.period < want);
+      const prev = mine.find((s) => s.period < cur.period);
       const now = monthView(cur, runs.get(cur.period)!);
       const before = prev ? monthView(prev, runs.get(prev.period)!) : undefined;
 
@@ -262,6 +265,7 @@ defineTools(
       return {
         data: {
           found: true, name: person.name, userId,
+          ...(movedFrom ? { monthNote: `No payslip for ${monthLabel(movedFrom)} yet; this is their latest, ${monthLabel(cur.period)}. Answer for ${monthLabel(cur.period)}.` } : {}),
           thisMonth: { ...nowOut, attendance: attNow },
           previousMonth: before ? { ...beforeOut, attendance: attBefore } : null,
           netPayChange: prev ? netPayChange(cur, prev, salaryCause) : null,

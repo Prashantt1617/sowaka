@@ -7,7 +7,7 @@
 import type { SuwiTable } from './tools';
 
 const TOPICS: { ask: RegExp; title: RegExp }[] = [
-  { ask: /\bleaves?\b|chh?utti|\boff (today|tomorrow)|\bon leave\b/i, title: /\bleave\b/i },
+  { ask: /\bleaves?\b|chh?utti|\boff (today|tomorrow)|\bon leave\b|\bwho'?s off\b/i, title: /\bleave\b/i },
   { ask: /\blate\b|der se|late aay/i, title: /\blate\b/i },
   { ask: /\babsent|gair ?hazir|nahi? aay|didn'?t come|not come\b/i, title: /\babsent\b/i },
   { ask: /not punched|haven'?t punched|no punch|punch(ed)? in yet|abhi tak (nahi|nahin)/i, title: /not punched/i },
@@ -33,12 +33,14 @@ const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter(
  * when another one is pointed to; a broad question that names none keeps them all.
  */
 export function tablesAsked(question: string, tables: SuwiTable[]): SuwiTable[] {
-  if (tables.length <= 1) return tables;
+  if (!tables.length) return tables;
   const asked = TOPICS.filter((t) => t.ask.test(question));
   if (asked.length) {
-    const kept = tables.filter((tb) => asked.some((t) => t.title.test(tb.title)));
-    if (kept.length) return kept;
+    // A question about one thing never gets another thing's table (30 Nov 2026: "who's on leave today" with nobody on
+    // leave drew the not-punched-in list), even when that is the only table.
+    return tables.filter((tb) => asked.some((t) => t.title.test(tb.title)));
   }
+  if (tables.length === 1) return tables;
   const q = words(question);
   const scored = tables.map((tb) => ({ tb, n: [...words(tb.title.split(' · ')[0])].filter((w) => q.has(w)).length }));
   const best = Math.max(...scored.map((s) => s.n));
