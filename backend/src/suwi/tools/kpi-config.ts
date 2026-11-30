@@ -4,7 +4,7 @@
 // staged wording change, and one person's own KPI set for a cycle. Each goes
 // through the same kpi.service / company-settings.service call the dashboard
 // makes; the service's own rules (cycle in progress, templates in use) stand.
-import { cycleWindow, nextPeriod, periodFor } from '../../services/cycle';
+import { cycleInfoFor, cycleWindow, nextPeriod, periodFor } from '../../services/cycle';
 import { getCompanySettings, updateCompanySettings } from '../../services/company-settings.service';
 import { cycleName } from '../../services/feedback-notifications.service';
 import {
@@ -50,11 +50,12 @@ defineTools(
     input_schema: { type: 'object', properties: {} },
     api: { method: 'GET', path: '/admin/kpi/cycle' },
     async run(ctx) {
-      const s = await getCompanySettings(ctx.userId);
-      const c = cycleOn(s.reviewCycleStartDay, ctx.today);
+      // What GET /admin/kpi/cycle answers: the company's opening day, read the same way.
+      const { startDay } = await cycleInfoFor(ctx.org);
+      const c = cycleOn(startDay, ctx.today);
       return {
         data: {
-          opensOnDay: s.reviewCycleStartDay,
+          opensOnDay: startDay,
           inProgress: { cycle: c.period, name: c.name, from: c.start, to: c.lastDay },
           next: { cycle: c.next, name: cycleName(c.next), from: c.nextStart },
           note: 'A cycle is named after the month it opens in. Day 1 is plain calendar months. The day is set on Organisation › Settings.',

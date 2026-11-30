@@ -106,8 +106,9 @@ defineTools(
         return {
           data: {
             contest: { id: d.contest.id, name: d.contest.name, title: d.contest.title || d.contest.task || d.contest.question, status: d.contest.status, closesAt: d.contest.closesAt, audienceSize: d.contest.audienceSize, entries: d.contest.entries, votes: d.contest.votes, participants: d.contest.participants, leader: d.contest.leader, pointsPerVote: d.contest.pointsPerVote },
-            ranked: (d.entries as unknown[]).slice(0, 10),
-            nominations: Array.isArray(d.nominations) ? d.nominations.slice(0, 10) : d.nominations,
+            // Names and counts only: no photo links (signed URLs) reach the model.
+            ranked: d.entries.slice(0, 10).map((e, k) => ({ place: k + 1, by: e.by.name, text: e.text || undefined, votes: e.votes, points: e.points, hasPhoto: Boolean(e.photoUrl) || undefined })),
+            mostTagged: d.tagged.slice(0, 10).map((r) => ({ name: r.person.name, tags: r.tags, points: r.points })),
             notYetCount: d.notYet.length,
             byDepartment: d.byDepartment.slice(0, 20), byOffice: d.byLocation.slice(0, 20),
           },
