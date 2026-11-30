@@ -62,3 +62,5 @@ import './tools/accesses';
 import './tools/start-exit';
 import './tools/company-details';
 import './tools/export-list';
+import './tools/request-history';
+import './tools/leave-balances-list';

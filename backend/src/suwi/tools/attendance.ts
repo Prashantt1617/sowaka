@@ -3,7 +3,7 @@
 // Lates are also clustered by weekday, and every count comes with the days
 // behind it so an answer can link to them.
 import { attendanceReport, employeeCalendar } from '../../services/attendance-report.service';
-import { defineTools, num, str } from '../tools';
+import { defineTools, inTeam, num, str } from '../tools';
 import { addDays, rangeOf, weekdayOf } from './team';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -155,6 +155,8 @@ defineTools(
     api: { method: 'GET', path: '/admin/employees/x/calendar' },
     async run(ctx, i) {
       const month = typeof i.month === 'string' && /^\d{4}-\d{2}$/.test(i.month) ? i.month : ctx.today.slice(0, 7);
+      // The calendar service reads anyone in the company; the dashboard's route checks a manager's team first.
+      await inTeam(ctx, str(i.userId));
       const cal = await employeeCalendar(ctx.userId, str(i.userId), month);
       const lateDays = cal.days.filter((d) => d.lateByMinutes > 0).map((d) => `${d.date} (${weekdayOf(d.date)}, ${d.lateByMinutes} min)`);
       const earlyDays = cal.days.filter((d) => d.earlyByMinutes > 0).map((d) => `${d.date} (${d.earlyByMinutes} min)`);

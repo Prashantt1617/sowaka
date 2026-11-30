@@ -9,10 +9,11 @@ import { ObjectId } from 'mongodb';
 import { leaves, users } from '../../config/db';
 import { adminCancelLeave, adminDecideLeave, decideLeaveCancellation } from '../../services/leave.service';
 import { adminDecideRegularization } from '../../services/attendance.service';
-import { defineTools, num, str } from '../tools';
+import { defineTools, num, str, teamScoped } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { proposalsCol } from '../store';
 import { pendingRows, PendingRow } from './requests';
+import { subtreeOf } from '../../services/manager-scope';
 
 type Item = { id: string; name: string; what: string; dates: string };
 const ids = (v: unknown) => (Array.isArray(v) ? v.map((x) => str(x, 40)).filter(Boolean) : []);
@@ -99,7 +100,7 @@ defineTools(
       const items = chosen.map((r) => ({ id: r.id, name: r.name, what: r.what, dates: r.dates }));
       const verb = decision === 'approved' ? 'Approve' : 'Decline';
       return card(ctx, 'decide_leave', `${verb} ${plural(items.length, 'leave request')}`, [
-        { text: `${verb} ${plural(items.length, 'pending leave request')} (listed in the table)${note ? ` with the note "${note}"` : ''}, decided by ${ctx.user.name} as HR.` },
+        { text: `${verb} ${plural(items.length, 'pending leave request')} (listed in the table)${note ? ` with the note "${note}"` : ''}, decided by ${ctx.user.name} as ${teamScoped(ctx.user) ? 'their manager' : 'HR'}.` },
         { text: decision === 'approved' ? 'Balance: each approved leave is taken from that person\'s balance of its type (unpaid leave becomes loss of pay), and the days show as leave on the calendar and in payroll.' : 'Balance: nothing is taken; the days held for these requests go back to each person\'s balance.', tone: 'info' },
       ], { decision, note }, items, skipped, decision === 'approved' ? 'Approved' : 'Declined');
     },
@@ -122,7 +123,7 @@ defineTools(
       const verb = decision === 'approved' ? 'Approve' : 'Decline';
       const what = i.checkins ? 'out-of-location check-in' : 'attendance correction';
       return card(ctx, 'decide_correction', `${verb} ${plural(items.length, what)}`, [
-        { text: `${verb} ${plural(items.length, `pending ${what}`)} (listed in the table)${note ? ` with the note "${note}"` : ''}, decided by ${ctx.user.name} as HR.` },
+        { text: `${verb} ${plural(items.length, `pending ${what}`)} (listed in the table)${note ? ` with the note "${note}"` : ''}, decided by ${ctx.user.name} as ${teamScoped(ctx.user) ? 'their manager' : 'HR'}.` },
         { text: decision === 'approved' ? 'Each day is recorded as asked (the report, calendar and payroll follow).' : 'Each day stays as the punches show it.', tone: 'info' },
       ], { decision, note }, items, skipped, decision === 'approved' ? 'Approved' : 'Declined');
     },
@@ -155,7 +156,9 @@ defineTools(
       const from = str(i.from), to = str(i.to) || from;
       if (!want.length && !who.length && !i.all) throw new Error('Say which leaves: ids, names (with from/to for cancel), or all true for every waiting cancellation request');
       if (action === 'cancel' && !want.length && !from) throw new Error('To cancel by name, give the dates (from, to) of the leave');
-      const people = await users().find({ org: ctx.org }, { projection: { _id: 0, userId: 1, name: 1 } }).toArray();
+      // A manager cancels for their own team only (adminCancelLeave checks it again on Confirm).
+      const team = teamScoped(ctx.user) ? await subtreeOf(ctx.org, ctx.userId) : null;
+      const people = (await users().find({ org: ctx.org }, { projection: { _id: 0, userId: 1, name: 1 } }).toArray()).filter((u) => !team || team.has(u.userId));
       const nameOf = new Map(people.map((u) => [u.userId, u.name ?? u.userId]));
       const scope = who.length ? people.filter((u) => who.some((n) => (u.name ?? '').toLowerCase().includes(n))).map((u) => u.userId) : [...nameOf.keys()];
       const q: Record<string, unknown> = { userId: { $in: scope } };
@@ -180,7 +183,7 @@ defineTools(
         ? 'Each leave stays approved and keeps counting against the balance.'
         : 'Each leave is cancelled: its days go back to the person\'s balance and the calendar and payroll stop counting them. Leaves in a month whose payroll is locked cannot be cancelled and will be reported.';
       return card(ctx, 'cancel_leave', title, [
-        { text: `${title} (listed in the table)${note ? ` with the note "${note}"` : ''}, by ${ctx.user.name} as HR.` },
+        { text: `${title} (listed in the table)${note ? ` with the note "${note}"` : ''}, by ${ctx.user.name} as ${teamScoped(ctx.user) ? 'their manager' : 'HR'}.` },
         { text: effect, tone: 'info' },
       ], { action, note }, items, skipped, action === 'decline_cancellation' ? 'Stays approved' : 'Cancelled');
     },
