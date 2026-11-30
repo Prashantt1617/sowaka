@@ -64,11 +64,12 @@ const AREA_WORDS: [SuwiArea, RegExp][] = [
   ['requests', /\bleave|overtime|correction|check-?in|pending|waiting|approv|request|decid|remind/],
   ['attendance', /\blate\b|absent|attend|punch|\bleave|present|missed|half day|\bwfh\b|work from home|\bin today\b|\bcalendar|geotag|location/],
   ['people', /access|admin|exit|leaving|resign|offboard|import|joiner|new hire|export|download|spreadsheet|excel|csv/],
+  ['people', /\boffers?\b|candidate|onboard|clearance|handover|abscond|relieving|\bletters?\b|buddy|joining form|ticket|support desk|placement|account limit|who changed|activity/],
   ['settings', /organi[sz]ation|company (details|profile|address|name)|sender|reply-?to|registered (name|address)/],
 ];
 const PAGE_AREAS: [RegExp, SuwiArea][] = [
   [/pay|salary|tax|fbp|form16|statutory/, 'payroll'], [/reimburs|claim|bill/, 'claims'], [/kpi|feedback|cycle|review/, 'performance'],
-  [/connect|engage|game|post|poll|contest/, 'connect'], [/employee|people|access|designation|import|bulk/, 'people'],
+  [/connect|engage|game|post|poll|contest/, 'connect'], [/employee|people|access|designation|import|bulk|onboarding|offboarding|exit|support|placement|lifecycle/, 'people'],
   [/leave|overtime|attendance|regulari|oolcheck|request/, 'requests'], [/punch|calendar|attendance|shift|report/, 'attendance'], [/setting|setup|template|polic/, 'settings'],
 ];
 /** Always offered: finding people and the help pages, which most answers lean on. */
