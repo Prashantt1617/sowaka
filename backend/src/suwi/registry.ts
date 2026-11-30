@@ -4,6 +4,7 @@ import './tools/attendance';
 import './tools/requests';
 import './tools/shifts';
 import './tools/performance';
+import './tools/performance-consistency';
 import './tools/kpi-templates';
 import './tools/connect';
 import './tools/recognition';
