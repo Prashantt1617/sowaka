@@ -5,7 +5,7 @@
 // Each change runs the same support.service function as the Support page, as the person asking, and the
 // employee hears "HR", never the staff member's name. Attachments are not sent from Suwi.
 import { users } from '../../config/db';
-import { assignTicket, getStaffTicket, listAssignees, listStaffTickets, postStaffMessage, resolveTicket, sendBackTicket, supportMe } from '../../services/support.service';
+import { assignTicket, editTopics, getStaffTicket, listAssignees, listStaffTickets, listTopics, postStaffMessage, resolveTicket, sendBackTicket, supportMe } from '../../services/support.service';
 import { defineExecutor, propose } from '../proposals';
 import { defineTools, str, SuwiContext, ToolOutput } from '../tools';
 import { norm } from './people';
@@ -230,5 +230,76 @@ defineExecutor('support_ticket_action', {
     if (x.action === 'send_back') { await sendBackTicket(actor, x.ticketId, { note: x.note }); return { message: `#${x.ticketNo} is back in the queue.` }; }
     await resolveTicket(actor, x.ticketId);
     return { message: `#${x.ticketNo} is resolved; ${x.requester} was told.` };
+  },
+});
+
+// ─── prepare_ticket_types ───────────────────────────────────────────────────
+
+defineTools({
+  name: 'prepare_ticket_types',
+  area: 'people',
+  acts: true,
+  label: (i) => `Prepared: ${str(i.action) || 'change'} ticket types`,
+  description: 'Prepare changing the TYPES of Support ticket employees choose from in the app (Payroll, Leave, IT, …): action list (just show them), add (names), rename (from → to; tickets already raised keep their type), remove (names; at least one must stay). Only a Support head or a dashboard admin. Changes nothing until confirmed; Undo puts the old list back.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      action: { type: 'string', enum: ['list', 'add', 'rename', 'remove'] },
+      names: { type: 'array', items: { type: 'string' }, description: 'add / remove: the type names' },
+      from: { type: 'string' }, to: { type: 'string' },
+    },
+    required: ['action'],
+  },
+  api: { method: 'PUT', path: '/support/topics' },
+  async run(ctx, i) {
+    const { topics } = await listTopics(ctx.user as Actor);
+    const action = str(i.action);
+    if (action === 'list') return { data: { ticketTypes: topics.map((t) => t.label), canEdit: supportMe(ctx.user as Actor).canEditTopics } };
+    if (!supportMe(ctx.user as Actor).canEditTopics) return { data: { prepared: false, message: 'Only a Support head or a dashboard admin can change the ticket types.' } };
+    const names = (Array.isArray(i.names) ? i.names : [i.names]).map((n) => str(n, 40)).filter(Boolean);
+    const has = (n: string) => topics.find((t) => norm(t.label) === norm(n));
+    let next = topics.map((t) => ({ key: t.key, label: t.label }));
+    let line: string;
+    if (action === 'add') {
+      const adding = names.filter((n) => !has(n));
+      if (!adding.length) return { data: { prepared: false, message: names.length ? 'Those types are already there.' : 'Give the names to add.' } };
+      next = [...next, ...adding.map((label) => ({ key: '', label }))];
+      line = `Adds: ${adding.join(', ')}.`;
+    } else if (action === 'rename') {
+      const from = has(str(i.from, 40));
+      if (!from) throw new Error(`No ticket type "${str(i.from)}". Types: ${topics.map((t) => t.label).join(', ')}`);
+      const to = str(i.to, 40);
+      if (!to) throw new Error('Give the new name (to)');
+      next = next.map((t) => (t.key === from.key ? { ...t, label: to } : t));
+      line = `Renames "${from.label}" to "${to}". Tickets already raised under it show the new name.`;
+    } else if (action === 'remove') {
+      const gone = names.map((n) => has(n)).filter((t): t is NonNullable<typeof t> => !!t);
+      if (!gone.length) throw new Error(`None of those is a ticket type. Types: ${topics.map((t) => t.label).join(', ')}`);
+      next = next.filter((t) => !gone.some((g) => g.key === t.key));
+      if (!next.length) throw new Error('Keep at least one type of ticket');
+      line = `Removes: ${gone.map((g) => g.label).join(', ')}. Tickets already raised under ${gone.length === 1 ? 'it' : 'them'} keep it.`;
+    } else throw new Error('action is list, add, rename or remove');
+    const title = `Change Support ticket types`;
+    const proposalId = await propose(ctx, {
+      kind: 'support_ticket_types', area: 'people', title,
+      summary: `Ticket types: ${topics.map((t) => t.label).join(', ')} → ${next.map((t) => t.label).join(', ')}.`,
+      lines: [{ text: line }, { text: 'Employees see the new list next time they raise a ticket. Undo puts the old list back.', tone: 'info' }],
+      effectiveFrom: ctx.today, undoable: true,
+      payload: { userId: ctx.userId, next, before: topics.map((t) => ({ key: t.key, label: t.label })) },
+    });
+    return { data: { prepared: true, title, note: 'Nothing changes until you confirm.' }, proposalId, links: [SUPPORT_LINK] };
+  },
+});
+
+defineExecutor('support_ticket_types', {
+  async run(p) {
+    const { userId, next } = p.payload as { userId: string; next: { key: string; label: string }[] };
+    const { topics } = await editTopics(await actorOf(userId), { topics: next.map((t) => (t.key ? t : { label: t.label })) });
+    return { message: `Ticket types are now: ${topics.map((t) => t.label).join(', ')}.` };
+  },
+  async undo(p) {
+    const { userId, before } = p.payload as { userId: string; before: { key: string; label: string }[] };
+    await editTopics(await actorOf(userId), { topics: before });
+    return 'The ticket types are back as they were.';
   },
 });
