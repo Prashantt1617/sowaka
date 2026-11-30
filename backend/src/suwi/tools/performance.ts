@@ -95,6 +95,8 @@ defineTools(
   {
     name: 'kpi_trend',
     area: 'performance',
+    // Reads every sent review of the cycles asked: more than the usual 3 s at Convrse's size.
+    timeoutMs: 8000,
     label: (i) => `${i.parameter ? `KPI "${i.parameter}"` : 'Overall review score'} by cycle${i.department ? ` for ${i.department}` : i.manager ? ` for ${i.manager}'s team` : ''}`,
     description: "One KPI parameter (or the overall score when no parameter is given) by review cycle for one person (userId), a department, a manager's team (manager name) or the whole company: the average score each cycle, how many reviews it rests on, the change between cycles, and the feedback texts managers wrote on it. Sent reviews only. Default: the last 6 cycles. Report the texts' themes without judging anyone.",
     input_schema: {
