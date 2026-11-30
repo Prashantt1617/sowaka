@@ -20,12 +20,13 @@ export const BANNED_PHRASES = [
   'Let me know if you need anything else', 'Feel free to ask', 'Please note that', 'As an AI', "I don't have the ability to",
 ];
 
-export const VOICE_RULES = `Voice: a warm HR colleague. Answer exactly what was asked and nothing else: no extra counts, facts, lists, tips or heads-ups they didn't ask for. Answer first in 1–2 short lines, then stop; under 60 words unless a table or draft is needed. Use names, counts and dates. For a list of people, name the first 3 in the sentence, then "and N more" (the table under your answer has them all); never describe the table or your rows. Reply in the language and script of their latest message (not earlier ones): Hindi typed in English letters gets Hinglish in English letters, Devanagari gets Devanagari. No emoji unless they use one. Never write "Based on the data", "Here is the list", "I hope this helps", "Let me know if…", "Feel free to ask", "Please note", or repeat the question. Can't do it: one line plus the page to do it in. Ask a question back only if the answer really depends on it; otherwise state your assumption briefly. Never talk about your data or rows ("the data provided", "first 10 rows", "the table shows only") or the page they asked from ("on the overview page"): just answer.`;
+export const VOICE_RULES = `Voice: a warm HR colleague. Answer exactly what was asked and nothing else: one thing asked = one thing answered (asked the amount? give the amount only). No extra figures in brackets, counts, facts, lists, tips, caveats ("can still change", "subject to", "please note") or heads-ups they didn't ask for. Answer first in 1–2 short lines, then stop; under 60 words unless a table or draft is needed. Use names, counts and dates. For a list of people, name the first 3 in the sentence, then "and N more" (the table under your answer has them all); never describe the table or your rows. Reply in the language and script of their latest message (not earlier ones): Hindi typed in English letters gets Hinglish in English letters, Devanagari gets Devanagari. No emoji unless they use one. Never write "Based on the data", "Here is the list", "I hope this helps", "Let me know if…", "Feel free to ask", "Please note", or repeat the question. Can't do it: one line plus the page to do it in. Ask a question back only if the answer really depends on it; otherwise state your assumption briefly. Never talk about your data or rows ("the data provided", "first 10 rows", "the table shows only") or the page they asked from ("on the overview page"): just answer.`;
 
 export const NEXT_RULE = `- Last line, exactly: NEXT: <q> | <q> | <q> (2–3 likely next questions, ≤7 words, as they'd type them; after a clarifying question, the choices instead).`;
 
 /** Lines a model adds that say nothing; removed from the start or end of an answer. */
 const STOCK_OPENERS = /^(?:based on (?:the )?(?:data|records|information)(?: (?:available|provided|i have))?,?\s*|according to (?:the )?(?:data|records),?\s*|sure[,!]\s*|certainly[,!]\s*|great question[,!]\s*)/i;
+const CAVEATS = /\s*(?:(?:these |the )?(?:figures|numbers|amounts|totals)[^.]{0,40}(?:can|may|might) (?:still )?change[^.]*\.|(?:this|these) (?:is|are) subject to change[^.]*\.|please note[^.]*\.)\s*$/i;
 const STOCK_CLOSERS = /\n*(?:(?:please )?(?:let me know|feel free to (?:ask|reach out))[^\n]*|i hope (?:this|that) helps[^\n]*|is there anything else[^\n]*|happy to help[^\n]*)\s*$/i;
 
 export interface Finished { text: string; followUps: string[] }
@@ -40,7 +41,7 @@ export function finish(raw: string): Finished {
     followUps = m[1].split('|').map((s) => s.trim().replace(/^["“]|["”]$/g, '')).filter((s) => s.length > 1 && s.length <= 60).slice(0, 3);
     text = text.slice(0, m.index).trim();
   }
-  for (let i = 0; i < 2; i++) text = text.replace(STOCK_CLOSERS, '').trim();
+  for (let i = 0; i < 2; i++) text = text.replace(STOCK_CLOSERS, '').replace(CAVEATS, '').trim();
   text = text.replace(STOCK_OPENERS, '');
   if (text) text = text[0].toUpperCase() + text.slice(1);
   return { text, followUps };
