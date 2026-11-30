@@ -78,6 +78,17 @@ async function run(ctx: SuwiContext, name: string, input: Record<string, unknown
 }
 
 /** The instant answer to this question, or null when it needs the model. */
+/** One list as one natural sentence (30 Nov 2026, HR): "11 people are on leave today (30 Nov)", "1 person was late yesterday (29 Nov)". */
+function phraseSentence(cat: DayCategory, n: number, when: string, date: string): string {
+  const people = n === 1 ? '1 person' : `${n} people`;
+  const future = when === 'Tomorrow';
+  const past = !future && when !== 'Today';
+  const be = future ? 'will be' : n === 1 ? (past ? 'was' : 'is') : (past ? 'were' : 'are');
+  const what: Record<DayCategory, string> = { onLeave: 'on leave', absent: 'absent', late: 'late', missedPunch: 'missing a punch', notPunchedInYet: 'yet to punch in' };
+  const day = when === 'Today' ? ' today' : when === 'Yesterday' ? ' yesterday' : future ? ' tomorrow' : '';
+  return `${people} ${be} ${what[cat]}${day} (${date})`;
+}
+
 export async function instantAnswer(ctx: SuwiContext, question: string): Promise<InstantAnswer | null> {
   const q = normalQuestion(question);
   if (q.length > 140) return null;
@@ -123,13 +134,13 @@ export async function instantAnswer(ctx: SuwiContext, question: string): Promise
     const none = cats.every((c) => day.counts[c] === 0);
     const text = none
       ? `${when} (${fmt(date)}) nobody is ${cats.map((c) => ({ onLeave: 'on leave', absent: 'absent', late: 'late', missedPunch: 'missing a punch', notPunchedInYet: 'yet to punch in' }[c])).join(' or ')}.`
-      : `${when} (${fmt(date)}): ${parts.join(', ')}.${(day as { cut?: string }).cut ? ` ${(day as { cut?: string }).cut}` : ''}`;
+      : `${when} (${fmt(date)}): ${parts.join(', ')}.`;
         const only = cats.length === 1 ? (day as unknown as Record<string, { name: string }[]>)[cats[0]] : undefined;
     // Name the first 3, then "and N more" (30 Nov 2026, HR: "show three names and the rest in the table").
     const named = only && only.length > 0
       ? ` ${only.length <= 3 ? only.map((p) => p.name).join(', ').replace(/, ([^,]*)$/, ' and $1') : `${only.slice(0, 3).map((p) => p.name).join(', ')} and ${only.length - 3} more`}.`
       : '';
-    return { kind: 'attendance', live: date >= ctx.today, checked: [r.tool.label({ from: date, to: date })], links: r.out.links ?? [], text: none ? text : text + named, tables: dayTables(day, cats) };
+    return { kind: 'attendance', live: date >= ctx.today, checked: [r.tool.label({ from: date, to: date })], links: r.out.links ?? [], text: none ? text : cats.length === 1 && named ? `${phraseSentence(cats[0], day.counts[cats[0]], when, fmt(date))}:${named}` : text + named, tables: dayTables(day, cats) };
   }
 
   // What is waiting on a decision (optionally one type, or only HR's turn).
