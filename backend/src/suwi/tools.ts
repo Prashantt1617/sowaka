@@ -58,7 +58,15 @@ export interface SuwiLink {
   review?: { userId: string; period: string; parameters: { parameterId: string; score: number; note: string }[] };
 }
 /** A list the panel draws as a table from the data itself, so the model never has to write it out. */
-export interface SuwiTable { title: string; columns: string[]; rows: (string | number)[][] }
+export interface SuwiTable {
+  title: string; columns: string[]; rows: (string | number)[][];
+  /**
+   * The dashboard page this list comes from, on the same filters (owner's note, 30 Nov 2026: "show the answer
+   * in tables and give an option to see more on the report"): the panel shows "N more · See all in <label> →".
+   * Its label is the page's name ("Attendance report"); build it with viewLink.
+   */
+  report?: SuwiLink;
+}
 export interface ToolOutput {
   /** What Claude reads: small, plain JSON. */
   data: unknown;
@@ -243,3 +251,23 @@ export const num = (v: unknown, dflt: number, min = -Infinity, max = Infinity) =
 /** A YYYY-MM month from input, else this month. */
 export const monthOf = (v: unknown, today: string) => (typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : today.slice(0, 7));
 export const rupees = (paise: number) => `₹${Math.round(paise / 100).toLocaleString('en-IN')}`;
+
+// —— Tables from a tool's own data (owner's note, 30 Nov 2026: answers as tables, with "See all in <report>") ——
+/** "5 Nov 2026" from YYYY-MM-DD (or an ISO timestamp, or a Date); '' when there is none. */
+export function dmy(v: unknown): string {
+  const iso = v instanceof Date ? v.toISOString() : typeof v === 'string' ? v : '';
+  if (!/^\d{4}-\d{2}-\d{2}/.test(iso)) return '';
+  return `${Number(iso.slice(8, 10))} ${MON[Number(iso.slice(5, 7)) - 1] ?? ''} ${iso.slice(0, 4)}`;
+}
+/** ₹ with lakh grouping from whole rupees (rupees() above takes paise). */
+export const inr = (r: unknown) => (typeof r === 'number' && Number.isFinite(r) ? `₹${Math.round(r).toLocaleString('en-IN')}` : '');
+/** A cell: text, a number, Yes/No, or '' (never null, undefined or objects). */
+export const cell = (v: unknown): string | number => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' ? v : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : '');
+/**
+ * A table for the panel from rows the tool already has (no extra reads): `report` is the page with the
+ * same list (viewLink). Undefined when there are no rows, so `...(t ? { tables: [t] } : {})` is the usual use.
+ */
+export function listTable<T>(title: string, items: T[], columns: [string, (x: T) => unknown][], report?: SuwiLink): SuwiTable | undefined {
+  if (!items.length) return undefined;
+  return { title, columns: columns.map(([c]) => c), rows: items.map((x) => columns.map(([, f]) => cell(f(x)))), ...(report ? { report } : {}) };
+}

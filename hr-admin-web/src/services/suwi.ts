@@ -14,7 +14,8 @@ export type SuwiProposal = {
   preview?: { field: string; rows: { name: string; current: string; next: string }[]; skipped: { who: string; reason: string }[] };
 };
 /** A list Suwi shows as a table under its answer (drawn from the data, not written by the model). */
-export type SuwiTable = { title: string; columns: string[]; rows: (string | number)[][] };
+/** A list under the answer; `report` is the dashboard page with the same filters ("See all in …"). */
+export type SuwiTable = { title: string; columns: string[]; rows: (string | number)[][]; report?: SuwiLink };
 export type SuwiAnswer = { text: string; checked: string[]; links: SuwiLink[]; proposals: SuwiProposal[]; costUsd: number; tables?: SuwiTable[]; path?: SuwiPath; followUps?: string[]; id?: string };
 /** 👍 / 👎 on one answer; a 👎 may say why. */
 export type SuwiFeedbackReason = 'wrong' | 'incomplete' | 'too_long' | 'cant_do' | 'other';
