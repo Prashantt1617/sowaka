@@ -99,7 +99,11 @@ defineTools(
       const all = await roster(ctx);
       let rows = await managersProgress(ctx, cycle.period, all);
       const mgr = norm(i.manager);
-      if (mgr) rows = rows.filter((r) => norm(r.name).includes(mgr));
+      if (mgr) {
+        // The manager found the same way as everywhere else (a misspelling included); the exact text as a fallback.
+        const found = await (await import('./people')).findPerson(ctx, i.manager).catch(() => null);
+        rows = rows.filter((r) => (found ? norm(r.name) === norm(found.name) : norm(r.name).includes(mgr)));
+      }
       if (i.onlyPending) rows = rows.filter((r) => r.pending > 0);
       rows.sort((a, b) => b.pending - a.pending || a.name.localeCompare(b.name));
       const totals = rows.reduce((t, r) => ({ reviewsDue: t.reviewsDue + r.reports, done: t.done + r.done, pending: t.pending + r.pending }), { reviewsDue: 0, done: 0, pending: 0 });
