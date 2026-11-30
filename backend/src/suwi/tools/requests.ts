@@ -7,7 +7,7 @@ import { listAllOvertimeForAdmin } from '../../services/overtime.service';
 import { compensationLabel } from '../../models/overtime.model';
 import { listAllRegularizationsForAdmin } from '../../services/attendance.service';
 import { listAllReimbursementsForAdmin } from '../../services/reimbursement.service';
-import { defineTools, num, str, SuwiLink, viewLink } from '../tools';
+import { defineTools, num, str, SuwiLink, teamScoped, viewLink } from '../tools';
 import { daysWaiting, INSIGHT_ROUTE, mayRead } from '../insight';
 
 export type PendingRow = { type: 'leave' | 'overtime' | 'correction' | 'checkin' | 'claim'; id: string; userId: string; name: string; department?: string; what: string; dates: string; submitted: string; daysWaiting: number; manager?: string };
@@ -119,7 +119,11 @@ defineTools({
     // When no copy is kept (just after a write), its own narrower read answers and the bundle refreshes behind it.
     const { keptOrgSuwiDataAsync, pendingFor } = await import('../orgData');
     const kind = type ? TYPE_OF[type] : null;
-    const all = (await keptOrgSuwiDataAsync(ctx.org, ctx.today, ctx.userId))?.pending ?? (await pendingRows(ctx, type));
+    // A manager never reads the company-wide copy (it is narrowed by tabs, not by team): their own read is
+    // limited to their team by the services, and their own requests are not theirs to decide.
+    const all = teamScoped(ctx.user)
+      ? (await pendingRows(ctx, type)).filter((x) => x.userId !== ctx.userId)
+      : (await keptOrgSuwiDataAsync(ctx.org, ctx.today, ctx.userId))?.pending ?? (await pendingRows(ctx, type));
     const rows = pendingFor(ctx.user, all).filter((x) => (!kind || x.type === kind) && x.daysWaiting >= minWait).sort((a, b) => b.daysWaiting - a.daysWaiting);
     const counts = rows.reduce<Record<string, number>>((m, x) => ({ ...m, [x.type]: (m[x.type] ?? 0) + 1 }), {});
     return {

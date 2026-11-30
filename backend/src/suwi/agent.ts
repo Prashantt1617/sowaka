@@ -74,7 +74,7 @@ const AREA_WORDS: [SuwiArea, RegExp][] = [
   ['people', /\bpeople\b|employee|headcount|designation|department|profile|joined|joining|birthday|missing|document|reports? to|\bteam\b|\bwho is\b/],
   ['settings', /setting|polic|how do i|where (do|can)|\bshift|template|holiday|week ?off|\bhelp\b/],
   ['requests', /\bleave|overtime|correction|check-?in|pending|waiting|approv|request|decid|remind/],
-  ['attendance', /\blate\b|absent|attend|punch|\bleave|present|missed|half day|\bwfh\b|work from home|\bin today\b|\bcalendar|geotag|location/],
+  ['attendance', /\blate\b|absent|attend|punch|\bleave|present|missed|half day|\bwfh\b|work from home|\bin today\b|\bcalendar|geotag|location|face (check|id)|\bface\b|\bmark\b|history|decided|declined|balances?|\bshift/],
   ['people', /access|admin|exit|leaving|resign|offboard|import|joiner|new hire|export|download|spreadsheet|excel|csv/],
   ['settings', /organi[sz]ation|company (details|profile|address|name)|sender|reply-?to|registered (name|address)/],
 ];
@@ -153,7 +153,7 @@ ${voice ? `\n${VOICE_RULES}\n${NEXT_RULE}\n` : ''}
 This question:
 - Company: ${companyName}
 - Today: ${ctx.today} (India time)
-- Asking: ${ctx.user.name}${ctx.user.dashboardAdmin ? ', a dashboard admin' : ''}${ctx.payroll ? ', with payroll access' : ', without payroll access'}${teamScoped(ctx.user) ? `\n- ${ctx.user.name} is a MANAGER, not HR: they see only their own team (everyone below them in the reporting line), and your tools return only those people. Never answer about anyone else. To write a review of one of their direct reports, tell them to say "give review to <name>" (or just "fill feedback") and Suwi will take them through each KPI; they can also paste every score and comment in one message.` : ''}
+- Asking: ${ctx.user.name}${ctx.user.dashboardAdmin ? ', a dashboard admin' : ''}${ctx.payroll ? ', with payroll access' : ', without payroll access'}${teamScoped(ctx.user) ? `\n- ${ctx.user.name} is a MANAGER, not HR: they see only their own team (everyone below them in the reporting line), and your tools return only those people. Never answer about anyone else. To write a review of one of their direct reports, tell them to say "give review to <name>" (or just "fill feedback") and Suwi will take them through each KPI; they can also paste every score and comment in one message. They may see and decide their team's leave, attendance corrections and out-of-location check-ins, and cancel their team's leave (never their own requests); overtime is decided on the Overtime page, not through you.` : ''}
 - Page: ${page || 'overview'}${ctx.sheet ? `\n- Sheet loaded: ${describeSheet(ctx.sheet)}. To assign to the people in it, call prepare_bulk_assign with fromSheet: true; never copy IDs out of it. When the sheet has a column for what is being assigned, leave value empty and each row's own value is used (one card per value). Rows that can't be matched come back as skipped with their row number: tell HR each one.` : ''}${page.startsWith('bulk') ? `
 - HR opened Bulk assign: use prepare_bulk_assign for any "assign X to Y" request, one card per thing assigned. If they attached a sheet, pass every Employee ID in it. If they haven't said what or who, ask in one short question.` : ''}${ctx.user.dashboardAdmin ? `
 - Suwi budget this month: $${budget.spentUsd.toFixed(2)} of $${budget.monthlyUsd} used (only dashboard admins are told this)` : ''}`;

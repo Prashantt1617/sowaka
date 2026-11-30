@@ -7,7 +7,7 @@
 import { ObjectId } from 'mongodb';
 import { adminDecideOvertime } from '../../services/overtime.service';
 import { adminDecideRegularization } from '../../services/attendance.service';
-import { defineTools, num, str, SuwiContext } from '../tools';
+import { defineTools, num, str, SuwiContext, teamScoped } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { proposalsCol } from '../store';
 import { pendingRows, PendingRow } from './requests';
@@ -104,7 +104,7 @@ defineTools(
       const verb = decision === 'approved' ? 'Approve' : 'Decline';
       const hours = chosen.reduce((s, r) => s + (Number(/^([\d.]+) h/.exec(r.what)?.[1]) || 0), 0);
       return card(ctx, 'decide_overtime', `${verb} ${plural(items.length, 'overtime request')}`, [
-        { text: `${verb} ${plural(items.length, 'pending overtime request')} from ${plural(new Set(chosen.map((r) => r.userId)).size, 'person', 'people')} (${Math.round(hours * 10) / 10} h in all, listed in the table)${note ? ` with the note "${note}"` : ''}, decided by ${ctx.user.name} as HR.` },
+        { text: `${verb} ${plural(items.length, 'pending overtime request')} from ${plural(new Set(chosen.map((r) => r.userId)).size, 'person', 'people')} (${Math.round(hours * 10) / 10} h in all, listed in the table)${note ? ` with the note "${note}"` : ''}, decided by ${ctx.user.name} as ${teamScoped(ctx.user) ? 'their manager' : 'HR'}.` },
         {
           text: decision === 'declined'
             ? 'Nothing is paid and no comp-off is credited for these days.'
@@ -134,7 +134,7 @@ defineTools(
       const items = chosen.map((r) => ({ id: r.id, name: r.name, what: r.what.replace(/^Out-of-location check-in: /, ''), dates: r.dates }));
       const verb = decision === 'approved' ? 'Approve' : 'Decline';
       return card(ctx, 'decide_checkins', `${verb} ${plural(items.length, 'out-of-location check-in')}`, [
-        { text: `${verb} ${plural(items.length, 'pending out-of-location check-in')} (reason and place listed in the table)${note ? ` with the note "${note}"` : ''}, decided by ${ctx.user.name} as HR.` },
+        { text: `${verb} ${plural(items.length, 'pending out-of-location check-in')} (reason and place listed in the table)${note ? ` with the note "${note}"` : ''}, decided by ${ctx.user.name} as ${teamScoped(ctx.user) ? 'their manager' : 'HR'}.` },
         { text: decision === 'approved' ? 'Each day counts as worked from the punch the person actually made (and their punch-out, if they took one); the report, calendar and payroll follow.' : 'Each day stays as the punches show it: with no punch-in recorded, it is absent unless HR marks it otherwise.', tone: decision === 'approved' ? 'info' : 'warn' },
       ], { decision, note }, items, skipped, decision === 'approved' ? 'Approved' : 'Declined');
     },

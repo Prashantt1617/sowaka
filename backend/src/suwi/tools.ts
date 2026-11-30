@@ -118,9 +118,29 @@ export const teamScoped = (u: Omit<User, 'profilePhotoUrl'>) => (u as { dashboar
  * tool reads the whole company, so it is not offered, whatever their tabs say. Explanations (explain) read
  * no one's data, and give a manager no company settings.
  */
-const TEAM_TOOLS = new Set(['search_people', 'person_details', 'dashboard_help', 'explain', 'attendance_summary', 'review_draft', 'prepare_save_review_draft']);
+const TEAM_TOOLS = new Set([
+  'search_people', 'person_details', 'dashboard_help', 'explain', 'attendance_summary', 'review_draft', 'prepare_save_review_draft',
+  // Requests (26 Nov 2026, HR: "for the requests and anything a manager gets, the list based on his scope, the ones
+  // he's allowed to respond to or see, only those"): the admin lists and decisions these use are limited to the
+  // manager's team by the services themselves (orgUsersWithRows, assertInTeam); the manager's own requests are left
+  // out. Overtime decisions are not here: they move pay, and wait for the owner's yes.
+  'pending_requests', 'request_history', 'prepare_decide_leave', 'prepare_decide_correction', 'prepare_decide_checkins', 'prepare_cancel_leave',
+  // One person's balance, calendar and punches, and the team's balances: found through the roster, which is cut
+  // to the manager's team (and checked again with inTeam before reading).
+  'leave_balance', 'leave_balances_list', 'person_attendance', 'punch_attempts', 'ool_checkins',
+]);
 /** May a manager (team scope) use this tool at all? */
 export const isTeamTool = (name: string) => TEAM_TOOLS.has(name);
+
+/**
+ * Refuses when a manager (team scope) names someone outside their subtree; HR passes. For tools whose service
+ * reads one person without its own team check (the dashboard route has requireTeamScope in front of it).
+ */
+export async function inTeam(ctx: SuwiContext, userId: string): Promise<void> {
+  if (!teamScoped(ctx.user)) return;
+  const { subtreeOf } = await import('../services/manager-scope');
+  if (!(await subtreeOf(ctx.org, ctx.userId)).has(userId)) throw new Error('That person is not in your team');
+}
 
 /** May this person use this tool? The same checks as the API it stands for. */
 export function toolAllowed(ctx: SuwiContext, t: SuwiTool): boolean {
