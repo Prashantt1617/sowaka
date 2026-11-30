@@ -36,9 +36,13 @@ export function tablesAsked(question: string, tables: SuwiTable[]): SuwiTable[] 
   if (!tables.length) return tables;
   const asked = TOPICS.filter((t) => t.ask.test(question));
   if (asked.length) {
+    const kept = tables.filter((tb) => asked.some((t) => t.title.test(tb.title)));
+    if (kept.length) return kept;
     // A question about one thing never gets another thing's table (30 Nov 2026: "who's on leave today" with nobody on
-    // leave drew the not-punched-in list), even when that is the only table.
-    return tables.filter((tb) => asked.some((t) => t.title.test(tb.title)));
+    // leave drew the not-punched-in list), even when that is the only table; a table no topic names (e.g. "Waiting on a
+    // decision" for claims) stays.
+    const others = TOPICS.filter((t) => !asked.includes(t));
+    return tables.filter((tb) => !others.some((t) => t.title.test(tb.title)));
   }
   if (tables.length === 1) return tables;
   const q = words(question);

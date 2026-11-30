@@ -55,8 +55,14 @@ const STOCK_CLOSERS = /\n*(?:(?:please )?(?:let me know|feel free to (?:ask|reac
 export interface Finished { text: string; followUps: string[] }
 
 /** The answer without its NEXT line, stock phrases removed, and the follow-ups it offered. */
+/** Web links the model wrote itself (30 Nov 2026: "[Revise it in the dashboard](https://dashboard.sowaka.com)", a made-up
+ * address). Suwi's own buttons come from the tools; any http(s) link in the text is dropped and its words kept. */
+export function withoutWebLinks(text: string): string {
+  return text.replace(/\[([^\]]+)\]\((?:https?:)?\/\/[^)\s]+\)/g, '$1').replace(/(?:^|\s)https?:\/\/\S+/g, '');
+}
+
 export function finish(raw: string): Finished {
-  let text = raw.trim();
+  let text = withoutWebLinks(raw.trim());
   let followUps: string[] = [];
   // Usually its own last line, but models sometimes put it after the last sentence on the same line.
   const m = /(?:^|\s)(?:\*\*)?NEXT(?:\*\*)?:\s*([^\n]+?)\s*$/.exec(text);

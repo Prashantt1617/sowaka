@@ -45,6 +45,7 @@ defineTools({
       includeDrafts: { type: 'boolean' },
       department: { type: 'string' }, name: { type: 'string' },
       minLopDays: { type: 'number' }, sortBy: { type: 'string', enum: ['net', 'gross', 'lop', 'tax', 'name'] },
+      statutory: { type: 'string', enum: ['pf', 'tds', 'pf_and_tds', 'pf_only', 'tds_only', 'neither'], description: 'Salary register only: people by what this run deducts (PF = employee or employer PF; TDS = income tax). "Not on PF or TDS" = neither.' },
       minLate: { type: 'number' }, minAbsent: { type: 'number' },
       rows: { type: 'number', description: 'Preview rows, default 10, max 40' },
     },
@@ -119,13 +120,23 @@ defineTools({
       const r = await salaryRegister(ctx.userId, month, opts);
       let rows = r.rows.filter((x) => (!dep || norm(x.department).includes(dep)) && (!who || norm(x.name).includes(who)) && x.lopDays >= num(i.minLopDays, 0));
       if (num(i.minLopDays, 0) > 0) criteria.push(`At least ${i.minLopDays} loss-of-pay days`);
+      // PF / TDS status (30 Nov 2026: "is there anyone who is not on PF or TDS?" could not be answered from the register).
+      const hasPf = (x: (typeof rows)[number]) => (x.deductions.epf ?? 0) > 0 || (x.employer.epf ?? 0) > 0;
+      const hasTds = (x: (typeof rows)[number]) => x.incomeTaxPaise > 0;
+      const statutory = str(i.statutory);
+      const ST: Record<string, [string, (x: (typeof rows)[number]) => boolean]> = {
+        pf: ['With PF', hasPf], tds: ['With TDS', hasTds], pf_and_tds: ['With both PF and TDS', (x) => hasPf(x) && hasTds(x)],
+        pf_only: ['PF and no TDS', (x) => hasPf(x) && !hasTds(x)], tds_only: ['TDS and no PF', (x) => hasTds(x) && !hasPf(x)], neither: ['Neither PF nor TDS', (x) => !hasPf(x) && !hasTds(x)],
+      };
+      const statusCounts = { pfAndTds: r.rows.filter((x) => hasPf(x) && hasTds(x)).length, pfOnly: r.rows.filter((x) => hasPf(x) && !hasTds(x)).length, tdsOnly: r.rows.filter((x) => hasTds(x) && !hasPf(x)).length, neither: r.rows.filter((x) => !hasPf(x) && !hasTds(x)).length };
+      if (ST[statutory]) { rows = rows.filter(ST[statutory][1]); criteria.push(ST[statutory][0]); }
       const sort = str(i.sortBy);
       const by: Record<string, (x: (typeof rows)[number]) => number> = { net: (x) => x.netPayPaise, gross: (x) => x.grossPaise, lop: (x) => x.lopDays, tax: (x) => x.incomeTaxPaise };
       if (by[sort]) { rows = [...rows].sort((a, b) => by[sort](b) - by[sort](a)); criteria.push(`Sorted by ${sort}, highest first`); }
       const sum = (f: (x: (typeof rows)[number]) => number) => rows.reduce((t, x) => t + f(x), 0);
       const t = table(rows, [
         ['Employee', (x) => x.name], ['Department', (x) => x.department], ['Paid days', (x) => `${x.paidDays}/${x.baseDays}`], ['LOP days', (x) => x.lopDays],
-        ['Gross', (x) => rupees(x.grossPaise)], ['Net pay', (x) => rupees(x.netPayPaise)],
+        ['Gross', (x) => rupees(x.grossPaise)], ['PF', (x) => rupees(x.deductions.epf ?? 0)], ['TDS', (x) => rupees(x.incomeTaxPaise)], ['Net pay', (x) => rupees(x.netPayPaise)],
       ]);
       return {
         ...(t ? { tables: [t] } : {}),
@@ -133,6 +144,7 @@ defineTools({
           report: R.title, criteria, run: r.run?.status ?? unsubmitted ?? 'no run for this month', people: rows.length,
           rows: rows.slice(0, limit).map((x) => ({ userId: x.userId, employeeId: x.employeeId, name: x.name, department: x.department, paymentMode: x.paymentMode || 'not set', days: `${x.paidDays}/${x.baseDays}`, lopDays: x.lopDays, gross: rupees(x.grossPaise), deductions: rupees(x.totalDeductionsPaise), incomeTax: rupees(x.incomeTaxPaise), reimbursements: rupees(x.reimbursementsPaise), netPay: rupees(x.netPayPaise) })),
           more: Math.max(0, rows.length - limit),
+          pfTdsCounts: statusCounts,
           totals: { gross: rupees(sum((x) => x.grossPaise)), deductions: rupees(sum((x) => x.totalDeductionsPaise)), incomeTax: rupees(sum((x) => x.incomeTaxPaise)), reimbursements: rupees(sum((x) => x.reimbursementsPaise)), netPay: rupees(sum((x) => x.netPayPaise)), employerContributions: rupees(sum((x) => x.employerTotalPaise)) },
           note: 'Bank details are left out here; the Excel export on the Reports page has every column.',
         },
