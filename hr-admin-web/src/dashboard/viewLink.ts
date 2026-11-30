@@ -11,7 +11,13 @@ export const viewHash = (v: View, param = '') => (param ? `${v}/${encodeURICompo
  * `key=value&key=value`. A page reads the keys it understands and ignores the rest; a param
  * with no `=` (a journey id) is not filters at all, so it reads as none.
  */
-export type ViewFilters = { from?: string; to?: string; month?: string; date?: string; dept?: string; status?: string; q?: string };
+export type ViewFilters = {
+  from?: string; to?: string; month?: string; date?: string; dept?: string; status?: string; q?: string;
+  /** A manager's team (their userId and name): the request pages and Employees show everyone below them. */
+  mgr?: string; mgrName?: string;
+  /** Any other field as `f.<field>=<value>` (linkFilters.ts); each page reads the ones it has. */
+  extra?: Record<string, string>;
+};
 export function viewFilters(param: string): ViewFilters {
   if (!param || !param.includes('=')) return {};
   const out: Record<string, string> = {};
@@ -23,5 +29,10 @@ export function viewFilters(param: string): ViewFilters {
   const day = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
   const month = (v?: string) => (v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : undefined);
   const text = (v?: string) => (v && v.trim() ? v.trim().slice(0, 120) : undefined);
-  return { from: day(out.from), to: day(out.to), date: day(out.date), month: month(out.month), dept: text(out.dept), status: text(out.status), q: text(out.q) };
+  const extra: Record<string, string> = {};
+  for (const [k, v] of Object.entries(out)) if (k.startsWith('f.') && k.length > 2 && text(v)) extra[k.slice(2)] = text(v)!;
+  return {
+    from: day(out.from), to: day(out.to), date: day(out.date), month: month(out.month), dept: text(out.dept), status: text(out.status), q: text(out.q),
+    mgr: text(out.mgr), mgrName: text(out.mgrName), extra: Object.keys(extra).length ? extra : undefined,
+  };
 }

@@ -12,6 +12,8 @@ import { PreboardingList } from './lifecycle/PreboardingList';
 import { PREBOARDING_LIST_KEY } from './lifecycle/preboardingLinks';
 import { readHandoff } from './lifecycle/format';
 import './people.css';
+import { EMP_FIELDS, linkFit } from '../linkFilters';
+import { LinkFilterChips } from './LinkFilterChips';
 
 /** Waits for the shared lists this page reads before drawing it. */
 export function Employees() {
@@ -68,6 +70,9 @@ function EmployeesBody() {
   const q = s.empSearch.trim().toLowerCase();
   if (q) rows = rows.filter((r) => r.name.toLowerCase().includes(q) || r.employeeId.toLowerCase().includes(q) || r.role.toLowerCase().includes(q));
   if (s.empTeam !== 'all') rows = rows.filter((r) => r.team === s.empTeam);
+  // A Suwi link's own filters (a manager's team, any field).
+  const fitsLink = linkFit(s.linkFilters, 'employees', EMP_FIELDS, s.teamIds, (r) => r.id);
+  rows = rows.filter(fitsLink);
 
   const PAGE_SIZE = 11; // first page ends after Meera Bose
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
@@ -89,6 +94,7 @@ function EmployeesBody() {
       <section className="pd-card">
         <div className="pd-toolbar pd-grow-search">
           <SearchInput value={s.empSearch} onChange={s.setEmpSearch} placeholder="Search name, ID or role…" width={280} />
+          {!showPreboarding && <LinkFilterChips view="employees" fields={EMP_FIELDS} />}
           <SelectBox value={s.empTeam} onChange={s.setEmpTeam}>
             <option value="all">All teams</option>
             {teams.map((t) => (

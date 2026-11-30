@@ -1,7 +1,9 @@
 // Central state + handlers for the HR dashboard. Data is loaded from the
 // live manager-scoped API and mutated through it (approve/decline).
 import type { SuwiReviewPrefill } from '../services/suwi';
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { subtreeIds } from './linkFilters';
+import type { LinkFilterState, LinkTeam } from './linkFilters';
 import type { ReactNode } from 'react';
 import type { View, ReqStatus, FeedbackStatus } from './theme';
 import { viewFilters, viewHash } from './viewLink';
@@ -226,6 +228,19 @@ function useProvideStore() {
   // employees
   const [emps, setEmps] = useState<Emp[]>([]);
   const [empSearch, setEmpSearch] = useState('');
+  // A Suwi link's own filters on the page it opened (linkFilters.ts): a manager's team and any field.
+  const [linkFilters, setLinkFilters] = useState<LinkFilterState | null>(null);
+  const teamOf = linkFilters?.team ?? null;
+  const teamIds = useMemo(() => (teamOf ? subtreeIds(emps, teamOf.id) : null), [emps, teamOf?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setTeamOf = (team: LinkTeam | null) => setLinkFilters((lf) => (lf ? { ...lf, team } : null));
+  /** Takes one link filter off ('mgr' is the team). */
+  const clearLinkFilter = (key: string) => setLinkFilters((lf) => {
+    if (!lf) return null;
+    const fields = { ...lf.fields };
+    delete fields[key];
+    const next = { ...lf, fields, team: key === 'mgr' ? null : lf.team };
+    return next.team || Object.keys(fields).length ? next : null;
+  });
   const [empTeam, setEmpTeam] = useState('all');
   const [empDrawerId, setEmpDrawerId] = useState<string | null>(null);
   // Suwi's panel, and a profile it asked to open (the Employees view picks it up).
@@ -681,6 +696,11 @@ function useProvideStore() {
     if (!Object.keys(f).some((k) => f[k as keyof typeof f])) return;
     const status = (allowed: string[]) => (f.status && allowed.includes(f.status) ? f.status : undefined);
     const REQ = ['all', 'Pending', 'Approved', 'Declined', 'Paid', 'Cancelled'];
+    // The team and any other field (f.*) for the list pages that read them; a link without them clears them.
+    if (['leave', 'overtime', 'attendance', 'reimbursements', 'employees'].includes(view)) {
+      const team = f.mgr ? { id: f.mgr, name: f.mgrName || 'this manager' } : null;
+      setLinkFilters(team || f.extra ? { view, fields: f.extra ?? {}, team } : null);
+    }
     if (view === 'leave') {
       const st = status([...REQ, 'Cancellation']);
       if (st) setLeaveStatus(st as LeaveTabFilter);
@@ -754,6 +774,7 @@ function useProvideStore() {
     otConfirm, otNote, setOtNote, otAsk, otCloseConfirm, otDecide,
     // employees
     emps, empSearch, setEmpSearch, empTeam, setEmpTeam, empDrawerId, setEmpDrawerId,
+    linkFilters, setLinkFilters, clearLinkFilter, teamOf, setTeamOf, teamIds,
     addOpen, setAddOpen, form, setFormField, saveUser,
     // cross-nav
     goOvertimeRow, goReimbRow,
