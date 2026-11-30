@@ -15,7 +15,7 @@ const TABS = ['pre_boarding', 'first_week', 'probation'] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = { pre_boarding: 'Pre-boarding', first_week: 'First week', probation: 'Probation' };
 const ONBOARDING_LINK = { label: 'Open Onboarding', view: 'onboarding' };
-const PRE_JOIN = new Set(['draft', 'offer_sent', 'accepted', 'finalised', 'active', 'docs_approved']);
+export const PRE_JOIN = new Set(['draft', 'offer_sent', 'accepted', 'finalised', 'active', 'docs_approved']);
 
 defineTools({
   name: 'lifecycle_onboarding_board',
@@ -79,14 +79,14 @@ defineTools({
 
 // ─── prepare_offer ──────────────────────────────────────────────────────────
 
-const FIELD_LABEL: Partial<Record<keyof OfferFields, string>> = {
+export const FIELD_LABEL: Partial<Record<keyof OfferFields, string>> = {
   designation: 'Role', department: 'Department', location: 'Location', ctc: 'Yearly CTC', tj: 'Joining date', managerUserId: 'Reporting manager',
   probationMonths: 'Probation', noticeDays: 'Notice period', validTill: 'Reply by', employeeType: 'Type',
 };
 const TYPE_LABEL: Record<string, string> = { full_time: 'Full-time', intern: 'Intern', contract: 'Contract' };
 
 /** The offer fields HR gave (only those), checked the way the form checks them; the manager by name. */
-async function fieldsFrom(ctx: SuwiContext, i: Record<string, unknown>): Promise<Partial<OfferFields> & { allowNonWorkingDay?: boolean }> {
+export async function fieldsFrom(ctx: SuwiContext, i: Record<string, unknown>): Promise<Partial<OfferFields> & { allowNonWorkingDay?: boolean }> {
   const f: Partial<OfferFields> & { allowNonWorkingDay?: boolean } = {};
   if (str(i.designation)) f.designation = str(i.designation, 120);
   if (str(i.department)) f.department = str(i.department, 120);
@@ -121,7 +121,7 @@ async function nameOfUser(ctx: SuwiContext, userId: string | undefined) {
   if (!userId) return '—';
   return (await roster(ctx)).find((p) => p.userId === userId)?.name ?? userId;
 }
-async function show(ctx: SuwiContext, k: keyof OfferFields, v: unknown): Promise<string> {
+export async function show(ctx: SuwiContext, k: keyof OfferFields, v: unknown): Promise<string> {
   if (v === undefined || v === null || v === '') return '—';
   if (k === 'ctc') return `${inr(Number(v))} a year`;
   if (k === 'tj' || k === 'validTill') return dayText(String(v));

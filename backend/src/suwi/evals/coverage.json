@@ -1,9 +1,9 @@
 {
- "about": "Suwi coverage of the Playbook (evals/playbook.json) against the tool registry (registry.ts allTools()), 30 Nov 2026. status: covered (a registered tool or Suwi itself handles it), needs-yes (built, behind SUWI_PAY_ACTIONS or SUWI_NOTIFY_ACTIONS), missing (not built yet; wants = the tools the Playbook names), never (the Playbook or the owner says Suwi never does it).",
+ "about": "Suwi coverage of the Playbook (evals/playbook.json) against the tool registry (registry.ts allTools()), 30 Nov 2026 (updated after the last 16). status: covered (a registered tool or Suwi itself handles it), needs-yes (built, behind SUWI_PAY_ACTIONS or SUWI_NOTIFY_ACTIONS), missing (not built yet; wants = the tools the Playbook names), never (the Playbook or the owner says Suwi never does it).",
  "counts": {
-  "covered": 337,
-  "needs-yes": 5,
-  "missing": 16,
+  "covered": 342,
+  "needs-yes": 12,
+  "missing": 4,
   "never": 22
  },
  "cases": [
@@ -203,11 +203,10 @@
    "id": "confirm-hire",
    "area": "Employee Lifecycle",
    "task": "Start onboarding for a confirmed hire",
-   "handledBy": [],
-   "status": "missing",
-   "wants": [
+   "handledBy": [
     "prepare_confirm_joiner"
-   ]
+   ],
+   "status": "covered"
   },
   {
    "id": "create-offer",
@@ -295,11 +294,11 @@
    "id": "lifecycle-template-design",
    "area": "Employee Lifecycle",
    "task": "Edit a template's stages, meetings, trainings",
-   "handledBy": [],
-   "status": "missing",
-   "wants": [
+   "handledBy": [
+    "template_design",
     "prepare_template_design"
-   ]
+   ],
+   "status": "covered"
   },
   {
    "id": "lifecycle-template-manage",
@@ -408,7 +407,8 @@
    "status": "missing",
    "wants": [
     "prepare_offer_pdf"
-   ]
+   ],
+   "note": "Needs the dashboard: the server never makes the offer PDF (the Onboarding page renders it and uploads it, POST …/offers/:id/pdf takes a file)."
   },
   {
    "id": "offer-reopen",
@@ -451,11 +451,12 @@
    "id": "preset-salary-shift",
    "area": "Employee Lifecycle",
    "task": "Set salary and shift before someone joins",
-   "handledBy": [],
-   "status": "missing",
-   "wants": [
-    "prepare_pending_setup"
-   ]
+   "handledBy": [
+    "prepare_pending_setup",
+    "prepare_pending_salary"
+   ],
+   "status": "needs-yes",
+   "note": "KPI and shift are covered (prepare_pending_setup); the salary part (prepare_pending_salary) moves pay, behind SUWI_PAY_ACTIONS."
   },
   {
    "id": "probation-checkin",
@@ -656,11 +657,12 @@
    "id": "game-session",
    "area": "Engagement",
    "task": "Create, publish or remove a game session",
-   "handledBy": [],
-   "status": "missing",
-   "wants": [
-    "prepare_game"
-   ]
+   "handledBy": [
+    "prepare_game",
+    "prepare_publish_game"
+   ],
+   "status": "needs-yes",
+   "note": "Create, change and delete are covered (prepare_game); publishing sends the live-game push, behind SUWI_NOTIFY_ACTIONS."
   },
   {
    "id": "games-overview",
@@ -751,11 +753,14 @@
    "id": "relay-game-setup",
    "area": "Engagement",
    "task": "Set up a relay game: teams and questions",
-   "handledBy": [],
+   "handledBy": [
+    "prepare_relay"
+   ],
    "status": "missing",
    "wants": [
     "prepare_relay"
-   ]
+   ],
+   "note": "Only creating or renaming a draft event (prepare_relay). Teams and questions are file uploads (POST …/roster, …/questions take the file bytes; Suwi has the parsed rows only) and publishing takes the intro video: needs the dashboard."
   },
   {
    "id": "reported-content",
@@ -786,11 +791,11 @@
    "id": "tournament-tv",
    "area": "Engagement",
    "task": "Tournament TV: void a match result",
-   "handledBy": [],
-   "status": "missing",
-   "wants": [
+   "handledBy": [
     "prepare_void_match"
-   ]
+   ],
+   "status": "needs-yes",
+   "note": "Voiding a parallel match reopens it and pushes both players: behind SUWI_NOTIFY_ACTIONS."
   },
   {
    "id": "area-not-on-act",
@@ -1016,11 +1021,10 @@
    "id": "suwi-was-wrong",
    "area": "General",
    "task": "Suwi got something wrong",
-   "handledBy": [],
-   "status": "missing",
-   "wants": [
+   "handledBy": [
     "suwi_feedback"
-   ]
+   ],
+   "status": "covered"
   },
   {
    "id": "talk-to-human",
@@ -1030,7 +1034,8 @@
    "status": "missing",
    "wants": [
     "prepare_support_ticket"
-   ]
+   ],
+   "note": "No route: there is no Sowaka-support ticket from the dashboard (/support is the app's employee desk). Needs a new API."
   },
   {
    "id": "thanks",
@@ -1231,11 +1236,11 @@
    "id": "hold-salary",
    "area": "Payroll",
    "task": "Hold a leaver's salary for the final settlement",
-   "handledBy": [],
-   "status": "missing",
-   "wants": [
-    "prepare_start_exit (holdSalary)"
-   ]
+   "handledBy": [
+    "prepare_hold_salary"
+   ],
+   "status": "needs-yes",
+   "note": "Built as its own tool (an exit's rules.holdPay through recordExit), behind SUWI_PAY_ACTIONS; prepare_start_exit stays ungated."
   },
   {
    "id": "mark-run-paid",
@@ -1278,11 +1283,10 @@
    "id": "paid-days-edit-default-delete",
    "area": "Payroll",
    "task": "Change, delete or make default a paid days template",
-   "handledBy": [],
-   "status": "missing",
-   "wants": [
+   "handledBy": [
     "prepare_edit_paid_days_template"
-   ]
+   ],
+   "status": "needs-yes"
   },
   {
    "id": "pay-salaries",
@@ -1305,11 +1309,10 @@
    "id": "payment-ids-edit",
    "area": "Payroll",
    "task": "Update someone's bank account, PAN or UAN",
-   "handledBy": [],
-   "status": "missing",
-   "wants": [
+   "handledBy": [
     "prepare_payment_details"
-   ]
+   ],
+   "status": "needs-yes"
   },
   {
    "id": "payroll-cost-change",
@@ -1379,11 +1382,11 @@
    "id": "per-person-components",
    "area": "Payroll",
    "task": "Change one person's pay components",
-   "handledBy": [],
-   "status": "missing",
-   "wants": [
+   "handledBy": [
     "prepare_person_salary"
-   ]
+   ],
+   "status": "needs-yes",
+   "note": "CTC and template for one person; per-person component overrides (add/remove a component) stay on Salary details."
   },
   {
    "id": "reopen-run",
@@ -2261,7 +2264,8 @@
    "status": "missing",
    "wants": [
     "prepare_company_logo"
-   ]
+   ],
+   "note": "No route: PUT /admin/company/profile has no logo field, and no server route sets the app or portal logo. Needs a new API."
   },
   {
    "id": "draft-policy",
@@ -2403,11 +2407,10 @@
    "id": "suwi-activity",
    "area": "Suwi",
    "task": "What Suwi was asked and what it did",
-   "handledBy": [],
-   "status": "missing",
-   "wants": [
+   "handledBy": [
     "suwi_activity"
-   ]
+   ],
+   "status": "covered"
   },
   {
    "id": "suwi-budget",
@@ -2459,11 +2462,10 @@
    "id": "suwi-timings",
    "area": "Suwi",
    "task": "How fast Suwi is answering",
-   "handledBy": [],
-   "status": "missing",
-   "wants": [
+   "handledBy": [
     "suwi_timings"
-   ]
+   ],
+   "status": "covered"
   },
   {
    "id": "suwi-undo",
