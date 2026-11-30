@@ -145,6 +145,7 @@ export const VIEWS: HelpEntry[] = [
   // —— Suwi ——
   { view: 'suwi', title: 'Suwi', section: 'Suwi', path: 'Suwi › Settings & activity', what: 'Suwi\'s own settings: on or off, the monthly budget, what it may do in each area, and the log of every question and action.', keywords: ['suwi', 'assistant', 'budget', 'suwi settings', 'activity log'] },
   { view: 'suwitimings', title: 'Suwi response times', section: 'Suwi', path: 'Suwi › Response times', what: 'Every question Suwi answered, how long it took and where the time went. Dashboard admins only.', keywords: ['response time', 'suwi speed', 'slow answer', 'timings'] },
+  { view: 'suwilessons', title: 'Suwi lessons', section: 'Suwi', path: 'Suwi › Lessons', what: 'What Suwi got wrong (thumbs down, "can\'t" answers, failures, rephrased questions) and the lesson it drafted each night for how to answer next time. Approve, edit or reject each one; approved lessons take effect within a minute. Also shows the last 7 days of thumbs up and down. Dashboard admins only.', keywords: ['lessons', 'suwi learning', 'thumbs down', 'what suwi got wrong', 'train suwi', 'approve lesson'] },
 ];
 
 /**
