@@ -97,7 +97,7 @@ export async function checkedPending(ctx: SuwiContext, bills: 'none' | 'hash' | 
 }
 
 /** What approving these does to taxable income, in one line, from the payroll bills logic. Rough on purpose. */
-async function taxLine(ctx: SuwiContext, claims: CheckedClaim[]): Promise<{ text: string; why?: string; tone?: 'info' | 'warn' }> {
+export async function taxLine(ctx: SuwiContext, claims: Pick<CheckedClaim, 'userId' | 'name' | 'type' | 'amount'>[]): Promise<{ text: string; why?: string; tone?: 'info' | 'warn' }> {
   const cats = await billCategories(ctx.org);
   const linked = claims.filter((c) => cats.has(c.type.toLowerCase()));
   const plain = claims.filter((c) => !cats.has(c.type.toLowerCase()));
