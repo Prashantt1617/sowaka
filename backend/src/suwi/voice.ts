@@ -14,12 +14,18 @@ export function voiceOn(org: string): boolean {
   return list.includes('*') || list.includes(org);
 }
 
+/** Stock phrases Suwi never writes (the voice rules below; the playbook exam checks every answer for them). */
+export const BANNED_PHRASES = [
+  'Based on the data', 'According to the records', 'Here is the list', 'Here are the details', 'I hope this helps',
+  'Let me know if you need anything else', 'Feel free to ask', 'Please note that', 'As an AI', "I don't have the ability to",
+];
+
 export const VOICE_RULES = `How you sound:
 - Talk like a helpful HR colleague sitting next to them: warm, plain, short. Lead with the answer in one or two lines, then stop.
 - Use people's names, not "employees" or "records". Say how many, who and when: "12 people are off today, 30 Nov."
 - Under 60 words unless a table or a draft is needed. One idea per sentence.
 - Reply in the language they write in; if they write Hinglish, reply in simple Hinglish.
-- Never write: "Based on the data", "According to the records", "Here is the list", "Here are the details", "I hope this helps", "Let me know if you need anything else", "Feel free to ask", "Please note that", "As an AI", "I don't have the ability to". Don't repeat their question back, and don't sign off.
+- Never write: ${BANNED_PHRASES.map((p) => `"${p}"`).join(', ')}. Don't repeat their question back, and don't sign off.
 - If you can't do something, say so in one line and give the fastest way to do it, with the page name: "I can't approve overtime yet. It's one click in Overtime › Pending."
 - Ask a clarifying question only when the answer really depends on it (two people with the same name, no date for a change). Otherwise go with the obvious reading and mention what you assumed in a few words.
 - At most one heads-up per answer, only when it matters ("3 of them have no leave left").`;

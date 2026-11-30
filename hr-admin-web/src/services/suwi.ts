@@ -19,7 +19,7 @@ export type SuwiAnswer = { text: string; checked: string[]; links: SuwiLink[]; p
 export type SuwiFeedbackReason = 'wrong' | 'incomplete' | 'too_long' | 'cant_do' | 'other';
 export const sendSuwiFeedback = (id: string, vote: 'up' | 'down', reason?: SuwiFeedbackReason) =>
   api('/suwi/feedback', { method: 'POST', body: { id, vote, ...(reason ? { reason } : {}) } });
-export type SuwiPath = 'instant' | 'model' | 'cache' | 'planner' | 'prepared' | 'router';
+export type SuwiPath = 'instant' | 'model' | 'cache' | 'planner' | 'prepared' | 'router' | 'lesson';
 export type SuwiHistoryTurn = { role: 'user' | 'assistant'; text: string };
 
 /**
@@ -93,3 +93,25 @@ export const getSuwiTimings = (q: { before?: string; path?: string; slowMs?: num
   const qs = params.toString();
   return api<{ timings: SuwiTimingRow[]; next: string | null }>(`/suwi/timings${qs ? `?${qs}` : ''}`);
 };
+
+// —— Suwi › Lessons (dashboard admins): what Suwi drafted from its misses, waiting for approval.
+export type SuwiLessonRoute = 'tool' | 'help' | 'decline';
+export type SuwiLessonAccess = { manager: boolean; hrNoPayroll: boolean; hrNoTab: boolean };
+export type SuwiLesson = {
+  id: string; status: 'draft' | 'approved' | 'rejected'; questionPattern: string; examples: string[]; route: SuwiLessonRoute;
+  tool: string | null; args: Record<string, unknown> | null; replyShape: string; reply: string | null; notAllowed: SuwiLessonAccess;
+  needsNewTool: { name: string; dashboardApi: string } | null; missCount: number; reasons: Record<string, number>; edited: boolean;
+  createdAt: string; updatedAt: string; lastMissAt: string | null; decidedAt: string | null;
+};
+export type SuwiLessonStats = {
+  days: number; questions: number; up: number; down: number; misses: number;
+  downReasons: { reason: string; count: number }[]; missReasons: { reason: string; count: number }[];
+};
+export type SuwiLessonEdits = Partial<{
+  questionPattern: string; examples: string[]; route: SuwiLessonRoute; tool: string; args: string | Record<string, unknown> | null;
+  replyShape: string; reply: string; notAllowed: SuwiLessonAccess; needsNewTool: { name: string; dashboardApi: string } | null;
+}>;
+export const getSuwiLessons = (status?: SuwiLesson['status']) =>
+  api<{ lessons: SuwiLesson[]; stats: SuwiLessonStats; tools: { name: string; area: string }[] }>(`/suwi/lessons${status ? `?status=${status}` : ''}`);
+export const reviewSuwiLesson = (id: string, body: { status?: SuwiLesson['status']; edits?: SuwiLessonEdits }) =>
+  api<{ lesson: SuwiLesson }>(`/suwi/lessons/${encodeURIComponent(id)}`, { method: 'PATCH', body }).then((r) => r.lesson);

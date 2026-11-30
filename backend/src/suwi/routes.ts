@@ -15,8 +15,10 @@ import { askSuwi } from './agent';
 import { cancelProposal, confirmProposal, undoProposal } from './proposals';
 import { auditCol, proposalsCol, LEVEL_LABEL, saveSettings, settingsFor, spentThisMonthUsd } from './store';
 import { llmConfigured, SUWI_MODEL, SUWI_PROVIDER } from './llm';
-import { SUWI_AREAS } from './tools';
+import { allTools, SUWI_AREAS } from './tools';
 import { INSIGHT_KINDS, INSIGHT_ROUTE, InsightKind, insightFor, mayRead } from './insight';
+import { feedbackStats, listLessons, reviewLesson } from './lessons';
+import { flagThumbsDown } from './misses';
 
 export const suwiRouter = Router();
 // Managers (team scope) may ask and answer their own cards (25 Nov 2026, HR: "enable Suwi for the managers'
@@ -148,7 +150,33 @@ suwiRouter.post('/feedback', async (req, res, next) => {
       { $set: { feedback: { vote, ...(reason ? { reason } : {}), ...(note ? { note } : {}), at: new Date() } } } as never,
     );
     if (!r.matchedCount) { res.status(404).json({ success: false, message: 'That answer is no longer here' }); return; }
+    // A 👎 is a miss straight away (misses.ts), so Suwi › Lessons counts it before the nightly scan.
+    if (vote === 'down') void flagThumbsDown(u.org!, id, reason).catch((err: unknown) => logger.warn('Suwi miss not recorded', { error: (err as Error).message }));
     res.json({ success: true });
+  } catch (e) { fail(res, e, next); }
+});
+
+/**
+ * Suwi › Lessons (dashboard admins, this company only): what Suwi drafted from its misses each night,
+ * waiting for approval (`status` draft, approved or rejected; all when left out), with the last 7 days'
+ * 👍 / 👎 and misses, and the tool names an edit may pick from.
+ */
+suwiRouter.get('/lessons', async (req, res, next) => {
+  try {
+    const u = me(req);
+    if (u.dashboardAdmin !== true) { res.status(403).json({ success: false, message: 'Only a dashboard admin can see Suwi lessons' }); return; }
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const [lessons, stats] = await Promise.all([listLessons(u.org!, status), feedbackStats(u.org!, 7)]);
+    res.json({ success: true, lessons, stats, tools: allTools().map((t) => ({ name: t.name, area: t.area })) });
+  } catch (e) { fail(res, e, next); }
+});
+
+/** Approve, reject or edit one lesson: `{ status?: 'approved' | 'rejected' | 'draft', edits?: {...} }`. Takes effect within a minute. */
+suwiRouter.patch('/lessons/:id', async (req, res, next) => {
+  try {
+    const u = me(req);
+    if (u.dashboardAdmin !== true) { res.status(403).json({ success: false, message: 'Only a dashboard admin can change Suwi lessons' }); return; }
+    res.json({ success: true, lesson: await reviewLesson(u.org!, u.userId, String(req.params.id), req.body ?? {}) });
   } catch (e) { fail(res, e, next); }
 });
 

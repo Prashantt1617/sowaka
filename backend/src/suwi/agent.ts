@@ -20,6 +20,7 @@ import { reviewChat } from './reviewChat';
 import { ObjectId } from 'mongodb';
 import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, streamable, voiceOn, VOICE_RULES } from './voice';
 import { describeMemory, peopleIn, recall, remember } from './memory';
+import { lessonInstant } from './lessons';
 
 /** The full loop (changes, files, sheets) gets this many model rounds; everything else takes at most two steps (orchestrator.ts). */
 const MAX_ROUNDS = 5;
@@ -39,9 +40,20 @@ export interface SuwiAnswer {
   followUps?: string[];
   /** This answer's row in Suwi's activity, for 👍 / 👎 (POST /suwi/feedback). */
   id?: string;
+  /** The playbook exam only (opts.eval): every tool the answer used, by name. */
+  toolsUsed?: string[];
 }
 
-export type SuwiPath = 'instant' | 'model' | 'cache' | 'planner' | 'prepared' | 'router';
+/** 'lesson': a fixed reply from a lesson HR approved (lessons.ts), no model. */
+export type SuwiPath = 'instant' | 'model' | 'cache' | 'planner' | 'prepared' | 'router' | 'lesson';
+
+/**
+ * How a question is asked: `prepare` makes an answer ahead (prepared.ts); `eval` is the playbook exam
+ * (scripts/suwi-eval.ts): nothing kept or reused (no kept answers, prepared answers, chat memory or review
+ * conversation, since its made-up roles share a real person's id), and its row is kind 'eval', so it is
+ * left out of the activity, timings and misses.
+ */
+export interface AskOpts { prepare?: boolean; eval?: boolean }
 
 /** What the audit row records about how long a question took. */
 interface Timing { path: SuwiPath; totalMs: number; firstTextMs?: number; rounds?: { ms: number; input: number; output: number; model?: string; step?: string }[]; live?: boolean; writer?: string; mode?: string }
@@ -184,7 +196,7 @@ export async function askSuwi(
   input: { question?: unknown; page?: unknown; history?: unknown; attachments?: unknown },
   onProgress?: (checking: string) => void,
   onPartial?: (textSoFar: string) => void,
-  opts: { prepare?: boolean } = {},
+  opts: AskOpts = {},
 ): Promise<SuwiAnswer> {
   const started = Date.now();
   const attachment = attachmentOf(input.attachments);
@@ -195,7 +207,7 @@ export async function askSuwi(
   const page = typeof input.page === 'string' ? input.page.slice(0, 40) : '';
   // A review written with Suwi (reviewChat.ts): under way, or being started. A question about something else
   // mid-review is answered as usual below, with a line saying the review is still open (it waits, nothing lost).
-  if (!attachment && !opts.prepare) {
+  if (!attachment && !opts.prepare && !opts.eval) {
     const chat = await reviewChat(user, typed);
     if (chat && 'answer' in chat) return chat.answer;
     if (chat) {
@@ -211,14 +223,14 @@ async function askOnward(
   user: Omit<User, 'profilePhotoUrl'>,
   input: { question?: unknown; page?: unknown; history?: unknown; attachments?: unknown },
   question: string, page: string, attachment: ReturnType<typeof attachmentOf>, started: number,
-  onProgress: ((checking: string) => void) | undefined, onPartial: ((textSoFar: string) => void) | undefined, opts: { prepare?: boolean },
+  onProgress: ((checking: string) => void) | undefined, onPartial: ((textSoFar: string) => void) | undefined, opts: AskOpts,
 ): Promise<SuwiAnswer> {
   // A kept answer to the same question, by the same person, on the same data (suwi/kept.ts): the data
   // version changes with every write Suwi reads from, so a change always misses. Never for a file or a
   // follow-up (the history changes what the question means), and only while Suwi is on.
   const history = Array.isArray(input.history) ? input.history : [];
   const askId = new ObjectId();
-  const cacheable = !attachment && history.length === 0;
+  const cacheable = !attachment && history.length === 0 && !opts.eval;
   const version = cacheable ? await suwiVersion(user.org!) : null;
   const today = istToday();
   const cacheKey = version ? `ans:${user.org}:${version}:${hashOf(user.userId, normalQuestion(question), page, today)}` : '';
@@ -235,13 +247,14 @@ async function askOnward(
   }
   // Every question is kept, with what Suwi answered and whether it worked; a failure too.
   try {
-    const { answer: done, live } = await answer(user, question, page, attachment, input, started, onProgress, onPartial, Boolean(opts.prepare), askId);
+    const sink = { tools: [] as string[] };
+    const { answer: done, live } = await answer(user, question, page, attachment, input, started, onProgress, onPartial, Boolean(opts.prepare), askId, { eval: opts.eval, sink });
     if (cacheKey && !done.proposals.length) { const { id: _id, ...keep } = done; await keptSet(cacheKey, opts.prepare ? { ...keep, prepared: true } : keep, live ? LIVE_ANSWER_TTL_S : ANSWER_TTL_S); }
-    return opts.prepare ? done : { ...done, id: askId.toHexString() };
+    return opts.prepare ? done : { ...done, id: askId.toHexString(), ...(opts.eval ? { toolsUsed: sink.tools } : {}) };
   } catch (e) {
     if (opts.prepare) throw e;
     await auditCol().insertOne({
-      _id: askId, org: user.org!, userId: user.userId, kind: 'question', at: new Date(), page, question, status: 'failed',
+      _id: askId, org: user.org!, userId: user.userId, kind: (opts.eval ? 'eval' : 'question') as 'question', at: new Date(), page, question, status: 'failed',
       error: (e as Error).message?.slice(0, 1000) || 'Something went wrong',
       ...(attachment ? { attachment: { name: attachment.name, kind: attachment.image ? 'image' : 'spreadsheet' } } : {}),
     }).catch(() => undefined);
@@ -257,11 +270,17 @@ async function answer(
   onPartial?: (textSoFar: string) => void,
   prepare = false,
   askId: ObjectId = new ObjectId(),
+  mode: { eval?: boolean; sink?: { tools: string[] } } = {},
 ): Promise<{ answer: SuwiAnswer; live: boolean }> {
+  const evalRun = mode.eval === true;
   // An answer made ahead (prepared.ts) isn't a question anyone asked: only its cost is recorded, as 'prepared'.
-  const record = (row: Record<string, unknown>) => (prepare
-    ? (Number(row.costUsd) > 0 ? auditCol().insertOne({ org: user.org!, userId: user.userId, kind: 'prepared', at: new Date(), page: 'prepared', question: `Prepared: ${question}`, model: row.model, costUsd: row.costUsd } as never) : Promise.resolve())
-    : auditCol().insertOne({ ...row, _id: askId } as never));
+  // An exam question (opts.eval) is recorded as 'eval', so it stays out of the activity, timings and misses.
+  const record = (row: Record<string, unknown>) => {
+    if (mode.sink) mode.sink.tools = ((row.tools ?? []) as { name: string }[]).map((t) => t.name);
+    return prepare
+      ? (Number(row.costUsd) > 0 ? auditCol().insertOne({ org: user.org!, userId: user.userId, kind: 'prepared', at: new Date(), page: 'prepared', question: `Prepared: ${question}`, model: row.model, costUsd: row.costUsd } as never) : Promise.resolve())
+      : auditCol().insertOne({ ...row, ...(evalRun ? { kind: 'eval' } : {}), _id: askId } as never);
+  };
   const settings = await settingsFor(user.org!);
   if (!settings.enabled) throw new SuwiLlmError(403, 'Suwi is turned off for this company. An admin can turn it on in Settings → Suwi.');
   const spent = await spentThisMonthUsd(user.org!);
@@ -270,7 +289,7 @@ async function answer(
   const ctx = contextFor(user, settings.levels, istToday());
   const voice = voiceOn(ctx.org);
   const newChat = !(Array.isArray(input.history) && input.history.length > 0);
-  const mem = voice ? await recall(ctx.org, ctx.userId, newChat) : null;
+  const mem = voice && !evalRun ? await recall(ctx.org, ctx.userId, newChat) : null;
   // A sheet that names people is read here, so Bulk assign uses its rows exactly; it stays for follow-ups.
   const parsedSheet = attachment?.table ? parseSheet(attachment.name, attachment.table) : null;
   if (parsedSheet) rememberSheet(ctx.userId, parsedSheet);
@@ -288,16 +307,29 @@ async function answer(
       return { answer: { text: quick.text, checked: quick.checked, links: quick.links.slice(0, 6), proposals: [], costUsd: 0, tables: quick.tables, path: 'instant', ...(voice ? { followUps: FIXED_FOLLOW_UPS[quick.kind] ?? [] } : {}) }, live: quick.live };
     }
   }
+  // A "how to" or "Suwi doesn't do that" question HR taught Suwi (Suwi › Lessons): its fixed reply, no model.
+  // Only on a new chat (a follow-up's meaning depends on what came before), and only for roles the lesson allows.
+  if (!attachment && !(Array.isArray(input.history) && input.history.length > 0) && process.env.SUWI_LESSON_ANSWERS !== '0') {
+    const learned = await lessonInstant(ctx, question).catch(() => null);
+    if (learned) {
+      const timing: Timing = { path: 'lesson', totalMs: Date.now() - started };
+      await record({
+        org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: learned.text, status: 'answered',
+        lessonId: String(learned.lesson._id), tools: [{ name: `lesson:${learned.lesson.route}`, label: 'A lesson HR approved', ms: timing.totalMs, ok: true }], model: 'none', costUsd: 0, timing,
+      });
+      return { answer: { text: learned.text, checked: [], links: [], proposals: [], costUsd: 0, path: 'lesson', ...(voice ? { followUps: [] } : {}) }, live: false };
+    }
+  }
   // Questions the planner knows (planner.ts): no "which tools?" round. "What needs my attention" is usually
   // prepared already for this person; else its checks run side by side and the small model writes once.
   const followUp = Array.isArray(input.history) && input.history.length > 0;
   if (!attachment && !followUp && process.env.SUWI_PLANNER !== '0') {
     const plan = planFor(ctx, question);
     if (plan) {
-      const prepared = plan.intent === 'attention' ? await preparedAttention(ctx) : null;
+      const prepared = plan.intent === 'attention' && !evalRun ? await preparedAttention(ctx) : null;
       let firstTextMs: number | undefined;
       const done = prepared ?? await runPlan(ctx, plan, onProgress, (soFar) => { if (firstTextMs === undefined && soFar.trim()) firstTextMs = Date.now() - started; onPartial?.(soFar); }, { spentUsd: spent, budgetUsd: settings.monthlyBudgetUsd });
-      if (!prepared && plan.intent === 'attention') await keepAttention(ctx, done);
+      if (!prepared && plan.intent === 'attention' && !evalRun) await keepAttention(ctx, done);
       const path = prepared ? 'prepared' : 'planner';
       const timing: Timing = {
         path, totalMs: Date.now() - started, live: done.live,
@@ -325,7 +357,7 @@ async function answer(
   if (!attachment && !sheetWork && process.env.SUWI_ROUTER !== '0' && !asksForChange(ctx, question)) {
     const routed = await routeAndWrite(ctx, { question, page, companyName: company?.name ?? ctx.org, history, started, onProgress, onPartial, voice, memory: describeMemory(mem) }).catch(() => null);
     if (routed) {
-      if (voice && !prepare) await remember(ctx.org, ctx.userId, mem, routed.lookups, peopleIn(routed.text, routed.links));
+      if (voice && !prepare && !evalRun) await remember(ctx.org, ctx.userId, mem, routed.lookups, peopleIn(routed.text, routed.links));
       const timing: Timing = { path: 'router', totalMs: Date.now() - started, ...(routed.firstTextMs !== undefined ? { firstTextMs: routed.firstTextMs } : {}), rounds: routed.rounds, live: routed.live, writer: routed.writer, mode: routed.mode };
       await record({
         org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: routed.text.slice(0, 50_000), status: 'answered',
@@ -414,7 +446,7 @@ async function answer(
 
   let followUps: string[] = [];
   if (voice) ({ text, followUps } = finish(text));
-  if (voice && !prepare) await remember(ctx.org, ctx.userId, mem, lookups, peopleIn(text, links));
+  if (voice && !prepare && !evalRun) await remember(ctx.org, ctx.userId, mem, lookups, peopleIn(text, links));
   // One card per change: if the model prepared the same change more than once, only the last one stays; the others are cancelled.
   const prepared = await Promise.all(proposalIds.map((id) => getProposal(ctx.userId, ctx.org, id)));
   const lastOf = new Map(prepared.map((p) => [`${p.kind}|${p.title}`, p.id]));

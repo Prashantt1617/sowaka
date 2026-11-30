@@ -19,6 +19,7 @@ import { startCupRunner, stopCupRunner } from './cup.service';
 import { startGameChallengeSweeper, stopGameChallengeSweeper } from './game-challenge.service';
 import { startEngagementWarmup, stopEngagementWarmup } from './engagement-warmup.service';
 import { instanceId } from '../utils/instance';
+import { runSuwiLessonsNightly } from '../suwi/lessons';
 
 const MINUTE = 60_000;
 
@@ -31,6 +32,8 @@ const slotJobs: SlotJob[] = [
   { name: 'connect-daily', ...istSlots(DAY, 7 * HOUR), graceMs: 30 * MINUTE, run: () => runDailyConnectJobs() },
   // Care: the journal digest mailed and cleared, at the digest hour IST.
   { name: 'care-digest', ...istSlots(DAY, DIGEST_HOUR_IST * HOUR), graceMs: 30 * MINUTE, run: (at) => runJournalDigest(at) },
+  // Suwi's learning loop: the last day's misses found, grouped, and drafted into lessons for HR to approve, 02:30 IST.
+  { name: 'suwi-lessons', ...istSlots(DAY, 2.5 * HOUR), graceMs: 60 * MINUTE, run: (at) => runSuwiLessonsNightly(at) },
 ];
 
 /**

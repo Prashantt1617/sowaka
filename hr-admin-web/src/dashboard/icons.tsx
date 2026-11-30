@@ -27,6 +27,13 @@ export const Logo = ({ stroke = 'var(--on-accent)', size = 19 }: { stroke?: stri
 
 // ---- Nav / section icons (18px, currentColor) ----
 export const navIcon: Record<View, ReactElement> = {
+  suwilessons: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 1 4 17.5z" />
+      <path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 0 1.5-1.5z" />
+      <path d="M15.5 9.5l1.2 1.2 2.3-2.4" />
+    </svg>
+  ),
   suwitimings: (
     <svg {...base(18, 'currentColor')}>
       <circle cx="12" cy="13" r="8" />
