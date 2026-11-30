@@ -98,6 +98,13 @@ function switchedOff(ctx: SuwiContext): string {
   return `\n- Switched off for Suwi at this company, so you cannot prepare them: ${off.join('; ')}. When asked to do one, don't search for a way: say in one line that Suwi can't make that change here yet, then give the exact place to do it (dashboard_help) with its link, and offer what you can do (e.g. show the current numbers).`;
 }
 
+/** The last round's nudge: no more lookups, answer with what was found (30 Nov 2026: answers ran out of rounds empty). */
+function lastWithNote(m: LlmMessage): LlmMessage {
+  const note = 'No more lookups now: answer with what you have found so far. If the request can\'t be done, say so in one line and where to do it.';
+  if (typeof m.content === 'string') return { ...m, content: `${m.content}\n\n[${note}]` };
+  return { ...m, content: [...m.content, { type: 'text', text: note }] as typeof m.content };
+}
+
 function instructions(ctx: SuwiContext, companyName: string, page: string, budget: { spentUsd: number; monthlyUsd: number }, voice = false): string {
   const levels = SUWI_AREAS.map((a) => `- ${a.label} (${a.covers}): ${LEVEL_LABEL[ctx.levels[a.key]]}`).join('\n');
   // The fixed part first and identical for everyone, so the provider's prompt cache hits; what changes per question goes last.
@@ -395,7 +402,8 @@ async function answer(
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const roundStarted = Date.now();
     // Once the lists are on screen as tables, the answer is a sentence or two: no room to write them out.
-    const reply = await callModel({ system: instructions(ctx, company?.name ?? ctx.org, page, { spentUsd: spent, monthlyUsd: settings.monthlyBudgetUsd }, voice), tools: tools.map(asLlmTool), messages, onText, ...(tables.length ? { maxTokens: 400 } : {}) });
+    const last = round === MAX_ROUNDS - 1;
+    const reply = await callModel({ system: instructions(ctx, company?.name ?? ctx.org, page, { spentUsd: spent, monthlyUsd: settings.monthlyBudgetUsd }, voice), tools: tools.map(asLlmTool), noTools: last, messages: last ? [...messages.slice(0, -1), lastWithNote(messages[messages.length - 1])] : messages, onText, ...(tables.length ? { maxTokens: 400 } : {}) });
     rounds.push({ ms: Date.now() - roundStarted, input: reply.usage.input_tokens ?? 0, output: reply.usage.output_tokens ?? 0, model: reply.model || SUWI_MODEL, step: 'model' });
     total += costUsd(reply.model || SUWI_MODEL, reply.usage);
     tokens.input += reply.usage.input_tokens ?? 0; tokens.output += reply.usage.output_tokens ?? 0;
@@ -433,9 +441,10 @@ async function answer(
       }
     }));
     messages.push({ role: 'user', content: results });
-    if (round === MAX_ROUNDS - 1) { incomplete = true; text = text || 'That needed more steps than I can take at once. Try a narrower question.'; }
+    if (round === MAX_ROUNDS - 2) incomplete = true;
   }
 
+  if (!text) text = 'That needed more steps than I can take at once. Try a narrower question.';
   let followUps: string[] = [];
   if (voice) ({ text, followUps } = finish(text));
   if (voice && tables.length) text = withoutTypedTables(text);
