@@ -3,16 +3,16 @@
 // dates behind them, revisions, the PF ceiling, tax source, one-time amounts,
 // claims); and the company's payroll cost this month against last, split by
 // cause. Read-only, payroll access only; nothing here changes a run.
-import { payHeads, reimbursementClaims, salaryStructures, users } from '../../config/db';
+import { payHeads, reimbursementClaims, salaryStructures, salaryTemplates, users } from '../../config/db';
 import { ObjectId } from 'mongodb';
 import { employeeCalendar } from '../../services/attendance-report.service';
 import { epfCeilingForPeriod } from '../../shared/payroll/statutory-config';
 import { statutoryConfigForPeriod } from '../../services/payrollConfig.service';
 import { notFbpBillFilter } from '../../services/reimbursementBills.service';
-import { defineTools, rupees, str, SuwiContext } from '../tools';
+import { defineTools, rupees, str, SuwiContext, viewLink } from '../tools';
 import { allRuns, bestByPeriod, daysInMonth, delta, lastDayOf, monthLabel, pct, showLines, slipLines, slipsOfRun, STATUS_LABEL, StoredRun, StoredSlip, taxSource } from './payroll-common';
 import { payslips } from '../../config/db';
-import { employedDaysOf, lossOfPayDaysOf, lossOfPayPaiseOf, notEmployedDaysOf, notEmployedPaiseOf, notEmployedWords } from '../../services/payslipDays';
+import { arrearsItemText, employedDaysOf, lossOfPayDaysOf, lossOfPayPaiseOf, notEmployedDaysOf, notEmployedPaiseOf, notEmployedWords, salarySplitText } from '../../services/payslipDays';
 
 const ACTIVE = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] } } as const;
 
@@ -82,26 +82,100 @@ function monthView(s: StoredSlip, run: StoredRun) {
   };
 }
 
+const normName = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * The person a payslip question is about, by userId or by name, so the router can ask
+ * "why did Ravi's net pay drop" in one call. People who have left are searched too: their
+ * last payslips are often the ones asked about. Several matches come back as candidates.
+ */
+async function personFor(ctx: SuwiContext, userId: string, name: string) {
+  const projection = { _id: 0, userId: 1, name: 1, joiningDate: 1, endDate: 1, lifecycleStatus: 1, department: 1, employeeId: 1 } as const;
+  if (userId) return { person: await users().findOne({ userId, org: ctx.org }, { projection }), candidates: [] };
+  const n = normName(name);
+  if (!n) return { person: null, candidates: [] };
+  const all = await users().find({ org: ctx.org }, { projection }).toArray();
+  const exact = all.filter((p) => normName(p.name) === n || normName(p.employeeId) === n);
+  const loose = exact.length ? exact : all.filter((p) => n.split(' ').every((w) => normName(p.name).includes(w)));
+  // One active match beats a namesake who has left.
+  const active = loose.filter((p) => !['offboarded', 'terminated'].includes(String(p.lifecycleStatus ?? '')));
+  const pick = loose.length === 1 ? loose : active.length === 1 ? active : [];
+  if (pick.length === 1) return { person: pick[0], candidates: [] };
+  return { person: null, candidates: loose.slice(0, 8).map((p) => ({ userId: p.userId, name: p.name, department: p.department ?? null, employeeId: p.employeeId ?? null, status: p.lifecycleStatus ?? 'active' })) };
+}
+
+/** One month's net pay in the parts a change is split into (paise). Arrears apart from other one-time amounts. */
+function netParts(s: StoredSlip) {
+  const L = slipLines(s);
+  const amounts = s.inputs?.componentAmounts ?? {};
+  const arrearsCode = s.inputs?.arrears?.payHeadCode;
+  const arrearsEarn = s.earnings.filter((e) => arrearsCode && e.code === arrearsCode).reduce((t, e) => t + e.paidPaise, 0);
+  const oneEarn = s.earnings.filter((e) => amounts[e.code] !== undefined && e.code !== arrearsCode).reduce((t, e) => t + e.fullPaise, 0);
+  const oneDed = s.deductions.filter((d) => amounts[d.key] !== undefined).reduce((t, d) => t + d.amountPaise, 0);
+  const ded = (key: string) => s.deductions.filter((d) => d.key === key && amounts[d.key] === undefined).reduce((t, d) => t + d.amountPaise, 0);
+  const statutory = { epf: ded('epf'), esi: ded('esi'), pt: ded('pt'), lwf: ded('lwf') };
+  const otherDed = s.employeeDeductionsPaise - L.incomeTaxPaise - oneDed - statutory.epf - statutory.esi - statutory.pt - statutory.lwf;
+  return {
+    regular: L.fullGrossPaise - L.overtimePaise - oneEarn - arrearsEarn, lopLoss: L.lopLossPaise, arrears: arrearsEarn, oneEarn, overtime: L.overtimePaise,
+    reimbursements: L.reimbursementsPaise, tax: L.incomeTaxPaise, oneDed, ...statutory, otherDed, net: L.netPayablePaise,
+  };
+}
+
+/**
+ * Net pay this month against last, split into causes that add up to the whole change, biggest first:
+ * what "why did X's net pay drop" needs, with no arithmetic left to the writer.
+ */
+function netPayChange(cur: StoredSlip, prev: StoredSlip, salaryCause: string) {
+  const n = netParts(cur), p = netParts(prev);
+  const d = (k: keyof typeof n) => n[k] - p[k];
+  const causes: [string, number][] = [
+    [salaryCause, d('regular')],
+    ['Loss of pay (unpaid days)', -d('lopLoss')],
+    ['Arrears from a back-dated revision', d('arrears')],
+    ['One-time earnings (bonus and the like)', d('oneEarn')],
+    ['Overtime', d('overtime')],
+    ['Reimbursements and expense claims paid with salary', d('reimbursements')],
+    ['Income tax (TDS)', -d('tax')],
+    ['Employee PF', -d('epf')],
+    ['Employee ESI', -d('esi')],
+    ['Professional tax', -d('pt')],
+    ['Labour welfare fund', -d('lwf')],
+    ['One-time deductions (advance recovery, held amount and the like)', -d('oneDed')],
+    ['Other deductions', -d('otherDed')],
+  ];
+  const total = d('net');
+  const explained = causes.reduce((t, [, v]) => t + v, 0);
+  if (total - explained !== 0) causes.push(['Rounding and anything else', total - explained]);
+  const shown = causes.filter(([, v]) => v !== 0).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  return {
+    before: rupees(p.net), now: rupees(n.net), change: delta(total), direction: total < 0 ? 'down' : total > 0 ? 'up' : 'unchanged',
+    causes: shown.map(([cause, v]) => ({ cause, effectOnNetPay: delta(v) })),
+    note: 'Each cause is what it changed in net pay; together they make up the whole change. Lead with the biggest one or two.',
+  };
+}
+
 defineTools(
   {
     name: 'payslip_explain',
     area: 'payroll',
     payroll: true,
     label: (i) => `${i.name ?? 'Their'} payslip for ${i.month ?? 'the latest month'} and the month before`,
-    description: "One person's payslip lines for a month (earnings, deductions, reimbursements, employer cost, days paid, income tax and where it came from) and the same for the previous month, with every line that changed and the reasons the run recorded: LOP days with the dates, attendance rules, salary revisions effective in either month, the PF ceiling, one-time amounts, overtime, claims, tax source. Use for 'explain X's payslip', 'why did X's pay change / drop', 'why is PF different', 'why was tax higher'. Needs the userId (search_people). Figures are in rupees; do not recompute them.",
+    description: "One person's payslip lines for a month (earnings, deductions, reimbursements, employer cost, days paid, income tax and where it came from) and the same for the previous month, with every line that changed, netPayChange (the change in net pay split into causes that add up to it, biggest first: loss of pay, salary revision or template change, arrears, one-time amounts, overtime, reimbursements, tax, PF/ESI/PT) and the reasons the run recorded: LOP days with the dates, attendance rules, salary revisions and template changes, arrears, the PF ceiling, one-time amounts, overtime, claims, tax source, held pay. Use for 'explain X's payslip', 'why did X's net pay drop / go up', 'why is PF different', 'why was tax higher'. Give the userId, or just their name (it finds them; several matches come back as candidates). Figures are in rupees; do not recompute them.",
     input_schema: {
       type: 'object',
       properties: {
-        userId: { type: 'string' }, name: { type: 'string', description: 'Their name, for the label' },
+        userId: { type: 'string', description: 'From search_people, if known' }, name: { type: 'string', description: 'Their name or employee ID: enough on its own' },
         month: { type: 'string', description: 'YYYY-MM. Default: their latest payslip' },
       },
-      required: ['userId'],
     },
     api: { method: 'GET', path: '/admin/employees/x/payslips' },
     async run(ctx, i) {
-      const userId = str(i.userId);
-      const person = await users().findOne({ userId, org: ctx.org }, { projection: { _id: 0, name: 1, joiningDate: 1, endDate: 1, lifecycleStatus: 1 } });
-      if (!person) return { data: { found: false, note: 'No one with that id in this company.' } };
+      const { person, candidates } = await personFor(ctx, str(i.userId), str(i.name));
+      if (!person) {
+        if (candidates.length) return { data: { found: false, ambiguous: true, candidates, note: 'Several people match: ask which one (or call again with their userId).' } };
+        return { data: { found: false, note: str(i.userId) || str(i.name) ? 'No one by that name or id in this company.' : 'Say whose payslip: a name or userId.' } };
+      }
+      const userId = person.userId;
       const runs = bestByPeriod(await allRuns(ctx.org));
       const mine = (await payslips().find({ org: ctx.org, userId }).sort({ period: -1 }).toArray() as StoredSlip[]).filter((s) => runs.get(s.period)?._id.toHexString() === s.runId);
       if (!mine.length) return { data: { found: true, name: person.name, note: 'No payslips for this person yet.' }, links: [{ label: `Open ${person.name}'s salary`, userId, tab: 'salary' }] };
@@ -151,7 +225,33 @@ defineTools(
       if (before?.oneTimeAmounts.length) reasons.push(`One-time amounts last month: ${before.oneTimeAmounts.map((o) => `${o.code} ${o.amount}`).join(', ')}.`);
       if (before && now.claimsPaid !== before.claimsPaid) reasons.push(`Expense claims paid: ${before.claimsPaid} last month, ${now.claimsPaid} this month.`);
       if (before && now.overtime?.amount !== before.overtime?.amount) reasons.push(`Overtime ${before.overtime?.amount ?? '₹0'} → ${now.overtime?.amount ?? '₹0'}.`);
+      // A move to another salary template: from a revision in the window, the month's salary parts, or the components themselves.
+      const templateNames = new Map((await salaryTemplates().find({ org: ctx.org }, { projection: { _id: 0, code: 1, name: 1 } }).toArray()).map((t) => [t.code, t.name]));
+      const tplName = (code?: string) => (code ? templateNames.get(code) ?? code : 'no template');
+      const templateMoves = (structure?.revisions ?? []).filter((r) => r.effectiveFrom >= from && r.effectiveFrom <= to && r.templateCode && r.previous?.salaryTemplateCode && r.templateCode !== r.previous.salaryTemplateCode)
+        .map((r) => `Salary template changed ${tplName(r.previous!.salaryTemplateCode)} → ${tplName(r.templateCode)} effective ${r.effectiveFrom}.`);
+      const segTemplates = [...new Set((cur.inputs?.salarySegments ?? []).map((g) => g.salaryTemplateCode).filter((c): c is string => Boolean(c)))];
+      if (!templateMoves.length && segTemplates.length > 1) templateMoves.push(`${monthLabel(cur.period)} was paid on two salary templates: ${segTemplates.map((c) => tplName(c)).join(' then ')}.`);
+      reasons.push(...templateMoves);
+      // Components that came or went (one-time amounts and arrears apart: they come and go by design).
+      const oneTimeCodes = new Set([...Object.keys(cur.inputs?.componentAmounts ?? {}), ...Object.keys(prev?.inputs?.componentAmounts ?? {}), cur.inputs?.arrears?.payHeadCode, prev?.inputs?.arrears?.payHeadCode].filter((c): c is string => Boolean(c)));
+      const codesNow = new Set(cur.earnings.map((e) => e.code)), codesBefore = new Set((prev?.earnings ?? []).map((e) => e.code));
+      const added = prev ? cur.earnings.filter((e) => !codesBefore.has(e.code) && !oneTimeCodes.has(e.code)).map((e) => e.name) : [];
+      const dropped = prev ? prev.earnings.filter((e) => !codesNow.has(e.code) && !oneTimeCodes.has(e.code)).map((e) => e.name) : [];
+      if (added.length || dropped.length) reasons.push(`Salary components changed: ${[added.length ? `new ${added.join(', ')}` : '', dropped.length ? `no longer ${dropped.join(', ')}` : ''].filter(Boolean).join('; ')}${templateMoves.length ? '' : ' (the template, or this person\'s own changes to it, were edited)'}.`);
+      const split = salarySplitText(cur.inputs);
+      if (split) reasons.push(`${monthLabel(cur.period)} was paid on more than one salary: ${split}.`);
+      const arrears = cur.inputs?.arrears;
+      if (arrears) {
+        const said = arrears.status === 'paid' ? `${rupees(arrears.paidPaise)} arrears paid`
+          : arrears.status === 'entered_by_hr' ? `HR typed ${rupees(arrears.paidPaise)} arrears on the run`
+            : arrears.status === 'not_set_up' ? `${rupees(arrears.workedOutPaise)} arrears are owed but not paid: no salary component is flagged Arrears (Salary Components)`
+              : 'the revision lowered pay for earlier days; nothing is recovered automatically';
+        reasons.push(`Back-dated revision: ${said}, for ${arrears.items.slice(0, 3).map(arrearsItemText).join('; ')}.`);
+      }
+      if (cur.held) reasons.push(`Pay held since ${cur.held.since} (serving notice): worked out as usual but not paid with this run; it is paid with the final settlement.`);
       if (runs.get(cur.period)!.status === 'draft') reasons.push(`${monthLabel(cur.period)} is a draft run: these figures can still change before it is submitted.`);
+      const salaryCause = revisions.length ? 'Salary revision (new CTC)' : templateMoves.length ? 'Salary template change' : prev && cur.monthlyCtcPaise !== prev.monthlyCtcPaise ? 'Monthly CTC changed' : 'Same CTC, earnings worked out differently (template, PF ceiling or days in the month)';
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropping a field
       const { _L: _a, ...nowOut } = now;
@@ -162,6 +262,7 @@ defineTools(
           found: true, name: person.name, userId,
           thisMonth: { ...nowOut, attendance: attNow },
           previousMonth: before ? { ...beforeOut, attendance: attBefore } : null,
+          netPayChange: prev ? netPayChange(cur, prev, salaryCause) : null,
           differences: before ? {
             netPay: { before: before.netPay, now: now.netPay, change: delta(now._L.netPayablePaise - before._L.netPayablePaise) },
             gross: { before: before.gross, now: now.gross, change: delta(now._L.grossPaise - before._L.grossPaise) },
@@ -177,8 +278,8 @@ defineTools(
         },
         links: [
           { label: `Open ${person.name}'s salary`, userId, tab: 'salary' },
-          { label: 'Open payroll runs', view: 'payruns' },
-          { label: 'Open the salary register', view: 'payrollreports' },
+          viewLink(`Open the ${monthLabel(cur.period)} run`, 'payruns', { month: cur.period }),
+          { label: `${person.name.split(' ')[0]}'s calendar`, userId, tab: 'calendar' },
         ],
       };
     },
@@ -295,7 +396,7 @@ defineTools(
           claimsWaiting: { pending: pending.length, pendingAmount: rupees(paise(pending)), approvedNotYetOnARun: approvedNotOnRun.length, approvedAmount: rupees(paise(approvedNotOnRun)) },
           note: prev ? 'Cost to company = gross + reimbursements + employer contributions, as the Payroll Summary report counts it. Each cause shows what it changed in cost and in net pay; together they make up the whole change, so "unexplained" should be ₹0.' : 'Only one run so far, so there is nothing to compare with.',
         },
-        links: [{ label: 'Open payroll runs', view: 'payruns' }, { label: 'Open the payroll summary', view: 'payrollreports' }, { label: 'Open reimbursements', view: 'reimbursements' }],
+        links: [viewLink(`Open the ${monthLabel(month)} run`, 'payruns', { month }), { label: 'Open the payroll summary', view: 'payrollreports' }, { label: 'Open reimbursements', view: 'reimbursements' }],
       };
     },
   },

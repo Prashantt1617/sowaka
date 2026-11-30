@@ -5,7 +5,7 @@
 // "not set".
 import { shiftTemplates, users } from '../../config/db';
 import { User } from '../../models/user.model';
-import { defineTools, num, str, SuwiContext, teamScoped } from '../tools';
+import { defineTools, num, str, SuwiContext, teamScoped, viewLink } from '../tools';
 import { subtreeOf } from '../../services/manager-scope';
 import { peopleWith } from '../toolCache';
 
@@ -91,6 +91,12 @@ const view = (p: Person, byId: Map<string, Person>) => ({
   empty: emptyFields(p, ['phone', 'birthday', 'gender', 'email']),
 });
 
+/** Employees opened on the same search, and on the department when the rows are all in one (its filter takes the exact name). */
+function employeesLink(text: string, departments: (string | undefined)[]) {
+  const named = [...new Set(departments.filter((d): d is string => Boolean(d)))];
+  return viewLink(text ? `Find "${text}" in Employees` : named.length === 1 ? `${named[0]} in Employees` : 'Open employees', 'employees', { q: text, dept: named.length === 1 ? named[0] : undefined });
+}
+
 defineTools(
   {
     name: 'search_people',
@@ -159,7 +165,7 @@ defineTools(
           note: rows.length > limit ? `Showing ${limit} of ${rows.length}` : undefined,
           hidden: HIDDEN_NOTE,
         },
-        links: [lead ? { label: `Open ${lead.name.split(' ')[0]}'s org chart`, userId: lead.userId, tab: 'orgchart' } : { label: 'Open employees', view: 'employees' }],
+        links: [lead ? { label: `Open ${lead.name.split(' ')[0]}'s org chart`, userId: lead.userId, tab: 'orgchart' } : employeesLink(str(i.text), dep ? rows.map((p) => p.department) : [])],
       };
     },
   },

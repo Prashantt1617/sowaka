@@ -5,7 +5,7 @@
  * prepared action. Every question is written to the audit log.
  */
 import { companies } from '../config/db';
-import { asLlmTool, contextFor, teamScoped, SUWI_AREAS, SuwiArea, SuwiContext, SuwiLink, SuwiTable, SuwiTool, toolByName, toolAllowed, toolsFor } from './tools';
+import { asLlmTool, contextFor, defaultLinks, teamScoped, SUWI_AREAS, SuwiArea, SuwiContext, SuwiLink, SuwiTable, SuwiTool, toolByName, toolAllowed, toolsFor } from './tools';
 import { instantAnswer } from './instant';
 import { keepAttention, planFor, preparedAttention, runPlan } from './planner';
 import { asksForChange, routeAndWrite } from './orchestrator';
@@ -83,8 +83,8 @@ const PAGE_AREAS: [RegExp, SuwiArea][] = [
   [/connect|engage|game|post|poll|contest/, 'connect'], [/employee|people|access|designation|import|bulk/, 'people'],
   [/leave|overtime|attendance|regulari|oolcheck|request/, 'requests'], [/punch|calendar|attendance|shift|report/, 'attendance'], [/setting|setup|template|polic/, 'settings'],
 ];
-/** Always offered: finding people and the help pages, which most answers lean on. */
-const ALWAYS = new Set(['search_people', 'person_details', 'dashboard_help']);
+/** Always offered: finding people, the help pages and the explanation cards, which most answers lean on. */
+const ALWAYS = new Set(['search_people', 'person_details', 'dashboard_help', 'explain']);
 function relevantTools(tools: SuwiTool[], question: string, page: string): SuwiTool[] {
   const q = question.toLowerCase();
   const areas = new Set<SuwiArea>(AREA_WORDS.filter(([, re]) => re.test(q)).map(([a]) => a));
@@ -446,6 +446,8 @@ async function answer(
 
   let followUps: string[] = [];
   if (voice) ({ text, followUps } = finish(text));
+  // Data read but no button back (and nothing prepared): point at the report the numbers came from.
+  if (!proposalIds.length) links.push(...defaultLinks(ctx, toolLog.filter((t) => t.ok).map((t) => t.name), links));
   if (voice && !prepare && !evalRun) await remember(ctx.org, ctx.userId, mem, lookups, peopleIn(text, links));
   // One card per change: if the model prepared the same change more than once, only the last one stays; the others are cancelled.
   const prepared = await Promise.all(proposalIds.map((id) => getProposal(ctx.userId, ctx.org, id)));

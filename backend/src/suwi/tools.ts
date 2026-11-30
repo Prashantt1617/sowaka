@@ -44,6 +44,12 @@ export interface SuwiContext {
 
 export interface SuwiLink {
   label: string; view?: string; userId?: string; tab?: string;
+  /**
+   * What the page opens on, passed to the dashboard's setView(view, param): filters as
+   * `key=value&key=value` (viewFilter below), read by the pages that take them (from, to, month,
+   * date, dept, status, q). A page that reads no filters just opens.
+   */
+  param?: string;
   /** A file to download (a signed link Suwi made, e.g. the bills zip): the panel opens it as a download. */
   url?: string;
   /** The same file through the API (GET path, with the person's sign-in), for the panel to download in the chat with progress. */
@@ -109,9 +115,10 @@ export const teamScoped = (u: Omit<User, 'profilePhotoUrl'>) => (u as { dashboar
  * What a manager's Suwi may use (25 Nov 2026, HR: "enable Suwi for the managers' dashboard"): only tools whose
  * data is limited to their team. People lookups read a roster cut to their subtree (people.ts), attendance reads
  * the report the server already scopes, and review drafting saves only for their own direct reports. Every other
- * tool reads the whole company, so it is not offered, whatever their tabs say.
+ * tool reads the whole company, so it is not offered, whatever their tabs say. Explanations (explain) read
+ * no one's data, and give a manager no company settings.
  */
-const TEAM_TOOLS = new Set(['search_people', 'person_details', 'dashboard_help', 'attendance_summary', 'review_draft', 'prepare_save_review_draft']);
+const TEAM_TOOLS = new Set(['search_people', 'person_details', 'dashboard_help', 'explain', 'attendance_summary', 'review_draft', 'prepare_save_review_draft']);
 /** May a manager (team scope) use this tool at all? */
 export const isTeamTool = (name: string) => TEAM_TOOLS.has(name);
 
@@ -135,6 +142,57 @@ export const asLlmTool = (t: SuwiTool): LlmTool => ({ name: t.name, description:
 
 export function contextFor(user: Omit<User, 'profilePhotoUrl'>, levels: Record<SuwiArea, SuwiLevel>, today: string): SuwiContext {
   return { userId: user.userId, org: user.org!, user, payroll: hasPayrollAccess(user), levels, today };
+}
+
+/** The filter keys the dashboard's pages read from a link (hr-admin-web/src/dashboard/viewLink.ts). */
+export type ViewFilter = { from?: string; to?: string; month?: string; date?: string; dept?: string; status?: string; q?: string };
+
+/** A link's `param` from filters, empty ones left out; '' when there are none. */
+export function viewFilter(f: ViewFilter): string {
+  return Object.entries(f).filter(([, v]) => typeof v === 'string' && v.trim()).map(([k, v]) => `${k}=${encodeURIComponent(String(v).trim())}`).join('&');
+}
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "5 Nov" or "1–30 Nov" or "28 Oct – 3 Nov", for a link's label (two links to one page on other dates keep both). */
+export function shortRange(from: string, to: string): string {
+  const d = (iso: string) => `${Number(iso.slice(8, 10))} ${MON[Number(iso.slice(5, 7)) - 1] ?? ''}`;
+  if (from === to) return d(from);
+  return from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8, 10))}–${d(to)}` : `${d(from)} – ${d(to)}`;
+}
+
+/** A link to a page opened on these filters (the param is left off when there are none). */
+export function viewLink(label: string, view: string, f: ViewFilter = {}): SuwiLink {
+  const param = viewFilter(f);
+  return { label, view, ...(param ? { param } : {}) };
+}
+
+/**
+ * The report each area's answers come from, for an answer that read data but brought no button
+ * back (a tool that returns only figures): "See in <report>" so HR can check the numbers there.
+ */
+const AREA_REPORT: Partial<Record<SuwiArea, { view: string; title: string }>> = {
+  attendance: { view: 'attendancereport', title: 'Attendance report' },
+  requests: { view: 'leave', title: 'Leave requests' },
+  people: { view: 'employees', title: 'Employees' },
+  payroll: { view: 'payruns', title: 'Payroll Runs' },
+  claims: { view: 'reimbursements', title: 'Reimbursements' },
+  performance: { view: 'feedback', title: 'Performance Reviews' },
+  connect: { view: 'feed', title: 'Feed' },
+};
+/** Tools that read help text, not data: they never earn a "See in" link. */
+const NOT_DATA = new Set(['dashboard_help', 'explain', 'payroll_term']);
+
+/** "See in <report>" for the first data tool that ran, when the answer has no links; [] otherwise. */
+export function defaultLinks(ctx: SuwiContext, ran: string[], links: SuwiLink[]): SuwiLink[] {
+  if (links.length) return [];
+  for (const name of ran) {
+    const t = REGISTRY.get(name);
+    if (!t || t.acts || NOT_DATA.has(name)) continue;
+    const r = AREA_REPORT[t.area];
+    if (!r || (t.area === 'payroll' && !ctx.payroll)) continue;
+    return [{ label: `See in ${r.title}`, view: r.view }];
+  }
+  return [];
 }
 
 // —— Small helpers for tool code ——

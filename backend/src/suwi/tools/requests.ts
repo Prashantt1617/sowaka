@@ -7,7 +7,7 @@ import { listAllOvertimeForAdmin } from '../../services/overtime.service';
 import { compensationLabel } from '../../models/overtime.model';
 import { listAllRegularizationsForAdmin } from '../../services/attendance.service';
 import { listAllReimbursementsForAdmin } from '../../services/reimbursement.service';
-import { defineTools, num, str } from '../tools';
+import { defineTools, num, str, SuwiLink, viewLink } from '../tools';
 import { daysWaiting, INSIGHT_ROUTE, mayRead } from '../insight';
 
 export type PendingRow = { type: 'leave' | 'overtime' | 'correction' | 'checkin' | 'claim'; id: string; userId: string; name: string; department?: string; what: string; dates: string; submitted: string; daysWaiting: number; manager?: string };
@@ -95,12 +95,13 @@ export function pendingTable(rows: PendingRow[]) {
 /** The tool's type names to the rows' own. */
 const TYPE_OF: Record<string, PendingRow['type']> = { leave: 'leave', overtime: 'overtime', corrections: 'correction', checkins: 'checkin', claims: 'claim' };
 
-export const REQUEST_LINKS: Record<string, { label: string; view: string }> = {
-  leave: { label: 'Open leave requests', view: 'leave' },
-  overtime: { label: 'Open overtime', view: 'overtime' },
-  corrections: { label: 'Open attendance corrections', view: 'attendance' },
+/** Each list opened on its pending requests (the pages read `status`; OOL check-ins has no filter). */
+export const REQUEST_LINKS: Record<string, SuwiLink> = {
+  leave: viewLink('Open pending leave', 'leave', { status: 'Pending' }),
+  overtime: viewLink('Open pending overtime', 'overtime', { status: 'Pending' }),
+  corrections: viewLink('Open pending corrections', 'attendance', { status: 'Pending' }),
   checkins: { label: 'Open OOL check-ins', view: 'oolcheckins' },
-  claims: { label: 'Open reimbursements', view: 'reimbursements' },
+  claims: viewLink('Open pending claims', 'reimbursements', { status: 'Pending' }),
 };
 
 defineTools({

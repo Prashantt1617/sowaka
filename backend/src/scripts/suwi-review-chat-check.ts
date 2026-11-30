@@ -265,7 +265,7 @@ reviewChatModel.call = async (input) => {
   // A manager's tools: only the team-safe ones.
   const ctx = contextFor({ ...mgr, dashboardScope: 'team' } as never, { ...DEFAULT_LEVELS, performance: 'act' }, new Date().toISOString().slice(0, 10));
   const names = toolsFor(ctx).map((t) => t.name).sort();
-  check('a manager gets the team tools only', names.every((n) => ['attendance_summary', 'dashboard_help', 'person_details', 'prepare_save_review_draft', 'review_draft', 'search_people'].includes(n)) && names.includes('review_draft'), names);
+  check('a manager gets the team tools only', names.every((n) => ['attendance_summary', 'dashboard_help', 'explain', 'person_details', 'prepare_save_review_draft', 'review_draft', 'search_people'].includes(n)) && names.includes('review_draft'), names);
   const search = (await import('../suwi/tools')).toolByName('search_people')!;
   const out = await search.run(ctx, {}) as { data: { rows?: { name: string }[]; people?: { name: string }[] } };
   const listed = JSON.stringify(out.data);
