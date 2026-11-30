@@ -20,6 +20,7 @@ import { SuwiContext, SuwiLink, SuwiTable, SuwiTool, teamScoped, toolAllowed, to
 import { LEVEL_LABEL } from './store';
 import { SUWI_AREAS } from './tools';
 import { finish, NEXT_RULE, streamable, VOICE_RULES } from './voice';
+import { lessonHints } from './lessons';
 
 export type RouteMode = 'lookup' | 'draft' | 'analysis' | 'act';
 export interface RoutedCall { tool: string; args: Record<string, unknown> }
@@ -92,8 +93,8 @@ export function routerTools(ctx: SuwiContext): SuwiTool[] {
   return toolsFor(ctx).filter((t) => !t.acts).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function routerSystem(ctx: SuwiContext, tools: SuwiTool[]): string {
-  // Fixed part first (cacheable), per-person part last.
+function routerSystem(ctx: SuwiContext, tools: SuwiTool[], examples: string[] = []): string {
+  // Fixed part first (cacheable), per-person part last, then the lessons that fit this question (lessons.ts).
   return `You choose the data lookups for Suwi, an HR assistant. Reply with JSON only, no prose:
 {"calls":[{"tool":"<name>","args":{...}}],"mode":"lookup|draft|analysis|act"}
 Rules:
@@ -103,7 +104,9 @@ Rules:
 - No data needed (a greeting, "what can you do", how-to questions answered by dashboard_help): use dashboard_help for how-to, else calls = [].
 Tools:
 ${tools.map(catalogueLine).join('\n')}
-Today: ${ctx.today} (India time). Asking: ${ctx.user.name}. "Me", "my team", "my reports" mean ${ctx.user.name}: their team is search_people with reportsTo = "${ctx.user.name}" (includeIndirect true for everyone below them).${teamScoped(ctx.user) ? ` ${ctx.user.name} is a manager: every tool already returns only their own team.` : ''}`;
+Today: ${ctx.today} (India time). Asking: ${ctx.user.name}. "Me", "my team", "my reports" mean ${ctx.user.name}: their team is search_people with reportsTo = "${ctx.user.name}" (includeIndirect true for everyone below them).${teamScoped(ctx.user) ? ` ${ctx.user.name} is a manager: every tool already returns only their own team.` : ''}${examples.length ? `
+Examples (approved by this company's HR from past questions; when the question is like one, do the same, filling in its placeholders):
+${examples.map((e) => `- ${e}`).join('\n')}` : ''}`;
 }
 
 function writerSystem(ctx: SuwiContext, companyName: string, mode: RouteMode, voice = false): string {
@@ -229,10 +232,12 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   };
   const recent = input.history.slice(-4).map((h) => `${h.role === 'user' ? 'Q' : 'A'}: ${typeof h.content === 'string' ? h.content.slice(0, 600) : ''}`).join('\n');
 
+  // Approved lessons that fit (only ones this person may be answered with, only tools they were offered).
+  const examples = await lessonHints(ctx, input.question, tools).catch(() => [] as string[]);
   const route = async (extra = ''): Promise<RouterPlan | null> => {
     const started = Date.now();
     const asked = `${recent ? `Earlier in this chat:\n${recent}\n\n` : ''}${input.memory ? `${input.memory}\n\n` : ''}Question: ${input.question}\nPage: ${input.page || 'overview'}${extra ? `\nAlso needed: ${extra}` : ''}`;
-    const reply = await callModel({ model: SUWI_SMALL_MODEL, thinking: 'minimal', maxTokens: 400, system: routerSystem(ctx, tools), messages: [{ role: 'user', content: asked }] });
+    const reply = await callModel({ model: SUWI_SMALL_MODEL, thinking: 'minimal', maxTokens: 400, system: routerSystem(ctx, tools, examples), messages: [{ role: 'user', content: asked }] });
     count('router', reply.model || SUWI_SMALL_MODEL, Date.now() - started, reply.usage);
     const text = reply.content.filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('');
     return parsePlan(ctx, text);

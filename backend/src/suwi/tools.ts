@@ -97,6 +97,8 @@ export function defineTools(...tools: SuwiTool[]) {
   }
 }
 export const toolByName = (name: string) => REGISTRY.get(name);
+/** Every tool, in a fixed order (the lesson drafter's catalogue, lessons.ts). */
+export const allTools = (): SuwiTool[] => [...REGISTRY.values()].sort((a, b) => a.name.localeCompare(b.name));
 
 /** A manager on the dashboard (team scope): sees and acts on their own subtree only. */
 export const teamScoped = (u: Omit<User, 'profilePhotoUrl'>) => (u as { dashboardScope?: string }).dashboardScope === 'team';
@@ -108,6 +110,8 @@ export const teamScoped = (u: Omit<User, 'profilePhotoUrl'>) => (u as { dashboar
  * tool reads the whole company, so it is not offered, whatever their tabs say.
  */
 const TEAM_TOOLS = new Set(['search_people', 'person_details', 'dashboard_help', 'attendance_summary', 'review_draft', 'prepare_save_review_draft']);
+/** May a manager (team scope) use this tool at all? */
+export const isTeamTool = (name: string) => TEAM_TOOLS.has(name);
 
 /** May this person use this tool? The same checks as the API it stands for. */
 export function toolAllowed(ctx: SuwiContext, t: SuwiTool): boolean {

@@ -13,6 +13,7 @@ const PATHS: { key: string; label: string; hint: string }[] = [
   { key: 'planner', label: 'Planner', hint: 'Known question: lookups + one short write' },
   { key: 'router', label: 'Two steps', hint: 'Small model picks lookups, one writer answers' },
   { key: 'model', label: 'Full loop', hint: 'Changes, files and sheets' },
+  { key: 'lesson', label: 'Lesson', hint: 'A fixed reply from a lesson HR approved, no AI' },
 ];
 const LABEL: Record<string, string> = Object.fromEntries(PATHS.filter((p) => p.key).map((p) => [p.key, p.label]));
 
