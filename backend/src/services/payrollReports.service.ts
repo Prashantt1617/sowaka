@@ -286,6 +286,12 @@ export async function salaryRegister(viewer: string, periodIn: unknown, opts: Op
         netPayPaise: s.netPayablePaise,
         // On notice: held for the final settlement, not paid with this run.
         held: s.held ? true : false,
+        // Left the company (last working day passed, or offboarded): the PF / TDS / Both exports leave them out.
+        exited: (() => {
+          const end = u?.endDate ? new Date(u.endDate).toISOString().slice(0, 10) : '';
+          const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+          return (end !== '' && end < today) || ['offboarded', 'terminated'].includes(String((u as { lifecycleStatus?: string } | undefined)?.lifecycleStatus ?? ''));
+        })(),
       };
     })
     .sort((a, b) => a.employeeId.localeCompare(b.employeeId, undefined, { numeric: true }));
