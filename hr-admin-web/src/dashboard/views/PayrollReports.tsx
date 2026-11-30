@@ -57,7 +57,8 @@ async function exportXlsx(filename: string, title: string[], header: string[], r
 /**
  * The run's Salary Register for PF or TDS (30 Nov 2026, HR): PF = the people with PF, every register column but the
  * TDS ones, plus UAN; TDS = the people with income tax, every column but the PF ones, plus PAN; Both = everyone,
- * every column, plus UAN and PAN. ESI, PT and LWF stay in all three. One sheet.
+ * every column, plus UAN and PAN. ESI, PT and LWF stay in all three. One sheet. People who have left the company
+ * (last working day passed, or offboarded) are left out of all three; people on notice stay.
  */
 export type StatutoryExport = 'pf' | 'tds' | 'both';
 type Tag = 'pf' | 'tds' | '';
@@ -95,7 +96,8 @@ export async function exportStatutory(choice: StatutoryExport, d: SalaryRegister
     { h: 'Net Pay', tag: '', v: (r) => rupees(r.netPayPaise) },
   ];
   const keep = cols.filter((x) => choice === 'both' || x.tag === '' || x.tag === choice);
-  const rows = d.rows.filter((r) => choice === 'both'
+  // Only people who still work here (30 Nov 2026, HR): leavers stay on the run, not in these files.
+  const rows = d.rows.filter((r) => !r.exited).filter((r) => choice === 'both'
     || (choice === 'pf' ? (r.deductions.epf ?? 0) > 0 || (r.employer.epf ?? 0) > 0 : r.incomeTaxPaise > 0));
   const title = choice === 'pf' ? 'Salary Register - PF' : choice === 'tds' ? 'Salary Register - TDS' : 'Salary Register - PF and TDS';
   return exportXlsx(`${title} - ${d.period}`, [title, monthLabel(d.period)], keep.map((x) => x.h), rows.map((r) => keep.map((x) => x.v(r))));

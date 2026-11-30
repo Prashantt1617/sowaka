@@ -698,6 +698,8 @@ export type SalaryRegisterRow = {
   paymentMode: string; bankName: string; accountNumber: string; ifsc: string; annualCtcPaise: number;
   /** For the PF and TDS exports (older servers leave these out). */
   uan?: string; pan?: string; pfWagePaise?: number; taxablePaise?: number;
+  /** Left the company (last working day passed or offboarded); the PF/TDS/Both exports leave them out. */
+  exited?: boolean;
   baseDays: number; lopDays: number; paidDays: number;
   /** How the loss of pay came about (older servers leave these out). */
   lopSource?: string; attendanceLopDays?: number; lopBreakdown?: string; paidLeaveCoveredDays?: number; fullGrossPaise?: number; lopAmountPaise?: number;
