@@ -70,3 +70,4 @@ import './tools/lifecycle-access';
 import './tools/support-desk';
 import './tools/org-lists-remove';
 import './tools/lifecycle-insights';
+import './tools/lifecycle-preboarding';
