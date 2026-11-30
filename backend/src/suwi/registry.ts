@@ -76,3 +76,4 @@ import './tools/placements';
 import './tools/lifecycle-template-manage';
 import './tools/lifecycle-letter-send';
 import './tools/lifecycle-letter-templates';
+import './tools/placements-records';
