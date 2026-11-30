@@ -65,6 +65,10 @@ export interface SuwiLesson {
   decidedByUserId?: string;
   /** An admin changed what the model drafted. */
   edited?: boolean;
+  /** Where it came from: Suwi's misses (the nightly drafter; the default) or the Playbook (scripts/suwi-seed-lessons.ts). */
+  source?: 'misses' | 'playbook';
+  /** The Playbook case it was seeded from (suwi/evals/playbook.json), one lesson per case and company. */
+  caseId?: string;
 }
 
 export const lessonsCol = () => getDb().collection<SuwiLesson>('suwi_lessons');
