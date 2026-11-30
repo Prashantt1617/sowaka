@@ -55,36 +55,50 @@ async function exportXlsx(filename: string, title: string[], header: string[], r
 }
 
 /**
- * One run's PF or TDS figures (or both, one sheet each) from the Salary Register (30 Nov 2026, HR: "when I click
- * Export (Excel) give a popup to choose between PF, TDS or both"). PF lists everyone with an employee EPF
- * deduction; TDS everyone with income tax this month.
+ * The run's Salary Register for PF or TDS (30 Nov 2026, HR): PF = the people with PF, every register column but the
+ * TDS ones, plus UAN; TDS = the people with income tax, every column but the PF ones, plus PAN; Both = everyone,
+ * every column, plus UAN and PAN. ESI, PT and LWF stay in all three. One sheet.
  */
 export type StatutoryExport = 'pf' | 'tds' | 'both';
+type Tag = 'pf' | 'tds' | '';
 export async function exportStatutory(choice: StatutoryExport, d: SalaryRegisterReport): Promise<void> {
-  const XLSX = await import('xlsx');
-  const wb = XLSX.utils.book_new();
-  const sheet = (name: string, title: string, header: string[], rows: (string | number)[][], total: (string | number)[]) => {
-    const ws = XLSX.utils.aoa_to_sheet([[title], [monthLabel(d.period)], [], header, ...rows, ...(rows.length ? [total] : [['Nobody this month']])]);
-    ws['!cols'] = header.map((h) => ({ wch: Math.max(12, Math.min(28, h.length + 2)) }));
-    XLSX.utils.book_append_sheet(wb, ws, name);
-  };
-  const sum = (rows: (string | number)[][], i: number) => Math.round(rows.reduce((t, r) => t + (Number(r[i]) || 0), 0) * 100) / 100;
-  if (choice !== 'tds') {
-    const pf = d.rows.filter((r) => (r.deductions.epf ?? 0) > 0 || (r.employer.epf ?? 0) > 0);
-    const rows = pf.map((r) => {
-      const ee = r.deductions.epf ?? 0, er = r.employer.epf ?? 0, eps = r.employer.eps ?? 0, edli = r.employer.edli ?? 0, admin = r.employer.admin ?? 0;
-      return [r.employeeId, r.name, r.uan ?? '', rupees(r.grossPaise), rupees(r.pfWagePaise ?? 0), rupees(ee), rupees(er), rupees(eps), rupees(edli), rupees(admin), rupees(ee + er + eps + edli + admin)];
-    });
-    sheet('PF', 'Provident Fund', ['Employee Number', 'Employee Name', 'UAN', 'Gross Pay', 'PF Wage', 'EPF (Employee)', 'EPF (Employer)', 'EPS (Employer)', 'EDLI (Employer)', 'EPF Admin Charges', 'Total PF'], rows,
-      ['', 'Total', '', ...[3, 4, 5, 6, 7, 8, 9, 10].map((i) => sum(rows, i))]);
-  }
-  if (choice !== 'pf') {
-    const tds = d.rows.filter((r) => r.incomeTaxPaise > 0);
-    const rows = tds.map((r) => [r.employeeId, r.name, r.pan ?? '', rupees(r.grossPaise), rupees(r.taxablePaise ?? 0), rupees(r.taxOnIncomePaise), rupees(r.surchargePaise), rupees(r.cessPaise), rupees(r.incomeTaxPaise)]);
-    sheet('TDS', 'Income Tax (TDS)', ['Employee Number', 'Employee Name', 'PAN', 'Gross Pay', 'Taxable Pay', 'Tax on Income', 'Surcharge', 'Cess', 'Total TDS'], rows,
-      ['', 'Total', '', ...[3, 4, 5, 6, 7, 8].map((i) => sum(rows, i))]);
-  }
-  XLSX.writeFile(wb, `${choice === 'pf' ? 'PF' : choice === 'tds' ? 'TDS' : 'PF and TDS'} - ${d.period}.xlsx`);
+  type Row = SalaryRegisterReport['rows'][number];
+  const c = d.columns;
+  const PF_DED = new Set(['epf']);
+  const PF_ER = new Set(['epf', 'eps', 'edli', 'admin']);
+  // Every column of the Salary Register export, each tagged PF, TDS or neither.
+  const cols: { h: string; tag: Tag; v: (r: Row) => string | number }[] = [
+    { h: 'Employee Number', tag: '', v: (r) => r.employeeId }, { h: 'Employee Name', tag: '', v: (r) => r.name },
+    { h: 'Department', tag: '', v: (r) => r.department }, { h: 'Designation', tag: '', v: (r) => r.designation },
+    { h: 'Work Location', tag: '', v: (r) => r.workLocation }, { h: 'Date of Joining', tag: '', v: (r) => r.joiningDate },
+    { h: 'Payment Mode', tag: '', v: (r) => r.paymentMode }, { h: 'Bank Name', tag: '', v: (r) => r.bankName },
+    { h: 'Account Number', tag: '', v: (r) => r.accountNumber }, { h: 'IFSC', tag: '', v: (r) => r.ifsc },
+    { h: 'UAN', tag: 'pf', v: (r) => r.uan ?? '' }, { h: 'PAN', tag: 'tds', v: (r) => r.pan ?? '' },
+    { h: 'CTC (per annum)', tag: '', v: (r) => rupees(r.annualCtcPaise) }, { h: 'Base Days', tag: '', v: (r) => r.baseDays },
+    { h: 'Days Employed', tag: '', v: (r) => r.employedDays ?? r.baseDays }, { h: 'Loss Of Pay', tag: '', v: (r) => r.lopDays },
+    { h: 'Paid Days', tag: '', v: (r) => r.paidDays }, { h: 'LOP From', tag: '', v: (r) => r.lopSource ?? '' },
+    { h: 'LOP Breakdown', tag: '', v: (r) => r.lopBreakdown ?? '' }, { h: 'Paid Leave Covered (days)', tag: '', v: (r) => r.paidLeaveCoveredDays ?? 0 },
+    { h: 'Gross (full month)', tag: '', v: (r) => rupees(r.fullGrossPaise ?? 0) }, { h: 'LOP Amount', tag: '', v: (r) => rupees(r.lopAmountPaise ?? 0) },
+    { h: 'Not Employed Days', tag: '', v: (r) => r.notEmployedDays ?? 0 }, { h: 'Not Employed Amount', tag: '', v: (r) => rupees(r.notEmployedAmountPaise ?? 0) },
+    ...c.earnings.map((x) => ({ h: x.name, tag: '' as Tag, v: (r: Row) => rupees(r.earnings[x.code] ?? 0) })),
+    { h: 'Gross Pay', tag: '', v: (r) => rupees(r.grossPaise) },
+    ...c.reimbursements.map((x) => ({ h: x.name, tag: '' as Tag, v: (r: Row) => rupees(r.reimbursements[x.code] ?? 0) })),
+    { h: 'Total Reimbursements', tag: '', v: (r) => rupees(r.reimbursementsPaise) },
+    { h: 'PF Wage', tag: 'pf', v: (r) => rupees(r.pfWagePaise ?? 0) },
+    ...c.deductions.map((x) => ({ h: x.name, tag: (PF_DED.has(x.key) ? 'pf' : '') as Tag, v: (r: Row) => rupees(r.deductions[x.key] ?? 0) })),
+    { h: 'Taxable Pay', tag: 'tds', v: (r) => rupees(r.taxablePaise ?? 0) },
+    { h: 'Tax on Income', tag: 'tds', v: (r) => rupees(r.taxOnIncomePaise) }, { h: 'Surcharge', tag: 'tds', v: (r) => rupees(r.surchargePaise) },
+    { h: 'Cess', tag: 'tds', v: (r) => rupees(r.cessPaise) }, { h: 'Total Income Tax', tag: 'tds', v: (r) => rupees(r.incomeTaxPaise) },
+    { h: 'Total Deductions', tag: '', v: (r) => rupees(r.totalDeductionsPaise) },
+    ...c.employer.map((x) => ({ h: `${x.name} (Employer)`, tag: (PF_ER.has(x.key) ? 'pf' : '') as Tag, v: (r: Row) => rupees(r.employer[x.key] ?? 0) })),
+    { h: 'Total Employer Contributions', tag: '', v: (r) => rupees(r.employerTotalPaise) },
+    { h: 'Net Pay', tag: '', v: (r) => rupees(r.netPayPaise) },
+  ];
+  const keep = cols.filter((x) => choice === 'both' || x.tag === '' || x.tag === choice);
+  const rows = d.rows.filter((r) => choice === 'both'
+    || (choice === 'pf' ? (r.deductions.epf ?? 0) > 0 || (r.employer.epf ?? 0) > 0 : r.incomeTaxPaise > 0));
+  const title = choice === 'pf' ? 'Salary Register - PF' : choice === 'tds' ? 'Salary Register - TDS' : 'Salary Register - PF and TDS';
+  return exportXlsx(`${title} - ${d.period}`, [title, monthLabel(d.period)], keep.map((x) => x.h), rows.map((r) => keep.map((x) => x.v(r))));
 }
 
 export function PayrollReports() {
