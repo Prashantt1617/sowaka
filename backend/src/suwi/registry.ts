@@ -66,3 +66,4 @@ import './tools/claims-config';
 import './tools/kpi-config';
 import './tools/engagement-config';
 import './tools/policies-admin';
+import './tools/engagement-plan-items';

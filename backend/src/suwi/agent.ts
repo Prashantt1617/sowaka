@@ -57,8 +57,8 @@ const LIVE_ANSWER_TTL_S = 60;
 const AREA_WORDS: [SuwiArea, RegExp][] = [
   ['payroll', /\bpay(roll|slip|run)?s?\b|salar|\bctc\b|\btax|\btds\b|\bpf\b|\besi\b|bonus|deduct|form ?16|gross|net pay|arrear|gratuity|settlement/],
   ['claims', /claim|reimburs|\bbills?\b|expense|receipt|\bzip\b/],
-  ['performance', /\bkpi|review|apprais|performanc|rating|goal|feedback/],
-  ['connect', /\bposts?\b|\bpoll|connect|engag|\bfeed\b|survey|relay|\bgames?\b|recogni|kudos|contest|tournament|report(ed)? content/],
+  ['performance', /\bkpi|review|apprais|performanc|rating|goal|feedback|review cycle|\bcycle (start|open|day)/],
+  ['connect', /\bposts?\b|\bpoll|connect|engag|\bfeed\b|survey|relay|\bgames?\b|recogni|kudos|contest|tournament|report(ed)? content|announce|app usage|(logged|signed) in|log(ged)? ?in to the app|us(e|es|ed|ing) the app/],
   ['people', /\bpeople\b|employee|headcount|designation|department|profile|joined|joining|birthday|missing|document|reports? to|\bteam\b|\bwho is\b/],
   ['settings', /setting|polic|how do i|where (do|can)|\bshift|template|holiday|week ?off|\bhelp\b/],
   ['requests', /\bleave|overtime|correction|check-?in|pending|waiting|approv|request|decid|remind/],
