@@ -31,9 +31,11 @@ const norm = (s: unknown) => String(s ?? '').toLowerCase().trim();
 defineTools({
   name: 'payroll_report',
   area: 'payroll',
+  // The salary register reads every payslip of the run: up to 10 s at Convrse's size.
+  timeoutMs: 10000,
   payroll: true,
   label: (i) => `${REPORTS[(i.report as Key) ?? 'summary']?.title ?? 'A report'} preview`,
-  description: `Run one of the existing reports and return a preview (first rows and the totals) with the criteria spelled out, and a link to the Reports page where it can be exported. Pick the report that answers the question: ${Object.entries(REPORTS).map(([k, r]) => `${k} (${r.title}: ${r.what})`).join('; ')}. Period: month (YYYY-MM) for register and pt; from/to months for summary and liability; fy (2026-27) for ptannual; fromDate/toDate (YYYY-MM-DD) for attendance. Filters: department, name; for the register also minLopDays and sortBy (net, gross, lop, tax); for attendance minLate, minAbsent. includeDrafts adds months whose run is not submitted yet. Defaults: the latest month with a run.`,
+  description: `Company-wide payroll reports (never for one person: use payslip_explain for one person's TDS, LOP or net). Run one of the existing reports and return a preview (first rows and the totals) with the criteria spelled out, and a link to the Reports page where it can be exported. Pick the report that answers the question: ${Object.entries(REPORTS).map(([k, r]) => `${k} (${r.title}: ${r.what})`).join('; ')}. Period: month (YYYY-MM) for register and pt; from/to months for summary and liability; fy (2026-27) for ptannual; fromDate/toDate (YYYY-MM-DD) for attendance. Filters: department, name; for the register also minLopDays and sortBy (net, gross, lop, tax); for attendance minLate, minAbsent. includeDrafts adds months whose run is not submitted yet. Defaults: the latest month with a run.`,
   input_schema: {
     type: 'object',
     properties: {
