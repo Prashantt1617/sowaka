@@ -103,3 +103,4 @@ import './tools/lifecycle-template-edit';
 import './tools/engagement-games-admin';
 import './tools/pay-edits';
 import './tools/pay-person';
+import './tools/exit-hold';
