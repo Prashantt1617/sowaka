@@ -163,7 +163,7 @@ export function __resetPrerunForCheck(): void { lastPrerun.clear(); }
  * worked out the first time someone asks instead (then kept as usual).
  */
 const NOT_AHEAD = new Set([
-  'performance_consistency',
+  'performance_consistency', 'review_scores',
   'account_limit', 'app_policies', 'app_usage', 'claims_history', 'claims_list', 'closed_journeys', 'contests', 'employee_activity',
   'employee_documents', 'engagement_calendar', 'exit_detail', 'exit_settings', 'explain', 'face_check_status', 'form16_status',
   'games_overview', 'handover_files', 'import_template', 'joiner_surveys', 'journey_tasks', 'leave_balance_import_plan',

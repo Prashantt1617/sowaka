@@ -57,6 +57,17 @@ export function teamOf(managerId: string, all: Person[], indirect: boolean): Per
   return out;
 }
 
+/** Letters to change, add or remove to turn one word into the other. */
+export function editDistance(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0]; row[0] = i;
+    for (let j = 1; j <= b.length; j++) { const t = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+  }
+  return row[b.length];
+}
+
 /**
  * One person from a userId, employee ID, email or name. A first name is enough
  * when only one person has it; otherwise the error names the candidates so
@@ -78,7 +89,15 @@ export async function findPerson(ctx: SuwiContext, ref: unknown, all?: Person[])
   if (full.length === 1) return full[0];
   const partial = full.length ? full : people.filter((p) => norm(p.name).split(' ').some((w) => w === n) || norm(p.name).includes(n));
   if (partial.length === 1) return partial[0];
-  if (!partial.length) throw new Error(`Nobody called "${r}" on the active roll`);
+  if (!partial.length) {
+    // A misspelt name (30 Nov 2026: "under inderjet" found nobody, so the team's reviews read as empty): each word of
+    // the asked name within one typo (two for long words) of a word in the person's name, when that leaves one person.
+    const words = n.split(' ').filter((w) => w.length >= 4);
+    const close = words.length ? people.filter((p) => words.every((w) => norm(p.name).split(' ').some((x) => x.length >= 4 && editDistance(w, x) <= (Math.max(w.length, x.length) >= 8 ? 2 : 1)))) : [];
+    if (close.length === 1) return close[0];
+    if (close.length > 1) throw new Error(`More than one person matches "${r}": ${close.slice(0, 6).map((p) => `${p.name}${p.designation ? ` (${p.designation})` : ''}`).join(', ')}. Ask which one.`);
+    throw new Error(`Nobody called "${r}" on the active roll`);
+  }
   throw new Error(`More than one person matches "${r}": ${partial.slice(0, 6).map((p) => `${p.name}${p.designation ? ` (${p.designation})` : ''}`).join(', ')}. Ask which one.`);
 }
 

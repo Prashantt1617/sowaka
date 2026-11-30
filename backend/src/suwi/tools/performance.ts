@@ -27,6 +27,13 @@ async function roster(ctx: SuwiContext): Promise<Person[]> {
   return users().find({ org: ctx.org, ...ACTIVE } as never, { projection: { _id: 0, userId: 1, name: 1, designation: 1, department: 1, managerUserId: 1, org: 1, email: 1, lifecycleStatus: 1 } }).toArray();
 }
 
+/** Everyone under a manager (direct and indirect), the manager found by name, ID or a misspelling (people.ts). */
+async function teamUnder(ctx: SuwiContext, manager: unknown, all: Person[]): Promise<Person[] & { lead?: string }> {
+  const { findPerson, teamOf } = await import('./people');
+  const lead = await findPerson(ctx, manager, all as never);
+  return Object.assign(teamOf(lead.userId, all as never, true) as unknown as Person[], { lead: lead.name });
+}
+
 /** The live cycle, or the one asked for, with its first and last day. */
 async function cycleOf(ctx: SuwiContext, period: unknown) {
   const live = await cycleInfoFor(ctx.org);
@@ -121,7 +128,7 @@ defineTools(
       type: 'object',
       properties: {
         parameter: { type: 'string', description: 'KPI parameter name, e.g. "Communication"; omit for the overall score' },
-        userId: { type: 'string' }, department: { type: 'string' }, manager: { type: 'string', description: "Manager's name: their direct reports" },
+        userId: { type: 'string' }, department: { type: 'string' }, manager: { type: 'string', description: "Manager's name: everyone under them (direct and indirect reports)" },
         to: { type: 'string', description: 'Latest cycle YYYY-MM (default: the cycle in progress)' }, cycles: { type: 'number', description: 'How many cycles back, default 6, max 12' },
       },
     },
@@ -132,12 +139,13 @@ defineTools(
       const all = await roster(ctx);
       const byId = new Map(all.map((p) => [p.userId, p]));
       const dep = norm(i.department), mgr = norm(i.manager), uid = str(i.userId);
-      const managerIds = mgr ? new Set(all.filter((p) => norm(p.name).includes(mgr)).map((p) => p.userId)) : null;
+      const team = mgr ? await teamUnder(ctx, i.manager, all) : null;
+      const managerIds = team ? new Set(team.map((p) => p.userId)) : null;
       const inScope = (p: Person | undefined) => {
         if (!p) return false;
         if (uid) return p.userId === uid;
         if (dep && !norm(p.department).includes(dep)) return false;
-        if (managerIds && !managerIds.has(p.managerUserId ?? '')) return false;
+        if (managerIds && !managerIds.has(p.userId)) return false;
         return true;
       };
       const param = norm(i.parameter);
@@ -281,3 +289,67 @@ defineExecutor('remind_review_managers', {
     return { message: `Reminded ${sent} manager${sent === 1 ? '' : 's'} about ${cycleName(period)} reviews.${skipped ? ` ${skipped} had nothing pending any more and got no message.` : ''}` };
   },
 });
+
+// Who scored lowest (or highest) in a review cycle (30 Nov 2026: "whose performance is worst under Inderjeet this
+// month" and "who has the lowest score overall" got company averages; nothing ranked people). Sent reviews only,
+// through the employeeUserId + period index. Numbers only: it never judges anyone.
+defineTools({
+  name: 'review_scores',
+  area: 'performance',
+  timeoutMs: 8000,
+  label: (i) => `${str(i.order) === 'highest' ? 'Highest' : 'Lowest'} review scores${i.manager ? ` under ${i.manager}` : i.department ? ` in ${i.department}` : ''}`,
+  description: 'People ranked by their review score in one cycle: lowest first by default (order "highest" for the top), the overall score or one KPI parameter, for the whole company, a department, or everyone under a manager (name; misspellings are fine). Use for "whose performance is worst/best", "lowest score", "top performers this month", "who scored below 3". Sent reviews only; if the cycle asked has none sent yet, it uses the latest cycle that has and says so. Report the numbers; never judge anyone.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      order: { type: 'string', enum: ['lowest', 'highest'] },
+      period: { type: 'string', description: 'Cycle YYYY-MM (default: the cycle in progress)' },
+      parameter: { type: 'string', description: 'KPI parameter name; omit for the overall score' },
+      manager: { type: 'string', description: "Manager's name: everyone under them" },
+      department: { type: 'string' },
+      below: { type: 'number', description: 'Only scores below this (0–5)' },
+      limit: { type: 'number' },
+    },
+  },
+  api: { method: 'GET', path: '/admin/feedback' },
+  async run(ctx, i) {
+    const all = await roster(ctx);
+    const dep = norm(i.department);
+    const team = i.manager ? await teamUnder(ctx, i.manager, all) : null;
+    let scope: Person[] = team ?? all;
+    if (dep) scope = scope.filter((p) => norm(p.department).includes(dep));
+    const live = await cycleOf(ctx, undefined);
+    const asked = isPeriod(i.period) ? i.period : live.period;
+    const param = norm(i.parameter);
+    const ids = scope.map((p) => p.userId);
+    let period = asked;
+    let reviews = await reviewsFor(ctx, ids, [asked], true);
+    let fellBack = false;
+    if (!reviews.length) {
+      const back = periodsBack(asked, 4).slice(0, -1).reverse();
+      for (const p of back) { const r = await reviewsFor(ctx, ids, [p], true); if (r.length) { reviews = r; period = p; fellBack = true; break; } }
+    }
+    const rows = reviews.flatMap((r) => {
+      const line = param ? (r.parameters.find((x) => norm(x.name) === param) ?? r.parameters.find((x) => norm(x.name).includes(param))) : null;
+      const score = param ? line?.score : r.overallScore;
+      return typeof score === 'number' ? [{ userId: r.employeeUserId, name: r.employeeName, department: r.department ?? '', manager: r.managerName ?? '', score }] : [];
+    }).filter((r) => typeof i.below !== 'number' || r.score < Number(i.below));
+    const high = str(i.order) === 'highest';
+    rows.sort((a, b) => (high ? b.score - a.score : a.score - b.score) || a.name.localeCompare(b.name));
+    const limit = num(i.limit, 10, 1, 200);
+    const what = i.parameter ? `"${str(i.parameter)}" score` : 'overall score';
+    const report = viewLink('Performance reviews', 'feedback');
+    return {
+      data: {
+        cycle: cycleName(period), askedCycle: cycleName(asked), scale: '0–5', scoring: what,
+        scope: team ? `everyone under ${team.lead}` : dep ? `${str(i.department)} department` : 'whole company',
+        reviewed: rows.length, inScope: scope.length, order: high ? 'highest first' : 'lowest first',
+        rows: rows.slice(0, limit),
+        note: fellBack ? `No reviews sent yet for ${cycleName(asked)}; these are from ${cycleName(period)}, the latest cycle with sent reviews.` : rows.length ? undefined : `No sent reviews for these people in ${cycleName(asked)} or the 3 cycles before it.`,
+      },
+      tables: rows.length ? [listTable(`${high ? 'Highest' : 'Lowest'} ${what} · ${cycleName(period)}`, rows.slice(0, 200), [['Who', (r) => r.name], ['Department', (r) => r.department], ['Manager', (r) => r.manager], ['Score (0–5)', (r) => r.score]], report)!] : [],
+      links: [report],
+    };
+  },
+});
+
