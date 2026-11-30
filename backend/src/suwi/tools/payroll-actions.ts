@@ -14,6 +14,7 @@ import { fyOf } from '../../shared/payroll/tds';
 import { statutorySettingsFor } from '../../services/statutorySettings.service';
 import { epfCeilingForPeriod, ratePercentLabel, StatutoryConfig } from '../../shared/payroll/statutory-config';
 import { SalaryStructure } from '../../models/salaryStructure.model';
+import { findPerson } from './people';
 import { defineTools, monthOf, num, rupees, str, SuwiContext } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { niceDate } from './team';
@@ -148,7 +149,8 @@ defineTools(
     },
     api: { method: 'POST', path: '/admin/payroll/salary-structures/x/preview' },
     async run(ctx, i) {
-      const userId = str(i.userId);
+      // A name or employee ID works too (30 Nov 2026: "Vikrant" was refused as "not in this company").
+      const userId = (await findPerson(ctx, str(i.userId) || str(i.person))).userId;
       const who = await person(ctx, userId);
       const existing = await structureOf(ctx.org, userId);
       const edits = editsFrom(i, existing);
