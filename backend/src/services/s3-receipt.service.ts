@@ -1,6 +1,7 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -244,6 +245,16 @@ export async function presignSuwiExport(objectKey: string, fileName: string, exp
     ResponseContentDisposition: inlineDisposition(fileName).replace(/^inline/, 'attachment'),
   });
   return getSignedUrl(getClient(), command, { expiresIn });
+}
+
+/** Removes this company's Suwi downloads older than `olderThanMs` (a timer lost to a restart leaves them behind). */
+export async function sweepSuwiExports(org: string, olderThanMs: number) {
+  validateConfiguration();
+  const prefix = `suwi-exports/${org.replace(/[^\w-]/g, '_')}/`;
+  const listed = await getClient().send(new ListObjectsV2Command({ Bucket: env.s3.bucket, Prefix: prefix, MaxKeys: 200 }));
+  const old = (listed.Contents ?? []).filter((o) => o.Key && o.LastModified && Date.now() - o.LastModified.getTime() > olderThanMs);
+  for (const o of old) await getClient().send(new DeleteObjectCommand({ Bucket: env.s3.bucket, Key: o.Key! }));
+  return old.length;
 }
 
 export async function deleteSuwiExport(objectKey: string) {

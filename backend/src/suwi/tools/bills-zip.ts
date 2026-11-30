@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { users } from '../../config/db';
 import { listAllReimbursementsForAdmin } from '../../services/reimbursement.service';
-import { deleteSuwiExport, hasReceiptStorage, presignSuwiExport, uploadSuwiExport } from '../../services/s3-receipt.service';
+import { deleteSuwiExport, hasReceiptStorage, presignSuwiExport, sweepSuwiExports, uploadSuwiExport } from '../../services/s3-receipt.service';
 import { ZipFileWriter } from '../../utils/zip-writer';
 import { logger } from '../../utils/logger';
 import { defineTools, str, SuwiContext } from '../tools';
@@ -135,6 +135,7 @@ defineTools({
       const size = await zip.finish();
       const fileName = `bills-${safe(describe(f), 50).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'all'}-${ctx.today}.zip`;
       const key = await uploadSuwiExport(ctx.org, fileName, path, size, 'application/zip');
+      void sweepSuwiExports(ctx.org, KEEP_MS).catch(() => undefined);
       setTimeout(() => { deleteSuwiExport(key).catch((e) => logger.warn('Suwi bills zip not removed', { key }, e)); }, KEEP_MS).unref();
       const url = await presignSuwiExport(key, fileName);
       return {

@@ -5,12 +5,12 @@
  * in and reads the follow-up questions the writer offers on its last line
  * (NEXT: a | b | c), which the panel shows as buttons.
  *
- * On for the companies in SUWI_NEXT_ORGS (comma-separated; default the test
- * company `sowaka`; `*` for everyone), so a change is tried there first.
+ * On for the companies in SUWI_NEXT_ORGS (comma-separated; `*` for everyone).
+ * Default: Sowaka Test and Convrse (30 Nov 2026, the owner: "rollout in convrse directly").
  */
 
 export function voiceOn(org: string): boolean {
-  const list = (process.env.SUWI_NEXT_ORGS ?? 'sowaka').split(',').map((s) => s.trim()).filter(Boolean);
+  const list = (process.env.SUWI_NEXT_ORGS ?? 'sowaka,convrse').split(',').map((s) => s.trim()).filter(Boolean);
   return list.includes('*') || list.includes(org);
 }
 
