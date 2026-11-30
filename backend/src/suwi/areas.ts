@@ -30,13 +30,38 @@ const PAGE_AREAS: [RegExp, SuwiArea][] = [
 ];
 /** Always offered: finding people, the help pages and the explanation cards, which most answers lean on. */
 const ALWAYS = new Set(['search_people', 'person_details', 'dashboard_help', 'explain']);
+/**
+ * The model API takes at most 128 tools per request. With Suwi's 200+ tools, a question whose area isn't
+ * recognised (or that spans several) would send more and fail outright (seen in the Playbook exam, 30 Nov
+ * 2026: "array too long"). So the list is capped: the always-useful tools first, then tools whose area the
+ * question names, then tools whose name or description shares the question's words. Fewer tools also means
+ * a shorter prompt and a faster answer.
+ */
+export const MAX_TOOLS = 120;
+const STOP = new Set(['the', 'a', 'an', 'for', 'of', 'to', 'in', 'on', 'and', 'or', 'is', 'are', 'my', 'me', 'all', 'who', 'what', 'how', 'can', 'you', 'please', 'with', 'from', 'this', 'that', 'it', 'do', 'does', 'i', 'we', 'our', 'be', 'by', 'at', 'as']);
+const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)).map((w) => w.replace(/(ies|es|s)$/, '')));
+
+function capped(tools: SuwiTool[], question: string, areas: Set<SuwiArea>): SuwiTool[] {
+  if (tools.length <= MAX_TOOLS) return tools;
+  const q = words(question);
+  const score = (t: SuwiTool) => {
+    if (ALWAYS.has(t.name)) return 1e6;
+    const name = words(t.name.replace(/_/g, ' '));
+    const desc = words(t.description.slice(0, 400));
+    let n = 0;
+    for (const w of q) { if (name.has(w)) n += 10; else if (desc.has(w)) n += 2; }
+    return (areas.has(t.area) ? 1000 : 0) + n * 10 + (t.acts ? 0 : 1);
+  };
+  return tools.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s).slice(0, MAX_TOOLS).map((x) => x.t);
+}
+
 export function relevantTools(tools: SuwiTool[], question: string, page: string): SuwiTool[] {
   const q = question.toLowerCase();
   const areas = new Set<SuwiArea>(AREA_WORDS.filter(([, re]) => re.test(q)).map(([a]) => a));
-  if (!areas.size) return tools;
+  if (!areas.size) return capped(tools, question, areas);
   for (const [re, a] of PAGE_AREAS) if (re.test(page)) areas.add(a);
   // Requests and attendance answer each other's questions (approved leave is attendance).
   if (areas.has('requests') || areas.has('attendance')) { areas.add('requests'); areas.add('attendance'); }
   const picked = tools.filter((t) => areas.has(t.area) || ALWAYS.has(t.name));
-  return picked.length ? picked : tools;
+  return capped(picked.length ? picked : tools, question, areas);
 }
