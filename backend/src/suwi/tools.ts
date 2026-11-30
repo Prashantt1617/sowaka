@@ -201,6 +201,8 @@ const AREA_REPORT: Partial<Record<SuwiArea, { view: string; title: string }>> = 
 };
 /** Tools that read help text, not data: they never earn a "See in" link. */
 const NOT_DATA = new Set(['dashboard_help', 'explain', 'payroll_term']);
+/** Does this tool read help text only (no one's data)? Fine for any role, whatever the question. */
+export const isHelpTool = (name: string) => NOT_DATA.has(name);
 
 /** "See in <report>" for the first data tool that ran, when the answer has no links; [] otherwise. */
 export function defaultLinks(ctx: SuwiContext, ran: string[], links: SuwiLink[]): SuwiLink[] {
