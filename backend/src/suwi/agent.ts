@@ -18,7 +18,7 @@ import './registry';
 import { describeSheet, lastSheet, parseSheet, rememberSheet } from './sheet';
 import { reviewChat } from './reviewChat';
 import { ObjectId } from 'mongodb';
-import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, streamable, voiceOn, VOICE_RULES, withoutTypedTables } from './voice';
+import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, replyIn, streamable, voiceOn, VOICE_RULES, withoutTypedTables } from './voice';
 import { describeMemory, peopleIn, recall, remember } from './memory';
 import { lessonInstant } from './lessons';
 
@@ -356,7 +356,8 @@ async function answer(
     ? `${question}\n\n[Attached spreadsheet "${attachment.name}", as CSV, one block per sheet]\n${tableShown}`
     : attachment?.image ? `${question}\n\n[Attached image "${attachment.name}"]` : question;
   const memNote = describeMemory(mem);
-  const messages: LlmMessage[] = [...history, { role: 'user', content: memNote ? `${asked}\n\n[${memNote}]` : asked, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
+  const askedIn = voice ? `${asked}\n\n[${replyIn(question)}]` : asked;
+  const messages: LlmMessage[] = [...history, { role: 'user', content: memNote ? `${askedIn}\n\n[${memNote}]` : askedIn, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
 
   const checked: string[] = [];
   const links: SuwiLink[] = [];

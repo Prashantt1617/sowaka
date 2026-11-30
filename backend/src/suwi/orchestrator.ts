@@ -19,7 +19,7 @@ import { SUWI_SMALL_MODEL } from './digest';
 import { defaultLinks, SuwiContext, SuwiLink, SuwiTable, SuwiTool, teamScoped, toolAllowed, toolByName, toolsFor, userFacingText } from './tools';
 import { LEVEL_LABEL } from './store';
 import { SUWI_AREAS } from './tools';
-import { finish, NEXT_RULE, streamable, VOICE_RULES, withoutTypedTables } from './voice';
+import { finish, NEXT_RULE, replyIn, streamable, VOICE_RULES, withoutTypedTables } from './voice';
 import { relevantTools } from './areas';
 import { tablesAsked } from './tableFocus';
 import { lessonHints } from './lessons';
@@ -264,7 +264,7 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
     const data = gathered.blocks.length ? gathered.blocks.join('\n\n') : '(no data was needed)';
     const messages: LlmMessage[] = [
       ...input.history.slice(-4),
-      { role: 'user', content: `${input.question}\n\nPage: ${input.page || 'overview'}\n\nData:\n${data}${final ? '\n\nAnswer with what you have; don\'t write NEED.' : ''}` },
+      { role: 'user', content: `${input.question}\n\nPage: ${input.page || 'overview'}\n\nData:\n${data}${final ? '\n\nAnswer with what you have; don\'t write NEED.' : ''}${input.voice ? `\n\n${replyIn(input.question)}` : ''}` },
     ];
     // NEED lines are for us, not the person: hold back what's streamed until it can't be one.
     let streaming = false;

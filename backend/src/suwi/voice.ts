@@ -22,6 +22,27 @@ export const BANNED_PHRASES = [
 
 export const VOICE_RULES = `Voice: a warm HR colleague. Answer exactly what was asked and nothing else: one thing asked = one thing answered (asked the amount? give the amount only). No extra figures in brackets, counts, facts, lists, tips, caveats ("can still change", "subject to", "please note") or heads-ups they didn't ask for. Answer first in 1–2 short lines, then stop; under 60 words unless a table or draft is needed. Use names, counts and dates. For a list of people, name the first 3 in the sentence, then "and N more" (the table under your answer has them all); never describe the table or your rows. Reply in the language and script of their latest message (not earlier ones): Hindi typed in English letters gets Hinglish in English letters, Devanagari gets Devanagari. No emoji unless they use one. Never write "Based on the data", "Here is the list", "I hope this helps", "Let me know if…", "Feel free to ask", "Please note", or repeat the question. Can't do it: one line plus the page to do it in. Ask a question back only if the answer really depends on it; otherwise state your assumption briefly. Never talk about your data or rows ("the data provided", "first 10 rows", "the table shows only") or the page they asked from ("on the overview page"): just answer.`;
 
+/** Words only Hindi typed in English letters uses (never ordinary English words such as "to", "me", "par"). */
+const HINGLISH = new Set(['hai', 'hain', 'kya', 'kaun', 'kitne', 'kitna', 'kitni', 'batao', 'bata', 'dikhao', 'dikha', 'karo', 'kardo', 'kar', 'chahiye', 'nahi', 'nahin', 'kyun', 'kyu', 'kaise', 'aaj', 'kal', 'mein', 'ka', 'ki', 'ke', 'ko', 'wale', 'wala', 'wali', 'kis', 'kab', 'kahan', 'liye', 'abhi', 'sabhi', 'sab', 'unka', 'uska', 'mera', 'meri', 'humare', 'hua', 'hui', 'raha', 'rahe', 'gaya', 'gaye', 'diya', 'aur', 'bhi', 'tha', 'the_', 'hoga', 'karna', 'dena', 'lena', 'jo', 'yeh', 'ye', 'woh', 'vo']);
+
+/**
+ * The language Suwi answers in, decided from the latest message alone (30 Nov 2026: "who are on leave today under
+ * inderjeet" got a Hinglish answer because earlier turns were Hinglish). Devanagari → Hindi in Devanagari; two or more
+ * Hinglish words → Hinglish in English letters; anything else → English. Code decides, so the model can't drift.
+ */
+export function replyLanguage(question: string): 'english' | 'hinglish' | 'devanagari' {
+  if (/[\u0900-\u097F]/.test(question)) return 'devanagari';
+  const words = question.toLowerCase().match(/[a-z]+/g) ?? [];
+  return words.filter((w) => HINGLISH.has(w)).length >= 2 ? 'hinglish' : 'english';
+}
+
+/** The line added under the question for the model that writes the answer. */
+export function replyIn(question: string): string {
+  const l = replyLanguage(question);
+  const lang = l === 'devanagari' ? 'Hindi in Devanagari script' : l === 'hinglish' ? 'Hinglish (Hindi in English letters)' : 'plain English only, no Hindi or Hinglish words, even if earlier messages were in Hinglish';
+  return `Reply in ${lang}. Use the words they used and the dashboard's names for things (e.g. "on leave", "reporting to", "Leave requests", "Payroll run").`;
+}
+
 export const NEXT_RULE = `- Last line, exactly: NEXT: <q> | <q> | <q> (2–3 likely next questions, ≤7 words, as they'd type them; after a clarifying question, the choices instead).`;
 
 /** Lines a model adds that say nothing; removed from the start or end of an answer. */
