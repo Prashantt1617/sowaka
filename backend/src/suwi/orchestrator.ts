@@ -19,7 +19,7 @@ import { SUWI_SMALL_MODEL } from './digest';
 import { defaultLinks, SuwiContext, SuwiLink, SuwiTable, SuwiTool, teamScoped, toolAllowed, toolByName, toolsFor } from './tools';
 import { LEVEL_LABEL } from './store';
 import { SUWI_AREAS } from './tools';
-import { finish, NEXT_RULE, streamable, VOICE_RULES } from './voice';
+import { finish, NEXT_RULE, streamable, VOICE_RULES, withoutTypedTables } from './voice';
 import { relevantTools } from './areas';
 import { lessonHints } from './lessons';
 
@@ -289,6 +289,7 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   }
   let followUps: string[] = [];
   if (input.voice) ({ text, followUps } = finish(text));
+  if (input.voice && gathered.tables.length) text = withoutTypedTables(text);
   if (!text) text = "I couldn't find an answer to that.";
   // Data read but no button back: point at the report the numbers came from.
   const links = [...gathered.links, ...defaultLinks(ctx, gathered.tools.filter((t) => t.ok).map((t) => t.name), gathered.links)];

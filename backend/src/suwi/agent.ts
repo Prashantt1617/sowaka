@@ -18,7 +18,7 @@ import './registry';
 import { describeSheet, lastSheet, parseSheet, rememberSheet } from './sheet';
 import { reviewChat } from './reviewChat';
 import { ObjectId } from 'mongodb';
-import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, streamable, voiceOn, VOICE_RULES } from './voice';
+import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, streamable, voiceOn, VOICE_RULES, withoutTypedTables } from './voice';
 import { describeMemory, peopleIn, recall, remember } from './memory';
 import { lessonInstant } from './lessons';
 
@@ -414,6 +414,7 @@ async function answer(
 
   let followUps: string[] = [];
   if (voice) ({ text, followUps } = finish(text));
+  if (voice && tables.length) text = withoutTypedTables(text);
   // Data read but no button back (and nothing prepared): point at the report the numbers came from.
   if (!proposalIds.length) links.push(...defaultLinks(ctx, toolLog.filter((t) => t.ok).map((t) => t.name), links));
   if (voice && !prepare && !evalRun) await remember(ctx.org, ctx.userId, mem, lookups, peopleIn(text, links));
