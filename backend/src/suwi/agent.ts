@@ -323,7 +323,14 @@ async function answer(
   // Everything else that isn't a change, a file or a sheet: two steps (orchestrator.ts): the small model picks
   // the lookups, they run side by side, one writer answers, streamed. A change goes on to the full loop below.
   const sheetWork = Boolean(ctx.sheet) || page.startsWith('bulk');
-  if (!attachment && !sheetWork && process.env.SUWI_ROUTER !== '0' && !asksForChange(ctx, question)) {
+  // Carrying on a task (30 Nov 2026, testing: "can you do it for me?" → Suwi asked who → "vikrant's" was answered as a new
+  // question): when Suwi's last reply asked something, or the person's last message asked for a change, the reply
+  // goes to the full loop, which has the whole chat and can prepare the card.
+  const lastSuwi = [...history].reverse().find((h) => h.role === 'assistant');
+  const lastAsked = [...history].reverse().find((h) => h.role === 'user');
+  const continuing = (typeof lastSuwi?.content === 'string' && /\?\s*$/.test(lastSuwi.content.trim()))
+    || (typeof lastAsked?.content === 'string' && asksForChange(ctx, lastAsked.content));
+  if (!attachment && !sheetWork && process.env.SUWI_ROUTER !== '0' && !asksForChange(ctx, question) && !continuing) {
     const routed = await routeAndWrite(ctx, { question, page, companyName: company?.name ?? ctx.org, history, started, onProgress, onPartial, voice, memory: describeMemory(mem) }).catch(() => null);
     if (routed) {
       if (voice && !prepare && !evalRun) await remember(ctx.org, ctx.userId, mem, routed.lookups, peopleIn(routed.text, routed.links));
