@@ -6,12 +6,12 @@
 import { reimbursementClaims } from '../../config/db';
 import { hasAllDashboardTabs } from '../../middleware/admin.middleware';
 import { tabsForRequest } from '../../models/dashboard-tabs';
-import { listAllFeedbackForAdmin } from '../../services/admin.service';
 import { attendanceReport } from '../../services/attendance-report.service';
 import { catalogFor, leaderboardFor } from '../../services/game-catalog.service';
 import { pointEvents } from '../../services/points-ledger.service';
 import { defineTools, listTable, num, str, SuwiContext } from '../tools';
 import { activeRoster, addDays, istDate, officeOf, teamOf } from './connect';
+import { reviewsFor } from './performance';
 
 /** The same tab rule as the dashboard API this fact comes from; a source this person can't open is skipped and named. */
 function mayRead(ctx: SuwiContext, path: string) {
@@ -31,6 +31,8 @@ interface Reason { kind: string; evidence: string; link?: { label: string; view?
 defineTools({
   name: 'recognition_candidates',
   area: 'connect',
+  // Reviews, attendance, games and claims in one go: 5–7 s from a cold start (30 Nov 2026 check), past the 3 s limit.
+  timeoutMs: 8000,
   label: (i) => `People worth recognising this ${str(i.window) === 'month' ? 'month' : 'week'}`,
   description: 'People worth a shout-out this week (default) or month, from facts: a review score that rose or a strong latest review, a game leaderboard win or the most engagement points this week, perfect attendance over the last quarter, a work anniversary or birthday in the window, and a run of approved expense claims with none declined. Each person comes with the evidence and a link. One person per shout-out: use prepare_connect_post with kind shoutout. Never rank people publicly.',
   input_schema: { type: 'object', properties: { window: { type: 'string', enum: ['week', 'month'] }, limit: { type: 'number' } } },
@@ -47,7 +49,10 @@ defineTools({
 
     // 1. Reviews: latest sent review per person, against the one before it.
     if (mayRead(ctx, '/admin/feedback')) {
-      const all = (await listAllFeedbackForAdmin(ctx.userId)).filter((r) => r.status === 'sent');
+      // Sent reviews of the people on the roster in the last 13 cycles, through the index (not every review ever written).
+      const months: string[] = [];
+      for (let k = -1; k <= 12; k++) { const d = new Date(Date.UTC(Number(ctx.today.slice(0, 4)), Number(ctx.today.slice(5, 7)) - 1 - k, 1)); months.push(d.toISOString().slice(0, 7)); }
+      const all = await reviewsFor(ctx, [...byId.keys()], months, true);
       const byPerson = new Map<string, typeof all>();
       for (const r of all) byPerson.set(r.employeeUserId, [...(byPerson.get(r.employeeUserId) ?? []), r]);
       const recent = quarterFrom.slice(0, 7);

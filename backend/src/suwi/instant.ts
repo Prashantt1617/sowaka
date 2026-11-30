@@ -16,7 +16,7 @@
  */
 import { addDays, dayLists, dayTables, type DayCategory } from './tools/attendance';
 import { pendingTable } from './tools/requests';
-import { SuwiContext, SuwiLink, SuwiTable, toolAllowed, toolByName } from './tools';
+import { SuwiContext, SuwiLink, SuwiTable, toolAllowed, toolByName, userFacingText } from './tools';
 import { normalQuestion } from './kept';
 
 export interface InstantAnswer {
@@ -90,6 +90,12 @@ function phraseSentence(cat: DayCategory, n: number, when: string, date: string)
 }
 
 export async function instantAnswer(ctx: SuwiContext, question: string): Promise<InstantAnswer | null> {
+  // Whatever the branch, HR never sees a note meant for the model (userFacingText).
+  const a = await instantAnswerInner(ctx, question);
+  return a ? { ...a, text: userFacingText(a.text) } : a;
+}
+
+async function instantAnswerInner(ctx: SuwiContext, question: string): Promise<InstantAnswer | null> {
   const q = normalQuestion(question);
   if (q.length > 140) return null;
 

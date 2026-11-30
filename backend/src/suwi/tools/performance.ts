@@ -4,9 +4,8 @@
 // Suwi reads scores and the words managers wrote; it never grades anyone
 // itself. The one action here reminds managers, through the same notification
 // the app's own Friday reminder uses.
-import { users } from '../../config/db';
+import { feedbackRecords, users } from '../../config/db';
 import { User } from '../../models/user.model';
-import { listAllFeedbackForAdmin } from '../../services/admin.service';
 import { cycleInfoFor, cycleWindow, previousPeriod } from '../../services/cycle';
 import { cycleName, feedbackProgress } from '../../services/feedback-notifications.service';
 import { assignedParametersFor } from '../../services/kpi.service';
@@ -49,10 +48,29 @@ async function managersProgress(ctx: SuwiContext, period: string, all: Person[])
   }));
 }
 
-/** Sent reviews for this company, newest first, as the Feedback page lists them. */
-async function sentReviews(ctx: SuwiContext) {
-  return (await listAllFeedbackForAdmin(ctx.userId)).filter((r) => r.status === 'sent');
+/**
+ * Reviews of some people (optionally in some cycles), newest first, in the shape listAllFeedbackForAdmin gives,
+ * read through the employeeUserId + period index (30 Nov 2026: a question about one person read every review the
+ * company ever wrote and ran past the 3 s limit). The people come from the asker's roster, so a manager's stay
+ * inside their team.
+ */
+export async function reviewsFor(ctx: SuwiContext, userIds: string[], periods?: string[], sentOnly = false) {
+  if (!userIds.length) return [];
+  const q: Record<string, unknown> = { employeeUserId: { $in: userIds } };
+  if (periods?.length) q.period = { $in: periods };
+  if (sentOnly) q.status = 'sent';
+  const rows = await feedbackRecords().find(q as never).sort({ period: -1, updatedAt: -1 }).toArray();
+  const ids = [...new Set(rows.flatMap((r) => [r.employeeUserId, r.managerUserId]).filter(Boolean))];
+  const people = await users().find({ org: ctx.org, userId: { $in: ids } } as never, { projection: { _id: 0, userId: 1, name: 1, department: 1, designation: 1 } }).toArray();
+  const byId = new Map(people.map((p) => [p.userId, p]));
+  return rows.filter((r) => byId.has(r.employeeUserId)).map((r) => ({
+    id: r._id.toHexString(), employeeUserId: r.employeeUserId, employeeName: byId.get(r.employeeUserId)?.name ?? 'Unknown',
+    department: byId.get(r.employeeUserId)?.department ?? byId.get(r.employeeUserId)?.designation, managerUserId: r.managerUserId,
+    managerName: byId.get(r.managerUserId)?.name, period: r.period, status: r.status, overallScore: r.overallScore, parameters: r.parameters,
+    extra: r.extra, updatedAt: r.updatedAt?.toISOString?.() ?? undefined, sentAt: r.sentAt?.toISOString?.() ?? undefined,
+  }));
 }
+
 
 /** The cycles from `to` back `count` steps, oldest first. */
 function periodsBack(to: string, count: number): string[] {
@@ -66,7 +84,7 @@ defineTools(
     name: 'review_progress',
     area: 'performance',
     label: (i) => `Review progress for the ${isPeriod(i.period) ? i.period : 'current'} cycle`,
-    description: 'Where the performance review cycle stands: the cycle dates, and for each manager how many of their reports have a sent review and who is still pending. Use for "reviews pending", "which managers still have reviews to do", "how far is the cycle". Default is the cycle in progress; give period YYYY-MM for an earlier one.',
+    description: 'Where the performance review cycle stands company-wide (for ONE named person\'s reviews use review_material): the cycle dates, and for each manager how many of their reports have a sent review and who is still pending. Use for "reviews pending", "which managers still have reviews to do", "how far is the cycle". Default is the cycle in progress; give period YYYY-MM for an earlier one.',
     input_schema: { type: 'object', properties: { period: { type: 'string', description: 'YYYY-MM cycle key' }, manager: { type: 'string', description: "Only this manager (name)" }, onlyPending: { type: 'boolean' } } },
     api: { method: 'GET', path: '/admin/feedback' },
     async run(ctx, i) {
@@ -98,7 +116,7 @@ defineTools(
     // Reads every sent review of the cycles asked: more than the usual 3 s at Convrse's size.
     timeoutMs: 8000,
     label: (i) => `${i.parameter ? `KPI "${i.parameter}"` : 'Overall review score'} by cycle${i.department ? ` for ${i.department}` : i.manager ? ` for ${i.manager}'s team` : ''}`,
-    description: "One KPI parameter (or the overall score when no parameter is given) by review cycle for one person (userId), a department, a manager's team (manager name) or the whole company: the average score each cycle, how many reviews it rests on, the change between cycles, and the feedback texts managers wrote on it. Sent reviews only. Default: the last 6 cycles. Report the texts' themes without judging anyone.",
+    description: "One KPI parameter (or the overall score when no parameter is given) by review cycle for one person (userId or name), a department, a manager's team (manager name) or the whole company: the average score each cycle, how many reviews it rests on, the change between cycles, and the feedback texts managers wrote on it. Sent reviews only. Default: the last 6 cycles. Report the texts' themes without judging anyone.",
     input_schema: {
       type: 'object',
       properties: {
@@ -123,7 +141,8 @@ defineTools(
         return true;
       };
       const param = norm(i.parameter);
-      const reviews = (await sentReviews(ctx)).filter((r) => periods.includes(r.period) && inScope(byId.get(r.employeeUserId)));
+      // Only the people and cycles asked, through the index (not every review ever written).
+      const reviews = await reviewsFor(ctx, all.filter((p) => inScope(p)).map((p) => p.userId), periods, true);
       const people = new Set(reviews.map((r) => r.employeeUserId));
       // One score and text per review: the parameter's line, or the overall score and closing note.
       const points = reviews.flatMap((r) => {
@@ -160,7 +179,7 @@ defineTools(
     name: 'review_material',
     area: 'performance',
     label: () => 'Review material: KPIs and feedback for one person',
-    description: "Everything behind one person's review, structured: who they are, the KPI parameters (with guidance and weights) they are reviewed on this cycle, any draft their manager has saved, and their sent reviews from earlier cycles with each parameter's score and the manager's note. Use it to draft a review for the manager to edit (the draft is text only; nothing is saved). Find the userId with search_people first.",
+    description: "ONE person's reviews and KPIs (their scores per cycle, the manager's notes, what they are reviewed on) — use this, not review_progress or performance_consistency, for one named person. Structured: who they are, the KPI parameters (with guidance and weights) they are reviewed on this cycle, any draft their manager has saved, and their sent reviews from earlier cycles with each parameter's score and the manager's note. Use it to draft a review for the manager to edit (the draft is text only; nothing is saved). Give their name, employee ID or userId.",
     input_schema: { type: 'object', properties: { userId: { type: 'string' }, period: { type: 'string', description: 'Cycle YYYY-MM, default the one in progress' }, cycles: { type: 'number', description: 'Earlier cycles to include, default 3, max 12' } }, required: ['userId'] },
     api: { method: 'GET', path: '/admin/feedback' },
     async run(ctx, i) {
@@ -171,7 +190,7 @@ defineTools(
       const cycle = await cycleOf(ctx, i.period);
       const manager = all.find((p) => p.userId === person.managerUserId);
       const assigned = await assignedParametersFor(ctx.org, uid, cycle.period, { fallbackToLatest: true });
-      const records = (await listAllFeedbackForAdmin(ctx.userId)).filter((r) => r.employeeUserId === uid);
+      const records = await reviewsFor(ctx, [uid]);
       const draft = records.find((r) => r.period === cycle.period && r.status === 'saved');
       const thisCycle = records.find((r) => r.period === cycle.period && r.status === 'sent');
       const earlier = periodsBack(previousPeriod(cycle.period), num(i.cycles, 3, 1, 12));

@@ -53,7 +53,7 @@ defineTools({
   name: 'journey_tasks',
   area: 'people',
   label: (i) => `Onboarding steps for ${str(i.joiner) || 'a joiner'}`,
-  description: 'One joiner\'s onboarding steps (employee lifecycle: pre-boarding, first week, probation): each step\'s owner, status, due date, whether it is late and whether its owner can be reminded. For "What is pending for Tanya?", "Has Kabir\'s laptop been set up?". openOnly true leaves out finished steps. To tick, skip, reopen or remind use prepare_journey_task.',
+  description: 'ONE joiner\'s onboarding journey — use this, not lifecycle_onboarding_board, for one named joiner. Their steps (employee lifecycle: pre-boarding, first week, probation): each step\'s owner, status, due date, whether it is late and whether its owner can be reminded. For "What is pending for Tanya?", "Has Kabir\'s laptop been set up?". openOnly true leaves out finished steps. To tick, skip, reopen or remind use prepare_journey_task.',
   input_schema: { type: 'object', properties: { joiner: { type: 'string', description: 'Joiner\'s name or journey id' }, openOnly: { type: 'boolean' } }, required: ['joiner'] },
   api: { method: 'GET', path: '/admin/lifecycle/journeys/x' },
   async run(ctx, i) {

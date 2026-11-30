@@ -42,7 +42,7 @@ defineTools({
   name: 'exit_detail',
   area: 'people',
   label: (i) => `Exit of ${str(i.person) || 'someone'}`,
-  description: 'One person\'s recorded exit (People › Employee › Exit): kind, last working day, notice, state (on notice / left), who takes their team, the clearance list (what is done and by whom), the exit interview answers if filled (with the employee lifecycle on, only whether it is filled: answers are anonymised in Exit insights), and whether an absconding case is still open. Dashboard admins only. Use for "What did Meera say in her exit interview?", "Is Rohan\'s clearance done?", "When is Kabir\'s last day?". Never for managers. Settlement amounts are shown only with access to pay.',
+  description: 'ONE person\'s exit — use this, not lifecycle_offboarding_board, for one named leaver (People › Employee › Exit): kind, last working day, notice, state (on notice / left), who takes their team, the clearance list (what is done and by whom), the exit interview answers if filled (with the employee lifecycle on, only whether it is filled: answers are anonymised in Exit insights), and whether an absconding case is still open. Dashboard admins only. Use for "What did Meera say in her exit interview?", "Is Rohan\'s clearance done?", "When is Kabir\'s last day?". Never for managers. Settlement amounts are shown only with access to pay.',
   input_schema: { type: 'object', properties: { person: { type: 'string', description: 'Name, employee ID or userId' } }, required: ['person'] },
   api: { method: 'GET', path: '/admin/employees/x/exit' },
   async run(ctx, i) {

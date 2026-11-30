@@ -18,7 +18,7 @@ defineTools(
     name: 'claims_list',
     area: 'claims',
     label: (i) => `Claims${i.status ? ` (${i.status})` : ''}${i.month ? `, ${i.month}` : ''}${i.type ? `, ${i.type}` : ''}`,
-    description: 'Every reimbursement claim, any status, as Reimbursements lists them: filter by status (pending, approved, paid, declined), expense month (YYYY-MM), type (a claim type name), and/or person (userId from search_people). Returns one row per claim (person, type, amount, expense date, filed, status, decided date, HR\'s note) as a table, with totals by status. Use for "show me last month\'s approved claims", "all declined travel claims", "claims history for X", "list of paid claims to export". For per-person totals use claims_by_person; for checks on pending ones use claims_to_check.',
+    description: 'Every reimbursement claim, any status, as Reimbursements lists them: filter by status (pending, approved, paid, declined), expense month (YYYY-MM), type (a claim type name), and/or person (userId, or a name or employee ID: for one named person, pass it here). Returns one row per claim (person, type, amount, expense date, filed, status, decided date, HR\'s note) as a table, with totals by status. Use for "show me last month\'s approved claims", "all declined travel claims", "claims history for X", "list of paid claims to export". For per-person totals use claims_by_person; for checks on pending ones use claims_to_check.',
     input_schema: {
       type: 'object',
       properties: {
@@ -35,7 +35,9 @@ defineTools(
       const month = typeof i.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(i.month) ? i.month : '';
       const type = norm(i.type);
       const uid = str(i.userId);
-      const all = (await listAllReimbursementsForAdmin(ctx.userId, status ? { status } : {})).filter((c) =>
+      // The person and month are filtered in the database (not every claim ever made); the rest as before.
+      const monthRange = month ? { expenseFrom: new Date(Date.parse(`${month}-01T00:00:00Z`) - 86_400_000), expenseTo: new Date(Date.parse(`${month}-01T00:00:00Z`) + 33 * 86_400_000) } : {};
+      const all = (await listAllReimbursementsForAdmin(ctx.userId, { ...(status ? { status } : {}), ...(uid ? { userId: uid } : {}), ...monthRange })).filter((c) =>
         (!month || c.expenseDate.slice(0, 7) === month) && (!type || norm(c.category) === type || norm(c.category).includes(type)) && (!uid || c.userId === uid));
       const totals = Object.fromEntries(STATUSES.map((s) => {
         const xs = all.filter((c) => c.status === s);
