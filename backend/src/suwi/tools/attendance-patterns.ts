@@ -59,11 +59,12 @@ defineTools(
       const [report, templates, far, mgrOf] = await Promise.all([attendanceReport(ctx.userId, { from, to }), shiftTemplates().find({ org: ctx.org, deletedAt: { $exists: false }, active: true } as never).toArray(), farPunches(ctx, from, to), managerIds(ctx)]);
       const dep = str(i.department).toLowerCase();
       const mgr = str(i.manager).toLowerCase();
+      const team = mgr ? await (await import('./people')).teamFilter(ctx, i.manager) : null;
       const inScope = (uid: string) => {
         const p = report.people[uid];
         if (!p) return false;
         if (dep && !p.department.toLowerCase().includes(dep)) return false;
-        if (mgr && !p.manager.toLowerCase().includes(mgr)) return false;
+        if (mgr && !(team ? team.ids.has(uid) : p.manager.toLowerCase().includes(mgr))) return false;
         return true;
       };
       const who = (uid: string) => ({ userId: uid, name: report.people[uid]?.name ?? uid, department: report.people[uid]?.department ?? '', manager: report.people[uid]?.manager ?? '', managerUserId: report.people[uid]?.manager ? mgrOf.get(uid) ?? null : null, shift: report.people[uid]?.template ?? 'Default' });

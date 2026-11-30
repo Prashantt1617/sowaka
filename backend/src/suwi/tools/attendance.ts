@@ -124,7 +124,7 @@ defineTools(
       properties: {
         from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' },
         minLate: { type: 'number' }, minAbsent: { type: 'number' }, minMissed: { type: 'number' }, minEarly: { type: 'number' },
-        department: { type: 'string' }, manager: { type: 'string', description: "Manager's name: only their reports" },
+        department: { type: 'string' }, manager: { type: 'string', description: "Manager's name: everyone under them (direct and indirect)" },
         status: { type: 'string', enum: ['absent', 'on_leave', 'unpaid_leave', 'missed_punch', 'half_day', 'present', 'late', 'early'], description: 'Only people with this on at least one day' },
         limit: { type: 'number' },
       },
@@ -136,10 +136,14 @@ defineTools(
       const per = countReport(r.days, 8, ctx.today);
       const dep = str(i.department).toLowerCase();
       const mgr = str(i.manager).toLowerCase();
+      // "Under X" (30 Nov 2026): X found like everywhere else (a misspelling too) and their whole team, not a name match on
+      // each row's direct manager. Unknown name: the plain match as before.
+      const team = mgr ? await (await import('./people')).teamFilter(ctx, i.manager) : null;
+      const inTeam = (uid: string, managerName: string) => (team ? team.ids.has(uid) : managerName.toLowerCase().includes(mgr));
       const want = str(i.status);
       let rows = [...per.entries()].map(([userId, c]) => ({ userId, name: r.people[userId]?.name ?? userId, department: r.people[userId]?.department ?? '', manager: r.people[userId]?.manager ?? '', shift: r.people[userId]?.template ?? 'Default', punchFormat: r.people[userId]?.punchFormat ?? '', ...c }));
       if (dep) rows = rows.filter((x) => x.department.toLowerCase().includes(dep));
-      if (mgr) rows = rows.filter((x) => x.manager.toLowerCase().includes(mgr));
+      if (mgr) rows = rows.filter((x) => inTeam(x.userId, x.manager));
       rows = rows.filter((x) => x.late >= num(i.minLate, 0) && x.absent >= num(i.minAbsent, 0) && x.missed >= num(i.minMissed, 0) && x.early >= num(i.minEarly, 0));
       if (want) rows = rows.filter((x) => (want === 'absent' ? x.absent : want === 'on_leave' ? x.leave : want === 'unpaid_leave' ? x.unpaidLeave : want === 'missed_punch' ? x.missed : want === 'half_day' ? x.halfDay : want === 'late' ? x.late : want === 'early' ? x.early : x.present) > 0);
       rows.sort((a, b) => b.late - a.late || b.absent - a.absent || b.missed - a.missed || b.early - a.early);
@@ -152,7 +156,7 @@ defineTools(
       const filtered = Boolean(want || num(i.minLate, 0) || num(i.minAbsent, 0) || num(i.minMissed, 0) || num(i.minEarly, 0));
       const day = oneDay ? dayLists(r, from, ctx.today, (uid) => {
         const p = r.people[uid];
-        return (!dep || (p?.department ?? '').toLowerCase().includes(dep)) && (!mgr || (p?.manager ?? '').toLowerCase().includes(mgr));
+        return (!dep || (p?.department ?? '').toLowerCase().includes(dep)) && (!mgr || inTeam(uid, p?.manager ?? ''));
       }) : undefined;
       const links = reportLinks(from, to, rows.map((x) => x.department), dep, want);
       // The report's department filter, when the rows are all in the one department asked about.
@@ -166,6 +170,7 @@ defineTools(
         ...(to >= ctx.today ? { live: true } : {}),
         data: {
           from, to, peopleInReport: Object.keys(r.people).length, matching: rows.length,
+          ...(team ? { scope: `Only everyone under ${team.lead} (${team.ids.size} people); the lists below are already narrowed to them` } : {}),
           ...(day ? { day } : {}),
           lateByWeekday,
           totals: { late: rows.reduce((t, x) => t + x.late, 0), early: rows.reduce((t, x) => t + x.early, 0), missedPunches: rows.reduce((t, x) => t + x.missed, 0), absent: rows.reduce((t, x) => t + x.absent, 0), ...(to >= ctx.today ? { notPunchedInYetToday: rows.reduce((t, x) => t + x.notPunchedInYet, 0) } : {}) },

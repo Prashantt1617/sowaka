@@ -59,6 +59,14 @@ defineTools({
     const runs = bestByPeriod(await allRuns(ctx.org));
     const latest = [...runs.keys()].sort().pop() ?? ctx.today.slice(0, 7);
     const latestFinal = [...runs.values()].filter((r) => r.status === 'paid' || r.status === 'approved').map((r) => r.period).sort().pop();
+    // A month with no payroll run ("the last run" read as this month, 30 Nov 2026: answered ₹0) reads the latest run, said so.
+    let movedFrom: string | null = null;
+    if (key !== 'attendance' && isPeriod(i.month) && !runs.has(i.month) && runs.size) {
+      movedFrom = i.month;
+      const to = latestFinal ?? latest;
+      i = { ...i, month: to, ...(runs.get(to) && !['paid', 'approved'].includes(String(runs.get(to)!.status)) ? { includeDrafts: true } : {}) };
+    }
+    const moved = movedFrom ? `No payroll run for ${monthLabel(movedFrom)}; this is the latest run, ${monthLabel(String(i.month))}. Answer for ${monthLabel(String(i.month))}.` : undefined;
     const drafts = i.includeDrafts === true || (i.includeDrafts === undefined && !isPeriod(i.month) && !isPeriod(i.to) && !latestFinal);
     const opts = { includeDrafts: drafts };
     const dep = norm(i.department), who = norm(i.name);
@@ -68,6 +76,7 @@ defineTools({
     const report = viewLink(R.title, 'payrollreports');
     const table = <T,>(rows: T[], cols: [string, (x: T) => unknown][]) => listTable(`${R.title}, ${criteria[0] ?? ''}`.replace(/, $/, ''), rows, cols, report);
     if (key !== 'attendance') criteria.push(drafts ? 'Includes runs not yet submitted (drafts)' : 'Submitted runs only (approved or paid)');
+    if (moved) criteria.push(moved);
     const defaultMonth = isPeriod(i.month) ? i.month : drafts ? latest : latestFinal ?? latest;
 
     if (key === 'summary' || key === 'liability') {
