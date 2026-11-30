@@ -42,13 +42,15 @@ defineTools({
   name: 'exit_detail',
   area: 'people',
   label: (i) => `Exit of ${str(i.person) || 'someone'}`,
-  description: 'One person\'s recorded exit (People › Employee › Exit): kind, last working day, notice, state (on notice / left), who takes their team, the clearance list (what is done and by whom), the exit interview answers if filled, and whether an absconding case is still open. Dashboard admins only. Use for "What did Meera say in her exit interview?", "Is Rohan\'s clearance done?", "When is Kabir\'s last day?". Never for managers. Settlement amounts are shown only with access to pay.',
+  description: 'One person\'s recorded exit (People › Employee › Exit): kind, last working day, notice, state (on notice / left), who takes their team, the clearance list (what is done and by whom), the exit interview answers if filled (with the employee lifecycle on, only whether it is filled: answers are anonymised in Exit insights), and whether an absconding case is still open. Dashboard admins only. Use for "What did Meera say in her exit interview?", "Is Rohan\'s clearance done?", "When is Kabir\'s last day?". Never for managers. Settlement amounts are shown only with access to pay.',
   input_schema: { type: 'object', properties: { person: { type: 'string', description: 'Name, employee ID or userId' } }, required: ['person'] },
   api: { method: 'GET', path: '/admin/employees/x/exit' },
   async run(ctx, i) {
     const row = await leaverFrom(ctx, i.person);
     const { exit: e, settlement } = await exitDetail(ctx.userId, row.userId);
-    const iv = e.interview;
+    // With the employee lifecycle on, exit interview answers are seen only anonymised, in Exit insights (offboarding.ts).
+    const lifecycle = await lifecycleEnabled(ctx.org);
+    const iv = lifecycle ? null : e.interview;
     return {
       data: {
         name: e.name, employeeId: e.employeeId || null, designation: e.designation || null, kind: e.kindLabel, lastWorkingDay: e.lastWorkingDay, noticeFrom: e.noticeFrom, noticeDays: e.noticeDays,
@@ -59,7 +61,7 @@ defineTools({
         interview: iv ? {
           reason: iv.reason ? REASON_LABEL[iv.reason] ?? iv.reason : null, workRating: iv.workRating ?? null, managerRating: iv.managerRating ?? null,
           wouldComeBack: iv.comeBack ?? null, change: iv.change ?? null, filledBy: iv.filledBy === 'hr' ? `HR (${iv.filledByName ?? ''})` : 'the employee', on: String(iv.filledAt).slice(0, 10),
-        } : 'not filled yet',
+        } : lifecycle ? (e.interview ? 'filled; the answers are shown only anonymised, in Exit insights' : 'not filled yet') : 'not filled yet',
         absconding: e.kind === 'absconded' ? { caseOpen: e.caseOpen, closedAt: e.caseClosedAt?.slice(0, 10) ?? null } : undefined,
         settlement: settlement ? (ctx.payroll ? { status: e.settlement?.status ?? null, payable: e.settlement ? `₹${Math.round(e.settlement.payablePaise / 100).toLocaleString('en-IN')}` : null } : { status: e.settlement?.status ?? null }) : 'not started',
       },
@@ -251,7 +253,9 @@ defineTools({
     }
     if (str(i.change, 2000)) body.change = str(i.change, 2000);
     if (!Object.keys(body).length) throw new Error('Give at least one answer: reason, workRating, managerRating, comeBack or change');
-    const was = row.interview;
+    // With the employee lifecycle on, earlier answers stay anonymised (Exit insights): the card does not show them.
+    const hidden = await lifecycleEnabled(ctx.org);
+    const was = hidden ? null : row.interview;
     const shown = (k: string, v: unknown) => (v === undefined || v === null || v === '' ? '—' : k === 'reason' ? REASON_LABEL[String(v)] ?? String(v) : String(v));
     const FIELDS: [string, string][] = [['reason', 'Main reason'], ['workRating', 'Working here (1–5)'], ['managerRating', 'Their manager (1–5)'], ['comeBack', 'Would come back'], ['change', 'What they would change']];
     const rows = FIELDS.map(([k, label]) => ({ name: label, current: shown(k, (was as Record<string, unknown> | null)?.[k]), next: shown(k, body[k]) })).filter((r) => r.current !== r.next);
@@ -261,6 +265,7 @@ defineTools({
       summary: `Saves ${row.name}'s exit interview as filled by HR (${ctx.user.name}).`,
       lines: [
         { text: `Saves: ${FIELDS.filter(([k]) => body[k] !== undefined).map(([k, label]) => `${label} ${shown(k, body[k])}`).join('; ')}.` },
+        ...(hidden && row.interview ? [{ text: 'Replaces the answers already there (not shown here: they are anonymised in Exit insights).', tone: 'warn' as const }] : []),
         ...(was ? [{ text: `Replaces the answers already there (filled by ${was.filledBy === 'hr' ? `HR, ${was.filledByName ?? ''}` : 'the employee'} on ${String(was.filledAt).slice(0, 10)}); answers not given here are left blank.`, tone: 'warn' as const }] : []),
         { text: 'Seen only by dashboard admins, never by their manager.', tone: 'info' },
         { text: 'No Undo from Suwi: change it again here or on their exit.', tone: 'warn' },
