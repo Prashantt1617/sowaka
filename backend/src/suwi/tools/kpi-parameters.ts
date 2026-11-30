@@ -16,8 +16,8 @@ import { defineTools, str } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { cycles } from './kpi-templates';
 
-type Action = 'add' | 'guidance' | 'rename' | 'retire' | 'restore' | 'delete' | 'cancel_pending';
-const ACTIONS: Action[] = ['add', 'guidance', 'rename', 'retire', 'restore', 'delete', 'cancel_pending'];
+type Action = 'add' | 'guidance' | 'rename' | 'retire' | 'restore' | 'delete';
+const ACTIONS: Action[] = ['add', 'guidance', 'rename', 'retire', 'restore', 'delete'];
 type Parameter = Awaited<ReturnType<typeof listKpiParameters>>[number];
 
 /** One change as the executor runs it. `retire` may stand in for a delete the service would refuse. */
@@ -63,7 +63,7 @@ defineTools({
     const n = Array.isArray(i.changes) ? i.changes.length : 0;
     return `Prepared: ${n === 1 ? 'a KPI parameter change' : `${n || ''} KPI parameter changes`.trim()}`;
   },
-  description: "Prepare ONE card with any number of changes to the company's KPI parameters (the headings managers score 1–5 on, each with a line of guidance), as the KPI Parameters page makes them. Each change: action add (title + guidance), guidance (title + new guidance; it applies from the next cycle, never the one in progress), rename (title + newTitle; only for a parameter nothing uses yet, since sent reviews and templates are labelled with the title), retire (archive: it leaves the pickers, stays readable on past reviews), restore (un-archive), delete (only when nothing references it; a parameter in use is retired instead and the card says so), or cancel_pending (drop a guidance change scheduled for the next cycle, keeping today's words). Name parameters by title. Changes nothing until HR confirms; Undo puts each change back. For whole templates or assigning parameters to people, use prepare_kpi_template / prepare_assign_kpi_template; to read the current list, kpi_setup.",
+  description: "Prepare ONE card with any number of changes to the company's KPI parameters (the headings managers score 1–5 on, each with a line of guidance), as the KPI Parameters page makes them. Each change: action add (title + guidance), guidance (title + new guidance; it applies from the next cycle, never the one in progress), rename (title + newTitle; only for a parameter nothing uses yet, since sent reviews and templates are labelled with the title), retire (archive: it leaves the pickers, stays readable on past reviews), restore (un-archive), or delete (only when nothing references it; a parameter in use is retired instead and the card says so). Name parameters by title. Changes nothing until HR confirms; Undo puts each change back. For whole templates or assigning parameters to people, use prepare_kpi_template / prepare_assign_kpi_template; to read the current list, kpi_setup.",
   input_schema: {
     type: 'object',
     properties: {
@@ -96,7 +96,7 @@ defineTools({
       const action = str(w.action) as Action;
       const title = str(w.title, 80);
       const guidance = str(w.guidance, 600);
-      if (!ACTIONS.includes(action) || !title) { skipped.push({ who: title || '(no title)', reason: 'Needs an action (add, guidance, rename, retire, restore, delete, cancel_pending) and a title' }); continue; }
+      if (!ACTIONS.includes(action) || !title) { skipped.push({ who: title || '(no title)', reason: 'Needs an action (add, guidance, rename, retire, restore, delete) and a title' }); continue; }
       if (action === 'add') {
         const hit = all.find((p) => normaliseName(p.title) === normaliseName(title));
         if (hit || titlesTaken.has(normaliseName(title))) { skipped.push({ who: title, reason: hit?.archived ? `"${hit.title}" exists but is retired: restore it instead` : `"${hit?.title ?? title}" already exists` }); continue; }
@@ -112,12 +112,6 @@ defineTools({
         if (guidance === p.description && !p.pendingEdit) { skipped.push({ who: p.title, reason: 'That is already its guidance' }); continue; }
         items.push({ action, id: p.id, title: p.title, guidance, oldGuidance: p.description, oldPending: p.pendingEdit?.description ?? null });
         lines.push({ text: `"${p.title}": new guidance "${guidance}" from the ${c.nextName} cycle (starts ${c.nextStart}). The ${c.liveName} cycle keeps "${p.description || '(none)'}".${p.pendingEdit ? ` This replaces the edit already waiting ("${p.pendingEdit.description}").` : ''}`, why: 'Managers are scoring against the current words right now; changing them mid-cycle would have two managers judge the same parameter against different text, so the service holds the edit until the next cycle opens.' });
-        continue;
-      }
-      if (action === 'cancel_pending') {
-        if (!p.pendingEdit) { skipped.push({ who: p.title, reason: 'No guidance change is scheduled for it' }); continue; }
-        items.push({ action, id: p.id, title: p.title, oldPending: p.pendingEdit.description });
-        lines.push({ text: `"${p.title}": cancel the guidance change scheduled for the ${c.nextName} cycle ("${p.pendingEdit.description}"). It keeps "${p.description || '(none)'}".` });
         continue;
       }
       if (action === 'rename') {
@@ -153,7 +147,7 @@ defineTools({
     }
     if (!items.length) return { data: { prepared: false, message: 'Nothing to change.', skipped } };
     const counts = ACTIONS.map((a) => [a, items.filter((x) => x.action === a).length] as const).filter(([, n]) => n);
-    const verb: Record<Action, string> = { add: 'add', guidance: 'reword', rename: 'rename', retire: 'retire', restore: 'restore', delete: 'delete', cancel_pending: 'cancel the scheduled change to' };
+    const verb: Record<Action, string> = { add: 'add', guidance: 'reword', rename: 'rename', retire: 'retire', restore: 'restore', delete: 'delete' };
     const title = items.length === 1
       ? `${verb[items[0].action][0].toUpperCase()}${verb[items[0].action].slice(1)} KPI parameter "${items[0].title}"`
       : `${items.length} KPI parameter changes (${counts.map(([a, n]) => `${verb[a]} ${n}`).join(', ')})`;
@@ -217,10 +211,6 @@ defineExecutor('kpi_parameters', {
           await deleteKpiParameter(byUserId, x.id!);
           undo.push(x);
           return `deleted "${x.title}"`;
-        case 'cancel_pending':
-          await cancelKpiParameterEdit(byUserId, x.id!);
-          undo.push(x);
-          return `cancelled the scheduled change to "${x.title}"`;
       }
     });
     const text = r.done.join(', ');
@@ -259,9 +249,6 @@ defineExecutor('kpi_parameters', {
         case 'delete':
           await createKpiParameter(byUserId, { title: x.title, description: x.oldGuidance ?? '' });
           return `added "${x.title}" back`;
-        case 'cancel_pending':
-          await updateKpiParameter(byUserId, x.id!, { description: x.oldPending ?? '' });
-          return `scheduled the change to "${x.title}" again`;
       }
     });
     const text = r.done.join(', ');
