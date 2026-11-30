@@ -70,3 +70,7 @@ import './tools/manager-remove';
 import './tools/shift-admin';
 import './tools/exit-more';
 import './tools/face-check';
+import './tools/kpi-template-delete';
+import './tools/org-lists-remove';
+import './tools/app-policies';
+import './tools/account-limit';
