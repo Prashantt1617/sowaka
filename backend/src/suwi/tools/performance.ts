@@ -348,6 +348,8 @@ defineTools({
         cycle: cycleName(period), askedCycle: cycleName(asked), scale: '0–5', scoring: what,
         scope: team ? `everyone under ${team.lead}` : dep ? `${str(i.department)} department` : 'whole company',
         reviewed: rows.length, inScope: scope.length, order: high ? 'highest first' : 'lowest first',
+        // Ties (30 Nov 2026: six people shared the lowest score and the answer named one): how many share the first score.
+        ...(rows.length > 1 && rows[1].score === rows[0].score ? { sharedFirstScore: { score: rows[0].score, people: rows.filter((r) => r.score === rows[0].score).length, say: 'Several people share this score: say how many, then name the first 3 and "N more"; never name just one as THE lowest/highest.' } } : {}),
         rows: rows.slice(0, limit),
         note: fellBack ? `No reviews sent yet for ${cycleName(asked)}; these are from ${cycleName(period)}, the latest cycle with sent reviews.` : rows.length ? undefined : `No sent reviews for these people in ${cycleName(asked)} or the 3 cycles before it.`,
       },
