@@ -63,6 +63,7 @@ const ANSWER_TTL_S = 10 * 60;
 const LIVE_ANSWER_TTL_S = 60;
 
 import { relevantTools } from './areas';
+import { tablesAsked } from './tableFocus';
 
 /** A list the panel already shows as a table: the model gets its first rows only, and a count. */
 function shorterForModel(v: unknown, depth = 0): unknown {
@@ -272,7 +273,7 @@ async function answer(
         org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: quick.text, status: 'answered',
         tools: quick.checked.map((label) => ({ name: `instant:${quick.kind}`, label, ms: timing.totalMs, ok: true })), model: 'none', costUsd: 0, timing,
       } as never);
-      return { answer: { text: quick.text, checked: quick.checked, links: quick.links.slice(0, 6), proposals: [], costUsd: 0, tables: quick.tables, path: 'instant', ...(voice ? { followUps: FIXED_FOLLOW_UPS[quick.kind] ?? [] } : {}) }, live: quick.live };
+      return { answer: { text: quick.text, checked: quick.checked, links: quick.links.slice(0, 6), proposals: [], costUsd: 0, tables: tablesAsked(question, quick.tables ?? []), path: 'instant', ...(voice ? { followUps: FIXED_FOLLOW_UPS[quick.kind] ?? [] } : {}) }, live: quick.live };
     }
   }
   // A "how to" or "Suwi doesn't do that" question HR taught Suwi (Suwi › Lessons): its fixed reply, no model.
@@ -432,5 +433,5 @@ async function answer(
     tools: toolLog, model: SUWI_MODEL, costUsd: total, tokens,
     timing: { path: 'model', totalMs: Date.now() - started, ...(firstTextMs !== undefined ? { firstTextMs } : {}), rounds, live } satisfies Timing,
   });
-  return { answer: { text: text || "I couldn't find an answer to that.", checked, links: links.slice(0, 6), proposals, costUsd: total, ...(tables.length ? { tables } : {}), path: 'model', ...(voice ? { followUps } : {}) }, live };
+  return { answer: { text: text || "I couldn't find an answer to that.", checked, links: links.slice(0, 6), proposals, costUsd: total, ...(tables.length ? { tables: tablesAsked(question, tables) } : {}), path: 'model', ...(voice ? { followUps } : {}) }, live };
 }

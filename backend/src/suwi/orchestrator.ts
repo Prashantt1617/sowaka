@@ -21,6 +21,7 @@ import { LEVEL_LABEL } from './store';
 import { SUWI_AREAS } from './tools';
 import { finish, NEXT_RULE, streamable, VOICE_RULES, withoutTypedTables } from './voice';
 import { relevantTools } from './areas';
+import { tablesAsked } from './tableFocus';
 import { lessonHints } from './lessons';
 
 export type RouteMode = 'lookup' | 'draft' | 'analysis' | 'act';
@@ -254,6 +255,8 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   const memo = new Map<string, string>();
   await runCalls(ctx, plan.calls, gathered, memo, input.onProgress);
 
+  // Only the lists the question asked about are drawn (and told to the writer as shown).
+  gathered.tables = tablesAsked(input.question, gathered.tables);
   const w = writerFor(plan.mode, input.question);
   let firstTextMs: number | undefined;
   const write = async (final: boolean): Promise<string> => {
