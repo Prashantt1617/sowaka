@@ -97,3 +97,5 @@ import './tools/payroll-views';
 import './tools/engagement-notify';
 import './tools/people-switches';
 import './tools/lifecycle-bank-pf';
+import './tools/lifecycle-confirm';
+import './tools/lifecycle-pending-setup';
