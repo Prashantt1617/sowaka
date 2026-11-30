@@ -75,12 +75,21 @@ function fieldsOf(v: ShiftPolicyView): Record<string, string> {
 
 const bool = (v: unknown) => (typeof v === 'boolean' ? v : undefined);
 
+/** Who signs off leave and corrections on this template (Shifts › Leave / Attendance correction), as the page names them. */
+export const APPROVERS = ['Reporting manager', 'HR', 'Reporting manager, then HR'];
+const approverFields = (p: Partial<ShiftPolicyRules> | undefined): Record<string, string> => ({
+  'Leave approved by': p?.leave?.approver ?? 'Reporting manager',
+  'HR may decide leave': p?.leave?.hrOverride === false ? 'no' : 'yes',
+  'Corrections approved by': p?.correction?.approver ?? 'Reporting manager',
+  'HR may decide corrections': p?.correction?.hrOverride === false ? 'no' : 'yes',
+});
+
 defineTools({
   name: 'prepare_edit_shift_template',
   area: 'attendance',
   acts: true,
   label: (i) => `Prepared: change the ${i.template ?? ''} shift template`.replace(/\s+/g, ' '),
-  description: `Prepare changing an EXISTING shift template (Shifts › Shift templates), e.g. "change grace on the General shift to 20 minutes", "make Saturday off on Night shift", "switch Field team to geotag punching". Give template (its name) and only the fields HR asked to change: newName; startTime/endTime ("9:30", "6:30pm"); lateGraceMinutes or lateMarking false; earlyOutGraceMinutes or earlyMarking false; minFullDayHours (under it = half day; halfDayIfUnderFullDay false switches that rule off); minHalfDayHours (under it = absent; absentIfUnderHalfDay false switches off); halfDayIfLateByMinutes (halfDayIfLate false switches off); halfDayIfEarlyByMinutes (halfDayIfEarly false switches off); missingPunchIn/missingPunchOut/missingBoth (Absent | Half Day | Present); weeklyOff (the WHOLE new list, like ["Sunday", "2nd Saturday", "4th Saturday"]); punchFormat (${PUNCH_FORMATS.join(' | ')}); punchMode (${PUNCH_MODES.join(' | ')}); overtimeEligible; correctionBackdateDays. Changes nothing until HR confirms: the card shows each changed field before → after and how many people are on the template. Undo puts the template back as it was. Leave types on a template are changed with prepare_leave_type_change; a NEW template is prepare_create_shift_template; moving people is prepare_assign_shift.`,
+  description: `Prepare changing an EXISTING shift template (Shifts › Shift templates), e.g. "change grace on the General shift to 20 minutes", "make Saturday off on Night shift", "switch Field team to geotag punching". Give template (its name) and only the fields HR asked to change: newName; startTime/endTime ("9:30", "6:30pm"); lateGraceMinutes or lateMarking false; earlyOutGraceMinutes or earlyMarking false; minFullDayHours (under it = half day; halfDayIfUnderFullDay false switches that rule off); minHalfDayHours (under it = absent; absentIfUnderHalfDay false switches off); halfDayIfLateByMinutes (halfDayIfLate false switches off); halfDayIfEarlyByMinutes (halfDayIfEarly false switches off); missingPunchIn/missingPunchOut/missingBoth (Absent | Half Day | Present); weeklyOff (the WHOLE new list, like ["Sunday", "2nd Saturday", "4th Saturday"]); punchFormat (${PUNCH_FORMATS.join(' | ')}); punchMode (${PUNCH_MODES.join(' | ')}); overtimeEligible; correctionBackdateDays; leaveApprover / correctionApprover (${APPROVERS.join(' | ')}: who signs off leave or attendance corrections); leaveHrOverride / correctionHrOverride (true/false: may HR decide from the dashboard when someone else is the approver). Changes nothing until HR confirms: the card shows each changed field before → after and how many people are on the template. Undo puts the template back as it was. Leave types on a template are changed with prepare_leave_type_change; a NEW template is prepare_create_shift_template; moving people is prepare_assign_shift.`,
   input_schema: {
     type: 'object',
     properties: {
@@ -93,6 +102,8 @@ defineTools({
       weeklyOff: { type: 'array', items: { type: 'string' } },
       punchFormat: { type: 'string', enum: PUNCH_FORMATS }, punchMode: { type: 'string', enum: PUNCH_MODES },
       overtimeEligible: { type: 'boolean' }, correctionBackdateDays: { type: 'number' },
+      leaveApprover: { type: 'string', enum: APPROVERS }, leaveHrOverride: { type: 'boolean' },
+      correctionApprover: { type: 'string', enum: APPROVERS }, correctionHrOverride: { type: 'boolean' },
     },
     required: ['template'],
   },
@@ -138,12 +149,25 @@ defineTools({
       if (MARKS.includes(i[k] as DayMark)) policy[k] = i[k]; else problems.push(`${k} must be Absent, Half Day or Present`);
     }
     if (i.weeklyOff !== undefined) { const g = weeklyOffGrid(i.weeklyOff); if (typeof g === 'string') problems.push(g); else policy.weeklyOff = g; }
+    // The correction and leave blocks are validated whole, so they are sent whole; only the keys HR named go on the proposal.
+    const correctionDelta: Record<string, unknown> = {};
+    const leaveDelta: Record<string, unknown> = {};
     if (i.correctionBackdateDays !== undefined) {
       const n = Number(i.correctionBackdateDays);
       if (!Number.isInteger(n) || n < 0 || n > 365) problems.push('Correction window must be a whole number of days, up to 365');
-      // The correction block is validated whole, so it is sent whole.
-      else policy.correction = { ...base.correction, backdateDays: n };
+      else correctionDelta.backdateDays = n;
     }
+    const approver = (v: unknown, what: string) => {
+      const hit = APPROVERS.find((a) => a.toLowerCase() === str(v).toLowerCase());
+      if (!hit) problems.push(`${what} must be one of: ${APPROVERS.join(', ')}`);
+      return hit;
+    };
+    if (i.correctionApprover !== undefined) { const a = approver(i.correctionApprover, 'Correction approver'); if (a) correctionDelta.approver = a; }
+    if (bool(i.correctionHrOverride) !== undefined) correctionDelta.hrOverride = i.correctionHrOverride;
+    if (i.leaveApprover !== undefined) { const a = approver(i.leaveApprover, 'Leave approver'); if (a) leaveDelta.approver = a; }
+    if (bool(i.leaveHrOverride) !== undefined) leaveDelta.hrOverride = i.leaveHrOverride;
+    if (Object.keys(correctionDelta).length) policy.correction = { ...base.correction, ...correctionDelta };
+    if (Object.keys(leaveDelta).length) policy.leave = { ...base.leave, ...leaveDelta };
     const extra: { name?: string; punchFormat?: string; punchMode?: string; overtimeEligible?: boolean } = {};
     if (str(i.newName, 60) && str(i.newName, 60) !== tpl.name) {
       extra.name = str(i.newName, 60);
@@ -156,9 +180,9 @@ defineTools({
     if (problems.length) return { data: { problems, message: problems.join('. ') } };
 
     const orgPolicy = await getOrgShiftPolicy(ctx.org);
-    const before = fieldsOf(shiftPolicyViewOf(mergeTemplatePolicy(orgPolicy, tpl)));
+    const before = { ...fieldsOf(shiftPolicyViewOf(mergeTemplatePolicy(orgPolicy, tpl))), ...approverFields(base) };
     const draft = { ...tpl, name: extra.name ?? tpl.name, policy: { ...base, ...policy } as ShiftPolicyRules, ...(extra.punchFormat ? { punchFormat: extra.punchFormat } : {}), ...(extra.punchMode ? { punchMode: extra.punchMode } : {}), ...(extra.overtimeEligible !== undefined ? { overtimeEligible: extra.overtimeEligible } : {}) } as ShiftTemplate;
-    const after = fieldsOf(shiftPolicyViewOf(mergeTemplatePolicy(orgPolicy, draft)));
+    const after = { ...fieldsOf(shiftPolicyViewOf(mergeTemplatePolicy(orgPolicy, draft))), ...approverFields(draft.policy) };
     const changed = Object.keys(after).filter((k) => after[k] !== before[k]);
     if (!changed.length) return { data: { nothingToDo: true, message: `${tpl.name} already reads that way: nothing to change.`, now: before } };
     const people = await peopleOn(ctx, tpl);
@@ -172,12 +196,13 @@ defineTools({
         ...changed.map((k) => ({ text: `${k}: ${before[k]} → ${after[k]}.` })),
         { text: `Applies to the ${plural(people, 'person', 'people')} on ${tpl.name} as soon as it is saved: their app reads the new rules at once, and today's punches and every day still to come are graded on them (from ${niceDate(from)}).`, why: 'A template edit changes the template itself, the same as Save on the Shift Templates page. Days already graded in past months keep their marks; HR marks on a day still outrank it.' },
         ...(geotag ? [{ text: 'Geotag punching checks each punch against an office radius on the Offices page; set the offices up first if there are none.', tone: 'warn' as const }] : []),
+        ...(changed.some((k) => /approved by|may decide/.test(k)) ? [{ text: 'Requests already waiting go to whoever the new rule names; requests already decided keep who decided them. With HR not allowed to decide, the dashboard (and Suwi) can no longer approve or decline these for the people on this template.', tone: 'info' as const }] : []),
         ...(changed.includes('Weekly offs') ? [{ text: 'Weekly offs change which days count as working days, so leave counts and loss of pay follow from now on.', tone: 'info' as const }] : []),
         { text: 'Undo saves the template back exactly as it is now.', tone: 'info' as const },
       ],
       effectiveFrom: from, undoable: true,
       preview: { field: tpl.name, rows: changed.map((k) => ({ name: k, current: before[k], next: after[k] })), skipped: [] },
-      payload: { byUserId: ctx.userId, templateId: tpl._id!.toHexString(), templateName: tpl.name, policy: { ...policy, ...(policy.halfDay ? { halfDay: halfDelta } : {}) }, extra, changed },
+      payload: { byUserId: ctx.userId, templateId: tpl._id!.toHexString(), templateName: tpl.name, policy: { ...policy, ...(policy.halfDay ? { halfDay: halfDelta } : {}), ...(policy.correction ? { correction: correctionDelta } : {}), ...(policy.leave ? { leave: leaveDelta } : {}) }, extra, changed },
     });
     return { data: { prepared: true, title, template: tpl.name, people, changes: changed.map((k) => ({ field: k, before: before[k], after: after[k] })), note: 'Nothing is saved until HR presses Confirm on the card.' }, proposalId, links: [{ label: 'Open shift templates', view: 'shifttypes' }] };
   },
@@ -191,7 +216,8 @@ defineExecutor('edit_shift_template', {
     // Nested blocks are laid over the template as it stands at Confirm, not as it was when prepared.
     const body = { ...policy };
     if (body.halfDay) body.halfDay = { ...now.policy?.halfDay, ...(policy.halfDay as object) };
-    if (body.correction) body.correction = { ...now.policy?.correction, backdateDays: (policy.correction as { backdateDays: number }).backdateDays };
+    if (body.correction) body.correction = { ...now.policy?.correction, ...(policy.correction as object) };
+    if (body.leave) body.leave = { ...now.policy?.leave, ...(policy.leave as object) };
     const saved = await updateShift(byUserId, templateId, updateBody(now, body, extra as never));
     return { message: `Saved ${saved.name}: ${changed.join(', ').toLowerCase()} changed. The people on it see the new rules in their app now.`, undo: { before: snapshotOf(now) } };
   },
