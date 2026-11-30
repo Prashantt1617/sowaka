@@ -85,7 +85,7 @@ defineTools(
     area: 'people',
     acts: true,
     label: (i) => `Prepared: change ${str(i.person) || 'someone'}'s dashboard access`,
-    description: 'Prepare giving or removing HR dashboard access and tabs for ONE person (People › Accesses), e.g. "Give Tanu Claims access" (give ["claims"]), "take payroll away from Ravi" (remove ["payroll"]), "make Asha an admin" (admin true), "remove Meena\'s dashboard access" (removeAccess true). Tabs may be named as HR says them (claims, leave requests, payroll, attendance report...). give adds to what they have; setTabs replaces the whole list; allTabs gives every tab without admin. Never for the asker\'s own access. Changes nothing until HR confirms; Undo puts their access back as it was.',
+    description: 'Prepare giving or removing HR dashboard access and tabs for ONE person (People › Accesses), e.g. "Give Tanu Claims access" (give ["claims"]), "take payroll away from Ravi" (remove ["payroll"]), "make Asha an admin" (admin true), "remove Meena\'s dashboard access" (removeAccess true). Tabs may be named as HR says them (claims, leave requests, payroll, attendance report...). give adds to what they have; setTabs replaces the whole list; allTabs gives every tab without admin; supportRole head / staff / none gives or takes the Support desk role ("make Riya a Support head"; a role alone gives dashboard access with no tabs). Never for the asker\'s own access. Changes nothing until HR confirms; Undo puts their access back as it was.',
     input_schema: {
       type: 'object',
       properties: {
@@ -94,6 +94,7 @@ defineTools(
         setTabs: { type: 'array', items: { type: 'string' }, description: 'Exactly these tabs (replaces the list)' }, allTabs: { type: 'boolean', description: 'Every tab, not an admin' },
         admin: { type: 'boolean', description: 'true makes them a dashboard admin; false takes admin away (they keep every tab unless setTabs says otherwise)' },
         removeAccess: { type: 'boolean', description: 'Take away dashboard access entirely' },
+        supportRole: { type: 'string', enum: ['head', 'staff', 'none'], description: 'Support desk role: head (the queue, assigns), staff (tickets assigned to them), none (takes it away)' },
       },
       required: ['person'],
     },
@@ -117,7 +118,13 @@ defineTools(
         if (cur.admin && i.admin !== false) tabs = null;
         if (tabs && !tabs.length && !cur.supportRole) next = { access: false, admin: false, tabs: null, supportRole: null };
         else next = { access: true, admin: cur.admin && i.admin !== false, tabs, supportRole: cur.supportRole };
-        if (!give.length && !remove.length && !setTabs && i.allTabs !== true && i.admin !== false) throw new Error('Say what to change: give, remove, setTabs, allTabs, admin or removeAccess');
+        if (!give.length && !remove.length && !setTabs && i.allTabs !== true && i.admin !== false && !str(i.supportRole)) throw new Error('Say what to change: give, remove, setTabs, allTabs, admin, supportRole or removeAccess');
+      }
+      const sr = str(i.supportRole);
+      if (sr && i.removeAccess !== true) {
+        if (!['head', 'staff', 'none'].includes(sr)) throw new Error('supportRole is head, staff or none');
+        if (sr === 'none') next = next.access && !next.admin && next.tabs && !next.tabs.length ? { access: false, admin: false, tabs: null, supportRole: null } : { ...next, supportRole: null };
+        else next = next.access ? { ...next, supportRole: sr } : { access: true, admin: false, tabs: [], supportRole: sr };
       }
       if (JSON.stringify({ ...next, tabs: next.tabs ? [...next.tabs].sort() : null }) === JSON.stringify({ ...cur, tabs: cur.tabs ? [...cur.tabs].sort() : null })) {
         return { data: { nothingToDo: true, person: person.name, access: describe(cur), note: 'They already have exactly that.' } };
@@ -125,14 +132,15 @@ defineTools(
       const had = new Set(!cur.access ? [] : cur.admin || cur.tabs === null ? DASHBOARD_TABS : cur.tabs);
       const will = new Set(!next.access ? [] : next.admin || next.tabs === null ? DASHBOARD_TABS : next.tabs);
       const added = [...will].filter((t) => !had.has(t)), taken = [...had].filter((t) => !will.has(t));
-      const title = !next.access ? `Remove ${person.name}'s dashboard access` : next.admin && !cur.admin ? `Make ${person.name} a dashboard admin` : added.length && !taken.length ? `Give ${person.name} ${labels(added)}` : `Change ${person.name}'s dashboard tabs`;
+      const title = !next.access ? `Remove ${person.name}'s dashboard access` : !added.length && !taken.length && next.supportRole !== cur.supportRole ? (next.supportRole ? `Make ${person.name} Support ${next.supportRole}` : `End ${person.name}'s Support desk role`) : next.admin && !cur.admin ? `Make ${person.name} a dashboard admin` : added.length && !taken.length ? `Give ${person.name} ${labels(added)}` : `Change ${person.name}'s dashboard tabs`;
       const proposalId = await propose(ctx, {
         kind: 'dashboard_access', area: 'people', title,
-        summary: `Now: ${describe(cur)}. After: ${describe(next)}.`,
+        summary: `Now: ${describe(cur)}${cur.supportRole ? ` (Support ${cur.supportRole})` : ''}. After: ${describe(next)}${next.supportRole ? ` (Support ${next.supportRole})` : ''}.`,
         lines: [
           ...(added.length ? [{ text: `Can open: ${labels(added)}.` }] : []),
           ...(taken.length ? [{ text: `Can no longer open: ${labels(taken)}.` }] : []),
           ...(!next.access ? [{ text: `${person.name} can no longer sign in to the HR dashboard${cur.supportRole ? ', and their Support desk role ends (their open tickets go back to the Support heads)' : ''}. Their employee record and app are not affected.` }] : []),
+          ...(next.supportRole !== cur.supportRole && next.access ? [{ text: next.supportRole ? `Support desk: ${next.supportRole === 'head' ? 'head (sees the queue and assigns tickets)' : 'staff (works the tickets assigned to them)'}.` : `Support desk role ends: their open tickets go back to the Support heads.` }] : []),
           ...(next.admin && !cur.admin ? [{ text: 'An admin sees every tab, including Accesses, and can change anyone\'s access.', tone: 'warn' as const }] : []),
           ...(added.some((t) => PAY_TABS.includes(t as DashboardTab)) ? [{ text: 'Payroll access: they will see salaries, payslips, and bank, PAN and UAN details.', tone: 'warn' as const }] : []),
           { text: 'The server checks the tabs on every request, so the change applies at their next page load.', tone: 'info' },

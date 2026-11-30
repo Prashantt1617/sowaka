@@ -76,7 +76,7 @@ type Action = (typeof ACTIONS)[number];
 type Leaver = Pick<User, 'userId' | 'name' | 'employeeId' | 'managerUserId' | 'exit' | 'joiningDate'>;
 
 /** People leaving: an open resignation or a recorded exit (even after their access ended). */
-async function leavers(ctx: SuwiContext): Promise<{ people: Leaver[]; open: Map<string, Resignation> }> {
+export async function leavers(ctx: SuwiContext): Promise<{ people: Leaver[]; open: Map<string, Resignation> }> {
   const open = await resignations().find({ org: ctx.org, status: { $in: OPEN } }, { projection: { _id: 0 } }).toArray() as Resignation[];
   const people = await users().find(
     { org: ctx.org, $or: [{ exit: { $exists: true } }, { userId: { $in: open.map((r) => r.userId) } }] },
@@ -85,7 +85,7 @@ async function leavers(ctx: SuwiContext): Promise<{ people: Leaver[]; open: Map<
   return { people, open: new Map(open.map((r) => [r.userId, r])) };
 }
 
-function pickLeaver(people: Leaver[], ref: unknown): Leaver {
+export function pickLeaver(people: Leaver[], ref: unknown): Leaver {
   const r = str(ref, 120);
   if (!r) throw new Error('Say who: the person\'s name');
   const exact = people.find((p) => p.userId === r || (p.employeeId ?? '').toLowerCase() === r.toLowerCase());
