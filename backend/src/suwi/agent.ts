@@ -58,12 +58,12 @@ const AREA_WORDS: [SuwiArea, RegExp][] = [
   ['payroll', /\bpay(roll|slip|run)?s?\b|salar|\bctc\b|\btax|\btds\b|\bpf\b|\besi\b|bonus|deduct|form ?16|gross|net pay|arrear|gratuity|settlement/],
   ['claims', /claim|reimburs|\bbills?\b|expense|receipt|\bzip\b/],
   ['performance', /\bkpi|review|apprais|performanc|rating|goal|feedback/],
-  ['connect', /\bposts?\b|\bpoll|connect|engag|\bfeed\b|survey|relay|\bgames?\b|recogni|kudos|contest|tournament|report(ed)? content/],
+  ['connect', /\bposts?\b|\bpoll|connect|engag|\bfeed\b|survey|relay|\bgames?\b|recogni|kudos|contest|tournament|report(ed)? content|app usage|logged ?in|log ?in|signed ?in|using the app|not using/],
   ['people', /\bpeople\b|employee|headcount|designation|department|profile|joined|joining|birthday|missing|document|reports? to|\bteam\b|\bwho is\b/],
   ['settings', /setting|polic|how do i|where (do|can)|\bshift|template|holiday|week ?off|\bhelp\b/],
   ['requests', /\bleave|overtime|correction|check-?in|pending|waiting|approv|request|decid|remind/],
-  ['attendance', /\blate\b|absent|attend|punch|\bleave|present|missed|half day|\bwfh\b|work from home|\bin today\b|\bcalendar|geotag|location/],
-  ['people', /access|admin|exit|leaving|resign|offboard|import|joiner|new hire|export|download|spreadsheet|excel|csv/],
+  ['attendance', /\blate\b|absent|attend|punch|\bleave|present|missed|half day|\bwfh\b|work from home|\bin today\b|\bcalendar|geotag|location|face (check|id)|\bface\b|\bmark\b|history|decided|declined|balances?|\bshift/],
+  ['people', /access|admin|exit|leaving|resign|offboard|import|joiner|new hire|export|download|spreadsheet|excel|csv|\boffers?\b|onboarding|candidate|not joining|manager|account limit|accounts left/],
   ['settings', /organi[sz]ation|company (details|profile|address|name)|sender|reply-?to|registered (name|address)/],
 ];
 const PAGE_AREAS: [RegExp, SuwiArea][] = [

@@ -75,3 +75,4 @@ import './tools/org-lists-remove';
 import './tools/app-policies';
 import './tools/account-limit';
 import './tools/lifecycle-more';
+import './tools/app-usage';
