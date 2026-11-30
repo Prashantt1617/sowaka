@@ -64,3 +64,4 @@ import './tools/company-details';
 import './tools/export-list';
 import './tools/exit-manage';
 import './tools/lifecycle-offer-status';
+import './tools/people-records';

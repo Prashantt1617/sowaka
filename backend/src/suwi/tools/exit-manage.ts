@@ -31,7 +31,7 @@ async function leaverFrom(ctx: SuwiContext, ref: unknown): Promise<ExitRow> {
   throw new Error(`More than one exit matches "${r}": ${hits.slice(0, 6).map((x) => `${x.name} (last day ${x.lastWorkingDay})`).join(', ')}. Ask which one.`);
 }
 
-const profile = (x: { userId: string; name: string }) => ({ label: `Open ${x.name.split(' ')[0]}'s profile`, userId: x.userId });
+const profile = (x: { userId: string; name: string }) => ({ label: `Open ${x.name.split(' ')[0]}'s exit`, userId: x.userId, tab: 'exit' });
 const OFFBOARDING = { label: 'Open Offboarding', view: 'offboarding' };
 const STATE_LABEL: Record<string, string> = { notice: 'On notice', leaving: 'Past the last day (access ends within the hour)', left: 'Left (access ended)' };
 const REASON_LABEL: Record<string, string> = { pay: 'Pay', growth: 'Growth', manager: 'Manager', work_life: 'Work-life balance', relocation: 'Relocation', studies: 'Studies', the_work: 'The work itself', personal: 'Personal', other: 'Other' };
