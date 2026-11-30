@@ -93,3 +93,4 @@ import './tools/lifecycle-letter-send';
 import './tools/lifecycle-letter-templates';
 import './tools/placements-records';
 import './tools/lifecycle-template-design';
+import './tools/payroll-views';
