@@ -78,6 +78,7 @@ defineTools({
   },
 }, {
   name: 'suwi_feedback',
+  noCache: true,
   area: 'settings',
   label: () => 'Noted: the last answer was wrong',
   description: 'When the person says Suwi\'s PREVIOUS answer was wrong, incomplete, too long or could not do it: marks that answer 👎 with the reason and their words, for the Sowaka team (Suwi › Lessons). reason: wrong, incomplete, too_long, cant_do, other; note: what was wrong, in their words. Then answer the question again properly if you can.',

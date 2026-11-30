@@ -108,6 +108,8 @@ export interface SuwiTool {
   sendsNotice?: boolean;
   /** A tool that needs longer than the usual lookup limit (orchestrator.ts), in ms: e.g. building a zip of bills. */
   timeoutMs?: number;
+  /** Never answered from the tool cache (it writes something of its own, e.g. Suwi's own feedback log). */
+  noCache?: boolean;
   run: (ctx: SuwiContext, input: Record<string, unknown>) => Promise<ToolOutput>;
 }
 
@@ -118,7 +120,7 @@ export function defineTools(...tools: SuwiTool[]) {
     if (t.movesPay && !t.acts) throw new Error(`Suwi tool ${t.name}: movesPay is for prepared actions (acts) only`);
     if (t.sendsNotice && !t.acts) throw new Error(`Suwi tool ${t.name}: sendsNotice is for prepared actions (acts) only`);
     // Read-only tools answer from what was kept on unchanged data (toolCache.ts); changes never are.
-    if (!t.acts) {
+    if (!t.acts && !t.noCache) {
       const body = t.run.bind(t);
       t.run = (ctx, input) => cachedToolRun(t, ctx, input, () => body(ctx, input));
     }
