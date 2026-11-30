@@ -67,7 +67,7 @@ defineTools({
     }));
     return {
       data: { joiner: j.name, joining: j.tj ?? null, count: list.length, steps: list },
-      tables: list.length ? [{ title: `${j.name}: onboarding steps`, columns: ['Step', 'Owner', 'Status', 'Due'], rows: list.map((t) => [t.step, t.owner, `${t.status}${t.late ? ' (late)' : ''}`, dayText(t.due)]) }] : undefined,
+      tables: list.length ? [{ title: `${j.name}: onboarding steps`, columns: ['Step', 'Owner', 'Status', 'Due'], rows: list.map((t) => [t.step, t.owner, `${t.status}${t.late ? ' (late)' : ''}`, dayText(t.due)]), report: ONBOARDING_LINK }] : undefined,
       links: [ONBOARDING_LINK],
     };
   },
@@ -259,7 +259,7 @@ defineTools({
     }));
     return {
       data: { count: rows.length, closed: rows.slice(0, 80), ...(rows.length > 80 ? { more: rows.length - 80 } : {}) },
-      tables: rows.length ? [{ title: 'Closed offers', columns: ['Name', 'Role', 'Status', 'Closed', 'Reason'], rows: rows.slice(0, 200).map((r) => [r.name, r.role ?? '—', r.status, dayText(r.closed), r.reason ?? '—']) }] : undefined,
+      tables: rows.length ? [{ title: 'Closed offers', columns: ['Name', 'Role', 'Status', 'Closed', 'Reason'], rows: rows.slice(0, 200).map((r) => [r.name, r.role ?? '—', r.status, dayText(r.closed), r.reason ?? '—']), report: ONBOARDING_LINK }] : undefined,
       links: [ONBOARDING_LINK],
     };
   },

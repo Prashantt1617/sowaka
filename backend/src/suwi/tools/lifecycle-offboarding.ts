@@ -63,6 +63,7 @@ defineTools({
       tables: rows.length ? [{
         title: 'Leaving', columns: ['Name', 'Stage', 'Last day', 'Next step', 'With', 'Clearance open'],
         rows: rows.slice(0, 200).map((r) => [r.name, r.stage, dayText(r.lastDay), `${r.nextStep}${r.late ? ' (late)' : ''}`, String(r.holder), r.clearanceOpen.join(', ') || '—']),
+        report: OFFBOARDING_LINK,
       }] : undefined,
       links: [OFFBOARDING_LINK],
     };

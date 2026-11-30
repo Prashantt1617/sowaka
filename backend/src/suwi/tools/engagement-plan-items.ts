@@ -3,7 +3,7 @@
 // engagement-plan.service as the page's "Add a date" does. A planned date is
 // a note in HR's plan only: nothing is posted, scheduled or sent to anyone.
 import { addPlanItem, deletePlanItem, engagementPlanItems, planFor, updatePlanItem } from '../../services/engagement-plan.service';
-import { defineTools, monthOf, str } from '../tools';
+import { defineTools, dmy, listTable, monthOf, str, viewLink } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -26,7 +26,9 @@ defineTools(
       const month = monthOf(i.month, ctx.today);
       const plan = await planFor(ctx.org);
       const rows = plan.entries.filter((e) => ist(e.at).slice(0, 7) === month && (!i.kind || e.kind === i.kind));
+      const table = listTable(`Engagement plan · ${month}`, rows, [['Date', (e) => dmy(ist(e.at))], ['What', (e) => e.title], ['Kind', (e) => e.kind], ['State', (e) => e.state], ['Top', (e) => e.top.slice(0, 3).map((t) => t.name).join(', ')]], viewLink('Engagement plan', 'engagementplan'));
       return {
+        ...(table ? { tables: [table] } : {}),
         data: {
           month, entries: rows.length,
           byKind: Object.fromEntries(KINDS.map((k) => [k, rows.filter((e) => e.kind === k).length])),

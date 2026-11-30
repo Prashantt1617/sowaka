@@ -4,7 +4,7 @@
 // Each goes through policy-document.service, as the page's own buttons do.
 import { adminPolicies, deletePolicy, reorderPolicies, updatePolicy } from '../../services/policy-document.service';
 import { users } from '../../config/db';
-import { defineTools, str } from '../tools';
+import { defineTools, dmy, listTable, str, viewLink } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 
 type Policy = Awaited<ReturnType<typeof adminPolicies>>[number];
@@ -29,7 +29,9 @@ defineTools(
     api: { method: 'GET', path: '/admin/policies' },
     async run(ctx) {
       const all = await adminPolicies(ctx.org);
+      const table = listTable('Policies in the app', all, [['#', (p) => all.indexOf(p) + 1], ['Policy', (p) => p.title], ['Shown', (p) => p.active], ['Needs acknowledging', (p) => p.ackRequired], ['Version', (p) => p.version], ['Text changed', (p) => dmy(p.textUpdatedAt)]], viewLink('Policies', 'policies'));
       return {
+        ...(table ? { tables: [table] } : {}),
         data: {
           policies: all.length, shown: all.filter((p) => p.active).length,
           list: all.map((p, k) => ({ position: k + 1, title: p.title, summary: p.summary || undefined, shown: p.active, needsAcknowledging: p.ackRequired, version: p.version, textChanged: p.textUpdatedAt?.slice(0, 10), by: p.updatedBy || undefined, readMinutes: p.readMinutes })),

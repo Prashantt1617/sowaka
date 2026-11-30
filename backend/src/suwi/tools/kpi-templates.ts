@@ -11,7 +11,7 @@ import {
   listKpiAssignments, listKpiParameters, listKpiTemplates, removeKpiAssignment,
 } from '../../services/kpi.service';
 import { DEPARTMENT_KPI_DEFAULTS, GENERIC_KPI_DEFAULTS, normaliseName, suggestionFor } from '../content/kpiSuggestions';
-import { defineTools, num, str, SuwiContext } from '../tools';
+import { defineTools, listTable, num, str, SuwiContext, SuwiTable, viewLink } from '../tools';
 import { defineExecutor, propose, SuwiActionError } from '../proposals';
 
 const ACTIVE = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] } } as const;
@@ -68,8 +68,14 @@ defineTools(
     async run(ctx, i) {
       const [params, templates, c] = await Promise.all([listKpiParameters(ctx.userId, Boolean(i.includeArchived)), listKpiTemplates(ctx.userId), cycles(ctx)]);
       const titleById = new Map(params.map((p) => [p.id, p.title]));
+      const tables = [
+        listTable('KPI templates', templates, [['Template', (t) => t.name], ['Parameters', (t) => t.parameterIds.map((id) => `${titleById.get(id) ?? '(archived)'} ${t.weights[id] ?? 0}%`).join(', ')], ['People this cycle', (t) => t.employeeCount], ['Next cycle', (t) => t.upcomingCount], ['Meant for', (t) => [...t.departments, ...t.designations, ...t.locations].join(', ') || 'Anyone']], viewLink('KPI templates', 'kpitemplates')),
+        listTable('KPI parameters', params, [['Parameter', (p) => p.title], ['Guidance', (p) => p.description], ['Archived', (p) => Boolean(p.archived)], ['Guidance changes from', (p) => p.pendingEdit?.effectiveFrom ?? '']], viewLink('KPI parameters', 'kpi')),
+      ].filter((t): t is SuwiTable => Boolean(t));
       return {
+        ...(tables.length ? { tables } : {}),
         data: {
+          ...(tables.length ? { shownToHr: 'HR sees the templates and parameters in tables under your answer: answer the question and do not list them all again.' } : {}),
           cycle: { inProgress: c.live, inProgressName: c.liveName, next: c.next, nextName: c.nextName, nextStarts: c.nextStart, rule: 'Templates and parameters can be created any time; assignments and wording changes apply from the next cycle, never the one in progress.' },
           parameters: params.map((p) => ({ title: p.title, guidance: p.description, ...(p.archived ? { archived: true } : {}), ...(p.pendingEdit ? { guidanceFrom: p.pendingEdit.effectiveFrom, newGuidance: p.pendingEdit.description } : {}) })),
           templates: templates.map((t) => ({
@@ -104,9 +110,12 @@ defineTools(
         const similar = hit ? [] : params.filter((p) => words.some((w) => w.length > 3 && normaliseName(p.title).split(' ').includes(w))).map((p) => p.title);
         return { title: s.title, guidance: hit ? hit.description : s.guidance, weight: s.weight, exists: Boolean(hit), ...(similar.length ? { similarExisting: similar } : {}) };
       };
+      const shown = departments.sort((a, b) => b[1].length - a[1].length).slice(0, 12);
+      const table = listTable('Suggested KPIs', shown.flatMap(([name]) => (suggestionFor(name)?.parameters ?? GENERIC_KPI_DEFAULTS).map((s) => ({ department: name, ...annotate(s) }))), [['Department', (r) => r.department], ['Parameter', (r) => r.title], ['Weight', (r) => `${r.weight}%`], ['Already exists', (r) => r.exists]], viewLink('KPI templates', 'kpitemplates'));
       return {
+        ...(table ? { tables: [table] } : {}),
         data: {
-          departments: departments.sort((a, b) => b[1].length - a[1].length).slice(0, 12).map(([name, people]) => {
+          departments: shown.map(([name, people]) => {
             const match = suggestionFor(name);
             const designations: Record<string, number> = {};
             for (const p of people) { const d = p.designation?.trim() || '(not set)'; designations[d] = (designations[d] ?? 0) + 1; }

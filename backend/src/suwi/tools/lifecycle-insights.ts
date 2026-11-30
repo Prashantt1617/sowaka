@@ -5,7 +5,7 @@
 // and only when at least 10 people answered: never one person's answers, never names.
 import { surveyAnswers } from '../../services/lifecycle/board';
 import { offboardingDetail } from '../../services/lifecycle/offboarding';
-import { defineTools, str } from '../tools';
+import { defineTools, listTable, str, viewLink } from '../tools';
 import { lifecycleOff } from './lifecycle-common';
 import { leavers, pickLeaver } from './lifecycle-offboarding';
 
@@ -30,7 +30,7 @@ defineTools({
     }));
     return {
       data: { leaver: person.name, count: items.length, uploaded: items.filter((x) => x.uploaded).length, done: items.filter((x) => x.done).length, items, note: d.handover.note || null, ...(items.length ? {} : { message: 'No handover checklist yet: their manager shares it from the app (prepare_offboarding_task remind can nudge them).' }) },
-      tables: items.length ? [{ title: `${person.name}: handover`, columns: ['Item', 'Uploaded', 'Done'], rows: items.map((x) => [x.item, x.uploaded ?? '—', x.done ? 'Yes' : 'No']) }] : undefined,
+      tables: items.length ? [{ title: `${person.name}: handover`, columns: ['Item', 'Uploaded', 'Done'], rows: items.map((x) => [x.item, x.uploaded ?? '—', x.done ? 'Yes' : 'No']), report: viewLink('Offboarding', 'offboarding') }] : undefined,
       links: [OFFBOARDING_LINK],
     };
   },
@@ -74,6 +74,9 @@ defineTools({
       const months = responses.map((r) => String(r.createdAt instanceof Date ? r.createdAt.toISOString() : r.createdAt).slice(0, 7)).sort();
       out.push({ survey: KIND_LABEL[kind] ?? kind, answered: responses.length, from: months[0], to: months[months.length - 1], perQuestion });
     }
-    return { data: { surveys: out }, links: [{ label: 'Open Onboarding', view: 'onboarding' }] };
+    // Group averages only (the same ≥ 10 answers rule): never a person's answers.
+    const scored = out.flatMap((s) => ('perQuestion' in s && s.perQuestion ? s.perQuestion : []).flatMap((q) => ('average' in q ? [{ survey: s.survey, question: q.question, answers: q.answers, average: q.average }] : [])));
+    const table = listTable('Joiner surveys: average scores', scored, [['Survey', (q) => q.survey], ['Question', (q) => q.question], ['Answers', (q) => q.answers], ['Average', (q) => q.average]], viewLink('Onboarding', 'onboarding'));
+    return { data: { surveys: out }, ...(table ? { tables: [table] } : {}), links: [{ label: 'Open Onboarding', view: 'onboarding' }] };
   },
 });

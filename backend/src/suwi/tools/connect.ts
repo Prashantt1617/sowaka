@@ -11,7 +11,7 @@ import { createConnectPost, deleteConnectPost } from '../../services/connect.ser
 import { listCompanyHolidays } from '../../services/holiday.service';
 import { pointEvents } from '../../services/points-ledger.service';
 import { listEvents as listRelayEvents } from '../../services/relay-import.service';
-import { defineTools, monthOf, num, str, SuwiContext } from '../tools';
+import { defineTools, dmy, listTable, monthOf, num, str, SuwiContext, SuwiTable, viewLink } from '../tools';
 import { peopleWith } from '../toolCache';
 import { defineExecutor, propose } from '../proposals';
 
@@ -208,11 +208,19 @@ defineTools(
         { $group: { _id: '$punchInLocation.officeName', days: { $sum: 1 }, people: { $addToSet: '$userId' } } },
       ]).toArray();
       const total = roster.length;
+      const usage = viewLink('App usage', 'appusage');
+      const teams = by !== 'office' ? groupRows(roster, now.per, last.per, teamOf) : [];
+      const tables = [
+        listTable(`Connect by team · ${month}`, teams, [['Team', (g) => g.name], ['People', (g) => g.people], ['Active', (g) => g.active], ['Active last month', (g) => g.activeLastMonth ?? ''], ['Interactions', (g) => g.interactions]], usage),
+        i.includeQuietPeople !== false ? listTable(`Quiet in ${month}`, quietPeople, [['Name', (p) => p.name], ['Team', (p) => p.team], ['Office', (p) => p.office], ['Quiet last month too', (p) => p.quietLastMonthToo]], usage) : undefined,
+      ].filter((t): t is SuwiTable => Boolean(t));
       return {
+        ...(tables.length ? { tables } : {}),
         data: {
           month, comparedWith: before,
+          ...(tables.length ? { shownToHr: 'HR sees the teams and quiet people in tables under your answer: give the counts and anything notable, do not list them.' } : {}),
           company: { people: total, active, activeLastMonth: activeBefore, change: active - activeBefore, ...(total >= MIN_GROUP ? { activeShare: Math.round((100 * active) / total) } : { signalWithheld: `Fewer than ${MIN_GROUP} people` }) },
-          ...(by !== 'office' ? { byTeam: groupRows(roster, now.per, last.per, teamOf) } : {}),
+          ...(by !== 'office' ? { byTeam: teams } : {}),
           ...(by !== 'team' ? { byOffice: groupRows(roster, now.per, last.per, officeOf) } : {}),
           postsThisMonth: now.postsByType,
           polls: now.polls.map((p) => ({ ...p, answerRate: p.audience === 'Public' && total ? Math.round((100 * p.votes) / total) : null, note: p.audience === 'Public' ? undefined : 'Team poll: audience size not known' })),
@@ -226,7 +234,7 @@ defineTools(
             'Quiet is an activity fact, not a judgement about anyone.',
           ],
         },
-        links: [{ label: 'Open the feed', view: 'feed' }, { label: 'Open games', view: 'games' }],
+        links: [{ label: 'Open the feed', view: 'feed' }, { label: 'Open games', view: 'games' }, { label: 'Open app usage', view: 'appusage' }],
       };
     },
   },
@@ -260,8 +268,10 @@ defineTools(
       });
       const byCategory: Record<string, number> = {};
       for (const r of rows) byCategory[r.suggestedCategory] = (byCategory[r.suggestedCategory] ?? 0) + 1;
+      const table = listTable(`Content reports · ${status}`, rows, [['Reported', (r) => dmy(r.reportedOn)], ['Author', (r) => r.author], ['Reason given', (r) => r.reasonGiven], ['Suggested', (r) => r.suggestedCategory], ['Still up', (r) => r.stillUp], ['Status', (r) => r.status]], viewLink('Feed', 'feed'));
       return {
-        data: { status, total: reports.length, byCategory, reports: rows, note: 'The suggested category is a starting point from the reason and note; read the text and re-sort where it reads differently. Decisions (action or dismiss) are HR\'s, on the Content reports page; Suwi never removes, hides or closes anything.' },
+        ...(table ? { tables: [table] } : {}),
+        data: { status, total: reports.length, byCategory, reports: rows, ...(table ? { shownToHr: 'HR sees every report in the table under your answer: sort and summarise, do not list them row by row.' } : {}), note: 'The suggested category is a starting point from the reason and note; read the text and re-sort where it reads differently. Decisions (action or dismiss) are HR\'s, on the Content reports page; Suwi never removes, hides or closes anything.' },
         links: [{ label: 'Open the feed', view: 'feed' }],
       };
     },

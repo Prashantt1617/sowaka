@@ -8,7 +8,7 @@
 //    Investment proofs) through the same decision service, one card for many.
 import { exitDetail, listExits, settlementAction } from '../../services/exit.service';
 import { decideProofForHr, listProofsForHr } from '../../services/employeePayroll.declaration';
-import { defineTools, rupees, str, SuwiContext } from '../tools';
+import { defineTools, dmy, listTable, rupees, str, SuwiContext, viewLink } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { norm } from './people';
 import { fyOfPeriod } from './payroll-common';
@@ -60,8 +60,15 @@ defineTools(
     async run(ctx, i) {
       if (!str(i.person)) {
         const rows = await listExits(ctx.userId);
+        const stageOf = (x: typeof rows[number]) => (x.stage === 'notice' ? 'Serving notice' : x.stage === 'left' ? 'Settled' : 'Settlement due');
+        const table = listTable('Exits and final settlements', rows, [
+          ['Employee', (x) => x.name], ['Exit', (x) => x.kindLabel], ['Last working day', (x) => dmy(x.lastWorkingDay)], ['Stage', stageOf],
+          ['Settlement', (x) => (x.settlement ? `${x.settlement.status[0].toUpperCase()}${x.settlement.status.slice(1)}, ${rupees(x.settlement.payablePaise)}` : 'Not started')], ['Clearance done', (x) => x.clearanceDone],
+        ], viewLink('Exits', 'exits'));
         return {
+          ...(table ? { tables: [table] } : {}),
           data: {
+            ...(table ? { shownToHr: `HR sees all ${rows.length} exits in the table under your answer: give the counts and anything notable, and do not list them.` } : {}),
             exits: rows.map((x) => ({ name: x.name, kind: x.kindLabel, lastWorkingDay: x.lastWorkingDay, stage: x.stage === 'notice' ? 'serving notice' : x.stage === 'left' ? 'settled' : 'settlement due', settlement: x.settlement ? { status: x.settlement.status, payable: rupees(x.settlement.payablePaise) } : 'not started', clearanceDone: x.clearanceDone })),
             note: NOTICE_OFF,
           },
@@ -73,7 +80,7 @@ defineTools(
       const s = d.settlement;
       const clearance = d.exit.clearance.map((c) => ({ item: c.label, done: c.done }));
       if (!s) {
-        return { data: { name: who.name, lastWorkingDay: who.lastWorkingDay, settlement: 'not started', why: d.exit.caseOpen ? 'An absconding is settled only once HR closes the case.' : `It starts the day after the last working day (${niceDate(who.lastWorkingDay)}), when their access ends.`, clearance, note: NOTICE_OFF } };
+        return { data: { name: who.name, lastWorkingDay: who.lastWorkingDay, settlement: 'not started', why: d.exit.caseOpen ? 'An absconding is settled only once HR closes the case.' : `It starts the day after the last working day (${niceDate(who.lastWorkingDay)}), when their access ends.`, clearance, note: NOTICE_OFF }, links: [{ label: 'Open exits', view: 'exits' }] };
       }
       return {
         data: {

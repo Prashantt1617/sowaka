@@ -10,7 +10,7 @@ import { loadJourney } from '../../services/lifecycle/engine';
 import { listLetters } from '../../services/lifecycle/letters';
 import { setAppPage } from '../../services/lifecycle/offboarding';
 import { defineExecutor, propose } from '../proposals';
-import { defineTools, str } from '../tools';
+import { defineTools, str, viewLink } from '../tools';
 import { dayText, hrActorOf, lifecycleOff, openJoiners, pickJoiner } from './lifecycle-common';
 import { leavers, pickLeaver } from './lifecycle-offboarding';
 import { findPerson } from './people';
@@ -61,8 +61,8 @@ defineTools({
       }));
     return {
       data: { count: rows.length, letters: rows.slice(0, 80), ...(rows.length > 80 ? { more: rows.length - 80 } : {}), ...(!seesPay ? { note: 'Offer and appointment letters are left out: they need access to pay.' } : {}) },
-      tables: rows.length ? [{ title: who ? `${who}: letters` : 'Letters', columns: ['Person', 'Letter', 'Ref', 'State', 'Emailed'], rows: rows.slice(0, 200).map((r) => [r.person, r.kind, r.refNo, `${r.state}${r.missing.length ? ` (missing ${r.missing.length})` : ''}`, dayText(r.emailed)]) }] : undefined,
-      links: [{ label: 'Open Documents', view: 'lifecycledocuments' }],
+      tables: rows.length ? [{ title: who ? `${who}: letters` : 'Letters', columns: ['Person', 'Letter', 'Ref', 'State', 'Emailed'], rows: rows.slice(0, 200).map((r) => [r.person, r.kind, r.refNo, `${r.state}${r.missing.length ? ` (missing ${r.missing.length})` : ''}`, dayText(r.emailed)]), report: viewLink('Documents', 'lifecycle_documents') }] : undefined,
+      links: [{ label: 'Open Documents', view: 'lifecycle_documents' }],
     };
   },
 });

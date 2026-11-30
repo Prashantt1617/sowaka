@@ -4,7 +4,7 @@
 // given, and whether it was accepted, is waiting or was declined. Never the map position itself. Read only;
 // deciding the waiting ones is prepare_decide_checkins.
 import { listOutOfLocationForAdmin } from '../../services/attendance.service';
-import { defineTools, num, str, teamScoped } from '../tools';
+import { defineTools, dmy, num, str, teamScoped } from '../tools';
 import { norm } from './people';
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -35,7 +35,7 @@ defineTools({
     const view = rows.map((r) => ({ name: r.name, department: r.department, day: r.workDate, time: ist(r.at), punch: r.punchType, place: r.place, reason: r.reason, status: r.status }));
     return {
       data: { from, to, total: rows.length, byStatus, byPerson, rows: view.slice(0, num(i.limit, 20, 1, 200)) },
-      tables: rows.length ? [{ title: 'Out-of-location punches', columns: ['Who', 'Day', 'Time', 'Where', 'Reason', 'Status'], rows: view.slice(0, 300).map((r) => [r.name, r.day, r.time, r.place, r.reason, r.status]) }] : undefined,
+      tables: rows.length ? [{ title: 'Out-of-location punches', columns: ['Who', 'Day', 'Time', 'Where', 'Reason', 'Status'], rows: view.slice(0, 300).map((r) => [r.name, dmy(r.day), r.time, r.place, r.reason, r.status]), report: { label: 'OOL check-ins', view: 'oolcheckins' } }] : undefined,
       links: [{ label: 'Open OOL check-ins', view: 'oolcheckins' }],
     };
   },

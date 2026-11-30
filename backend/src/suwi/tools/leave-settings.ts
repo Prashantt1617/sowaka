@@ -86,7 +86,7 @@ defineTools(
       }
       return {
         data: { templates: rows, note: 'Leave is credited on the 1st of every month at the monthly rate (from January, or the joining month). Comp-off is earned by approved overtime, not credited. A rate is set in steps of half a day a month.' },
-        tables: [{ title: 'Leave types by shift template', columns: ['Template', 'Leave type', 'Per month', 'Per year', 'Closes', 'Carry forward', 'Apply ahead / back'], rows: rows.flatMap((r) => r.types.map((x) => [r.template, x.name, x.unpaid ? 'unpaid' : x.key === 'comp_off' ? 'by overtime' : x.perMonth, x.unpaid || x.key === 'comp_off' ? '' : x.perYear, x.closes, x.carryForwardDays, `${x.advanceDays} / ${x.backdatedDays} days`])) }],
+        tables: [{ title: 'Leave types by shift template', columns: ['Template', 'Leave type', 'Per month', 'Per year', 'Closes', 'Carry forward', 'Apply ahead / back'], rows: rows.flatMap((r) => r.types.map((x) => [r.template, x.name, x.unpaid ? 'unpaid' : x.key === 'comp_off' ? 'by overtime' : x.perMonth, x.unpaid || x.key === 'comp_off' ? '' : x.perYear, x.closes, x.carryForwardDays, `${x.advanceDays} / ${x.backdatedDays} days`])), report: { label: 'Shift templates', view: 'shifttypes' } }],
         links: [{ label: 'Open shift templates', view: 'shifttypes' }],
       };
     },
@@ -256,7 +256,7 @@ defineTools(
           leftOut: { unlimitedLeave: untracked, joiningLater: notJoined },
           nothingToRun: 'Sowaka has no "run the credit" step: each balance counts the month from its 1st, so nothing needs to be (or can be) triggered. Types that close every month start the month with their credit plus what carried forward.',
         },
-        tables: rows.length ? [{ title: `Leave credited on 1 ${monthName(month)}`, columns: ['Template', 'Leave type', 'Per person', 'People', 'Days in all'], rows: rows.map((r) => [r.template, r.type, r.perMonth, r.people, Math.round(r.days * 100) / 100]) }] : [],
+        tables: rows.length ? [{ title: `Leave credited on 1 ${monthName(month)}`, columns: ['Template', 'Leave type', 'Per person', 'People', 'Days in all'], rows: rows.map((r) => [r.template, r.type, r.perMonth, r.people, Math.round(r.days * 100) / 100]), report: { label: 'Leave balances', view: 'leavebalances' } }] : [],
         links: [{ label: 'Open leave balances', view: 'leavebalances' }],
       };
     },

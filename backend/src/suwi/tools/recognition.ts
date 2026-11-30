@@ -10,7 +10,7 @@ import { listAllFeedbackForAdmin } from '../../services/admin.service';
 import { attendanceReport } from '../../services/attendance-report.service';
 import { catalogFor, leaderboardFor } from '../../services/game-catalog.service';
 import { pointEvents } from '../../services/points-ledger.service';
-import { defineTools, num, str, SuwiContext } from '../tools';
+import { defineTools, listTable, num, str, SuwiContext } from '../tools';
 import { activeRoster, addDays, istDate, officeOf, teamOf } from './connect';
 
 /** The same tab rule as the dashboard API this fact comes from; a source this person can't open is skipped and named. */
@@ -120,8 +120,13 @@ defineTools({
       return { userId, name: p.name, team: teamOf(p), office: officeOf(p), reasons: rs.map(({ kind, evidence }) => ({ kind, evidence })), links: rs.map((r) => r.link).filter(Boolean) };
     }).sort((a, b) => b.reasons.length - a.reasons.length || order.indexOf(a.reasons[0].kind) - order.indexOf(b.reasons[0].kind));
     const limit = num(i.limit, 25, 1, 100);
+    // No dashboard page lists these (they are drawn from several), so the table has no report link.
+    const KIND: Record<string, string> = { review_rose: 'Review score rose', strong_review: 'Strong review', game_win: 'Game leaderboard', points_leader: 'Points leader', perfect_attendance: 'Perfect attendance', anniversary: 'Work anniversary', birthday: 'Birthday', claims_streak: 'Claims approved' };
+    const table = listTable(`Worth recognising this ${window}`, people, [['Name', (p) => p.name], ['Team', (p) => p.team], ['Office', (p) => p.office], ['Why', (p) => p.reasons.map((r) => KIND[r.kind] ?? r.kind).join(', ')]]);
     return {
+      ...(table ? { tables: [table] } : {}),
       data: {
+        ...(table ? { shownToHr: 'HR sees every candidate and why in the table under your answer: give the count and the strongest facts, do not list them all.' } : {}),
         window: {
           lookedBack: { reviews: `latest sent review, from ${quarterFrom.slice(0, 7)} on`, games: `leaderboard bests set from ${since}`, pointsSince: weekStart, attendance: `${quarterFrom} to ${ctx.today}`, claims: `filed from ${quarterFrom}`, to: ctx.today },
           upcoming: { from, to, covers: 'work anniversaries and birthdays' },

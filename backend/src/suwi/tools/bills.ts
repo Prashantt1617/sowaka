@@ -159,7 +159,7 @@ defineTools({
     if (!claim) throw new Error('Claim not found');
     const owner = await users().findOne({ userId: claim.userId, org: ctx.org }, { projection: { _id: 0, name: 1 } });
     if (!owner) throw new Error('Claim not found');
-    if (!claim.receiptObjectKey) return { data: { claimId: id, name: owner.name, hasReceipt: false, message: 'No bill is attached to this claim.' } };
+    if (!claim.receiptObjectKey) return { data: { claimId: id, name: owner.name, hasReceipt: false, message: 'No bill is attached to this claim.' }, links: [{ label: 'Open reimbursements', view: 'reimbursements' }] };
     const expenseDate = claim.expenseDate.toISOString().slice(0, 10);
     const r = await readBill(ctx, id);
     const same = await sameBillElsewhere(ctx.org, id, r.hash);

@@ -7,7 +7,7 @@ import { listAllOvertimeForAdmin } from '../../services/overtime.service';
 import { compensationLabel } from '../../models/overtime.model';
 import { listAllRegularizationsForAdmin } from '../../services/attendance.service';
 import { listAllReimbursementsForAdmin } from '../../services/reimbursement.service';
-import { defineTools, num, str, SuwiLink, teamScoped, viewLink } from '../tools';
+import { defineTools, num, str, SuwiLink, SuwiTable, teamScoped, viewLink } from '../tools';
 import { daysWaiting, INSIGHT_ROUTE, mayRead } from '../insight';
 
 export type PendingRow = { type: 'leave' | 'overtime' | 'correction' | 'checkin' | 'claim'; id: string; userId: string; name: string; department?: string; what: string; dates: string; submitted: string; daysWaiting: number; manager?: string };
@@ -87,9 +87,19 @@ export async function pendingRows(
 
 const TYPE_LABEL: Record<PendingRow['type'], string> = { leave: 'Leave', overtime: 'Overtime', correction: 'Correction', checkin: 'Check-in', claim: 'Claim' };
 
-/** The waiting pile as the panel's table, oldest first (at most 50 rows). */
-export function pendingTable(rows: PendingRow[]) {
-  return { title: 'Waiting on a decision', columns: ['Who', 'Type', 'What', 'Dates', 'Waiting'], rows: rows.slice(0, 50).map((r) => [r.name, TYPE_LABEL[r.type], r.what, r.dates, `${r.daysWaiting} d`]) };
+/** Each type's page, opened on its pending requests (the table's "See all in …"). */
+const PENDING_PAGE: Record<PendingRow['type'], SuwiLink> = {
+  leave: viewLink('Leave requests', 'leave', { status: 'Pending' }),
+  overtime: viewLink('Overtime requests', 'overtime', { status: 'Pending' }),
+  correction: viewLink('Attendance corrections', 'attendance', { status: 'Pending' }),
+  checkin: viewLink('OOL check-ins', 'oolcheckins'),
+  claim: viewLink('Reimbursements', 'reimbursements', { status: 'Pending' }),
+};
+
+/** The waiting pile as the panel's table, oldest first (at most 50 rows); one type's pile links to its page (a mix has the buttons). */
+export function pendingTable(rows: PendingRow[]): SuwiTable {
+  const types = [...new Set(rows.map((r) => r.type))];
+  return { title: 'Waiting on a decision', columns: ['Who', 'Type', 'What', 'Dates', 'Waiting'], rows: rows.slice(0, 50).map((r) => [r.name, TYPE_LABEL[r.type], r.what, r.dates, `${r.daysWaiting} d`]), ...(types.length === 1 ? { report: PENDING_PAGE[types[0]] } : {}) };
 }
 
 /** The tool's type names to the rows' own. */

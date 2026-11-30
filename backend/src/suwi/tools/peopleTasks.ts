@@ -3,7 +3,7 @@
 // page, so salary and bank tasks appear only for people with payroll access.
 // Each task carries a link to the profile tab where it is fixed.
 import { peopleTasks, TaskKey } from '../../services/peopleTasks.service';
-import { defineTools, num, str, SuwiLink } from '../tools';
+import { defineTools, dmy, listTable, num, str, SuwiLink } from '../tools';
 import { norm } from './people';
 
 /** The profile tab the dashboard opens for each task (anything else is the Profile tab). */
@@ -42,7 +42,12 @@ defineTools({
       const first = task ? p.tasks.find((x) => x.key === task) : p.tasks[0];
       links.push({ label: `Open ${p.name.split(' ')[0]}'s profile`, userId: p.userId, tab: first ? TAB[first.key] : undefined });
     }
+    const table = listTable(`${task ? `Missing ${task === 'details' ? 'basic details' : task}` : 'Still being set up'} (${rows.length})`, rows.slice(0, 300), [
+      ['Who', (p) => p.name], ['Department', (p) => p.department || '—'], ['Joined', (p) => dmy(p.joiningDate) || '—'],
+      ['Missing', (p) => (task ? p.tasks.filter((x) => x.key === task) : p.tasks).map((x) => (x.key === 'details' ? x.detail : x.label)).join('; ')],
+    ], { label: 'People › Tasks', view: 'peopletasks' });
     return {
+      ...(table ? { tables: [table] } : {}),
       data: {
         period: r.period, activePeople: r.total, peopleWithTasks: r.people.length, matching: rows.length,
         countsByTask: counts,

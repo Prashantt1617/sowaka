@@ -35,7 +35,7 @@ defineTools({
     const sections = view.sections.map((s) => ({ key: s.key, section: s.title, filled: s.done, approved: s.approved ? `by ${s.approved.byName ?? 'HR'}` : null, documents: s.documents.length, ...(s.editedByHr ? { editedByHr: true } : {}) }));
     return {
       data: { joiner: j.name, filled: `${view.done} of ${view.total}`, sections, waitingForApproval: sections.filter((s) => s.filled && !s.approved).map((s) => s.section) },
-      tables: [{ title: `${j.name}: joining form`, columns: ['Section', 'Filled', 'Approved', 'Documents'], rows: sections.map((s) => [s.section, s.filled ? 'Yes' : 'No', s.approved ?? '—', s.documents]) }],
+      tables: [{ title: `${j.name}: joining form`, columns: ['Section', 'Filled', 'Approved', 'Documents'], rows: sections.map((s) => [s.section, s.filled ? 'Yes' : 'No', s.approved ?? '—', s.documents]), report: ONBOARDING_LINK }],
       links: [ONBOARDING_LINK],
     };
   },

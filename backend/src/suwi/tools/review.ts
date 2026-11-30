@@ -6,7 +6,7 @@
 // the card says so and offers no Undo.
 import { users } from '../../config/db';
 import { notifyUsers } from '../../services/notification.service';
-import { defineTools, num, str, SuwiContext } from '../tools';
+import { defineTools, num, str, SuwiContext, SuwiLink, SuwiTable } from '../tools';
 import { LIGHT_USER } from '../toolCache';
 import { defineExecutor, propose } from '../proposals';
 import { Check, leaveSafety, managerStepCheck, ownRequestCheck, OVERDUE_DAYS } from '../insight';
@@ -77,8 +77,20 @@ async function fromKept(ctx: SuwiContext, kept: KeptBundle, o: { type: string; f
       waitingOnHr: rows.filter((r) => r.waitingOn === 'HR').length,
       ...(!o.type || o.type === 'leave' ? { leave: { safeToApprove: safe.slice(0, o.show), checkFirst: checkFirst.slice(0, o.show), checked: safe.length + checkFirst.length, note: 'Safe means: balance covers it, no one in the same department is on approved leave for those dates, and it is HR\'s turn to decide. HR still decides.' } } : {}),
     },
-    tables: overdue.length ? [{ title: `Overdue (waiting ${o.limit}+ days)`, columns: ['Who', 'What', 'Dates', 'Waiting', 'With'], rows: overdue.slice(0, 50).map((r) => [r.name, r.what, r.dates, `${r.daysWaiting} d`, r.waitingOn === 'manager' ? r.managerName ?? 'Manager' : 'HR']) }] : undefined,
+    tables: overdue.length ? [overdueTable(overdue, o.limit)] : undefined,
     links: Object.entries(REQUEST_LINKS).filter(([k]) => !o.type || o.type === k).map(([, l]) => l),
+  };
+}
+
+/** The overdue pile as the panel's table; one type's pile opens on that type's pending page. */
+const ROW_PAGE: Record<string, string> = { leave: 'leave', overtime: 'overtime', correction: 'corrections', checkin: 'checkins', claim: 'claims' };
+function overdueTable(overdue: (PendingRow & { waitingOn: 'manager' | 'HR'; managerName?: string })[], limit: number): SuwiTable {
+  const types = [...new Set(overdue.map((r) => ROW_PAGE[r.type] ?? r.type))];
+  const page: SuwiLink | undefined = types.length === 1 ? REQUEST_LINKS[types[0]] : undefined;
+  return {
+    title: `Overdue (waiting ${limit}+ days)`, columns: ['Who', 'What', 'Dates', 'Waiting', 'With'],
+    rows: overdue.slice(0, 50).map((r) => [r.name, r.what, r.dates, `${r.daysWaiting} d`, r.waitingOn === 'manager' ? r.managerName ?? 'Manager' : 'HR']),
+    ...(page ? { report: { ...page, label: page.label.replace(/^Open p/, 'P') } } : {}),
   };
 }
 
@@ -124,7 +136,7 @@ defineTools(
           waitingOnHr: rows.filter((r) => r.waitingOn === 'HR').length,
           ...(!type || type === 'leave' ? { leave: { safeToApprove: safe.slice(0, show), checkFirst: checkFirst.slice(0, show), checked: leaveSafe.checked, note: 'Safe means: balance covers it, no one in the same department is on approved leave for those dates, and it is HR\'s turn to decide. HR still decides.' } } : {}),
         },
-        tables: overdue.length ? [{ title: `Overdue (waiting ${limit}+ days)`, columns: ['Who', 'What', 'Dates', 'Waiting', 'With'], rows: overdue.slice(0, 50).map((r) => [r.name, r.what, r.dates, `${r.daysWaiting} d`, r.waitingOn === 'manager' ? r.managerName ?? 'Manager' : 'HR']) }] : undefined,
+        tables: overdue.length ? [overdueTable(overdue, limit)] : undefined,
         links: Object.entries(REQUEST_LINKS).filter(([k]) => !type || type === k).map(([, l]) => l),
       };
     },

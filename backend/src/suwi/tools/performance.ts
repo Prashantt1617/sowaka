@@ -11,7 +11,7 @@ import { cycleInfoFor, cycleWindow, previousPeriod } from '../../services/cycle'
 import { cycleName, feedbackProgress } from '../../services/feedback-notifications.service';
 import { assignedParametersFor } from '../../services/kpi.service';
 import { notifyUsers } from '../../services/notification.service';
-import { defineTools, num, str, SuwiContext } from '../tools';
+import { defineTools, listTable, num, str, SuwiContext, viewLink } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 
 const ACTIVE = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] } } as const;
@@ -78,8 +78,11 @@ defineTools(
       if (i.onlyPending) rows = rows.filter((r) => r.pending > 0);
       rows.sort((a, b) => b.pending - a.pending || a.name.localeCompare(b.name));
       const totals = rows.reduce((t, r) => ({ reviewsDue: t.reviewsDue + r.reports, done: t.done + r.done, pending: t.pending + r.pending }), { reviewsDue: 0, done: 0, pending: 0 });
+      const table = listTable(`Reviews by manager · ${cycle.name}`, rows, [['Manager', (r) => r.name], ['Reports', (r) => r.reports], ['Sent', (r) => r.done], ['Pending', (r) => r.pending], ['Pending for', (r) => r.pendingFor.map((p) => p.name).join(', ')]], viewLink('Performance Reviews', 'feedback'));
       return {
+        ...(table ? { tables: [table] } : {}),
         data: {
+          ...(table ? { shownToHr: `HR sees all ${rows.length} managers in the table under your answer: give the totals and anything notable, do not list the managers.` } : {}),
           cycle: { period: cycle.period, name: cycle.name, start: cycle.start, lastDay: cycle.lastDay, daysLeft: cycle.isLive ? cycle.daysLeft : 0, isLive: cycle.isLive },
           totals: { managers: rows.length, managersWithPending: rows.filter((r) => r.pending > 0).length, ...totals },
           managers: rows.slice(0, 40).map((r) => ({ ...r, pendingFor: r.pendingFor.slice(0, 8).map((p) => p.name), morePending: Math.max(0, r.pendingFor.length - 8) })),
@@ -134,7 +137,9 @@ defineTools(
       const last = withData.at(-1), prev = withData.at(-2), first = withData[0];
       const texts = points.filter((p) => p.text?.trim()).sort((a, b) => b.period.localeCompare(a.period)).slice(0, 40)
         .map((p) => ({ period: p.period, employee: p.employee, manager: p.manager, score: p.score, text: p.text.trim().slice(0, 300) }));
+      const table = withData.length ? listTable(`${i.parameter ? str(i.parameter) : 'Overall score'} by cycle`, byPeriod, [['Cycle', (b) => b.name], ['Reviews', (b) => b.reviews], ['Average (0–5)', (b) => b.average ?? '—']], viewLink('Performance Reviews', 'feedback')) : undefined;
       return {
+        ...(table ? { tables: [table] } : {}),
         data: {
           parameter: i.parameter ? str(i.parameter) : 'Overall score',
           scope: uid ? byId.get(uid)?.name ?? uid : dep ? `${str(i.department)} department` : mgr ? `${str(i.manager)}'s team` : 'whole company',

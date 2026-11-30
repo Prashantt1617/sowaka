@@ -91,7 +91,7 @@ defineTools({
     const total = claims.reduce((s, c) => s + c.amount, 0);
     if (!claims.length) return { data: { claims: 0, filter: describe(f), note: 'No claims match these filters, so there is nothing to zip.' }, links: [{ label: 'Open reimbursements', view: 'reimbursements' }] };
     if (!withBill.length) return { data: { claims: claims.length, totalAmount: total, bills: 0, filter: describe(f), note: 'None of these claims has a bill attached.' }, links: [{ label: 'Open reimbursements', view: 'reimbursements' }] };
-    if (withBill.length > MAX_BILLS) return { data: { claims: claims.length, bills: withBill.length, filter: describe(f), note: `That is ${withBill.length} bills; one zip holds up to ${MAX_BILLS}. Ask for a narrower set (a month, a status or a department).` } };
+    if (withBill.length > MAX_BILLS) return { data: { claims: claims.length, bills: withBill.length, filter: describe(f), note: `That is ${withBill.length} bills; one zip holds up to ${MAX_BILLS}. Ask for a narrower set (a month, a status or a department).` } , links: [{ label: 'Open reimbursements', view: 'reimbursements' }] };
     if (!hasReceiptStorage()) throw new Error('Bill storage is not set up on this server');
 
     const ids = [...new Set(claims.map((c) => c.userId))];
@@ -128,7 +128,7 @@ defineTools({
           fileOf.set(c.id, await zip.add(name, buf));
         }
       }
-      if (tooBig) { zip.abort(); return { data: { claims: claims.length, bills: withBill.length, filter: describe(f), note: 'These bills come to more than 350 MB, too large for one zip. Ask for a narrower set (a month, a status or a department).' } }; }
+      if (tooBig) { zip.abort(); return { data: { claims: claims.length, bills: withBill.length, filter: describe(f), note: 'These bills come to more than 350 MB, too large for one zip. Ask for a narrower set (a month, a status or a department).' }, links: [{ label: 'Open reimbursements', view: 'reimbursements' }] }; }
       const header = ['Employee', 'Employee ID', 'Department', 'Type', 'Expense date', 'Amount (Rs)', 'Status', 'Filed on', 'Bill file'];
       const lines = claims.map((c) => [c.employee.name, codes.get(c.userId) ?? '', c.employee.department ?? '', title(c.category), c.expenseDate, c.amount, c.status, c.createdAt.slice(0, 10), fileOf.get(c.id) ?? (c.hasReceipt ? 'could not be fetched' : 'no bill')].map(csvCell).join(','));
       await zip.add('claims.csv', Buffer.from(`﻿${[header.join(','), ...lines].join('\r\n')}\r\n`, 'utf8'));

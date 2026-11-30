@@ -5,7 +5,7 @@
 // "not set".
 import { shiftTemplates, users } from '../../config/db';
 import { User } from '../../models/user.model';
-import { defineTools, num, str, SuwiContext, teamScoped, viewLink } from '../tools';
+import { defineTools, dmy, listTable, num, str, SuwiContext, teamScoped, viewLink } from '../tools';
 import { subtreeOf } from '../../services/manager-scope';
 import { peopleWith } from '../toolCache';
 
@@ -153,7 +153,8 @@ defineTools(
       const tables = byJoining || shown.length > 8 ? [{
         title: `${byJoining ? `Joined ${typeof i.joinedAfter === 'string' ? `from ${i.joinedAfter}` : ''}${typeof i.joinedBefore === 'string' ? ` to ${i.joinedBefore}` : typeof i.joinedAfter === 'string' ? ` to ${ctx.today}` : ''}`.replace(/\s+/g, ' ').trim() : lead ? `${lead.name}'s team` : 'People'} (${rows.length})`,
         columns: ['Who', 'Joined', 'Designation', 'Department'],
-        rows: shown.map((p) => [p.name, isoDay(p.joiningDate) ?? '—', p.designation || '—', p.department || '—']),
+        rows: shown.map((p) => [p.name, dmy(isoDay(p.joiningDate)) || '—', p.designation || '—', p.department || '—']),
+        report: lead ? { label: `${lead.name.split(' ')[0]}'s org chart`, userId: lead.userId, tab: 'orgchart' } : { ...employeesLink(str(i.text), dep ? rows.map((p) => p.department) : []), label: 'Employees' },
       }] : undefined;
       return {
         ...(tables && shown.length ? { tables } : {}),
@@ -217,7 +218,17 @@ defineTools(
         return Object.fromEntries(Object.entries(m).sort((a, b) => b[1] - a[1]));
       };
       const by = str(i.by);
+      // The split asked for (department by default) as a table, from the counts above.
+      const splitBy = (by || 'department') as 'department' | 'location' | 'designation' | 'employeeType' | 'manager';
+      const SPLIT: Record<typeof splitBy, [string, (p: Person) => string | undefined]> = {
+        department: ['Department', (p) => p.department], location: ['Location', (p) => p.location ?? p.branch], designation: ['Designation', (p) => p.designation],
+        employeeType: ['Type', (p) => p.employeeType], manager: ['Manager', (p) => byId.get(p.managerUserId ?? '')?.name],
+      };
+      const [splitName, splitKey] = SPLIT[splitBy] ?? SPLIT.department;
+      const split = listTable(`Headcount by ${splitName.toLowerCase()}${lead ? ` under ${lead.name}` : ''} (${pool.length})`, Object.entries(count(splitKey)), [[splitName, ([k]) => k], ['People', ([, n]) => n]],
+        lead ? { label: `${lead.name.split(' ')[0]}'s org chart`, userId: lead.userId, tab: 'orgchart' } : viewLink('Employees', 'employees'));
       return {
+        ...(split ? { tables: [split] } : {}),
         data: {
           total: pool.length,
           byStatus: count((p) => p.lifecycleStatus ?? 'active'),

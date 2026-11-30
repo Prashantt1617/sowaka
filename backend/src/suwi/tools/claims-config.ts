@@ -5,7 +5,7 @@
 // that service; the card offers switching it off instead (prepare_claim_type).
 import { createReimbursementType, deleteReimbursementType, listReimbursementTypes } from '../../services/reimbursement-type.service';
 import { listAllReimbursementsForAdmin } from '../../services/reimbursement.service';
-import { defineTools, num, rupees, str } from '../tools';
+import { defineTools, num, rupees, str, viewLink } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -50,6 +50,7 @@ defineTools(
           note: all.length > rows.length ? `The table shows the first ${rows.length}; ask with a narrower filter or a bigger limit for the rest.` : undefined,
         },
         tables: rows.length ? [{
+          report: viewLink('Reimbursements', 'reimbursements', { status: status ? title(status) : 'all', q: uid ? rows[0].employee.name : undefined }),
           title: 'Claims',
           columns: ['Person', 'Department', 'Type', 'Amount', 'Expense date', 'Filed', 'Status', 'Decided', 'HR note'],
           rows: rows.map((c) => [c.employee.name, c.employee.department, title(c.category), inr(c.amount), c.expenseDate, c.createdAt.slice(0, 10), title(c.status), c.decidedAt?.slice(0, 10) ?? '', c.managerNote ?? '']),

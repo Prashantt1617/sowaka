@@ -75,7 +75,7 @@ defineTools(
       const view = list.map((r) => ({ name: r.name, userId: r.userId, access: describe({ access: true, admin: r.admin, tabs: r.tabs, supportRole: r.supportRole ?? null }), supportRole: r.supportRole ?? null }));
       return {
         data: { total: view.length, people: view.slice(0, 40), note: view.length > 8 ? 'HR sees everyone in the table: do not list them.' : undefined },
-        tables: view.length > 8 ? [{ title: `Dashboard access (${view.length})`, columns: ['Who', 'Access'], rows: view.map((v) => [v.name, v.access]) }] : undefined,
+        tables: view.length > 8 ? [{ title: `Dashboard access (${view.length})`, columns: ['Who', 'Access'], rows: view.map((v) => [v.name, v.access]), report: { label: 'Accesses', view: 'usersroles' } }] : undefined,
         links: [{ label: 'Open Accesses', view: 'usersroles' }],
       };
     },

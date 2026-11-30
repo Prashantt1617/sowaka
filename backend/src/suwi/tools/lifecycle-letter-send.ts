@@ -10,7 +10,7 @@ import { defineTools, str } from '../tools';
 import { hrActorOf, lifecycleOff, openJoiners } from './lifecycle-common';
 import { findPerson, norm } from './people';
 
-const DOCS_LINK = { label: 'Open Documents', view: 'lifecycledocuments' };
+const DOCS_LINK = { label: 'Open Documents', view: 'lifecycle_documents' };
 const KIND_LABEL: Record<string, string> = { appointment: 'appointment letter', nda: 'NDA', confirmation: 'confirmation letter', extension: 'probation extension letter', relieving: 'relieving letter' };
 const PAY_LETTERS = new Set(['offer', 'appointment']);
 

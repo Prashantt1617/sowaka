@@ -35,7 +35,7 @@ defineTools(
       const all = await listOffices(ctx.org);
       return {
         data: { count: all.length, offices: all.map((o) => ({ ...officeView(o), on: o.active !== false })) },
-        tables: all.length ? [{ title: 'Offices', columns: ['Office', 'City', 'Radius (m)', 'On'], rows: all.map((o) => [o.name, o.city ?? '—', o.radiusMeters, o.active === false ? 'no' : 'yes']) }] : undefined,
+        tables: all.length ? [{ title: 'Offices', columns: ['Office', 'City', 'Radius (m)', 'On'], rows: all.map((o) => [o.name, o.city ?? '—', o.radiusMeters, o.active === false ? 'no' : 'yes']), report: { label: 'Offices', view: 'offices' } }] : undefined,
         links: [{ label: 'Open offices', view: 'offices' }],
       };
     },

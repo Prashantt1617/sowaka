@@ -11,8 +11,11 @@ import { updateConnectPost } from '../../services/connect.service';
 import { contestDetail, listContests } from '../../services/engagement-contests.service';
 import { gameDetail, gamesOverview } from '../../services/engagement-games.service';
 import { usageSummary, usageTrend } from '../../services/engagement-usage.service';
-import { defineTools, num, str } from '../tools';
+import { defineTools, dmy, listTable, num, str, viewLink } from '../tools';
 import { defineExecutor, propose } from '../proposals';
+
+const USAGE = viewLink('App usage', 'appusage');
+const GAMES = viewLink('Games', 'games');
 import { MIN_GROUP } from './connect';
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -68,8 +71,8 @@ defineTools(
       const quiet = people.filter((p) => p.loggedIn && !p.opened);
       const list = i.listPeople !== false;
       const tables = list ? [
-        ...(never.length ? [{ title: 'Never signed in', columns: ['Name', 'Department', 'Office'], rows: never.slice(0, 200).map((p) => [p.name, p.dept, p.loc]) }] : []),
-        ...(quiet.length ? [{ title: 'Signed in before, not opened in this range', columns: ['Name', 'Department', 'Office', 'Last opened'], rows: quiet.slice(0, 200).map((p) => [p.name, p.dept, p.loc, p.lastOpen ?? 'not since tracking began']) }] : []),
+        ...(never.length ? [{ title: 'Never signed in', columns: ['Name', 'Department', 'Office'], rows: never.slice(0, 200).map((p) => [p.name, p.dept, p.loc]), report: USAGE }] : []),
+        ...(quiet.length ? [{ title: 'Signed in before, not opened in this range', columns: ['Name', 'Department', 'Office', 'Last opened'], rows: quiet.slice(0, 200).map((p) => [p.name, p.dept, p.loc, p.lastOpen ?? 'not since tracking began']), report: USAGE }] : []),
       ] : [];
       return {
         data: {
@@ -103,7 +106,9 @@ defineTools(
         if (!hit) throw new Error(`No contest matches "${want}". Recent ones: ${all.contests.slice(0, 6).map((c) => `${c.name}: ${c.title || c.task || c.question}`).join('; ') || 'none'}.`);
         const d = await contestDetail(ctx.org, hit.id);
         if (!d) throw new Error('That contest is gone');
+        const ranked = listTable(`${d.contest.title || d.contest.name}: entries`, d.entries, [['Place', (e) => d.entries.indexOf(e) + 1], ['By', (e) => e.by.name], ['Entry', (e) => e.text || (e.photoUrl ? 'Photo' : '')], ['Votes', (e) => e.votes], ['Points', (e) => e.points]], viewLink('Contests', 'contests'));
         return {
+          ...(ranked ? { tables: [ranked] } : {}),
           data: {
             contest: { id: d.contest.id, name: d.contest.name, title: d.contest.title || d.contest.task || d.contest.question, status: d.contest.status, closesAt: d.contest.closesAt, audienceSize: d.contest.audienceSize, entries: d.contest.entries, votes: d.contest.votes, participants: d.contest.participants, leader: d.contest.leader, pointsPerVote: d.contest.pointsPerVote },
             // Names and counts only: no photo links (signed URLs) reach the model.
@@ -117,7 +122,9 @@ defineTools(
       }
       const status = i.status === 'live' || i.status === 'closed' ? i.status : 'any';
       const rows = all.contests.filter((c) => status === 'any' || c.status === status).slice(0, num(i.limit, 20, 1, 100));
+      const table = listTable('Contests', rows, [['Contest', (c) => c.title || c.task || c.question || c.name], ['Status', (c) => c.status], ['Closes', (c) => dmy(c.closesAt)], ['Entries', (c) => c.entries], ['Votes', (c) => c.votes], ['Leader', (c) => c.leader]], viewLink('Contests', 'contests'));
       return {
+        ...(table ? { tables: [table] } : {}),
         data: {
           contests: rows.map((c) => ({ id: c.id, name: c.name, title: c.title || c.task || c.question, status: c.status, closesAt: c.closesAt, publishedAt: c.publishedAt, entries: c.entries, votes: c.votes, participants: c.participants, leader: c.leader, pinned: c.pinned || undefined })),
           last30Days: all.last30,
@@ -140,7 +147,9 @@ defineTools(
         const g = o.games.find((x) => x.key === want || x.name.toLowerCase() === want) ?? o.games.find((x) => x.name.toLowerCase().includes(want) || want.includes(x.name.toLowerCase()));
         if (!g) throw new Error(`No game called "${want}" on the company's app. Games: ${o.games.map((x) => x.name).join(', ') || 'none'}.`);
         const d = await gameDetail(ctx.org, g.key);
+        const board = listTable(`${g.name}: board`, d.board.rows.slice(0, 200), [['Rank', (r) => r.rank], ['Name', (r) => r.name], ['Department', (r) => r.department], [d.board.label || 'Best', (r) => r.best ?? r.points], ['Plays', (r) => r.plays], ['Last played', (r) => dmy(r.lastAt)]], GAMES);
         return {
+          ...(board ? { tables: [board] } : {}),
           data: {
             game: { key: g.key, name: g.name, kind: g.kind, tagline: g.tagline },
             board: { by: d.board.by, label: d.board.label, higherIsBetter: d.board.higherIsBetter, top: d.board.rows.slice(0, 15).map((r) => ({ rank: r.rank, name: r.name, department: r.department, best: r.best, points: r.points, plays: r.plays, lastAt: r.lastAt?.slice(0, 10) })), players: d.board.rows.length },
@@ -162,7 +171,10 @@ defineTools(
       const top = [...o.board].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([w, n]) => ({ name: o.people[w]?.name, department: o.people[w]?.department, points: n }));
       return {
         data: { recentDays: days, games: per, peopleAtCompany: active.length, neverPlayedAny: never.length, topByGamePoints: top, note: 'Points are engagement points that games paid; a ranking is for HR to read, not to post.' },
-        tables: never.length ? [{ title: 'Never played a game', columns: ['Name', 'Department', 'Office'], rows: never.slice(0, 200).map((p) => [p.name, p.department, p.location]) }] : undefined,
+        tables: [
+          listTable(`Games · last ${days} days`, per, [['Game', (g) => g.name], ['Kind', (g) => g.kind], [`Players (${days} d)`, (g) => g.playersRecent], [`Plays (${days} d)`, (g) => g.playsRecent], ['Players ever', (g) => g.playersEver], ['Tournaments', (g) => g.tournaments]], GAMES),
+          ...(never.length ? [{ title: 'Never played a game', columns: ['Name', 'Department', 'Office'], rows: never.slice(0, 200).map((p) => [p.name, p.department, p.location]), report: GAMES }] : []),
+        ].filter((t) => t !== undefined),
         links: [{ label: 'Open games', view: 'games' }],
       };
     },

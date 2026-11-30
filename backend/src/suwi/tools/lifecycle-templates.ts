@@ -5,7 +5,7 @@
 import type { DueRule, LifecycleKind, LifecyclePhase, OwnerRole, TemplateTask } from '../../models/lifecycle.model';
 import { getTemplate, listTemplates, updateTemplate } from '../../services/lifecycle/templates';
 import { defineExecutor, propose } from '../proposals';
-import { defineTools, num, str, SuwiContext } from '../tools';
+import { defineTools, listTable, num, str, SuwiContext } from '../tools';
 import { lifecycleOff } from './lifecycle-common';
 import { norm } from './people';
 
@@ -76,12 +76,15 @@ defineTools({
     if (off) return off;
     const all = await listTemplates(ctx.org);
     const list = all.map((t) => ({ name: t.name, kind: t.kind, default: t.isDefault, active: t.active, joinersUsing: t.journeysUsing }));
-    if (!str(i.kind) && !str(i.template)) return { data: { templates: list }, links: [TEMPLATES_LINK] };
+    if (!str(i.kind) && !str(i.template)) {
+      const table = listTable('Lifecycle templates', list, [['Template', (t) => t.name], ['Kind', (t) => t.kind], ['Default', (t) => t.default], ['Active', (t) => t.active], ['Journeys using it', (t) => t.joinersUsing]], TEMPLATES_LINK);
+      return { data: { templates: list }, ...(table ? { tables: [table] } : {}), links: [TEMPLATES_LINK] };
+    }
     const t = await pickTemplate(ctx, i);
     const steps = [...t.tasks].sort((a, b) => PHASES[t.kind].indexOf(a.phase) - PHASES[t.kind].indexOf(b.phase) || a.order - b.order).map(stepView);
     return {
       data: { template: { name: t.name, kind: t.kind, default: t.isDefault, designEditor: t.design }, steps, otherTemplates: list.filter((x) => x.name !== t.name) },
-      tables: [{ title: `${t.name} (${t.kind})`, columns: ['Step', 'Phase', 'Owner', 'Due', 'Notes'], rows: steps.map((s) => [s.title, s.phase, s.owner, s.due, [s.mustDo && 'must-do', s.builtIn && 'built-in', s.off && 'off'].filter(Boolean).join(', ') || '—']) }],
+      tables: [{ title: `${t.name} (${t.kind})`, columns: ['Step', 'Phase', 'Owner', 'Due', 'Notes'], rows: steps.map((s) => [s.title, s.phase, s.owner, s.due, [s.mustDo && 'must-do', s.builtIn && 'built-in', s.off && 'off'].filter(Boolean).join(', ') || '—']), report: TEMPLATES_LINK }],
       links: [TEMPLATES_LINK],
     };
   },

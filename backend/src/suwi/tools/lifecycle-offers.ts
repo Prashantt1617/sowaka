@@ -70,6 +70,7 @@ defineTools({
         rows: rows.slice(0, 200).map((r) => tab === 'pre_boarding'
           ? [r.name, r.role ?? '—', r.stage, dayText(r.joining), String(r.offerSent ?? '—'), dayText(r.replyBy as string | null), r.waitingOn[0] ?? '—']
           : [r.name, r.role ?? '—', r.stage, r.dayLabel, r.waitingOn[0] ?? '—']),
+        report: ONBOARDING_LINK,
       }] : undefined,
       links: [ONBOARDING_LINK],
     };
