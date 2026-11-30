@@ -37,7 +37,7 @@ export async function remember(org: string, userId: string, prev: ChatMemory | n
 export function describeMemory(mem: ChatMemory | null): string {
   if (!mem) return '';
   const lines: string[] = [];
-  if (mem.lookups.length) lines.push(`Last lookups in this chat (reuse them for follow-ups, changing only what the new question changes):\n${mem.lookups.map((l) => `- ${l.tool} ${JSON.stringify(l.args)}`).join('\n')}`);
+  if (mem.lookups.length) lines.push(`Last lookups in this chat. Reuse one only for a short follow-up that leans on it ("and tomorrow?", "only Design", "what about hers"), changing only what it changes. A full question that names its own subject ("who's off tomorrow?", "who is late today") starts fresh: no manager, department or person filter from earlier unless the new question says it (30 Nov 2026: "who's off tomorrow?" kept an earlier "under Neel"):\n${mem.lookups.map((l) => `- ${l.tool} ${JSON.stringify(l.args)}`).join('\n')}`);
   if (mem.people.length) lines.push(`People talked about, most recent first ("he", "she", "them", "hers" mean these): ${mem.people.map((p) => `${p.name} (userId ${p.userId})`).join(', ')}`);
   return lines.join('\n');
 }
