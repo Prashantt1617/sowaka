@@ -659,9 +659,9 @@ function ExportChoice({ period, onPick, onClose }: { period: string; onPick: (c:
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   const opts: { c: StatutoryExport; title: string; sub: string }[] = [
-    { c: 'pf', title: 'PF', sub: 'UAN, PF wage, employee and employer EPF, EPS, EDLI, admin charges' },
-    { c: 'tds', title: 'TDS', sub: 'PAN, gross, taxable pay, tax, surcharge, cess, total TDS' },
-    { c: 'both', title: 'Both', sub: 'One file with a PF sheet and a TDS sheet' },
+    { c: 'pf', title: 'PF', sub: 'People with PF · every register column except TDS, plus UAN' },
+    { c: 'tds', title: 'TDS', sub: 'People with TDS · every register column except PF, plus PAN' },
+    { c: 'both', title: 'Both', sub: 'Everyone · every column, plus UAN and PAN' },
   ];
   return (
     <div role="dialog" aria-modal="true" aria-label="Export" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(20,20,30,.35)', display: 'grid', placeItems: 'center', padding: 16 }}>
