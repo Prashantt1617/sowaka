@@ -118,7 +118,8 @@ export async function companySetting(ctx: SuwiContext, key: string): Promise<Set
           links: [statLink()],
         };
       }
-      return { setting: { byState: o.lwf.map((r) => ({ state: r.state, on: r.enabled, cycle: r.rule?.cycle ?? 'none', months: r.rule?.deductionMonths, employee: r.rule?.employee, employer: r.rule?.employer })) }, links: [statLink()] };
+      // Plain words for each state (1 Dec 2026: "set to no cycle in Uttar Pradesh" read as jargon).
+      return { setting: { byState: o.lwf.map((r) => (r.enabled && r.rule?.cycle ? { state: r.state, deducted: r.rule.cycle, months: r.rule.deductionMonths, employee: r.rule.employee, employer: r.rule.employer } : { state: r.state, deducted: 'not deducted here (not set up for this state)' })) }, links: [statLink()] };
     }
     case 'tds': {
       const fy = fyOfPeriod(period);
@@ -223,6 +224,8 @@ defineTools({
         found: true, term: term.title, explanation: hidden ? form16HiddenText(term.explain) : term.explain, inSowaka: hidden ? form16HiddenText(term.inSowaka) : term.inSowaka,
         ...(term.example ? { example: term.example, exampleNote: 'Made-up numbers to show the arithmetic; the company\'s own figures are under thisCompany. Never quote a rate or limit that is not in thisCompany.' } : {}),
         thisCompany: setting,
+        // 1 Dec 2026: "what is LWF?" also got the company's state-by-state setup. Only what was asked.
+        answerScope: 'A "what is X" question gets the meaning only, in one or two lines. Add this company\'s setting only when they ask about the company, a rate or amount, a state, or who it applies to.',
       },
       links,
     };
