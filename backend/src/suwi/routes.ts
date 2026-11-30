@@ -22,7 +22,7 @@ export const suwiRouter = Router();
 // Managers (team scope) may ask and answer their own cards (25 Nov 2026, HR: "enable Suwi for the managers'
 // dashboard"); their tools see their own team only (tools.ts TEAM_TOOLS). Settings, activity, timings and insights
 // stay HR's.
-const MANAGER_SUWI = /^\/(ask(\/[^/]+)?|actions\/[^/]+\/(confirm|cancel|undo))\/?$/;
+const MANAGER_SUWI = /^\/(ask(\/[^/]+)?|feedback|actions\/[^/]+\/(confirm|cancel|undo))\/?$/;
 suwiRouter.use(requireAuth, requireDashboardAccess, (req, res, next) => (MANAGER_SUWI.test(req.path) ? next() : refuseTeamScope(req, res, next)));
 
 const me = (req: Request) => req.auth!.user!;
@@ -127,6 +127,28 @@ suwiRouter.get('/timings', async (req, res, next) => {
         };
       }),
     });
+  } catch (e) { fail(res, e, next); }
+});
+
+/**
+ * 👍 / 👎 on one answer (the learning loop, "Suwi Upgrade Plan" 30 Nov 2026): saved on the answer's own
+ * activity row, by the person who asked only. A 👎 may say why: wrong, incomplete, too long, couldn't do it.
+ */
+const FEEDBACK_REASONS = new Set(['wrong', 'incomplete', 'too_long', 'cant_do', 'other']);
+suwiRouter.post('/feedback', async (req, res, next) => {
+  try {
+    const u = me(req);
+    const id = String(req.body?.id ?? '');
+    const vote = req.body?.vote === 'up' ? 'up' : req.body?.vote === 'down' ? 'down' : null;
+    if (!ObjectId.isValid(id) || !vote) { res.status(400).json({ success: false, message: 'Say which answer, and up or down' }); return; }
+    const reason = typeof req.body?.reason === 'string' && FEEDBACK_REASONS.has(req.body.reason) ? req.body.reason : undefined;
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
+    const r = await auditCol().updateOne(
+      { _id: new ObjectId(id), org: u.org, userId: u.userId, kind: 'question' } as never,
+      { $set: { feedback: { vote, ...(reason ? { reason } : {}), ...(note ? { note } : {}), at: new Date() } } } as never,
+    );
+    if (!r.matchedCount) { res.status(404).json({ success: false, message: 'That answer is no longer here' }); return; }
+    res.json({ success: true });
   } catch (e) { fail(res, e, next); }
 });
 

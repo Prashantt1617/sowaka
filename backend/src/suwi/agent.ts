@@ -17,6 +17,9 @@ import { User } from '../models/user.model';
 import './registry';
 import { describeSheet, lastSheet, parseSheet, rememberSheet } from './sheet';
 import { reviewChat } from './reviewChat';
+import { ObjectId } from 'mongodb';
+import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, streamable, voiceOn, VOICE_RULES } from './voice';
+import { describeMemory, peopleIn, recall, remember } from './memory';
 
 /** The full loop (changes, files, sheets) gets this many model rounds; everything else takes at most two steps (orchestrator.ts). */
 const MAX_ROUNDS = 5;
@@ -32,6 +35,10 @@ export interface SuwiAnswer {
   tables?: SuwiTable[];
   /** How it was answered: from the kept data with no model, the model, a kept answer to the same question, the planner (its checks + one short write), or an answer prepared ahead. */
   path?: SuwiPath;
+  /** Questions the panel offers as buttons next (the new voice, voice.ts). */
+  followUps?: string[];
+  /** This answer's row in Suwi's activity, for 👍 / 👎 (POST /suwi/feedback). */
+  id?: string;
 }
 
 export type SuwiPath = 'instant' | 'model' | 'cache' | 'planner' | 'prepared' | 'router';
@@ -49,7 +56,7 @@ const LIVE_ANSWER_TTL_S = 60;
  */
 const AREA_WORDS: [SuwiArea, RegExp][] = [
   ['payroll', /\bpay(roll|slip|run)?s?\b|salar|\bctc\b|\btax|\btds\b|\bpf\b|\besi\b|bonus|deduct|form ?16|gross|net pay|arrear|gratuity|settlement/],
-  ['claims', /claim|reimburs|\bbills?\b|expense|receipt/],
+  ['claims', /claim|reimburs|\bbills?\b|expense|receipt|\bzip\b/],
   ['performance', /\bkpi|review|apprais|performanc|rating|goal|feedback/],
   ['connect', /\bposts?\b|\bpoll|connect|engag|\bfeed\b|survey|relay|\bgames?\b|recogni|kudos|contest|tournament|report(ed)? content/],
   ['people', /\bpeople\b|employee|headcount|designation|department|profile|joined|joining|birthday|missing|document|reports? to|\bteam\b|\bwho is\b/],
@@ -98,7 +105,7 @@ function istToday(): string {
   return new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
 }
 
-function instructions(ctx: SuwiContext, companyName: string, page: string, budget: { spentUsd: number; monthlyUsd: number }): string {
+function instructions(ctx: SuwiContext, companyName: string, page: string, budget: { spentUsd: number; monthlyUsd: number }, voice = false): string {
   const levels = SUWI_AREAS.map((a) => `- ${a.label} (${a.covers}): ${LEVEL_LABEL[ctx.levels[a.key]]}`).join('\n');
   // The fixed part first and identical for everyone, so the provider's prompt cache hits; what changes per question goes last.
   return `You are Suwi, the HR assistant inside Sowaka's HR dashboard. You help HR and managers understand and act on their people data.
@@ -130,7 +137,7 @@ ${levels}
 - Call a prepare_ tool once per change, with your best reading of the request. Never prepare alternatives; if the request could mean something else, prepare your best reading and mention the other reading in your answer.
 
 If asked what you can do, describe your areas briefly with two or three example questions.
-
+${voice ? `\n${VOICE_RULES}\n${NEXT_RULE}\n` : ''}
 This question:
 - Company: ${companyName}
 - Today: ${ctx.today} (India time)
@@ -210,6 +217,7 @@ async function askOnward(
   // version changes with every write Suwi reads from, so a change always misses. Never for a file or a
   // follow-up (the history changes what the question means), and only while Suwi is on.
   const history = Array.isArray(input.history) ? input.history : [];
+  const askId = new ObjectId();
   const cacheable = !attachment && history.length === 0;
   const version = cacheable ? await suwiVersion(user.org!) : null;
   const today = istToday();
@@ -220,20 +228,20 @@ async function askOnward(
     if (kept && (await settingsFor(user.org!)).enabled) {
       // Made ahead by the warm-up (prepared.ts) or kept from an earlier ask: either way no model call now.
       const path: SuwiPath = kept.prepared ? 'prepared' : 'cache';
-      await auditCol().insertOne({ org: user.org!, userId: user.userId, kind: 'question', at: new Date(), page, question, answer: kept.text.slice(0, 50_000), status: 'answered', tools: [], model: SUWI_MODEL, costUsd: 0, timing: { path, totalMs: Date.now() - started } } as never).catch(() => undefined);
+      await auditCol().insertOne({ _id: askId, org: user.org!, userId: user.userId, kind: 'question', at: new Date(), page, question, answer: kept.text.slice(0, 50_000), status: 'answered', tools: [], model: SUWI_MODEL, costUsd: 0, timing: { path, totalMs: Date.now() - started } } as never).catch(() => undefined);
       const { prepared: _p, ...answerOnly } = kept;
-      return { ...answerOnly, path, proposals: [] };
+      return { ...answerOnly, path, proposals: [], id: askId.toHexString() };
     }
   }
   // Every question is kept, with what Suwi answered and whether it worked; a failure too.
   try {
-    const { answer: done, live } = await answer(user, question, page, attachment, input, started, onProgress, onPartial, Boolean(opts.prepare));
-    if (cacheKey && !done.proposals.length) await keptSet(cacheKey, opts.prepare ? { ...done, prepared: true } : done, live ? LIVE_ANSWER_TTL_S : ANSWER_TTL_S);
-    return done;
+    const { answer: done, live } = await answer(user, question, page, attachment, input, started, onProgress, onPartial, Boolean(opts.prepare), askId);
+    if (cacheKey && !done.proposals.length) { const { id: _id, ...keep } = done; await keptSet(cacheKey, opts.prepare ? { ...keep, prepared: true } : keep, live ? LIVE_ANSWER_TTL_S : ANSWER_TTL_S); }
+    return opts.prepare ? done : { ...done, id: askId.toHexString() };
   } catch (e) {
     if (opts.prepare) throw e;
     await auditCol().insertOne({
-      org: user.org!, userId: user.userId, kind: 'question', at: new Date(), page, question, status: 'failed',
+      _id: askId, org: user.org!, userId: user.userId, kind: 'question', at: new Date(), page, question, status: 'failed',
       error: (e as Error).message?.slice(0, 1000) || 'Something went wrong',
       ...(attachment ? { attachment: { name: attachment.name, kind: attachment.image ? 'image' : 'spreadsheet' } } : {}),
     }).catch(() => undefined);
@@ -248,17 +256,21 @@ async function answer(
   onProgress?: (checking: string) => void,
   onPartial?: (textSoFar: string) => void,
   prepare = false,
+  askId: ObjectId = new ObjectId(),
 ): Promise<{ answer: SuwiAnswer; live: boolean }> {
   // An answer made ahead (prepared.ts) isn't a question anyone asked: only its cost is recorded, as 'prepared'.
   const record = (row: Record<string, unknown>) => (prepare
     ? (Number(row.costUsd) > 0 ? auditCol().insertOne({ org: user.org!, userId: user.userId, kind: 'prepared', at: new Date(), page: 'prepared', question: `Prepared: ${question}`, model: row.model, costUsd: row.costUsd } as never) : Promise.resolve())
-    : auditCol().insertOne(row as never));
+    : auditCol().insertOne({ ...row, _id: askId } as never));
   const settings = await settingsFor(user.org!);
   if (!settings.enabled) throw new SuwiLlmError(403, 'Suwi is turned off for this company. An admin can turn it on in Settings → Suwi.');
   const spent = await spentThisMonthUsd(user.org!);
   if (spent >= settings.monthlyBudgetUsd) throw new SuwiLlmError(429, `Suwi has used this month's budget ($${settings.monthlyBudgetUsd}). An admin can raise it in Settings → Suwi.`);
 
   const ctx = contextFor(user, settings.levels, istToday());
+  const voice = voiceOn(ctx.org);
+  const newChat = !(Array.isArray(input.history) && input.history.length > 0);
+  const mem = voice ? await recall(ctx.org, ctx.userId, newChat) : null;
   // A sheet that names people is read here, so Bulk assign uses its rows exactly; it stays for follow-ups.
   const parsedSheet = attachment?.table ? parseSheet(attachment.name, attachment.table) : null;
   if (parsedSheet) rememberSheet(ctx.userId, parsedSheet);
@@ -273,7 +285,7 @@ async function answer(
         org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: quick.text, status: 'answered',
         tools: quick.checked.map((label) => ({ name: `instant:${quick.kind}`, label, ms: timing.totalMs, ok: true })), model: 'none', costUsd: 0, timing,
       } as never);
-      return { answer: { text: quick.text, checked: quick.checked, links: quick.links.slice(0, 6), proposals: [], costUsd: 0, tables: quick.tables, path: 'instant' }, live: quick.live };
+      return { answer: { text: quick.text, checked: quick.checked, links: quick.links.slice(0, 6), proposals: [], costUsd: 0, tables: quick.tables, path: 'instant', ...(voice ? { followUps: FIXED_FOLLOW_UPS[quick.kind] ?? [] } : {}) }, live: quick.live };
     }
   }
   // Questions the planner knows (planner.ts): no "which tools?" round. "What needs my attention" is usually
@@ -296,7 +308,7 @@ async function answer(
         org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: done.text.slice(0, 50_000), status: 'answered',
         tools: prepared ? [] : done.tools, model: done.writer?.model ?? 'none', costUsd: prepared ? 0 : done.costUsd, timing,
       });
-      return { answer: { text: done.text, checked: done.checked, links: done.links, proposals: [], costUsd: prepared ? 0 : done.costUsd, ...(done.tables.length ? { tables: done.tables } : {}), path }, live: done.live };
+      return { answer: { text: voice ? finish(done.text).text : done.text, checked: done.checked, links: done.links, proposals: [], costUsd: prepared ? 0 : done.costUsd, ...(done.tables.length ? { tables: done.tables } : {}), path, ...(voice ? { followUps: FIXED_FOLLOW_UPS[plan.intent] ?? [] } : {}) }, live: done.live };
     }
   }
   const company = await companies().findOne({ id: ctx.org });
@@ -311,14 +323,15 @@ async function answer(
   // the lookups, they run side by side, one writer answers, streamed. A change goes on to the full loop below.
   const sheetWork = Boolean(ctx.sheet) || page.startsWith('bulk');
   if (!attachment && !sheetWork && process.env.SUWI_ROUTER !== '0' && !asksForChange(ctx, question)) {
-    const routed = await routeAndWrite(ctx, { question, page, companyName: company?.name ?? ctx.org, history, started, onProgress, onPartial }).catch(() => null);
+    const routed = await routeAndWrite(ctx, { question, page, companyName: company?.name ?? ctx.org, history, started, onProgress, onPartial, voice, memory: describeMemory(mem) }).catch(() => null);
     if (routed) {
+      if (voice && !prepare) await remember(ctx.org, ctx.userId, mem, routed.lookups, peopleIn(routed.text, routed.links));
       const timing: Timing = { path: 'router', totalMs: Date.now() - started, ...(routed.firstTextMs !== undefined ? { firstTextMs: routed.firstTextMs } : {}), rounds: routed.rounds, live: routed.live, writer: routed.writer, mode: routed.mode };
       await record({
         org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: routed.text.slice(0, 50_000), status: 'answered',
         tools: routed.tools, model: routed.writer, costUsd: routed.costUsd, tokens: routed.tokens, timing,
       });
-      return { answer: { text: routed.text, checked: routed.checked, links: routed.links, proposals: [], costUsd: routed.costUsd, ...(routed.tables.length ? { tables: routed.tables } : {}), path: 'router' }, live: routed.live };
+      return { answer: { text: routed.text, checked: routed.checked, links: routed.links, proposals: [], costUsd: routed.costUsd, ...(routed.tables.length ? { tables: routed.tables } : {}), path: 'router', ...(voice ? { followUps: routed.followUps } : {}) }, live: routed.live };
     }
   }
   // A stable order keeps the tool list identical between questions, so it caches; only the areas the
@@ -331,7 +344,8 @@ async function answer(
   const asked = attachment?.table
     ? `${question}\n\n[Attached spreadsheet "${attachment.name}", as CSV, one block per sheet]\n${tableShown}`
     : attachment?.image ? `${question}\n\n[Attached image "${attachment.name}"]` : question;
-  const messages: LlmMessage[] = [...history, { role: 'user', content: asked, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
+  const memNote = describeMemory(mem);
+  const messages: LlmMessage[] = [...history, { role: 'user', content: memNote ? `${asked}\n\n[${memNote}]` : asked, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
 
   const checked: string[] = [];
   const links: SuwiLink[] = [];
@@ -350,13 +364,14 @@ async function answer(
   let firstTextMs: number | undefined;
   const onText = (soFar: string) => {
     if (firstTextMs === undefined && soFar.trim()) firstTextMs = Date.now() - started;
-    onPartial?.(soFar);
+    onPartial?.(voice ? streamable(soFar) : soFar);
   };
+  const lookups: { tool: string; args: Record<string, unknown> }[] = [];
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const roundStarted = Date.now();
     // Once the lists are on screen as tables, the answer is a sentence or two: no room to write them out.
-    const reply = await callModel({ system: instructions(ctx, company?.name ?? ctx.org, page, { spentUsd: spent, monthlyUsd: settings.monthlyBudgetUsd }), tools: tools.map(asLlmTool), messages, onText, ...(tables.length ? { maxTokens: 400 } : {}) });
+    const reply = await callModel({ system: instructions(ctx, company?.name ?? ctx.org, page, { spentUsd: spent, monthlyUsd: settings.monthlyBudgetUsd }, voice), tools: tools.map(asLlmTool), messages, onText, ...(tables.length ? { maxTokens: 400 } : {}) });
     rounds.push({ ms: Date.now() - roundStarted, input: reply.usage.input_tokens ?? 0, output: reply.usage.output_tokens ?? 0, model: reply.model || SUWI_MODEL, step: 'model' });
     total += costUsd(reply.model || SUWI_MODEL, reply.usage);
     tokens.input += reply.usage.input_tokens ?? 0; tokens.output += reply.usage.output_tokens ?? 0;
@@ -376,6 +391,7 @@ async function answer(
       onProgress?.(label);
       try {
         const out = await t.run(ctx, c.input ?? {});
+        if (!t.acts) lookups.unshift({ tool: t.name, args: (c.input ?? {}) as Record<string, unknown> });
         toolLog.push({ name: t.name, label, ms: Date.now() - started, ok: true });
         if (!checked.includes(label)) checked.push(label);
         for (const l of out.links ?? []) if (!links.some((x) => x.label === l.label)) links.push(l);
@@ -396,6 +412,9 @@ async function answer(
     if (round === MAX_ROUNDS - 1) { incomplete = true; text = text || 'That needed more steps than I can take at once. Try a narrower question.'; }
   }
 
+  let followUps: string[] = [];
+  if (voice) ({ text, followUps } = finish(text));
+  if (voice && !prepare) await remember(ctx.org, ctx.userId, mem, lookups, peopleIn(text, links));
   // One card per change: if the model prepared the same change more than once, only the last one stays; the others are cancelled.
   const prepared = await Promise.all(proposalIds.map((id) => getProposal(ctx.userId, ctx.org, id)));
   const lastOf = new Map(prepared.map((p) => [`${p.kind}|${p.title}`, p.id]));
@@ -410,5 +429,5 @@ async function answer(
     tools: toolLog, model: SUWI_MODEL, costUsd: total, tokens,
     timing: { path: 'model', totalMs: Date.now() - started, ...(firstTextMs !== undefined ? { firstTextMs } : {}), rounds, live } satisfies Timing,
   });
-  return { answer: { text: text || "I couldn't find an answer to that.", checked, links: links.slice(0, 6), proposals, costUsd: total, ...(tables.length ? { tables } : {}), path: 'model' }, live };
+  return { answer: { text: text || "I couldn't find an answer to that.", checked, links: links.slice(0, 6), proposals, costUsd: total, ...(tables.length ? { tables } : {}), path: 'model', ...(voice ? { followUps } : {}) }, live };
 }

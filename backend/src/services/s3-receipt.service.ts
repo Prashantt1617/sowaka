@@ -1,6 +1,7 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -210,6 +211,53 @@ export async function deleteEmployeeDocument(objectKey: string) {
 }
 
 export async function deleteReimbursementReceipt(objectKey: string) {
+  validateConfiguration();
+  await getClient().send(new DeleteObjectCommand({ Bucket: env.s3.bucket, Key: objectKey }));
+}
+
+/**
+ * A file Suwi made for HR to download (the bills zip): uploaded from a file on
+ * disk under suwi-exports/<org>/, linked for an hour as an attachment, and
+ * removed by the caller after that.
+ */
+export async function uploadSuwiExport(org: string, fileName: string, path: string, size: number, contentType: string) {
+  validateConfiguration();
+  const { createReadStream } = await import('node:fs');
+  const objectKey = `suwi-exports/${org.replace(/[^\w-]/g, '_')}/${randomUUID()}/${fileName.replace(/[^\w.\- ]+/g, '_')}`;
+  await getClient().send(
+    new PutObjectCommand({
+      Bucket: env.s3.bucket,
+      Key: objectKey,
+      Body: createReadStream(path),
+      ContentType: contentType,
+      ContentLength: size,
+      ...s3EncryptionParams(),
+    }),
+  );
+  return objectKey;
+}
+
+export async function presignSuwiExport(objectKey: string, fileName: string, expiresIn = 3600) {
+  validateConfiguration();
+  const command = new GetObjectCommand({
+    Bucket: env.s3.bucket,
+    Key: objectKey,
+    ResponseContentDisposition: inlineDisposition(fileName).replace(/^inline/, 'attachment'),
+  });
+  return getSignedUrl(getClient(), command, { expiresIn });
+}
+
+/** Removes this company's Suwi downloads older than `olderThanMs` (a timer lost to a restart leaves them behind). */
+export async function sweepSuwiExports(org: string, olderThanMs: number) {
+  validateConfiguration();
+  const prefix = `suwi-exports/${org.replace(/[^\w-]/g, '_')}/`;
+  const listed = await getClient().send(new ListObjectsV2Command({ Bucket: env.s3.bucket, Prefix: prefix, MaxKeys: 200 }));
+  const old = (listed.Contents ?? []).filter((o) => o.Key && o.LastModified && Date.now() - o.LastModified.getTime() > olderThanMs);
+  for (const o of old) await getClient().send(new DeleteObjectCommand({ Bucket: env.s3.bucket, Key: o.Key! }));
+  return old.length;
+}
+
+export async function deleteSuwiExport(objectKey: string) {
   validateConfiguration();
   await getClient().send(new DeleteObjectCommand({ Bucket: env.s3.bucket, Key: objectKey }));
 }

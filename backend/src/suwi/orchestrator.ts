@@ -19,6 +19,7 @@ import { SUWI_SMALL_MODEL } from './digest';
 import { SuwiContext, SuwiLink, SuwiTable, SuwiTool, teamScoped, toolAllowed, toolByName, toolsFor } from './tools';
 import { LEVEL_LABEL } from './store';
 import { SUWI_AREAS } from './tools';
+import { finish, NEXT_RULE, streamable, VOICE_RULES } from './voice';
 
 export type RouteMode = 'lookup' | 'draft' | 'analysis' | 'act';
 export interface RoutedCall { tool: string; args: Record<string, unknown> }
@@ -39,6 +40,10 @@ export interface OrchestratedAnswer {
   firstTextMs?: number;
   mode: RouteMode;
   writer: string;
+  /** Questions to offer as buttons next (voice on). */
+  followUps: string[];
+  /** The lookups made, for the chat memory (memory.ts). */
+  lookups: RoutedCall[];
 }
 
 /** A tool that takes longer than this is reported as not loaded in time (SUWI_TOOL_TIMEOUT_MS). */
@@ -101,7 +106,7 @@ ${tools.map(catalogueLine).join('\n')}
 Today: ${ctx.today} (India time). Asking: ${ctx.user.name}. "Me", "my team", "my reports" mean ${ctx.user.name}: their team is search_people with reportsTo = "${ctx.user.name}" (includeIndirect true for everyone below them).${teamScoped(ctx.user) ? ` ${ctx.user.name} is a manager: every tool already returns only their own team.` : ''}`;
 }
 
-function writerSystem(ctx: SuwiContext, companyName: string, mode: RouteMode): string {
+function writerSystem(ctx: SuwiContext, companyName: string, mode: RouteMode, voice = false): string {
   const levels = SUWI_AREAS.map((a) => `${a.label}: ${LEVEL_LABEL[ctx.levels[a.key]]}`).join('; ');
   return `You are Suwi, the HR assistant in Sowaka's HR dashboard. Answer from the data below only.
 - Never invent names, numbers, dates, policies or tax rules; if the data doesn't have it, say so plainly. If a lookup says it isn't available to this person, say "you don't have access to that".
@@ -111,7 +116,7 @@ function writerSystem(ctx: SuwiContext, companyName: string, mode: RouteMode): s
 - Only **bold**, lists, pipe tables, ### headings and links. Link people as [Name](emp:USER_ID) only with a userId from the data; never print raw ids. ₹ with lakh grouping, DD Mon YYYY dates.
 - Never judge a person's ability, character or potential. Wellbeing only for groups of 10 or more.
 ${mode === 'draft' ? '- In a draft use only facts from the data; leave a [blank] for anything missing. In a policy draft leave "From when" empty unless a date was given.\n' : ''}- If something essential to answer is missing from the data, reply with exactly one line: NEED: <what is missing, in plain words>. Otherwise never write NEED.
-What Suwi may do per area (set by the company): ${levels}. "Answer only" means facts with no next steps.
+${voice ? `${VOICE_RULES}\n${NEXT_RULE}\n` : ''}What Suwi may do per area (set by the company): ${levels}. "Answer only" means facts with no next steps.
 Company: ${companyName}. Today: ${ctx.today}. Asking: ${ctx.user.name}${ctx.user.dashboardAdmin ? ' (dashboard admin)' : ''}${ctx.payroll ? ', with payroll access' : ', without payroll access'}.${teamScoped(ctx.user) ? ` ${ctx.user.name} is a manager, not HR: the data covers only their own team, so "everyone" means their team. To write a review of a direct report they can say "give review to <name>".` : ''}`;
 }
 
@@ -171,7 +176,7 @@ async function runCalls(ctx: SuwiContext, calls: RoutedCall[], into: Gathered, m
     onProgress?.(label);
     const started = Date.now();
     try {
-      const out = await withTimeout(t.run(ctx, c.args), toolTimeoutMs());
+      const out = await withTimeout(t.run(ctx, c.args), t.timeoutMs ?? toolTimeoutMs());
       if (out === TIMED_OUT) {
         into.tools.push({ name: t.name, label, ms: Date.now() - started, ok: false, timedOut: true });
         const block = `### ${label} (${t.name})\nCouldn't load this in time; say so if it matters.`;
@@ -208,6 +213,8 @@ export function writerFor(mode: RouteMode, question: string): { model: string; t
  */
 export async function routeAndWrite(ctx: SuwiContext, input: {
   question: string; page: string; companyName: string; history: LlmMessage[];
+  /** What Suwi keeps in mind from this chat (memory.ts), and whether the new voice is on (voice.ts). */
+  memory?: string; voice?: boolean;
   started: number; onProgress?: (checking: string) => void; onPartial?: (soFar: string) => void;
 }): Promise<OrchestratedAnswer | null> {
   const tools = routerTools(ctx);
@@ -224,7 +231,7 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
 
   const route = async (extra = ''): Promise<RouterPlan | null> => {
     const started = Date.now();
-    const asked = `${recent ? `Earlier in this chat:\n${recent}\n\n` : ''}Question: ${input.question}\nPage: ${input.page || 'overview'}${extra ? `\nAlso needed: ${extra}` : ''}`;
+    const asked = `${recent ? `Earlier in this chat:\n${recent}\n\n` : ''}${input.memory ? `${input.memory}\n\n` : ''}Question: ${input.question}\nPage: ${input.page || 'overview'}${extra ? `\nAlso needed: ${extra}` : ''}`;
     const reply = await callModel({ model: SUWI_SMALL_MODEL, thinking: 'minimal', maxTokens: 400, system: routerSystem(ctx, tools), messages: [{ role: 'user', content: asked }] });
     count('router', reply.model || SUWI_SMALL_MODEL, Date.now() - started, reply.usage);
     const text = reply.content.filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('');
@@ -254,9 +261,9 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
       if (!streaming && (t.length < 5 || /^NEED\b/i.test(t))) return;
       streaming = true;
       if (firstTextMs === undefined && t) firstTextMs = Date.now() - input.started;
-      input.onPartial?.(soFar);
+      input.onPartial?.(input.voice ? streamable(soFar) : soFar);
     };
-    const reply = await callModel({ model: w.model, maxTokens: gathered.tables.length ? Math.min(w.maxTokens, 400) : w.maxTokens, system: writerSystem(ctx, input.companyName, plan.mode), messages, onText, ...(w.thinking ? { thinking: w.thinking } : {}) });
+    const reply = await callModel({ model: w.model, maxTokens: gathered.tables.length ? Math.min(w.maxTokens, 400) : w.maxTokens, system: writerSystem(ctx, input.companyName, plan.mode, input.voice), messages, onText, ...(w.thinking ? { thinking: w.thinking } : {}) });
     count('writer', reply.model || w.model, Date.now() - started, reply.usage);
     return reply.content.filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
   };
@@ -267,12 +274,15 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
     // One top-up: the router picks what's missing (new calls only), then the writer answers with what it has.
     const more = await route(need[1].trim()).catch(() => null);
     const fresh = (more?.calls ?? []).filter((c) => !memo.has(`${c.tool}|${stableJson(c.args)}`));
-    if (fresh.length) await runCalls(ctx, fresh, gathered, memo, input.onProgress);
+    if (fresh.length) { await runCalls(ctx, fresh, gathered, memo, input.onProgress); plan.calls.push(...fresh); }
     text = await write(true);
     if (/^NEED:/i.test(text.trimStart())) text = "I couldn't find everything needed to answer that. Try naming the person, team or dates.";
   }
+  let followUps: string[] = [];
+  if (input.voice) ({ text, followUps } = finish(text));
   if (!text) text = "I couldn't find an answer to that.";
   return {
+    followUps, lookups: plan.calls,
     text, checked: gathered.checked, links: gathered.links.slice(0, 6), tables: gathered.tables, live: gathered.live,
     tools: gathered.tools, rounds, costUsd: cost, tokens, ...(firstTextMs !== undefined ? { firstTextMs } : {}), mode: plan.mode, writer: w.model,
   };
