@@ -157,6 +157,8 @@ function netPayChange(cur: StoredSlip, prev: StoredSlip, salaryCause: string) {
 defineTools(
   {
     name: 'payslip_explain',
+    // Payroll reads take longer than the usual 3 s at Convrse's size (30 Nov 2026: a cost comparison "didn't load").
+    timeoutMs: 10000,
     area: 'payroll',
     payroll: true,
     label: (i) => `${i.name ?? 'Their'} payslip for ${i.month ?? 'the latest month'} and the month before`,
@@ -286,6 +288,8 @@ defineTools(
   },
   {
     name: 'payroll_cost_change',
+    // Payroll reads take longer than the usual 3 s at Convrse's size (30 Nov 2026: a cost comparison "didn't load").
+    timeoutMs: 10000,
     area: 'payroll',
     payroll: true,
     label: (i) => `Payroll cost for ${i.month ?? 'the latest run'} against the month before`,

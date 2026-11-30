@@ -18,6 +18,8 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((t, x) => t + x, 0) / xs.le
 
 defineTools({
   name: 'payroll_run_check',
+  // Payroll reads take longer than the usual 3 s at Convrse's size (30 Nov 2026: a cost comparison "didn't load").
+  timeoutMs: 10000,
   area: 'payroll',
   payroll: true,
   label: () => 'The current payroll run: blockers and flags',
