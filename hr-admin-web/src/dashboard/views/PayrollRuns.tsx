@@ -27,7 +27,7 @@ import { LossOfPayExplainer } from '../LossOfPayExplainer';
 import { arrearsItemText, employedDaysOf, isNotEmployedLine, lossOfPayDaysOf, notEmployedNote, notEmployedOf, salarySplitText } from '../payslipDays';
 import { EmployeeCalendar } from './EmployeeProfile';
 import { MissingSalaryNotice } from './MissingSalaryNotice';
-import { exportReport } from './PayrollReports';
+import { exportStatutory, type StatutoryExport } from './PayrollReports';
 import { getSalaryRegister } from '../../services/payroll';
 import * as L from './look';
 import './look.css';
@@ -208,7 +208,7 @@ export function PayrollRuns() {
 }
 
 type Detail = { run: PayrollRunDTO; payslips: PayslipDTO[]; company: { name: string; address: string } };
-type Edit = { paidDays?: string; tax?: string; overtime?: string; amounts?: Record<string, string> };
+type Edit = { paidDays?: string; tax?: string; overtime?: string; amounts?: Record<string, string>; hrLop?: string };
 
 const money2 = (paise: number) => '₹' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 });
 
@@ -246,8 +246,15 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
     const incomeTaxPaise: Record<string, number | null> = {};
     const overtimePaise: Record<string, number | null> = {};
     const componentAmounts: Record<string, Record<string, number | null>> = {};
+    const hrLopDays: Record<string, number | null> = {};
     for (const p of payslips) {
       const e = edits[p.userId];
+      if (e?.hrLop !== undefined) {
+        const d = Number(e.hrLop);
+        if (e.hrLop === '' || d === 0) hrLopDays[p.userId] = null;
+        else if (!Number.isFinite(d) || d < 0 || d > p.inputs.workingDays) return flash(`${p.employeeName}: LOP days must be 0 to ${p.inputs.workingDays}`, 'error');
+        else hrLopDays[p.userId] = Math.round(d * 2) / 2;
+      }
       if (e?.overtime !== undefined) {
         if (e.overtime === '') overtimePaise[p.userId] = null;
         else if (!(Number(e.overtime) >= 0)) return flash(`${p.employeeName}: overtime must be 0 or more`, 'error');
@@ -272,7 +279,7 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
     if (reset?.what === 'tax') incomeTaxPaise[reset.userId] = null;
     setSaving(true);
     try {
-      await recomputeRun(run.id, { lopDays, incomeTaxPaise, overtimePaise, componentAmounts });
+      await recomputeRun(run.id, { lopDays, incomeTaxPaise, overtimePaise, componentAmounts, hrLopDays });
       flash('Payslips recalculated');
       await onReload();
     } catch (e) {
@@ -284,10 +291,13 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
 
   // The whole run in Excel, every column (the month's Salary Register).
   const [exporting, setExporting] = useState(false);
-  const exportRun = async () => {
+  // Export asks what to export first (30 Nov 2026, HR): PF, TDS, or both (one sheet each).
+  const [exportAsk, setExportAsk] = useState(false);
+  const exportRun = async (choice: StatutoryExport) => {
+    setExportAsk(false);
     setExporting(true);
     try {
-      await exportReport('register', await getSalaryRegister(run.period, true));
+      await exportStatutory(choice, await getSalaryRegister(run.period, true));
     } catch (e) {
       flash(e instanceof ApiError ? e.message : 'Could not export', 'error');
     } finally {
@@ -347,7 +357,8 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
         {run.status !== 'paid' && run.status !== 'rejected' && (
           <button onClick={() => void onAct(() => submitRun(run.id), 'Run submitted: payslips are out')} disabled={busy || dirty || saving} title={dirty ? 'Save your changes first' : 'Final: payslips go to employees and the month is locked'} className="lk-btn-p" style={{ ...approveBtn, opacity: busy || dirty ? 0.55 : 1 }}>Submit</button>
         )}
-        <button onClick={() => void exportRun()} disabled={exporting} className="lk-btn" style={ghostBtn}>{exporting ? 'Exporting…' : 'Export (Excel)'}</button>
+        <button onClick={() => setExportAsk(true)} disabled={exporting} className="lk-btn" style={ghostBtn}>{exporting ? 'Exporting…' : 'Export (Excel)'}</button>
+        {exportAsk && <ExportChoice period={run.period} onPick={(c) => void exportRun(c)} onClose={() => setExportAsk(false)} />}
         {run.status !== 'draft' && (
           <button onClick={() => void onAct(() => recallRun(run.id), 'Reopened as a draft')} disabled={busy} className="lk-btn" style={{ ...ghostBtn, color: 'var(--ink-2)' }}>Reopen for changes</button>
         )}
@@ -529,13 +540,24 @@ function ThisMonthOnly({ p, items, edit, onChange, saving, onSave, pending }: { 
   const ot = edit.overtime ?? (p.inputs.overtimePaise ? String(p.inputs.overtimePaise / 100) : '');
   const OT = '__overtime';
   const otHint = p.inputs.approvedOtHours ? `${p.inputs.approvedOtHours} h approved${!p.inputs.overtimeEnteredByHr && p.inputs.overtimePaise > 0 ? ' · paid by the template’s rule' : ''}` : 'earning';
+  // LOP days (30 Nov 2026, HR): HR types days; the run deducts that many days' pay at the monthly rate as a line
+  // of its own, without touching the calendar or paid days.
+  const LOP = '__lop_days';
+  const lop = edit.hrLop ?? (p.inputs.hrLopDays ? String(p.inputs.hrLopDays) : '');
+  const oneTimeEarned = Object.entries(saved).filter(([c]) => items.some((h) => h.code === c && h.category !== 'deduction')).reduce((t, [, v]) => t + v, 0);
+  const perDay = p.inputs.workingDays > 0 ? Math.max(0, p.earnings.reduce((t, l) => t + l.fullPaise, 0) - oneTimeEarned) / p.inputs.workingDays : 0;
+  const lopSaved = p.deductions.find((d) => d.key === 'hr_lop')?.amountPaise;
+  const lopHint = Number(lop) > 0
+    ? `${edit.hrLop !== undefined ? 'about ' : ''}${money2(edit.hrLop !== undefined || lopSaved === undefined ? Math.round((perDay * Number(lop)) / 100) * 100 : lopSaved)} deducted · ${money2(Math.round(perDay))} a day`
+    : `days · ${money2(Math.round(perDay))} a day`;
   const all = [
     { code: OT, label: 'Overtime pay', hint: otHint, kind: 'earning' as const },
     ...items.map((h) => ({ code: h.code, label: h.payslipName ?? h.name, hint: h.category === 'deduction' ? 'deduction' : 'one-time earning', kind: h.category === 'deduction' ? 'deduction' as const : 'earning' as const })),
+    { code: LOP, label: 'LOP days', hint: lopHint, kind: 'deduction' as const },
   ];
-  const get = (code: string) => (code === OT ? ot : value(code));
-  const put = (code: string, v: string) => (code === OT ? onChange({ overtime: v }) : onChange({ amounts: { ...(edit.amounts ?? {}), [code]: v } }));
-  const touched = (code: string) => (code === OT ? edit.overtime !== undefined : edit.amounts?.[code] !== undefined);
+  const get = (code: string) => (code === OT ? ot : code === LOP ? lop : value(code));
+  const put = (code: string, v: string) => (code === OT ? onChange({ overtime: v }) : code === LOP ? onChange({ hrLop: v }) : onChange({ amounts: { ...(edit.amounts ?? {}), [code]: v } }));
+  const touched = (code: string) => (code === OT ? edit.overtime !== undefined : code === LOP ? edit.hrLop !== undefined : edit.amounts?.[code] !== undefined);
   // Shown: anything with an amount, saved or typed, and anything just added from the menu.
   const [added, setAdded] = useState<string[]>([]);
   const [menu, setMenu] = useState(false);
@@ -580,9 +602,11 @@ function ThisMonthOnly({ p, items, edit, onChange, saving, onSave, pending }: { 
                 <div style={{ fontSize: 11.5, color: x.kind === 'deduction' ? 'var(--bad)' : 'var(--ink-3)' }}>{x.hint}</div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--line-2)', borderRadius: 8, padding: '0 8px', background: 'var(--surface)' }}>
-                <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>₹</span>
-                <input type="number" min={0} autoFocus={added[added.length - 1] === x.code} value={get(x.code)} placeholder="0" onChange={(ev) => put(x.code, ev.target.value)}
-                  style={{ width: 96, border: 0, outline: 'none', background: 'transparent', font: 'inherit', fontSize: 13.5, padding: '7px 4px', color: 'var(--ink)', textAlign: 'right' }} />
+                {x.code !== LOP && <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>₹</span>}
+                <input type="number" min={0} step={x.code === LOP ? 0.5 : undefined} max={x.code === LOP ? p.inputs.workingDays : undefined} autoFocus={added[added.length - 1] === x.code} value={get(x.code)} placeholder="0" onChange={(ev) => put(x.code, ev.target.value)}
+                  aria-label={x.code === LOP ? 'Loss of pay days' : `${x.label} amount`}
+                  style={{ width: x.code === LOP ? 64 : 96, border: 0, outline: 'none', background: 'transparent', font: 'inherit', fontSize: 13.5, padding: '7px 4px', color: 'var(--ink)', textAlign: 'right' }} />
+                {x.code === LOP && <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>days</span>}
               </div>
               <button type="button" title="Remove for this month" aria-label={`Remove ${x.label}`} onClick={() => { put(x.code, ''); setAdded((a) => a.filter((c) => c !== x.code)); }}
                 style={{ border: 0, background: 'none', color: 'var(--ink-3)', cursor: 'pointer', fontSize: 18, lineHeight: 1, padding: '0 2px' }}>×</button>
@@ -622,6 +646,43 @@ function ThisMonthOnly({ p, items, edit, onChange, saving, onSave, pending }: { 
           </div>
         )}
         <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{shown.length === 0 ? 'Nothing extra this month. ' : ''}Change as many people as you need, then Save &amp; recalculate once. One-time earnings are paid on top of the monthly CTC.</span>
+      </div>
+    </div>
+  );
+}
+
+// Export (Excel) asks what to export (30 Nov 2026, HR): PF, TDS, or both in one file (a sheet each).
+function ExportChoice({ period, onPick, onClose }: { period: string; onPick: (c: StatutoryExport) => void; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const opts: { c: StatutoryExport; title: string; sub: string }[] = [
+    { c: 'pf', title: 'PF', sub: 'UAN, PF wage, employee and employer EPF, EPS, EDLI, admin charges' },
+    { c: 'tds', title: 'TDS', sub: 'PAN, gross, taxable pay, tax, surcharge, cess, total TDS' },
+    { c: 'both', title: 'Both', sub: 'One file with a PF sheet and a TDS sheet' },
+  ];
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Export" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(20,20,30,.35)', display: 'grid', placeItems: 'center', padding: 16 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: 'min(440px, 100%)', background: 'var(--surface)', borderRadius: 18, boxShadow: 'var(--shadow-lg)', padding: 22, display: 'grid', gap: 14 }}>
+        <div>
+          <div style={{ fontSize: 17, fontWeight: 600 }}>Export {period}</div>
+          <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>Choose what goes in the Excel file.</div>
+        </div>
+        <div style={{ display: 'grid', gap: 8 }}>
+          {opts.map((o, i) => (
+            <button key={o.c} type="button" autoFocus={i === 0} onClick={() => onPick(o.c)} className="lk-btn"
+              style={{ textAlign: 'left', display: 'grid', gap: 2, padding: '12px 14px', borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface)', font: 'inherit', cursor: 'pointer', color: 'var(--ink)' }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>{o.title}</span>
+              <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{o.sub}</span>
+            </button>
+          ))}
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>The full Salary Register is in Payroll › Reports.</span>
+          <button type="button" onClick={onClose} className="lk-ghost" style={{ border: 0, background: 'none', font: 'inherit', fontSize: 13, color: 'var(--ink-2)', cursor: 'pointer' }}>Cancel</button>
+        </div>
       </div>
     </div>
   );

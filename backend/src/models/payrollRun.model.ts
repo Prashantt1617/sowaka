@@ -73,6 +73,8 @@ export interface PayslipDeductionLine {
 export interface PayslipInputs {
   workingDays: number;
   lopDays: number;
+  /** HR's own loss-of-pay days: deducted as a line ('hr_lop') at the monthly rate; attendance and paid days untouched. */
+  hrLopDays?: number;
   /** What attendance and the template's rules made the loss of pay, before any HR figure. */
   attendanceLopDays?: number;
   /** HR typed the loss-of-pay days on the run (kept across recomputes). */

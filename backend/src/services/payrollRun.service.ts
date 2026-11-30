@@ -139,6 +139,8 @@ export async function recomputeRun(
     overtimePaise?: Record<string, number | null>;
     incomeTaxPaise?: Record<string, number | null>;
     componentAmounts?: Record<string, Record<string, number | null> | null>;
+    /** HR's own loss-of-pay days per person (a deduction of that many days' pay; the calendar is not touched). null clears. */
+    hrLopDays?: Record<string, number | null>;
   },
 ) {
   const org = await requireAdminOrg(adminUserId);
@@ -171,6 +173,7 @@ export async function recomputeRun(
       s.inputs.incomeTaxEnteredByHr ? s.inputs.incomeTaxPaise ?? s.deductions.find((d) => d.key === 'income_tax')?.amountPaise ?? 0 : undefined,
     ),
     componentAmounts: mergeAmounts(previous, input.componentAmounts),
+    hrLopDays: merge(input.hrLopDays, (s) => s.inputs.hrLopDays),
   });
   await payslips().deleteMany({ org, runId: runIdHex });
   await payslips().insertMany(slips);
@@ -188,7 +191,7 @@ async function buildRunPayslips(
   runIdHex: string,
   period: string,
   range: PeriodRange,
-  entered: { lopDays: Record<string, number>; overtimePaise: Record<string, number>; incomeTaxPaise: Record<string, number>; componentAmounts?: Amounts },
+  entered: { lopDays: Record<string, number>; overtimePaise: Record<string, number>; incomeTaxPaise: Record<string, number>; componentAmounts?: Amounts; hrLopDays?: Record<string, number> },
   scope?: EstimateScope,
 ): Promise<Payslip[]> {
   const runAmounts = entered.componentAmounts ?? {};
@@ -557,6 +560,25 @@ async function buildRunPayslips(
       }
     }
 
+    // HR's own loss-of-pay days (30 Nov 2026, HR: "enter the number of days … and it calculates the deducted
+    // amount based on salary, without changing anything in the calendar"): that many days' pay at the monthly
+    // rate (the salary's recurring earnings ÷ the period's days), as a deduction line of its own. Attendance,
+    // paid days, PF and tax stay as they are; never more than the net pay.
+    const hrLopDays = Math.round(Math.max(0, Math.min(entered.hrLopDays?.[structure.userId] ?? 0, workingDays)) * 2) / 2;
+    if (hrLopDays > 0 && workingDays > 0) {
+      const monthlyRate = base.earnings.filter((l) => !l.oneTime).reduce((t, l) => t + l.monthlyPaise, 0);
+      const amountPaise = Math.min(Math.max(0, slip.netPaise), Math.round((monthlyRate * hrLopDays) / workingDays / 100) * 100);
+      if (amountPaise > 0) {
+        slip = {
+          ...slip,
+          deductions: [...slip.deductions, { key: 'hr_lop', name: `Loss of pay (${hrLopDays} day${hrLopDays === 1 ? '' : 's'})`, amountPaise }],
+          employeeDeductionsPaise: slip.employeeDeductionsPaise + amountPaise,
+          netPaise: slip.netPaise - amountPaise,
+          netPayablePaise: slip.netPayablePaise - amountPaise,
+        };
+      }
+    }
+
     slips.push({
       org,
       runId: runIdHex,
@@ -604,6 +626,7 @@ async function buildRunPayslips(
         incomeTaxPaise,
         incomeTaxEnteredByHr,
         overtimeEnteredByHr,
+        ...(hrLopDays > 0 ? { hrLopDays } : {}),
         ...(Object.keys(amounts).length ? { componentAmounts: amounts } : {}),
         ...(tds ? { tds } : {}),
         ...(reimbTax && reimbTax.paidPaise > 0 ? { reimbursementTax: { paidPaise: reimbTax.paidPaise, exemptPaise: reimbTax.exemptPaise, taxablePaise: reimbTax.taxablePaise } } : {}),
