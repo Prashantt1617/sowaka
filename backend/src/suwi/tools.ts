@@ -116,7 +116,7 @@ const TEAM_TOOLS = new Set([
   'pending_requests', 'request_history', 'prepare_decide_leave', 'prepare_decide_correction', 'prepare_decide_checkins', 'prepare_cancel_leave',
   // One person's balance, calendar and punches, and the team's balances: found through the roster, which is cut
   // to the manager's team (and checked again with inTeam before reading).
-  'leave_balance', 'leave_balances_list', 'person_attendance', 'punch_attempts',
+  'leave_balance', 'leave_balances_list', 'person_attendance', 'punch_attempts', 'ool_checkins',
 ]);
 
 /**

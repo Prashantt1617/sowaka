@@ -267,7 +267,7 @@ reviewChatModel.call = async (input) => {
   const names = toolsFor(ctx).map((t) => t.name).sort();
   const TEAM = ['attendance_summary', 'dashboard_help', 'person_details', 'prepare_save_review_draft', 'review_draft', 'search_people',
     'pending_requests', 'request_history', 'prepare_decide_leave', 'prepare_decide_correction', 'prepare_decide_checkins', 'prepare_cancel_leave',
-    'leave_balance', 'leave_balances_list', 'person_attendance', 'punch_attempts'];
+    'leave_balance', 'leave_balances_list', 'person_attendance', 'punch_attempts', 'ool_checkins'];
   check('a manager gets the team tools only', names.every((n) => TEAM.includes(n)) && names.includes('review_draft'), names);
   check('…and never overtime, payroll or company-wide tools', !names.some((n) => /overtime|payroll|salary|payslip|settlement|accesses|import|delete_employee/.test(n)), names);
   const search = (await import('../suwi/tools')).toolByName('search_people')!;

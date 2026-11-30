@@ -29,11 +29,11 @@ const NEW_TOOLS = [
   'request_history', 'claims_history', 'leave_balances_list', 'prepare_clear_day_mark',
   'prepare_default_shift', 'prepare_unassign_shift', 'prepare_delete_shift_template', 'face_check_status', 'prepare_reset_face',
   'prepare_face_check_settings', 'offices', 'prepare_office', 'prepare_edit_shift_template',
-  'leave_balance_import_plan', 'prepare_leave_balance_import',
+  'leave_balance_import_plan', 'prepare_leave_balance_import', 'ool_checkins',
 ];
 const TEAM = ['attendance_summary', 'dashboard_help', 'person_details', 'prepare_save_review_draft', 'review_draft', 'search_people',
   'pending_requests', 'request_history', 'prepare_decide_leave', 'prepare_decide_correction', 'prepare_decide_checkins', 'prepare_cancel_leave',
-  'leave_balance', 'leave_balances_list', 'person_attendance', 'punch_attempts'];
+  'leave_balance', 'leave_balances_list', 'person_attendance', 'punch_attempts', 'ool_checkins'];
 
 let passed = 0;
 let failed = 0;
@@ -122,6 +122,9 @@ const refused = async (fn: () => Promise<unknown>) => { try { await fn(); return
       const bal = await run(mgrCtx, 'leave_balances_list', { limit: 300 });
       const brows = (bal.data.rows as { userId: string }[]) ?? [];
       ok(`leave balances: ${brows.length} rows, all in the team`, brows.length > 0 && brows.every((r) => team.has(r.userId)));
+      const ool = await run(mgrCtx, 'ool_checkins', { from: `${today.slice(0, 7)}-01`, to: today, limit: 200 });
+      const oolNames = new Set(people.filter((p) => team.has(p.userId) && p.userId !== mgr!.userId).map((p) => p.name));
+      ok(`out-of-location punches: ${ool.data.total} rows, all the team's`, ((ool.data.rows as { name: string }[]) ?? []).every((r) => oolNames.has(r.name)));
       ok("one outsider's balance is not found", Boolean(await refused(() => run(mgrCtx, 'leave_balance', { userId: outsider.userId }))));
       ok("one outsider's balance by name is not found", Boolean(await refused(() => run(mgrCtx, 'leave_balance', { name: outsider.name }))) || (await run(mgrCtx, 'leave_balance', { name: outsider.name })).data.ambiguous === true);
       ok("a team member's balance is found", (await run(mgrCtx, 'leave_balance', { userId: member.userId })).data.userId === member.userId);
@@ -134,7 +137,7 @@ const refused = async (fn: () => Promise<unknown>) => { try { await fn(); return
     });
 
     console.log('\nRead tools answer for HR');
-    for (const [n, input] of [['request_history', { status: 'declined' }], ['claims_history', {}], ['leave_balances_list', { usedUp: true }], ['face_check_status', {}], ['offices', {}]] as const) {
+    for (const [n, input] of [['request_history', { status: 'declined' }], ['claims_history', {}], ['leave_balances_list', { usedUp: true }], ['face_check_status', {}], ['offices', {}], ['ool_checkins', { status: 'pending' }]] as const) {
       const msg = await refused(() => run(hrCtx, n, input));
       ok(`${n} answers`, !msg, msg);
     }
