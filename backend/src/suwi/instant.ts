@@ -124,9 +124,11 @@ export async function instantAnswer(ctx: SuwiContext, question: string): Promise
     const text = none
       ? `${when} (${fmt(date)}) nobody is ${cats.map((c) => ({ onLeave: 'on leave', absent: 'absent', late: 'late', missedPunch: 'missing a punch', notPunchedInYet: 'yet to punch in' }[c])).join(' or ')}.`
       : `${when} (${fmt(date)}): ${parts.join(', ')}.${(day as { cut?: string }).cut ? ` ${(day as { cut?: string }).cut}` : ''}`;
-    // One list of 5 or fewer: name them in the sentence too (30 Nov 2026, HR: "it should show those names").
-    const only = cats.length === 1 ? (day as unknown as Record<string, { name: string }[]>)[cats[0]] : undefined;
-    const named = only && only.length > 0 && only.length <= 5 ? ` ${only.map((p) => p.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : '';
+        const only = cats.length === 1 ? (day as unknown as Record<string, { name: string }[]>)[cats[0]] : undefined;
+    // Name the first 3, then "and N more" (30 Nov 2026, HR: "show three names and the rest in the table").
+    const named = only && only.length > 0
+      ? ` ${only.length <= 3 ? only.map((p) => p.name).join(', ').replace(/, ([^,]*)$/, ' and $1') : `${only.slice(0, 3).map((p) => p.name).join(', ')} and ${only.length - 3} more`}.`
+      : '';
     return { kind: 'attendance', live: date >= ctx.today, checked: [r.tool.label({ from: date, to: date })], links: r.out.links ?? [], text: none ? text : text + named, tables: dayTables(day, cats) };
   }
 
