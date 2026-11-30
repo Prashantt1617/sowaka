@@ -16,6 +16,7 @@ import { hasPayrollAccess } from '../services/payrollAccess.service';
 import { LlmTool } from './llm';
 import type { ParsedSheet } from './sheet';
 import { cachedToolRun } from './toolCache';
+import { readWhere, WHERE_AFTER_TOOLS, WHERE_INPUT, WHERE_NOTE, whereAfter } from './filters';
 
 export type SuwiArea = 'requests' | 'attendance' | 'people' | 'payroll' | 'claims' | 'performance' | 'connect' | 'settings';
 export const SUWI_AREAS: { key: SuwiArea; label: string; covers: string }[] = [
@@ -47,7 +48,7 @@ export interface SuwiLink {
   /**
    * What the page opens on, passed to the dashboard's setView(view, param): filters as
    * `key=value&key=value` (viewFilter below), read by the pages that take them (from, to, month,
-   * date, dept, status, q). A page that reads no filters just opens.
+   * date, dept, status, q; the request pages also mgr + mgrName: a manager's team). A page that reads no filters just opens.
    */
   param?: string;
   /** A file to download (a signed link Suwi made, e.g. the bills zip): the panel opens it as a download. */
@@ -119,6 +120,19 @@ export function defineTools(...tools: SuwiTool[]) {
     if (REGISTRY.has(t.name)) throw new Error(`Suwi tool ${t.name} defined twice`);
     if (t.movesPay && !t.acts) throw new Error(`Suwi tool ${t.name}: movesPay is for prepared actions (acts) only`);
     if (t.sendsNotice && !t.acts) throw new Error(`Suwi tool ${t.name}: sendsNotice is for prepared actions (acts) only`);
+    // A list tool that doesn't read `where` itself takes it here: read with the largest limit, then narrowed (filters.ts).
+    if (WHERE_AFTER_TOOLS.has(t.name) && !t.acts) {
+      const schema = t.input_schema as { properties?: Record<string, unknown> };
+      t.input_schema = { ...t.input_schema, properties: { ...(schema.properties ?? {}), ...WHERE_INPUT } };
+      t.description = `${t.description}${WHERE_NOTE}`;
+      const inner = t.run.bind(t);
+      t.run = async (ctx, input) => {
+        if (!input.where || typeof input.where !== 'object') return inner(ctx, input);
+        const w = await readWhere(ctx, input);
+        const { where: _where, ...rest } = input;
+        return whereAfter(await inner(ctx, { ...rest, limit: 200 }), w, num(input.limit, 20, 1, 200));
+      };
+    }
     // Read-only tools answer from what was kept on unchanged data (toolCache.ts); changes never are.
     if (!t.acts && !t.noCache) {
       const body = t.run.bind(t);
@@ -210,7 +224,7 @@ export function contextFor(user: Omit<User, 'profilePhotoUrl'>, levels: Record<S
 }
 
 /** The filter keys the dashboard's pages read from a link (hr-admin-web/src/dashboard/viewLink.ts). */
-export type ViewFilter = { from?: string; to?: string; month?: string; date?: string; dept?: string; status?: string; q?: string };
+export type ViewFilter = { from?: string; to?: string; month?: string; date?: string; dept?: string; status?: string; q?: string; mgr?: string; mgrName?: string };
 
 /** A link's `param` from filters, empty ones left out; '' when there are none. */
 export function viewFilter(f: ViewFilter): string {
