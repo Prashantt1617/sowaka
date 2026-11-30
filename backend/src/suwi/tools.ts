@@ -87,6 +87,11 @@ export interface SuwiTool {
   payroll?: boolean;
   /** Prepares a change: offered only where the area is set to "Act after you confirm". */
   acts?: boolean;
+  /**
+   * Its change moves money (what a payslip pays or the tax on it). Switched off for every company
+   * unless SUWI_PAY_ACTIONS lists it (payActionsOn): the owner turns these on separately.
+   */
+  movesPay?: boolean;
   /** A tool that needs longer than the usual lookup limit (orchestrator.ts), in ms: e.g. building a zip of bills. */
   timeoutMs?: number;
   run: (ctx: SuwiContext, input: Record<string, unknown>) => Promise<ToolOutput>;
@@ -96,6 +101,7 @@ const REGISTRY = new Map<string, SuwiTool>();
 export function defineTools(...tools: SuwiTool[]) {
   for (const t of tools) {
     if (REGISTRY.has(t.name)) throw new Error(`Suwi tool ${t.name} defined twice`);
+    if (t.movesPay && !t.acts) throw new Error(`Suwi tool ${t.name}: movesPay is for prepared actions (acts) only`);
     // Read-only tools answer from what was kept on unchanged data (toolCache.ts); changes never are.
     if (!t.acts) {
       const body = t.run.bind(t);
@@ -142,8 +148,19 @@ export async function inTeam(ctx: SuwiContext, userId: string): Promise<void> {
   if (!(await subtreeOf(ctx.org, ctx.userId)).has(userId)) throw new Error('That person is not in your team');
 }
 
+/**
+ * Pay-moving actions (30 Nov 2026): built but off. On only for the companies the env var
+ * SUWI_PAY_ACTIONS lists, comma-separated org ids; unset or empty = off for everyone. Read on
+ * every call, so a restart with a new value is all it takes. Also checked on Confirm (proposals.ts).
+ */
+export function payActionsOn(org: string): boolean {
+  const list = (process.env.SUWI_PAY_ACTIONS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  return Boolean(org) && list.includes(org);
+}
+
 /** May this person use this tool? The same checks as the API it stands for. */
 export function toolAllowed(ctx: SuwiContext, t: SuwiTool): boolean {
+  if (t.movesPay && !payActionsOn(ctx.org)) return false;
   if (teamScoped(ctx.user) && !TEAM_TOOLS.has(t.name)) return false;
   if (t.payroll && !ctx.payroll) return false;
   if (t.acts && ctx.levels[t.area] !== 'act') return false;

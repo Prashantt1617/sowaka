@@ -76,3 +76,4 @@ import './tools/face-check';
 import './tools/offices';
 import './tools/leave-import';
 import './tools/ool-checkins';
+import './tools/pay-actions';
