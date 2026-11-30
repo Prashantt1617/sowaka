@@ -68,3 +68,4 @@ import './tools/people-records';
 import './tools/lifecycle-tasks';
 import './tools/lifecycle-access';
 import './tools/support-desk';
+import './tools/org-lists-remove';
