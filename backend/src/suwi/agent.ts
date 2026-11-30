@@ -5,7 +5,7 @@
  * prepared action. Every question is written to the audit log.
  */
 import { companies } from '../config/db';
-import { asLlmTool, contextFor, defaultLinks, teamScoped, SUWI_AREAS, SuwiArea, SuwiContext, SuwiLink, SuwiTable, SuwiTool, toolByName, toolAllowed, toolsFor } from './tools';
+import { asLlmTool, contextFor, defaultLinks, notifyActionsOn, payActionsOn, teamScoped, SUWI_AREAS, SuwiArea, SuwiContext, SuwiLink, SuwiTable, SuwiTool, toolByName, toolAllowed, toolsFor } from './tools';
 import { instantAnswer } from './instant';
 import { keepAttention, planFor, preparedAttention, runPlan } from './planner';
 import { asksForChange, routeAndWrite } from './orchestrator';
@@ -86,6 +86,18 @@ function istToday(): string {
   return new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
 }
 
+/**
+ * Changes switched off for this company (30 Nov 2026: "can you do it for me?" about revising a salary ran out of steps
+ * hunting for a tool that is off). Told up front so the answer is one line: it's off for Suwi here, and where to do it.
+ */
+function switchedOff(ctx: SuwiContext): string {
+  const off: string[] = [];
+  if (ctx.payroll && !payActionsOn(ctx.org)) off.push('anything that changes pay (a salary or CTC revision, salary template, bank/PAN/UAN details, salary holds, payroll inputs)');
+  if (!notifyActionsOn(ctx.org)) off.push('sending notifications, emails or announcements');
+  if (!off.length) return '';
+  return `\n- Switched off for Suwi at this company, so you cannot prepare them: ${off.join('; ')}. When asked to do one, don't search for a way: say in one line that Suwi can't make that change here yet, then give the exact place to do it (dashboard_help) with its link, and offer what you can do (e.g. show the current numbers).`;
+}
+
 function instructions(ctx: SuwiContext, companyName: string, page: string, budget: { spentUsd: number; monthlyUsd: number }, voice = false): string {
   const levels = SUWI_AREAS.map((a) => `- ${a.label} (${a.covers}): ${LEVEL_LABEL[ctx.levels[a.key]]}`).join('\n');
   // The fixed part first and identical for everyone, so the provider's prompt cache hits; what changes per question goes last.
@@ -123,7 +135,7 @@ This question:
 - Company: ${companyName}
 - Today: ${ctx.today} (India time)
 - Asking: ${ctx.user.name}${ctx.user.dashboardAdmin ? ', a dashboard admin' : ''}${ctx.payroll ? ', with payroll access' : ', without payroll access'}${teamScoped(ctx.user) ? `\n- ${ctx.user.name} is a MANAGER, not HR: they see only their own team (everyone below them in the reporting line), and your tools return only those people. Never answer about anyone else. To write a review of one of their direct reports, tell them to say "give review to <name>" (or just "fill feedback") and Suwi will take them through each KPI; they can also paste every score and comment in one message. They may see and decide their team's leave, attendance corrections and out-of-location check-ins, and cancel their team's leave (never their own requests); overtime is decided on the Overtime page, not through you.` : ''}
-- Page: ${page || 'overview'}${ctx.sheet ? `\n- Sheet loaded: ${describeSheet(ctx.sheet)}. To assign to the people in it, call prepare_bulk_assign with fromSheet: true; never copy IDs out of it. When the sheet has a column for what is being assigned, leave value empty and each row's own value is used (one card per value). Rows that can't be matched come back as skipped with their row number: tell HR each one.` : ''}${page.startsWith('bulk') ? `
+- Page: ${page || 'overview'}${switchedOff(ctx)}${ctx.sheet ? `\n- Sheet loaded: ${describeSheet(ctx.sheet)}. To assign to the people in it, call prepare_bulk_assign with fromSheet: true; never copy IDs out of it. When the sheet has a column for what is being assigned, leave value empty and each row's own value is used (one card per value). Rows that can't be matched come back as skipped with their row number: tell HR each one.` : ''}${page.startsWith('bulk') ? `
 - HR opened Bulk assign: use prepare_bulk_assign for any "assign X to Y" request, one card per thing assigned. If they attached a sheet, pass every Employee ID in it. If they haven't said what or who, ask in one short question.` : ''}${ctx.user.dashboardAdmin ? `
 - Suwi budget this month: $${budget.spentUsd.toFixed(2)} of $${budget.monthlyUsd} used (only dashboard admins are told this)` : ''}`;
 }
