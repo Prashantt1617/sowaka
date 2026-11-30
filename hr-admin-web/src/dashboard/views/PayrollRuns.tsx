@@ -659,7 +659,7 @@ function ExportChoice({ period, onPick, onClose }: { period: string; onPick: (c:
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   const opts: { c: StatutoryExport; title: string; sub: string }[] = [
-    { c: 'pf', title: 'PF', sub: 'People with PF and no TDS · every register column except TDS, plus UAN' },
+    { c: 'pf', title: 'PF', sub: 'Everyone with PF (with or without TDS) · every register column except TDS, plus UAN' },
     { c: 'tds', title: 'TDS', sub: 'People with TDS and no PF · every register column except PF, plus PAN' },
     { c: 'both', title: 'Both', sub: 'Everyone (PF and TDS, either or neither) · every column, plus UAN and PAN' },
   ];
