@@ -18,7 +18,7 @@ const lopDays = (n: number) => `${n === 0.5 ? '½' : n} day${n === 1 || n === 0.
 export const LABEL: Record<string, string> = { present: 'Present', half_day: 'Half day', absent: 'Absent', on_leave: 'On leave', unpaid_leave: 'Leave without pay', week_off: 'Week off', holiday: 'Holiday', missed_punch: 'Missed punch', upcoming: 'Upcoming' };
 
 /** Paid days a graded day costs: an absence a day, a half day half, a missed punch whatever the shift says, leave without pay its days. */
-function lopOf(day: Pick<CalendarDay, 'status' | 'countsAs'> & { halfDay?: boolean }): number {
+export function lopOf(day: Pick<CalendarDay, 'status' | 'countsAs'> & { halfDay?: boolean }): number {
   if (day.status === 'absent') return 1;
   if (day.status === 'unpaid_leave') return day.halfDay ? 0.5 : 1;
   if (day.status === 'half_day') return 0.5;
