@@ -7,7 +7,7 @@ import { tabsForRequest } from '../../models/dashboard-tabs';
 import { hasAllDashboardTabs } from '../../middleware/admin.middleware';
 import { liabilitySummary, payrollSummary, ptAnnualReturn, ptSummary, salaryRegister } from '../../services/payrollReports.service';
 import { attendanceReport } from '../../services/attendance-report.service';
-import { defineTools, dmy, listTable, num, rupees, str, SuwiContext, SuwiLink, viewLink } from '../tools';
+import { defineTools, dmy, listTable, num, rupees, str, SuwiContext, SuwiLink, toolByName, viewLink } from '../tools';
 import { allRuns, bestByPeriod, fyOfPeriod, isPeriod, lastDayOf, monthLabel } from './payroll-common';
 
 const REPORTS = {
@@ -194,3 +194,21 @@ defineTools({
   },
 });
 
+
+// "Who is not on PF or TDS" (30 Nov 2026: three re-tests in a row picked the payroll summary, which cannot say): its own
+// tool, so the router can't miss it. It runs payroll_report's salary register with the status filter.
+defineTools({
+  name: 'pf_tds_status',
+  area: 'payroll',
+  payroll: true,
+  timeoutMs: 10000,
+  label: (i) => `PF / TDS status${i.status ? `: ${str(i.status)}` : ''}`,
+  description: 'Who in a payroll run has PF, TDS, both or neither, with counts of each group: "is anyone not on PF or TDS", "who has PF", "TDS only", "PF and TDS both". Month YYYY-MM (default: the latest run).',
+  input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['pf', 'tds', 'pf_only', 'tds_only', 'pf_and_tds', 'neither'] }, month: { type: 'string' }, department: { type: 'string' } } },
+  api: { method: 'GET', path: '/admin/payroll/reports/salary-register' },
+  async run(ctx, i) {
+    const t = toolByName('payroll_report');
+    if (!t) throw new Error('payroll_report missing');
+    return t.run(ctx, { report: 'register', statutory: str(i.status) || 'neither', month: i.month, department: i.department, rows: 40 });
+  },
+});

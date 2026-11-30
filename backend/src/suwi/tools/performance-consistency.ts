@@ -29,9 +29,9 @@ defineTools({
   api: { method: 'GET', path: '/admin/feedback' },
   async run(ctx, i) {
     const live = await cycleInfoFor(ctx.org);
-    const count = num(i.cycles, 6, 3, 12);
-    const periods = [live.period];
-    while (periods.length < count) periods.unshift(previousPeriod(periods[0]));
+    let count = num(i.cycles, 6, 3, 12);
+    const back = (n: number) => { const ps = [live.period]; while (ps.length < n) ps.unshift(previousPeriod(ps[0])); return ps; };
+    let periods = back(count);
     const dept = str(i.department).toLowerCase();
     const people = await users().find({ org: ctx.org, ...ACTIVE } as never, { projection: { _id: 0, userId: 1, name: 1, department: 1 } }).toArray();
     const inDept = people.filter((p) => !dept || String(p.department ?? '').toLowerCase().includes(dept));
@@ -43,6 +43,14 @@ defineTools({
       const m = scores.get(r.employeeUserId) ?? new Map<string, number>();
       m.set(r.period, r.overallScore);
       scores.set(r.employeeUserId, m);
+    }
+    // Too few cycles with reviews in the window asked (30 Nov 2026: 3 cycles, two of them not reviewed yet): look back 12.
+    let widened = false;
+    if (![...scores.values()].some((m) => m.size >= 3) && count < 12) {
+      count = 12; periods = back(12); widened = true;
+      const more = await feedbackRecords().find({ employeeUserId: { $in: [...byId.keys()] }, period: { $in: periods }, status: 'sent' } as never, { projection: { _id: 0, employeeUserId: 1, period: 1, overallScore: 1 } }).toArray();
+      scores.clear();
+      for (const r of more) { if (typeof r.overallScore !== 'number') continue; const m = scores.get(r.employeeUserId) ?? new Map<string, number>(); m.set(r.period, r.overallScore); scores.set(r.employeeUserId, m); }
     }
     const ranked = [...scores.entries()].filter(([, m]) => m.size >= 3).map(([uid, m]) => {
       const vals = periods.filter((p) => m.has(p)).map((p) => m.get(p)!);
@@ -57,7 +65,7 @@ defineTools({
     const report = viewLink('Performance reviews', 'feedback');
     return {
       data: {
-        cycles: periods.map(cycleName), department: dept || null, people: ranked.length, order: asc ? 'most consistent first' : 'largest swings first',
+        cycles: periods.map(cycleName), ...(widened ? { widened: 'Too few reviewed cycles in the window asked; this looks back 12 cycles.' } : {}), department: dept || null, people: ranked.length, order: asc ? 'most consistent first' : 'largest swings first',
         rows: ranked.slice(0, limit),
         note: ranked.length ? 'Scores are the overall review score per cycle. HR sees the list in the table.' : 'Nobody has sent reviews in at least 3 of these cycles, so consistency can\'t be worked out yet.',
       },
