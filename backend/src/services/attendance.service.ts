@@ -1,4 +1,5 @@
 import { forgetCorrectionsListOf } from './timeOfficeDrop';
+import { activeManagerId } from './approver';
 import { ObjectId, type WithId } from 'mongodb';
 import { attendanceRecords, attendanceRegularizations, companies, offices, users } from '../config/db';
 import { forgetSwrExcept } from './swr-cache';
@@ -401,9 +402,8 @@ async function requestOutOfLocation(
 ) {
   const { userId } = employee;
   const workDate = note.at.toISOString().slice(0, 10);
-  if (!employee.managerUserId) {
-    throw new AttendanceError(409, 'A manager must be assigned before an out-of-location punch can be sent to them');
-  }
+  // No manager, or one who has left: HR decides it from the dashboard (approver.ts).
+  const approverId = await activeManagerId(employee);
   const existing =
     preloaded && preloaded.workDate === workDate
       ? preloaded.record
@@ -419,7 +419,7 @@ async function requestOutOfLocation(
     );
   }
   const row: AttendanceRegularization = {
-    userId, employeeId: employee.employeeId, managerUserId: employee.managerUserId,
+    userId, employeeId: employee.employeeId, managerUserId: approverId,
     workDate, kind: 'out_of_location', requestedDayType: 'full_day', outsideLocation: note,
     ...(face ? { punchInFace: face } : {}),
     note: '', status: 'pending', createdAt: note.at,
@@ -710,7 +710,8 @@ export async function requestRegularization(
 
   const employee = await users().findOne({ userId });
   if (!employee?.employeeId) throw new AttendanceError(409, 'Employee ID is not configured');
-  if (!employee.managerUserId) throw new AttendanceError(409, 'A manager must be assigned');
+  // No manager, or one who has left: HR decides it from the dashboard (approver.ts).
+  const correctionApprover = await activeManagerId(employee);
   // Nothing to correct on a day nobody was due to work: a week-off or a
   // company holiday that was worked is an overtime claim, not a correction.
   if (await isNonWorkingDay(policy.weeklyOff, employee, date)) {
@@ -767,13 +768,13 @@ export async function requestRegularization(
     ? { requestedDayType }
     : { punchIn: legacyPunchIn, punchOut: legacyPunchOut };
   const result = await attendanceRegularizations().insertOne({
-    userId, employeeId: employee.employeeId, managerUserId: employee.managerUserId,
+    userId, employeeId: employee.employeeId, managerUserId: correctionApprover,
     workDate, ...requested, note, status: 'pending', createdAt,
   });
   await notifyCorrectionSubmitted({ employeeUserId: userId, requestId: String(result.insertedId), workDate, reason: note });
   return toRegularizationView({
     _id: result.insertedId, userId, employeeId: employee.employeeId,
-    managerUserId: employee.managerUserId, workDate, ...requested, note,
+    managerUserId: correctionApprover, workDate, ...requested, note,
     status: 'pending', createdAt,
   });
 }
@@ -844,7 +845,7 @@ export async function listAllRegularizationsForAdmin(adminUserId: string, opts: 
   // HR is looking across managers, so each row has to say whose call it is.
   return enriched.map((value) => ({
     ...value,
-    manager: byUserId.get(value.managerUserId)?.name ?? '',
+    manager: (value.managerUserId ? byUserId.get(value.managerUserId)?.name : undefined) ?? (value.managerUserId ? '' : 'HR'),
     employeeCode: byUserId.get(value.userId)?.employeeId ?? value.employeeId,
   }));
 }

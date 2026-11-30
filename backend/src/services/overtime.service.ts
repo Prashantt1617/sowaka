@@ -1,4 +1,5 @@
 import { assertInTeam } from './manager-scope';
+import { activeManagerId } from './approver';
 import { ObjectId } from 'mongodb';
 import { overtimeRequests, shiftAssignments, users } from '../config/db';
 import {
@@ -118,7 +119,7 @@ export async function createOvertimeRequest(
   const now = new Date();
   const request: OvertimeRequest = {
     userId,
-    managerUserId: employee.managerUserId!,
+    managerUserId: employee.managerUserId,
     workDate,
     startTime,
     endTime,
@@ -449,17 +450,11 @@ async function toView(
   };
 }
 
+/** The employee, with the manager the request goes to (none: HR decides; approver.ts). */
 async function requireEmployeeWithManager(userId: string) {
   const employee = await users().findOne({ userId });
   if (!employee) throw new OvertimeError(404, 'Employee not found');
-  if (!employee.managerUserId) {
-    throw new OvertimeError(409, 'A manager must be assigned before applying for overtime');
-  }
-  const manager = await users().findOne({ userId: employee.managerUserId });
-  if (!manager || ['offboarded', 'terminated'].includes(manager.lifecycleStatus)) {
-    throw new OvertimeError(409, 'The assigned manager is not active');
-  }
-  return employee;
+  return { ...employee, managerUserId: await activeManagerId(employee) };
 }
 
 /**

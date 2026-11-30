@@ -1,4 +1,5 @@
 import { ObjectId } from 'mongodb';
+import { activeManagerId } from './approver';
 import { env } from '../config/env';
 import { reimbursementClaims, users } from '../config/db';
 import { emitRequestsChanged } from './connect-realtime.service';
@@ -88,7 +89,7 @@ export async function createReimbursementClaim(
   const now = new Date();
   const claim: ReimbursementClaim = {
     userId,
-    managerUserId: employee.managerUserId!,
+    managerUserId: employee.managerUserId,
     expenseDate,
     amount: Math.round(amount * 100) / 100,
     category,
@@ -319,17 +320,11 @@ function startOfUtcDay(date: Date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
+/** The employee, with the manager the request goes to (none: HR decides; approver.ts). */
 async function requireEmployeeWithManager(userId: string) {
   const employee = await users().findOne({ userId });
   if (!employee) throw new ReimbursementError(404, 'Employee not found');
-  if (!employee.managerUserId) {
-    throw new ReimbursementError(409, 'A manager must be assigned before submitting a claim');
-  }
-  const manager = await users().findOne({ userId: employee.managerUserId });
-  if (!manager || ['offboarded', 'terminated'].includes(manager.lifecycleStatus)) {
-    throw new ReimbursementError(409, 'The assigned manager is not active');
-  }
-  return employee;
+  return { ...employee, managerUserId: await activeManagerId(employee) };
 }
 
 export class ReimbursementError extends Error {

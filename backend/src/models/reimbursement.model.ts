@@ -2,7 +2,8 @@ export type ReimbursementStatus = 'pending' | 'approved' | 'declined' | 'paid';
 
 export interface ReimbursementClaim {
   userId: string;
-  managerUserId: string;
+  /** Their manager when the request was made; empty when HR decides (no manager, or the manager had left). */
+  managerUserId?: string;
   expenseDate: Date;
   amount: number;
   /**

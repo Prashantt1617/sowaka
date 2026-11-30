@@ -126,7 +126,8 @@ export interface AttendanceRegularization {
   _id?: ObjectId;
   userId: string;
   employeeId: string;
-  managerUserId: string;
+  /** Their manager when the request was made; empty when HR decides (no manager, or the manager had left). */
+  managerUserId?: string;
   workDate: string;
   /** Absent on rows written before out-of-location requests existed: a correction. */
   kind?: RegularizationKind;
