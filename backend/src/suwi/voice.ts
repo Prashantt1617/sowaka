@@ -43,7 +43,8 @@ export interface Finished { text: string; followUps: string[] }
 export function finish(raw: string): Finished {
   let text = raw.trim();
   let followUps: string[] = [];
-  const m = /(?:^|\n)\s*(?:\*\*)?NEXT(?:\*\*)?:\s*(.+)\s*$/i.exec(text);
+  // Usually its own last line, but models sometimes put it after the last sentence on the same line.
+  const m = /(?:^|\s)(?:\*\*)?NEXT(?:\*\*)?:\s*([^\n]+?)\s*$/.exec(text);
   if (m) {
     followUps = m[1].split('|').map((s) => s.trim().replace(/^["“]|["”]$/g, '')).filter((s) => s.length > 1 && s.length <= 60).slice(0, 3);
     text = text.slice(0, m.index).trim();
@@ -56,10 +57,11 @@ export function finish(raw: string): Finished {
 
 /** While streaming: hide a NEXT line that has started, so it never flashes up as text. */
 export function streamable(soFar: string): string {
-  const cut = soFar.lastIndexOf('\n');
-  const last = soFar.slice(cut + 1).trim().replace(/^\*\*/, '').toUpperCase();
-  const isNext = last.startsWith('NEXT:') || (last.length > 0 && 'NEXT:'.startsWith(last));
-  return isNext ? soFar.slice(0, Math.max(0, cut)) : soFar;
+  // Anything from "NEXT:" on (own line or mid-line), or a trailing start of it ("NE", "NEX").
+  const at = soFar.search(/(?:^|\s)(?:\*\*)?NEXT(?:\*\*)?:/);
+  if (at >= 0) return soFar.slice(0, at).trimEnd();
+  const tail = /(?:^|\s)(?:\*\*)?(N|NE|NEX|NEXT)$/.exec(soFar);
+  return tail ? soFar.slice(0, tail.index).trimEnd() : soFar;
 }
 
 /** Follow-ups for answers made without a writer (instant answers and the planner), by what was answered. */
