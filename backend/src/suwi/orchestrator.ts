@@ -20,6 +20,7 @@ import { defaultLinks, SuwiContext, SuwiLink, SuwiTable, SuwiTool, teamScoped, t
 import { LEVEL_LABEL } from './store';
 import { SUWI_AREAS } from './tools';
 import { finish, NEXT_RULE, streamable, VOICE_RULES } from './voice';
+import { relevantTools } from './areas';
 import { lessonHints } from './lessons';
 
 export type RouteMode = 'lookup' | 'draft' | 'analysis' | 'act';
@@ -221,7 +222,9 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   memory?: string; voice?: boolean;
   started: number; onProgress?: (checking: string) => void; onPartial?: (soFar: string) => void;
 }): Promise<OrchestratedAnswer | null> {
-  const tools = routerTools(ctx);
+  // Only the areas this question is about (areas.ts): a shorter list for the router to read, so it answers sooner.
+  // A follow-up in a chat keeps the whole list: it may reuse a lookup from another area.
+  const tools = input.memory ? routerTools(ctx) : relevantTools(routerTools(ctx), input.question, input.page);
   const rounds: Round[] = [];
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   let cost = 0;
