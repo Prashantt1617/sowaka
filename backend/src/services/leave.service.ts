@@ -91,18 +91,7 @@ export async function applyForLeave(
   if (!employee) {
     throw new LeaveError(404, 'Employee not found');
   }
-  if (!employee.managerUserId) {
-    throw new LeaveError(409, 'A manager must be assigned before applying for leave');
-  }
-
-  const manager = await users().findOne({ userId: employee.managerUserId });
-  if (
-    !manager ||
-    manager.lifecycleStatus === 'offboarded' ||
-    manager.lifecycleStatus === 'terminated'
-  ) {
-    throw new LeaveError(409, 'The assigned manager is not active');
-  }
+  // No manager, or one who has left: the leave still goes in and HR decides it (approver.ts).
 
   // Which types exist is the employee's template's business: checked against
   // its list below, so a type HR adds is applicable the moment it is saved.

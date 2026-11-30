@@ -13,7 +13,8 @@ export type CompOffDays = 1 | 0.5;
 
 export interface OvertimeRequest {
   userId: string;
-  managerUserId: string;
+  /** Their manager when the request was made; empty when HR decides (no manager, or the manager had left). */
+  managerUserId?: string;
   workDate: Date;
   startTime: Date;
   endTime: Date;

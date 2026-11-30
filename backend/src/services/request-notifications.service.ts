@@ -84,7 +84,9 @@ async function hrOf(org: string | undefined, except: string): Promise<User[]> {
 
 /** Who acts on this employee's request: their manager, or HR when there is none or the policy names HR. */
 export async function approversFor(employee: User, kind: RequestKind): Promise<User[]> {
-  const manager = employee.managerUserId ? await users().findOne({ userId: employee.managerUserId }) : null;
+  const found = employee.managerUserId ? await users().findOne({ userId: employee.managerUserId }) : null;
+  // A manager who has left counts as none: HR gets the request (approver.ts).
+  const manager = found && !['offboarded', 'terminated'].includes(String(found.lifecycleStatus ?? '')) ? found : null;
   let managerDecides = Boolean(manager);
   if (manager && kind !== 'overtime') {
     try {
@@ -613,6 +615,9 @@ export async function pendingFor(approver: User, now: Date): Promise<{ leave: nu
     .find({ org: approver.org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] } }, { projection: { _id: 0, userId: 1, managerUserId: 1 } })
     .toArray();
   const ids = people.map((p) => p.userId);
+  // A manager who has left counts as none: HR is reminded of their team's requests (approver.ts).
+  const here = new Set(ids);
+  for (const p of people) if (p.managerUserId && !here.has(p.managerUserId)) delete (p as { managerUserId?: string }).managerUserId;
   const [pendingLeave, pendingOvertime, pendingCorrections] = await Promise.all([
     // A leave waiting on a decision, or an approved one whose cancellation is.
     leaves().find({ userId: { $in: ids }, ...LEAVE_AWAITING_DECISION }).toArray(),
