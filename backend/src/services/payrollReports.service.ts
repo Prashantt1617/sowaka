@@ -142,6 +142,10 @@ function partsOf(s: Slip) {
 function taxSplit(s: Slip, tax: number) {
   if (tax <= 0) return { taxOnIncome: 0, surcharge: 0, cess: 0 };
   const t = s.inputs?.tds;
+  // Flat 2% TDS on a consultant's fee (typed by HR, no tax worked out by Sowaka) carries no cess (30 Nov 2026):
+  // the whole amount is tax. Spotted as typed tax within ₹1 of 2% of gross.
+  const gross = (s as { grossPaise?: number }).grossPaise ?? 0;
+  if (!t && gross > 0 && Math.abs(tax - Math.round(gross * 0.02 / 100) * 100) <= 100) return { taxOnIncome: tax, surcharge: 0, cess: 0 };
   const onIncome = t ? Math.max(0, t.slabTaxPaise - t.rebatePaise - (t.marginalReliefPaise ?? 0)) : 0;
   const whole = t ? onIncome + t.surchargePaise + t.cessPaise : 0;
   const cess = whole > 0 ? Math.round((tax * t!.cessPaise) / whole) : Math.round((tax * 4) / 104);
