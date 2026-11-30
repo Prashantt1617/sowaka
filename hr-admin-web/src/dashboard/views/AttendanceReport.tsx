@@ -25,6 +25,7 @@ import { IconDownload } from './peopleTable';
 import { IconClose } from '../icons';
 import { useAuth } from '../auth/AuthContext';
 import { useStore } from '../store';
+import { viewFilters } from '../viewLink';
 import { BasicDetailsEditor, ShiftPicker } from './EmployeeProfile';
 import { isSelfOrBelow } from './selfOrBelow';
 import { PdEdit, PdLock } from './pdIcons';
@@ -234,6 +235,14 @@ export function AttendanceReport() {
   const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => { writeFilters(userId, { period, custom, department, manager, source }); }, [userId, period, custom, department, manager, source]);
+
+  // Opened from a link with dates (Suwi's "Attendance report, 1–30 Nov"): those dates, and the department when given.
+  const { viewParam } = useStore();
+  useEffect(() => {
+    const f = viewFilters(viewParam);
+    if (f.from || f.to) setRange({ period: f.from === today && (f.to ?? f.from) === today ? 'today' : 'custom', custom: { from: f.from ?? f.to ?? '', to: f.to ?? f.from ?? '' } });
+    if (f.dept) setDepartment(f.dept);
+  }, [viewParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickPeriod = (next: Period) =>
     setRange((prev) => ({ period: next, custom: next === 'custom' ? (prev.custom.from ? prev.custom : { from: presets.month.from, to: today }) : prev.custom }));

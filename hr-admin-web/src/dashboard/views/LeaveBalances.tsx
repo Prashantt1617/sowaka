@@ -5,6 +5,7 @@
 // everyone at once from an Excel sheet of latest balances (Import).
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
+import { viewFilters } from '../viewLink';
 import { getLeaveBalances, setEmployeeLeaveTotal } from '../../services/hrms';
 import type { LeaveBalanceCellDTO, LeaveBalancePersonDTO, LeaveBalancesDTO } from '../../services/hrms';
 import { ApiError } from '../../services/http';
@@ -39,6 +40,8 @@ export function LeaveBalances() {
   const [attempt, setAttempt] = useState(0);
   const [view, setView] = useState<'balances' | 'import'>('balances');
   const [search, setSearch] = useState('');
+  // Opened from a link on a person (Suwi's "Ravi in Leave balances"): the list searched for them.
+  useEffect(() => { const q = viewFilters(s.viewParam).q; if (q) { setSearch(q); setView('balances'); } }, [s.viewParam]);
   const [dept, setDept] = useState('all');
   const [location, setLocation] = useState('all');
   const [template, setTemplate] = useState('all');

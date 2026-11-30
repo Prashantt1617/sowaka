@@ -174,7 +174,8 @@ export function SuwiPanel() {
       return;
     }
     if (l.userId) s.openProfile(l.userId, l.tab);
-    else if (l.view) s.setView(l.view as View);
+    // A link with filters opens the page on them (the dates, department, status or person asked about).
+    else if (l.view) s.setView(l.view as View, l.param ?? '');
   };
   const prompts = isTeamScope(s.user) ? MANAGER_PROMPTS : PROMPTS[s.view] ?? DEFAULT_PROMPTS;
   const guide = bulk ? BULK_GUIDES[bulk] : null;

@@ -3,7 +3,8 @@ import { api } from './http';
 
 /** A review Suwi walked a manager through: opens the review page with these scores and comments filled in. */
 export type SuwiReviewPrefill = { userId: string; period: string; parameters: { parameterId: string; score: number; note: string }[] };
-export type SuwiLink = { label: string; view?: string; userId?: string; tab?: string; review?: SuwiReviewPrefill; url?: string };
+/** `param`: what the page opens on, passed to setView (filters as `key=value&…`, read with viewFilters). */
+export type SuwiLink = { label: string; view?: string; userId?: string; tab?: string; review?: SuwiReviewPrefill; url?: string; param?: string };
 export type SuwiProposal = {
   id: string; kind: string; area: string; title: string; summary: string;
   lines: { text: string; why?: string; tone?: 'info' | 'warn' }[];

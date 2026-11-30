@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
+import { viewFilters } from '../viewLink';
 import { clearCalendarDay, expandReport, getAttendanceReport, getEmployeeCalendar, getHolidays, getOutOfLocation, setCalendarDay, setDayMarkRemoved } from '../../services/hrms';
 import type { AttendanceReportDTO, CalendarDayDTO, HolidayDTO, HrDayStatus, OutOfLocationDTO, ReportRow } from '../../services/hrms';
 import { CAL_TONE, MarkDay } from './MarkDay';
@@ -88,6 +89,15 @@ export function CompanyCalendar() {
   // The day's list shows only for a date picked in the month on screen; moving to another month clears it.
   const dayShown = day.startsWith(month);
   useEffect(() => { if (!day.startsWith(month)) setDay(''); }, [month]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Opened from a link (Suwi's "Company calendar, 5 Nov"): that month and day, what to count, and the department.
+  useEffect(() => {
+    const f = viewFilters(s.viewParam);
+    const on = f.date ?? (f.month ? `${f.month}-01` : undefined);
+    if (on) { setMonth(on.slice(0, 7)); if (f.date) setDay(f.date); }
+    const metrics: Metric[] = ['present', 'late', 'early', 'half', 'missed', 'ool', 'leave'];
+    if (f.status && metrics.includes(f.status as Metric)) setMetric(f.status as Metric);
+    if (f.dept) { setDept(f.dept); setDraft((d) => ({ ...d, dept: f.dept! })); }
+  }, [s.viewParam]); // eslint-disable-line react-hooks/exhaustive-deps
   const [report, setReport] = useState<AttendanceReportDTO | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
