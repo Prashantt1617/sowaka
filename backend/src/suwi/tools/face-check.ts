@@ -4,7 +4,10 @@
 //  - prepare_reset_face: forget someone's face so they set it up again on their next punch (resetFaceIdForAdmin,
 //    DELETE /admin/face-id/people/:userId); common after a phone change. No Undo: a face can only be set up
 //    again by the person.
-import { faceIdOverviewForAdmin, listFaceChecksForAdmin, resetFaceIdForAdmin } from '../../services/face-id.service';
+//  - prepare_face_check_settings (Playbook: face-check-settings): switch the face check at punch on or off for the
+//    company (updateFaceIdSettingsForAdmin, PATCH /admin/face-id/settings). Strictness (the match and screen
+//    thresholds) is a server setting, not the page's, so Suwi says so. Undo switches it back.
+import { faceIdOverviewForAdmin, listFaceChecksForAdmin, resetFaceIdForAdmin, updateFaceIdSettingsForAdmin } from '../../services/face-id.service';
 import { defineTools, num, str } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { findPerson } from './people';
@@ -73,6 +76,50 @@ defineTools(
     },
   },
 );
+
+defineTools({
+  name: 'prepare_face_check_settings',
+  area: 'attendance',
+  acts: true,
+  label: (i) => `Prepared: face check at punch ${i.checkAtPunch === false ? 'off' : 'on'}`,
+  description: "Prepare switching the company's face check at punch on or off (Face check › Settings): with it on, each app punch asks for the face (people set it up on their first punch). checkAtPunch true or false. How strict the match is (thresholds) is set on the server by Sowaka, not on the page: say so if HR asks to change strictness. Changes nothing until HR confirms; Undo switches it back.",
+  input_schema: { type: 'object', properties: { checkAtPunch: { type: 'boolean' } }, required: ['checkAtPunch'] },
+  api: { method: 'PATCH', path: '/admin/face-id/settings' },
+  async run(ctx, i) {
+    if (typeof i.checkAtPunch !== 'boolean') throw new Error('checkAtPunch must be true or false');
+    const overview = await faceIdOverviewForAdmin(ctx.userId);
+    const now = overview.settings.checkAtPunch;
+    if (now === i.checkAtPunch) return { data: { nothingToDo: true, message: `Face check at punch is already ${now ? 'on' : 'off'}.` } };
+    const on = i.checkAtPunch;
+    const notSetUp = (overview.people as { enrolled: boolean }[]).filter((p) => !p.enrolled).length;
+    const title = `Turn face check at punch ${on ? 'on' : 'off'}`;
+    const proposalId = await propose(ctx, {
+      kind: 'face_check_settings', area: 'attendance', title,
+      summary: on ? 'Every app punch asks for the face from now on.' : 'App punches stop asking for the face from now on.',
+      lines: [
+        { text: on ? `Every app punch asks for the person's face from now on. ${notSetUp} of ${overview.people.length} haven't set it up yet: they set it up on their next punch.` : 'App punches stop asking for the face. Saved faces are kept, so turning it back on needs no new set-up.' },
+        { text: 'Biometric-device and auto punches are not affected.', tone: 'info' },
+        { text: `Undo turns it ${on ? 'off' : 'on'} again.`, tone: 'info' },
+      ],
+      effectiveFrom: ctx.today, undoable: true,
+      payload: { byUserId: ctx.userId, to: on, from: now },
+    });
+    return { data: { prepared: true, title, notSetUp, note: 'Nothing changes until HR confirms.' }, proposalId, links: [{ label: 'Open face check', view: 'faceid' }] };
+  },
+});
+
+defineExecutor('face_check_settings', {
+  async run(p) {
+    const { byUserId, to } = p.payload as { byUserId: string; to: boolean };
+    await updateFaceIdSettingsForAdmin(byUserId, { checkAtPunch: to });
+    return { message: `Face check at punch is ${to ? 'on' : 'off'}.` };
+  },
+  async undo(p) {
+    const { byUserId, from } = p.payload as { byUserId: string; from: boolean };
+    await updateFaceIdSettingsForAdmin(byUserId, { checkAtPunch: from });
+    return `Face check at punch is ${from ? 'on' : 'off'} again.`;
+  },
+});
 
 defineExecutor('reset_face', {
   async run(p) {

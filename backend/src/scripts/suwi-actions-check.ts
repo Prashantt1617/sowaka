@@ -28,6 +28,7 @@ const ORG = 'sowaka';
 const NEW_TOOLS = [
   'request_history', 'claims_history', 'leave_balances_list', 'prepare_clear_day_mark',
   'prepare_default_shift', 'prepare_unassign_shift', 'prepare_delete_shift_template', 'face_check_status', 'prepare_reset_face',
+  'prepare_face_check_settings', 'offices', 'prepare_office', 'prepare_edit_shift_template',
 ];
 const TEAM = ['attendance_summary', 'dashboard_help', 'person_details', 'prepare_save_review_draft', 'review_draft', 'search_people',
   'pending_requests', 'request_history', 'prepare_decide_leave', 'prepare_decide_correction', 'prepare_decide_checkins', 'prepare_cancel_leave',
@@ -132,7 +133,7 @@ const refused = async (fn: () => Promise<unknown>) => { try { await fn(); return
     });
 
     console.log('\nRead tools answer for HR');
-    for (const [n, input] of [['request_history', { status: 'declined' }], ['claims_history', {}], ['leave_balances_list', { usedUp: true }], ['face_check_status', {}]] as const) {
+    for (const [n, input] of [['request_history', { status: 'declined' }], ['claims_history', {}], ['leave_balances_list', { usedUp: true }], ['face_check_status', {}], ['offices', {}]] as const) {
       const msg = await refused(() => run(hrCtx, n, input));
       ok(`${n} answers`, !msg, msg);
     }
@@ -162,6 +163,24 @@ const refused = async (fn: () => Promise<unknown>) => { try { await fn(); return
       ok(`unassign: prepares taking everyone off ${busy.name}`, un.data.prepared === true, un.data);
       const del = await run(hrCtx, 'prepare_delete_shift_template', { template: busy.name });
       ok('delete shift template: refused while people are on it', del.data.refused === true, del.data);
+    }
+
+    ok('office: bad action', Boolean(await refused(() => run(hrCtx, 'prepare_office', { action: 'move' }))));
+    ok('office: add needs a place', Boolean(await refused(() => run(hrCtx, 'prepare_office', { action: 'add', name: 'Zz Check office' }))));
+    ok('office: latitude out of range', Boolean(await refused(() => run(hrCtx, 'prepare_office', { action: 'add', name: 'Zz Check office', latitude: 123, longitude: 77 }))));
+    ok('office: radius must be above zero', Boolean(await refused(() => run(hrCtx, 'prepare_office', { action: 'add', name: 'Zz Check office', latitude: 19, longitude: 72, radiusMeters: 0 }))));
+    const addOffice = await run(hrCtx, 'prepare_office', { action: 'add', name: 'Zz Check office', latitude: 19.07, longitude: 72.87, radiusMeters: 150 });
+    ok('office: prepares adding one', addOffice.data.prepared === true, addOffice.data);
+    ok('office: change an unknown office', Boolean(await refused(() => run(hrCtx, 'prepare_office', { action: 'change', office: 'Zz Moon office', radiusMeters: 100 }))));
+    ok('face settings: needs true or false', Boolean(await refused(() => run(hrCtx, 'prepare_face_check_settings', { checkAtPunch: 'maybe' }))));
+    const fs = await run(hrCtx, 'prepare_face_check_settings', { checkAtPunch: true });
+    ok('face settings: prepares, or says it already is', fs.data.prepared === true || fs.data.nothingToDo === true, fs.data);
+    if (def) {
+      const bad = await run(hrCtx, 'prepare_edit_shift_template', { template: def.name, leaveApprover: 'The CEO' });
+      ok('shift edit: an unknown approver is refused', Array.isArray(bad.data.problems), bad.data);
+      const want = def.policy?.leave?.hrOverride === false;
+      const ap = await run(hrCtx, 'prepare_edit_shift_template', { template: def.name, leaveHrOverride: want, correctionApprover: 'Reporting manager, then HR' });
+      ok('shift edit: prepares an approver / HR override change', ap.data.prepared === true || ap.data.nothingToDo === true, ap.data);
     }
 
     const face = await run(hrCtx, 'prepare_reset_face', { person: member.userId });
