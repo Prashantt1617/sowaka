@@ -157,10 +157,12 @@ function netPayChange(cur: StoredSlip, prev: StoredSlip, salaryCause: string) {
 defineTools(
   {
     name: 'payslip_explain',
+    // Payroll reads take longer than the usual 3 s at Convrse's size (30 Nov 2026: a cost comparison "didn't load").
+    timeoutMs: 10000,
     area: 'payroll',
     payroll: true,
     label: (i) => `${i.name ?? 'Their'} payslip for ${i.month ?? 'the latest month'} and the month before`,
-    description: "One person's payslip lines for a month (earnings, deductions, reimbursements, employer cost, days paid, income tax and where it came from) and the same for the previous month, with every line that changed, netPayChange (the change in net pay split into causes that add up to it, biggest first: loss of pay, salary revision or template change, arrears, one-time amounts, overtime, reimbursements, tax, PF/ESI/PT) and the reasons the run recorded: LOP days with the dates, attendance rules, salary revisions and template changes, arrears, the PF ceiling, one-time amounts, overtime, claims, tax source, held pay. Use for 'explain X's payslip', 'why did X's net pay drop / go up', 'why is PF different', 'why was tax higher'. Give the userId, or just their name (it finds them; several matches come back as candidates). Figures are in rupees; do not recompute them.",
+    description: "ONE person's payslip numbers for a month (their TDS / income tax, LOP days, paid days, gross, deductions, net) — use this, not payroll_report, for any question about one person's pay this run. Payslip lines for a month (earnings, deductions, reimbursements, employer cost, days paid, income tax and where it came from) and the same for the previous month, with every line that changed, netPayChange (the change in net pay split into causes that add up to it, biggest first: loss of pay, salary revision or template change, arrears, one-time amounts, overtime, reimbursements, tax, PF/ESI/PT) and the reasons the run recorded: LOP days with the dates, attendance rules, salary revisions and template changes, arrears, the PF ceiling, one-time amounts, overtime, claims, tax source, held pay. Use for 'explain X's payslip', 'why did X's net pay drop / go up', 'why is PF different', 'why was tax higher'. Give the userId, or just their name (it finds them; several matches come back as candidates). Figures are in rupees; do not recompute them.",
     input_schema: {
       type: 'object',
       properties: {
@@ -286,6 +288,8 @@ defineTools(
   },
   {
     name: 'payroll_cost_change',
+    // Payroll reads take longer than the usual 3 s at Convrse's size (30 Nov 2026: a cost comparison "didn't load").
+    timeoutMs: 10000,
     area: 'payroll',
     payroll: true,
     label: (i) => `Payroll cost for ${i.month ?? 'the latest run'} against the month before`,
