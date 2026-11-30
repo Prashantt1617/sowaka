@@ -68,3 +68,4 @@ import './tools/day-mark-clear';
 import './tools/shift-admin';
 import './tools/face-check';
 import './tools/offices';
+import './tools/leave-import';

@@ -29,6 +29,7 @@ const NEW_TOOLS = [
   'request_history', 'claims_history', 'leave_balances_list', 'prepare_clear_day_mark',
   'prepare_default_shift', 'prepare_unassign_shift', 'prepare_delete_shift_template', 'face_check_status', 'prepare_reset_face',
   'prepare_face_check_settings', 'offices', 'prepare_office', 'prepare_edit_shift_template',
+  'leave_balance_import_plan', 'prepare_leave_balance_import',
 ];
 const TEAM = ['attendance_summary', 'dashboard_help', 'person_details', 'prepare_save_review_draft', 'review_draft', 'search_people',
   'pending_requests', 'request_history', 'prepare_decide_leave', 'prepare_decide_correction', 'prepare_decide_checkins', 'prepare_cancel_leave',
@@ -181,6 +182,21 @@ const refused = async (fn: () => Promise<unknown>) => { try { await fn(); return
       const want = def.policy?.leave?.hrOverride === false;
       const ap = await run(hrCtx, 'prepare_edit_shift_template', { template: def.name, leaveHrOverride: want, correctionApprover: 'Reporting manager, then HR' });
       ok('shift edit: prepares an approver / HR override change', ap.data.prepared === true || ap.data.nothingToDo === true, ap.data);
+    }
+
+    ok('leave import: needs an attached sheet', /Attach the spreadsheet/.test(await refused(() => run(hrCtx, 'prepare_leave_balance_import', {}))));
+    const bal = await run(hrCtx, 'leave_balance', { userId: member.userId });
+    const type = ((bal.data.types as { key: string; name: string; remaining: number; leaveWithoutPay?: boolean }[]) ?? []).find((t) => !t.leaveWithoutPay);
+    if (member.employeeId && type) {
+      // A sheet that says what Sowaka already has, plus one row matching nobody: read only (the plan stores nothing).
+      const sheet = { file: 'check.xlsx', rows: [], fieldColumns: {}, records: [
+        { __row: '2', 'Employee ID': member.employeeId, [type.name]: String(type.remaining) },
+        { __row: '3', 'Employee ID': 'ZZ-NOBODY-1', [type.name]: '3' },
+      ] } as unknown as SuwiContext['sheet'];
+      const plan = await run({ ...hrCtx, sheet }, 'leave_balance_import_plan', {});
+      ok('leave import plan: an unchanged figure is not a change, an unknown ID is unmatched', plan.data.changes === 0 && (plan.data.unmatched as unknown[]).length === 1, plan.data);
+      const none = await run({ ...hrCtx, sheet: { ...sheet!, records: sheet!.records!.slice(0, 1) } }, 'prepare_leave_balance_import', {});
+      ok('leave import: nothing differing makes no card', none.data.prepared === false && !none.proposalId, none.data);
     }
 
     const face = await run(hrCtx, 'prepare_reset_face', { person: member.userId });
