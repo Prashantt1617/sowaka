@@ -218,7 +218,7 @@ export async function salaryRegister(viewer: string, periodIn: unknown, opts: Op
   const slips = run ? await slipsOf(org, [run]) : [];
   const [people, payments] = await Promise.all([
     users().find({ userId: { $in: slips.map((s) => s.userId) } }, { projection: { profilePhotoUrl: 0 } }).toArray(),
-    employeePaymentDetails().find({ org, userId: { $in: slips.map((s) => s.userId) } } as never).toArray() as unknown as Promise<{ userId: string; payMode?: string; bankName?: string; ifsc?: string; accountNumber?: string; accountLast4?: string }[]>,
+    employeePaymentDetails().find({ org, userId: { $in: slips.map((s) => s.userId) } } as never).toArray() as unknown as Promise<{ userId: string; payMode?: string; bankName?: string; ifsc?: string; accountNumber?: string; accountLast4?: string; pan?: string; panLast4?: string; uan?: string; uanLast4?: string }[]>,
   ]);
   const personBy = new Map(people.map((u) => [u.userId, u]));
   const payBy = new Map(payments.map((p) => [p.userId, p]));
@@ -227,11 +227,17 @@ export async function salaryRegister(viewer: string, periodIn: unknown, opts: Op
     const p = partsOf(s);
     p.earnings.forEach((e) => earnCols.set(e.code, e.name));
     p.reimbursements.forEach((r) => reimbCols.set(r.code, r.name));
-    p.deductions.filter((d) => d.key !== 'income_tax').forEach((d) => dedCols.set(d.key, d.name));
+    // HR's loss-of-pay days carry the day count in their payslip name; one column for all of them.
+    p.deductions.filter((d) => d.key !== 'income_tax').forEach((d) => dedCols.set(d.key, d.key === 'hr_lop' ? 'Loss of Pay (HR days)' : d.name));
   }
   const account = (p?: { accountNumber?: string; accountLast4?: string }) => {
     if (reveal && p?.accountNumber && fieldKeyConfigured()) { try { return decryptField(p.accountNumber); } catch { /* masked below */ } }
     return p?.accountLast4 ? `XXXX${p.accountLast4}` : '';
+  };
+  // PAN and UAN for the PF and TDS exports: in full only where account numbers are (reveal + the field key), else the last 4.
+  const idOf = (full?: string, last4?: string) => {
+    if (reveal && full && fieldKeyConfigured()) { try { return decryptField(full); } catch { /* masked below */ } }
+    return last4 ? `XXXX${last4}` : '';
   };
   const rows = slips
     .map((s) => {
@@ -253,6 +259,10 @@ export async function salaryRegister(viewer: string, periodIn: unknown, opts: Op
         bankName: pay?.bankName ?? '',
         accountNumber: account(pay),
         ifsc: pay?.ifsc ?? '',
+        uan: idOf(pay?.uan, pay?.uanLast4),
+        pan: idOf(pay?.pan, pay?.panLast4),
+        pfWagePaise: s.pfWagePaise ?? 0,
+        taxablePaise: s.taxablePaise ?? 0,
         annualCtcPaise: s.annualCtcPaise ?? 0,
         baseDays: s.inputs?.workingDays ?? 0,
         // The days employed in the period (what paid days are out of: 16 for a 16 Oct joiner), and the real

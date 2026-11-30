@@ -592,6 +592,8 @@ export type PayslipDTO = {
     /** What attendance and the template's rules made the loss of pay. */
     attendanceLopDays?: number;
     lopEnteredByHr?: boolean;
+    /** HR's own loss-of-pay days (a deduction line 'hr_lop'; paid days unchanged). */
+    hrLopDays?: number;
     /** Of lopDays, the days before joining / after leaving: not loss of pay (newer runs; payslipDays reads older ones from attendanceDeductions). */
     notEmployedDays?: number;
     /** Left during the period (newer runs): the last working day. */
@@ -694,6 +696,8 @@ export type PayrollSummaryReport = {
 export type SalaryRegisterRow = {
   employeeId: string; name: string; department: string; designation: string; workLocation: string; joiningDate: string;
   paymentMode: string; bankName: string; accountNumber: string; ifsc: string; annualCtcPaise: number;
+  /** For the PF and TDS exports (older servers leave these out). */
+  uan?: string; pan?: string; pfWagePaise?: number; taxablePaise?: number;
   baseDays: number; lopDays: number; paidDays: number;
   /** How the loss of pay came about (older servers leave these out). */
   lopSource?: string; attendanceLopDays?: number; lopBreakdown?: string; paidLeaveCoveredDays?: number; fullGrossPaise?: number; lopAmountPaise?: number;
@@ -743,6 +747,8 @@ export type RunOverrides = {
   incomeTaxPaise?: Record<string, number | null>;
   /** This month only: one-time earnings and deductions per person, paise by component code. */
   componentAmounts?: Record<string, Record<string, number | null> | null>;
+  /** HR's own loss-of-pay days per person: deducted at the monthly rate, the calendar untouched. null clears. */
+  hrLopDays?: Record<string, number | null>;
 };
 export const recomputeRun = (
   runId: string,

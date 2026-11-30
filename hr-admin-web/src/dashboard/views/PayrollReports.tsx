@@ -54,6 +54,39 @@ async function exportXlsx(filename: string, title: string[], header: string[], r
   XLSX.writeFile(wb, `${filename}.xlsx`);
 }
 
+/**
+ * One run's PF or TDS figures (or both, one sheet each) from the Salary Register (30 Nov 2026, HR: "when I click
+ * Export (Excel) give a popup to choose between PF, TDS or both"). PF lists everyone with an employee EPF
+ * deduction; TDS everyone with income tax this month.
+ */
+export type StatutoryExport = 'pf' | 'tds' | 'both';
+export async function exportStatutory(choice: StatutoryExport, d: SalaryRegisterReport): Promise<void> {
+  const XLSX = await import('xlsx');
+  const wb = XLSX.utils.book_new();
+  const sheet = (name: string, title: string, header: string[], rows: (string | number)[][], total: (string | number)[]) => {
+    const ws = XLSX.utils.aoa_to_sheet([[title], [monthLabel(d.period)], [], header, ...rows, ...(rows.length ? [total] : [['Nobody this month']])]);
+    ws['!cols'] = header.map((h) => ({ wch: Math.max(12, Math.min(28, h.length + 2)) }));
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  };
+  const sum = (rows: (string | number)[][], i: number) => Math.round(rows.reduce((t, r) => t + (Number(r[i]) || 0), 0) * 100) / 100;
+  if (choice !== 'tds') {
+    const pf = d.rows.filter((r) => (r.deductions.epf ?? 0) > 0 || (r.employer.epf ?? 0) > 0);
+    const rows = pf.map((r) => {
+      const ee = r.deductions.epf ?? 0, er = r.employer.epf ?? 0, eps = r.employer.eps ?? 0, edli = r.employer.edli ?? 0, admin = r.employer.admin ?? 0;
+      return [r.employeeId, r.name, r.uan ?? '', rupees(r.grossPaise), rupees(r.pfWagePaise ?? 0), rupees(ee), rupees(er), rupees(eps), rupees(edli), rupees(admin), rupees(ee + er + eps + edli + admin)];
+    });
+    sheet('PF', 'Provident Fund', ['Employee Number', 'Employee Name', 'UAN', 'Gross Pay', 'PF Wage', 'EPF (Employee)', 'EPF (Employer)', 'EPS (Employer)', 'EDLI (Employer)', 'EPF Admin Charges', 'Total PF'], rows,
+      ['', 'Total', '', ...[3, 4, 5, 6, 7, 8, 9, 10].map((i) => sum(rows, i))]);
+  }
+  if (choice !== 'pf') {
+    const tds = d.rows.filter((r) => r.incomeTaxPaise > 0);
+    const rows = tds.map((r) => [r.employeeId, r.name, r.pan ?? '', rupees(r.grossPaise), rupees(r.taxablePaise ?? 0), rupees(r.taxOnIncomePaise), rupees(r.surchargePaise), rupees(r.cessPaise), rupees(r.incomeTaxPaise)]);
+    sheet('TDS', 'Income Tax (TDS)', ['Employee Number', 'Employee Name', 'PAN', 'Gross Pay', 'Taxable Pay', 'Tax on Income', 'Surcharge', 'Cess', 'Total TDS'], rows,
+      ['', 'Total', '', ...[3, 4, 5, 6, 7, 8].map((i) => sum(rows, i))]);
+  }
+  XLSX.writeFile(wb, `${choice === 'pf' ? 'PF' : choice === 'tds' ? 'TDS' : 'PF and TDS'} - ${d.period}.xlsx`);
+}
+
 export function PayrollReports() {
   const { flash } = useStore();
   const [active, setActive] = useState<ReportKey>(() => {
