@@ -57,7 +57,7 @@ export function costUsd(model: string, u: LlmUsage): number {
  * it; Claude calls it once with the whole text), so the panel can show the first words
  * while the rest comes.
  */
-export async function callModel(input: { model?: string; system: string; tools?: LlmTool[]; messages: LlmMessage[]; maxTokens?: number; onText?: (soFar: string) => void; thinking?: string }): Promise<LlmReply> {
+export async function callModel(input: { model?: string; system: string; tools?: LlmTool[]; noTools?: boolean; messages: LlmMessage[]; maxTokens?: number; onText?: (soFar: string) => void; thinking?: string }): Promise<LlmReply> {
   const reply = await (SUWI_PROVIDER === 'gemini' ? callGemini(input) : SUWI_PROVIDER === 'openai' ? callOpenAI(input) : callClaude(input));
   if (input.onText && SUWI_PROVIDER === 'claude') {
     const text = reply.content.filter((b): b is Extract<ContentBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n');
@@ -98,7 +98,7 @@ async function post(url: string, headers: Record<string, string>, body: unknown)
 }
 
 // —— Anthropic Claude ——
-async function callClaude(input: { model?: string; system: string; tools?: LlmTool[]; messages: LlmMessage[]; maxTokens?: number }): Promise<LlmReply> {
+async function callClaude(input: { model?: string; system: string; tools?: LlmTool[]; noTools?: boolean; messages: LlmMessage[]; maxTokens?: number }): Promise<LlmReply> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new SuwiLlmError(503, 'Suwi is not set up on this server yet (no ANTHROPIC_API_KEY)');
   const model = input.model ?? SUWI_MODEL;
@@ -108,6 +108,7 @@ async function callClaude(input: { model?: string; system: string; tools?: LlmTo
     model, max_tokens: input.maxTokens ?? 1500,
     system: [{ type: 'text', text: input.system, cache_control: { type: 'ephemeral' } }],
     ...(tools.length ? { tools } : {}),
+    ...(tools.length && input.noTools ? { tool_choice: { type: 'none' } } : {}),
     messages: input.messages.map(({ role, content, images }) => ({
       role,
       content: images?.length
@@ -133,7 +134,7 @@ function geminiSchema(s: unknown): unknown {
   return out;
 }
 
-async function callGemini(input: { model?: string; system: string; tools?: LlmTool[]; messages: LlmMessage[]; maxTokens?: number; onText?: (soFar: string) => void; thinking?: string }): Promise<LlmReply> {
+async function callGemini(input: { model?: string; system: string; tools?: LlmTool[]; noTools?: boolean; messages: LlmMessage[]; maxTokens?: number; onText?: (soFar: string) => void; thinking?: string }): Promise<LlmReply> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new SuwiLlmError(503, 'Suwi is not set up on this server yet (no GEMINI_API_KEY)');
   const model = input.model ?? SUWI_MODEL;
@@ -166,6 +167,7 @@ async function callGemini(input: { model?: string; system: string; tools?: LlmTo
     systemInstruction: { parts: [{ text: input.system }] },
     contents,
     ...(tools.length ? { tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parameters: geminiSchema(t.input_schema) })) }] } : {}),
+    ...(tools.length && input.noTools ? { toolConfig: { functionCallingConfig: { mode: 'NONE' } } } : {}),
     // Thinking tokens count as output on Gemini, so leave room beyond the answer itself.
     // A call that names its own thinking level (the fast writer asks for the least) uses that; 'off' sends none.
     generationConfig: { maxOutputTokens: (input.maxTokens ?? 1500) + (input.thinking === 'off' || input.thinking === 'minimal' ? 200 : 2500), ...(input.thinking !== undefined ? (input.thinking === 'off' ? {} : { thinkingConfig: { thinkingLevel: input.thinking } }) : thinkingConfig()) },
@@ -317,7 +319,7 @@ async function streamOpenAI(url: string, headers: Record<string, string>, body: 
   return out;
 }
 
-async function callOpenAI(input: { model?: string; system: string; tools?: LlmTool[]; messages: LlmMessage[]; maxTokens?: number; thinking?: string; onText?: (soFar: string) => void }): Promise<LlmReply> {
+async function callOpenAI(input: { model?: string; system: string; tools?: LlmTool[]; noTools?: boolean; messages: LlmMessage[]; maxTokens?: number; thinking?: string; onText?: (soFar: string) => void }): Promise<LlmReply> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new SuwiLlmError(503, 'Suwi is not set up on this server yet (no OPENAI_API_KEY)');
   const model = input.model ?? SUWI_MODEL;
@@ -345,6 +347,8 @@ async function callOpenAI(input: { model?: string; system: string; tools?: LlmTo
     model, messages, max_completion_tokens: (input.maxTokens ?? 1500) + 1500,
     reasoning_effort: openAiReasoning((input.tools ?? []).length > 0, input.thinking),
     ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })) } : {}),
+    // The last round may not call tools: it writes the answer from what it has (agent.ts).
+    ...(tools.length && input.noTools ? { tool_choice: 'none' } : {}),
   };
   const url = 'https://api.openai.com/v1/chat/completions';
   const headers = { authorization: `Bearer ${key}` };
