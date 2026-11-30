@@ -133,6 +133,29 @@ export function defineTools(...tools: SuwiTool[]) {
         return whereAfter(await inner(ctx, { ...rest, limit: 200 }), w, num(input.limit, 20, 1, 200));
       };
     }
+    // A `userId` / `userIds` input also takes a name or employee ID (30 Nov 2026: simulate_pay refused "Vikrant"
+    // because it took a userId only). Resolved before the tool runs, so every tool's own checks (inTeam) still apply.
+    const props = (t.input_schema as { properties?: Record<string, { type?: string; description?: string }> }).properties ?? {};
+    const takesId = props.userId?.type === 'string';
+    const takesIds = (props.userIds as { type?: string } | undefined)?.type === 'array';
+    if (takesId || takesIds) {
+      const NAME_OK = 'A userId, or the person\'s name or employee ID';
+      t.input_schema = {
+        ...t.input_schema,
+        properties: {
+          ...props,
+          ...(takesId ? { userId: { ...props.userId, description: props.userId?.description ? `${props.userId.description} (${NAME_OK.toLowerCase()})` : NAME_OK } } : {}),
+          ...(takesIds ? { userIds: { ...props.userIds, description: `${(props.userIds as { description?: string }).description ?? 'People'} (userIds, names or employee IDs)` } } : {}),
+        },
+      };
+      const named = t.run.bind(t);
+      t.run = async (ctx, input) => {
+        const next = { ...input };
+        if (takesId && typeof input.userId === 'string' && input.userId.trim()) next.userId = await resolveUserId(ctx, input.userId);
+        if (takesIds && Array.isArray(input.userIds)) next.userIds = await Promise.all(input.userIds.map((v) => (typeof v === 'string' && v.trim() ? resolveUserId(ctx, v) : v)));
+        return named(ctx, next);
+      };
+    }
     // Read-only tools answer from what was kept on unchanged data (toolCache.ts); changes never are.
     if (!t.acts && !t.noCache) {
       const body = t.run.bind(t);
@@ -166,6 +189,20 @@ const TEAM_TOOLS = new Set([
   // to the manager's team (and checked again with inTeam before reading).
   'leave_balance', 'leave_balances_list', 'person_attendance', 'punch_attempts', 'ool_checkins',
 ]);
+/**
+ * A userId from what the model passed as one: a userId of this company is kept as it is (leavers too, whose
+ * payslips and exits are still read), anything else (a name, an employee ID, an email, "me") is found with
+ * findPerson, on the asker's roster (a manager's is their team). Throws findPerson's "which one?" when ambiguous.
+ */
+export async function resolveUserId(ctx: SuwiContext, ref: unknown): Promise<string> {
+  const r = str(ref);
+  if (!r) throw new Error('Say who: a name, employee ID or userId');
+  const { users } = await import('../config/db');
+  if (await users().countDocuments({ org: ctx.org, userId: r } as never, { limit: 1 })) return r;
+  const { findPerson } = await import('./tools/people');
+  return (await findPerson(ctx, r)).userId;
+}
+
 /** May a manager (team scope) use this tool at all? */
 export const isTeamTool = (name: string) => TEAM_TOOLS.has(name);
 

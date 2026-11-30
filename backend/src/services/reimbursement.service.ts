@@ -166,14 +166,18 @@ export async function getManagerReimbursementInbox(managerUserId: string) {
 }
 
 /** Org-wide list of every reimbursement claim, for the HR dashboard. */
-export async function listAllReimbursementsForAdmin(adminUserId: string, opts: { status?: string } = {}) {
+export async function listAllReimbursementsForAdmin(adminUserId: string, opts: { status?: string; userId?: string; expenseFrom?: Date; expenseTo?: Date } = {}) {
+  // Only these statuses, one person, or an expense-date range, filtered in the database (Suwi's lookups), when asked.
+  const rowMatch: Record<string, unknown> = {};
+  if (opts.status) rowMatch.status = opts.status;
+  if (opts.userId) rowMatch.userId = opts.userId;
+  if (opts.expenseFrom || opts.expenseTo) rowMatch.expenseDate = { ...(opts.expenseFrom ? { $gte: opts.expenseFrom } : {}), ...(opts.expenseTo ? { $lt: opts.expenseTo } : {}) };
   // The roster and its claims in one round trip, each person trimmed to what
   // the card shows.
   const { employees, rows } = await orgUsersWithRows(adminUserId, reimbursementClaims(), {
     onlyWithRows: true,
     userFields: ['userId', 'name', 'department', 'designation', 'profilePhotoKey', 'profilePhotoUrl'],
-    // Only these statuses, filtered in the database (Suwi's pending lists), when asked.
-    ...(opts.status ? { rowMatch: { status: opts.status } } : {}),
+    ...(Object.keys(rowMatch).length ? { rowMatch } : {}),
   });
   if (employees.length === 0) return [];
   const employeeById = new Map(employees.map((e) => [e.userId, e]));

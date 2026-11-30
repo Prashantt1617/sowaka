@@ -35,7 +35,9 @@ defineTools(
       const month = typeof i.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(i.month) ? i.month : '';
       const type = norm(i.type);
       const uid = str(i.userId);
-      const all = (await listAllReimbursementsForAdmin(ctx.userId, status ? { status } : {})).filter((c) =>
+      // The person and month are filtered in the database (not every claim ever made); the rest as before.
+      const monthRange = month ? { expenseFrom: new Date(Date.parse(`${month}-01T00:00:00Z`) - 86_400_000), expenseTo: new Date(Date.parse(`${month}-01T00:00:00Z`) + 33 * 86_400_000) } : {};
+      const all = (await listAllReimbursementsForAdmin(ctx.userId, { ...(status ? { status } : {}), ...(uid ? { userId: uid } : {}), ...monthRange })).filter((c) =>
         (!month || c.expenseDate.slice(0, 7) === month) && (!type || norm(c.category) === type || norm(c.category).includes(type)) && (!uid || c.userId === uid));
       const totals = Object.fromEntries(STATUSES.map((s) => {
         const xs = all.filter((c) => c.status === s);

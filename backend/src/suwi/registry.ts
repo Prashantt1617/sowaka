@@ -37,6 +37,7 @@ import './tools/explain';
 import './tools/reports';
 import './tools/payroll-actions';
 import './tools/person-salary';
+import './tools/person-payroll-records';
 import './tools/salary-templates';
 import './tools/leave-balance';
 import './tools/review';

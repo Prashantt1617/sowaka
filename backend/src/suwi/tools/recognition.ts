@@ -6,12 +6,12 @@
 import { reimbursementClaims } from '../../config/db';
 import { hasAllDashboardTabs } from '../../middleware/admin.middleware';
 import { tabsForRequest } from '../../models/dashboard-tabs';
-import { listAllFeedbackForAdmin } from '../../services/admin.service';
 import { attendanceReport } from '../../services/attendance-report.service';
 import { catalogFor, leaderboardFor } from '../../services/game-catalog.service';
 import { pointEvents } from '../../services/points-ledger.service';
 import { defineTools, listTable, num, str, SuwiContext } from '../tools';
 import { activeRoster, addDays, istDate, officeOf, teamOf } from './connect';
+import { reviewsFor } from './performance';
 
 /** The same tab rule as the dashboard API this fact comes from; a source this person can't open is skipped and named. */
 function mayRead(ctx: SuwiContext, path: string) {
@@ -47,7 +47,10 @@ defineTools({
 
     // 1. Reviews: latest sent review per person, against the one before it.
     if (mayRead(ctx, '/admin/feedback')) {
-      const all = (await listAllFeedbackForAdmin(ctx.userId)).filter((r) => r.status === 'sent');
+      // Sent reviews of the people on the roster in the last 13 cycles, through the index (not every review ever written).
+      const months: string[] = [];
+      for (let k = -1; k <= 12; k++) { const d = new Date(Date.UTC(Number(ctx.today.slice(0, 4)), Number(ctx.today.slice(5, 7)) - 1 - k, 1)); months.push(d.toISOString().slice(0, 7)); }
+      const all = await reviewsFor(ctx, [...byId.keys()], months, true);
       const byPerson = new Map<string, typeof all>();
       for (const r of all) byPerson.set(r.employeeUserId, [...(byPerson.get(r.employeeUserId) ?? []), r]);
       const recent = quarterFrom.slice(0, 7);

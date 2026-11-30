@@ -6,7 +6,7 @@
 import { paidDaysTemplates, payrollRuns, salaryStructures } from '../../config/db';
 import { DEDUCTION_TRIGGER_LABELS, DEDUCTION_TRIGGERS, DeductionTrigger, SalaryDeductionRule } from '../../models/deduction.model';
 import { DeductionCounts, payrollDeductions } from '../../services/deduction.service';
-import { assignPaidDaysTemplate, createPaidDaysTemplate, deletePaidDaysTemplate, ensurePaidDaysTemplates } from '../../services/paidDaysTemplate.service';
+import { assignPaidDaysTemplate, createPaidDaysTemplate, deletePaidDaysTemplate, ensurePaidDaysTemplates, listPaidDaysTemplates } from '../../services/paidDaysTemplate.service';
 import { parseDeductionRules } from '../../services/salaryTemplate.service';
 import { defineTools, num, str, SuwiContext } from '../tools';
 import { defineExecutor, propose } from '../proposals';
@@ -63,6 +63,41 @@ function rulesFrom(v: unknown): SalaryDeductionRule[] {
 }
 
 defineTools(
+  // The read side (30 Nov 2026, generalising "show X's salary"): there was no lookup for which paid days template a
+  // person is on, so "what paid days template is X on" was guessed. Same list as Payroll › Paid days templates
+  // (listPaidDaysTemplates); a person's own is the code on their salary record, else the Default.
+  {
+    name: 'paid_days_templates',
+    area: 'payroll',
+    payroll: true,
+    label: (i) => (str(i.person) ? `${str(i.person)}'s paid days template` : 'Paid days templates'),
+    description: "Paid days templates (how attendance becomes paid days / loss of pay): each template's rules in plain words and how many people are on it, or ONE person's template when a person is given (name, employee ID or userId). For \"which paid days template is X on\", \"how is LOP worked out for X\".",
+    input_schema: { type: 'object', properties: { person: { type: 'string', description: 'Name, employee ID or userId (optional)' } } },
+    api: { method: 'GET', path: '/admin/payroll/paid-days-templates' },
+    async run(ctx, i) {
+      const all = await listPaidDaysTemplates(ctx.userId);
+      const words = (t: (typeof all)[number]) => paidDaysWords(t);
+      if (str(i.person)) {
+        const { findPerson } = await import('./people');
+        const p = await findPerson(ctx, i.person);
+        const s = await salaryStructures().findOne({ org: ctx.org, userId: p.userId }, { projection: { _id: 0, paidDaysTemplateCode: 1 } });
+        const link = { label: `Open ${p.name}'s Salary details`, userId: p.userId, tab: 'salary' };
+        if (!s) return { data: { person: p.name, template: null, note: `${p.name} has no salary set up, so no paid days template applies yet.` }, links: [link] };
+        const t = all.find((x) => x.code === s.paidDaysTemplateCode) ?? all.find((x) => x.isDefault);
+        if (!t) return { data: { person: p.name, template: null, note: 'No paid days templates are set up.' }, links: [link] };
+        return {
+          data: { person: p.name, template: t.name, isDefault: t.isDefault, ownTemplate: Boolean(s.paidDaysTemplateCode && s.paidDaysTemplateCode === t.code), rules: words(t) },
+          tables: [{ title: `${p.name} · paid days template: ${t.name}`, columns: ['Rule'], rows: words(t).map((w) => [w]), report: { label: `${p.name}'s Salary details`, userId: p.userId, tab: 'salary' } }],
+          links: [link],
+        };
+      }
+      return {
+        data: { templates: all.map((t) => ({ name: t.name, isDefault: t.isDefault, people: t.people, rules: words(t) })) },
+        tables: [{ title: 'Paid days templates', columns: ['Template', 'Default', 'People', 'All days paid'], rows: all.map((t) => [t.name, t.isDefault ? 'Yes' : '', t.people, t.allDaysPaid ? 'Yes' : 'No']) }],
+        links: [{ label: 'Open Paid days templates', view: 'paiddays' }],
+      };
+    },
+  },
   {
     name: 'prepare_assign_paid_days_template',
     area: 'attendance',

@@ -37,7 +37,8 @@ export interface CheckedClaim {
 export async function checkedPending(ctx: SuwiContext, bills: 'none' | 'hash' | 'read' = 'none', maxReads = 10, keptPending?: Awaited<ReturnType<typeof listAllReimbursementsForAdmin>> | null): Promise<CheckedClaim[]> {
   const [all, types, heads] = await Promise.all([
     // The company's kept pending claims when given (orgData.ts): the same list, no read of its own.
-    keptPending ?? listAllReimbursementsForAdmin(ctx.userId),
+    // Pending only, filtered in the database (the check never looks at decided claims).
+    keptPending ?? listAllReimbursementsForAdmin(ctx.userId, { status: 'pending' }),
     typesForOrg(ctx.org),
     payHeads().find({ org: ctx.org, category: 'reimbursement' }, { projection: { _id: 0, code: 1, name: 1, maxClaimablePaise: 1 } }).toArray(),
   ]);
@@ -190,7 +191,11 @@ defineTools(
       const fyEnd = `${Number(fyStart.slice(0, 4)) + 1}-03`;
       const uid = str(i.userId);
       const type = str(i.type).toLowerCase();
-      const all = (await listAllReimbursementsForAdmin(ctx.userId)).filter((c) => {
+      // The person and the month / FY are filtered in the database (with a day's margin each side; the exact months below).
+      const lo = period === 'month' ? month : period === 'fy' ? fyStart : '';
+      const hi = period === 'month' ? month : period === 'fy' ? fyEnd : '';
+      const range = lo ? { expenseFrom: new Date(Date.parse(`${lo}-01T00:00:00Z`) - 86_400_000), expenseTo: new Date(Date.parse(`${hi}-01T00:00:00Z`) + 33 * 86_400_000) } : {};
+      const all = (await listAllReimbursementsForAdmin(ctx.userId, { ...(uid ? { userId: uid } : {}), ...range })).filter((c) => {
         const m = c.expenseDate.slice(0, 7);
         if (period === 'month' && m !== month) return false;
         if (period === 'fy' && (m < fyStart || m > fyEnd)) return false;

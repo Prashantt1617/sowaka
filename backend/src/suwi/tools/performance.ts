@@ -4,9 +4,8 @@
 // Suwi reads scores and the words managers wrote; it never grades anyone
 // itself. The one action here reminds managers, through the same notification
 // the app's own Friday reminder uses.
-import { users } from '../../config/db';
+import { feedbackRecords, users } from '../../config/db';
 import { User } from '../../models/user.model';
-import { listAllFeedbackForAdmin } from '../../services/admin.service';
 import { cycleInfoFor, cycleWindow, previousPeriod } from '../../services/cycle';
 import { cycleName, feedbackProgress } from '../../services/feedback-notifications.service';
 import { assignedParametersFor } from '../../services/kpi.service';
@@ -49,10 +48,29 @@ async function managersProgress(ctx: SuwiContext, period: string, all: Person[])
   }));
 }
 
-/** Sent reviews for this company, newest first, as the Feedback page lists them. */
-async function sentReviews(ctx: SuwiContext) {
-  return (await listAllFeedbackForAdmin(ctx.userId)).filter((r) => r.status === 'sent');
+/**
+ * Reviews of some people (optionally in some cycles), newest first, in the shape listAllFeedbackForAdmin gives,
+ * read through the employeeUserId + period index (30 Nov 2026: a question about one person read every review the
+ * company ever wrote and ran past the 3 s limit). The people come from the asker's roster, so a manager's stay
+ * inside their team.
+ */
+export async function reviewsFor(ctx: SuwiContext, userIds: string[], periods?: string[], sentOnly = false) {
+  if (!userIds.length) return [];
+  const q: Record<string, unknown> = { employeeUserId: { $in: userIds } };
+  if (periods?.length) q.period = { $in: periods };
+  if (sentOnly) q.status = 'sent';
+  const rows = await feedbackRecords().find(q as never).sort({ period: -1, updatedAt: -1 }).toArray();
+  const ids = [...new Set(rows.flatMap((r) => [r.employeeUserId, r.managerUserId]).filter(Boolean))];
+  const people = await users().find({ org: ctx.org, userId: { $in: ids } } as never, { projection: { _id: 0, userId: 1, name: 1, department: 1, designation: 1 } }).toArray();
+  const byId = new Map(people.map((p) => [p.userId, p]));
+  return rows.filter((r) => byId.has(r.employeeUserId)).map((r) => ({
+    id: r._id.toHexString(), employeeUserId: r.employeeUserId, employeeName: byId.get(r.employeeUserId)?.name ?? 'Unknown',
+    department: byId.get(r.employeeUserId)?.department ?? byId.get(r.employeeUserId)?.designation, managerUserId: r.managerUserId,
+    managerName: byId.get(r.managerUserId)?.name, period: r.period, status: r.status, overallScore: r.overallScore, parameters: r.parameters,
+    extra: r.extra, updatedAt: r.updatedAt?.toISOString?.() ?? undefined, sentAt: r.sentAt?.toISOString?.() ?? undefined,
+  }));
 }
+
 
 /** The cycles from `to` back `count` steps, oldest first. */
 function periodsBack(to: string, count: number): string[] {
@@ -123,7 +141,8 @@ defineTools(
         return true;
       };
       const param = norm(i.parameter);
-      const reviews = (await sentReviews(ctx)).filter((r) => periods.includes(r.period) && inScope(byId.get(r.employeeUserId)));
+      // Only the people and cycles asked, through the index (not every review ever written).
+      const reviews = await reviewsFor(ctx, all.filter((p) => inScope(p)).map((p) => p.userId), periods, true);
       const people = new Set(reviews.map((r) => r.employeeUserId));
       // One score and text per review: the parameter's line, or the overall score and closing note.
       const points = reviews.flatMap((r) => {
@@ -171,7 +190,7 @@ defineTools(
       const cycle = await cycleOf(ctx, i.period);
       const manager = all.find((p) => p.userId === person.managerUserId);
       const assigned = await assignedParametersFor(ctx.org, uid, cycle.period, { fallbackToLatest: true });
-      const records = (await listAllFeedbackForAdmin(ctx.userId)).filter((r) => r.employeeUserId === uid);
+      const records = await reviewsFor(ctx, [uid]);
       const draft = records.find((r) => r.period === cycle.period && r.status === 'saved');
       const thisCycle = records.find((r) => r.period === cycle.period && r.status === 'sent');
       const earlier = periodsBack(previousPeriod(cycle.period), num(i.cycles, 3, 1, 12));

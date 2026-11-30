@@ -8,7 +8,6 @@
 // DRAFT (status 'saved', never 'sent', so the employee sees nothing) through the same upsertFeedback the
 // review page's PUT /manager/feedback/:userId calls, and only for the asker's own direct reports.
 import { connectPosts, feedbackRecords, recognitionNominations } from '../../config/db';
-import { listAllFeedbackForAdmin } from '../../services/admin.service';
 import { attendanceReport } from '../../services/attendance-report.service';
 import { cycleStartDayFor, cycleWindow, previousPeriod } from '../../services/cycle';
 import { cycleName } from '../../services/feedback-notifications.service';
@@ -20,6 +19,7 @@ import { defineTools, num, str, SuwiContext } from '../tools';
 import { defineExecutor, propose, SuwiActionError } from '../proposals';
 import { countReport } from './attendance';
 import { findPerson, norm, Person } from './people';
+import { reviewsFor } from './performance';
 
 /** Tests swap this for a stub so no draft costs money. */
 export const reviewDraftModel: { call: typeof callModel; configured: () => boolean } = { call: callModel, configured: llmConfigured };
@@ -45,7 +45,8 @@ async function material(ctx: SuwiContext, person: Person, periodIn: unknown) {
   const to = lastDay < ctx.today ? lastDay : ctx.today;
   const assigned = await assignedParametersFor(ctx.org, person.userId, period);
 
-  const records = (await listAllFeedbackForAdmin(ctx.userId)).filter((r) => r.employeeUserId === person.userId);
+  // This person's reviews only, through the index (not every review the company ever wrote).
+  const records = await reviewsFor(ctx, [person.userId]);
   const earlierPeriods = [previousPeriod(period)];
   while (earlierPeriods.length < 3) earlierPeriods.push(previousPeriod(earlierPeriods.at(-1)!));
   const earlier = records.filter((r) => r.status === 'sent' && earlierPeriods.includes(r.period)).sort((a, b) => b.period.localeCompare(a.period)).map((r) => ({
