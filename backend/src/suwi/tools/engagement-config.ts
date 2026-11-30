@@ -9,6 +9,7 @@ import { connectPosts } from '../../config/db';
 import { ConnectPost } from '../../models/connect.model';
 import { updateConnectPost } from '../../services/connect.service';
 import { contestDetail, listContests } from '../../services/engagement-contests.service';
+import { gameDetail, gamesOverview } from '../../services/engagement-games.service';
 import { usageSummary, usageTrend } from '../../services/engagement-usage.service';
 import { defineTools, num, str } from '../tools';
 import { defineExecutor, propose } from '../proposals';
@@ -121,6 +122,47 @@ defineTools(
           last30Days: all.last30,
         },
         links: [{ label: 'Open contests', view: 'contests' }],
+      };
+    },
+  },
+  {
+    name: 'games_overview',
+    area: 'connect',
+    label: (i) => (i.game ? `Game: ${i.game}` : 'Games'),
+    description: 'The games on the company\'s app, as Engagement › Games shows them: each game (solo challenge, group game or live event) with how many people played it in a range (default the last 30 days) and ever, plays, tournaments run and open, and who has never played any game; the company\'s top players by engagement points from games. With game (its name or key), that game\'s board (best scores or points, plays, last played) and its tournaments with state, winner and top standings. Use for "which game is most played", "who won the poker tournament", "who hasn\'t played any game".',
+    input_schema: { type: 'object', properties: { game: { type: 'string', description: 'Game name or key' }, days: { type: 'number', description: 'Range for "recent" counts, default 30' } } },
+    api: { method: 'GET', path: '/admin/engagement/games' },
+    async run(ctx, i) {
+      const o = await gamesOverview(ctx.org);
+      const want = str(i.game, 80).toLowerCase();
+      if (want) {
+        const g = o.games.find((x) => x.key === want || x.name.toLowerCase() === want) ?? o.games.find((x) => x.name.toLowerCase().includes(want) || want.includes(x.name.toLowerCase()));
+        if (!g) throw new Error(`No game called "${want}" on the company's app. Games: ${o.games.map((x) => x.name).join(', ') || 'none'}.`);
+        const d = await gameDetail(ctx.org, g.key);
+        return {
+          data: {
+            game: { key: g.key, name: g.name, kind: g.kind, tagline: g.tagline },
+            board: { by: d.board.by, label: d.board.label, higherIsBetter: d.board.higherIsBetter, top: d.board.rows.slice(0, 15).map((r) => ({ rank: r.rank, name: r.name, department: r.department, best: r.best, points: r.points, plays: r.plays, lastAt: r.lastAt?.slice(0, 10) })), players: d.board.rows.length },
+            tournaments: d.tournaments.slice(0, 10).map((t) => ({ name: t.name, type: t.type, state: t.state, phase: t.phase, startsAt: t.startsAt, players: t.players, winner: t.winner, top: t.standings.slice(0, 5).map((s) => `${s.place}. ${s.name} (${s.detail})`) })),
+          },
+          links: [{ label: 'Open games', view: 'games' }],
+        };
+      }
+      const days = num(i.days, 30, 1, 365);
+      const since = Date.now() / 1000 - days * 86_400;
+      const per = o.games.map((g, k) => {
+        const rows = o.plays.filter(([gi]) => gi === k);
+        const recent = rows.filter(([, , at]) => at >= since);
+        return { name: g.name, kind: g.kind, liveOnly: g.liveOnly || undefined, playersRecent: new Set(recent.map(([, w]) => w)).size, playsRecent: recent.length, playersEver: new Set(rows.map(([, w]) => w)).size, tournaments: g.tournaments, tournamentsOpen: g.tournamentsOpen || undefined };
+      }).sort((a, b) => b.playersRecent - a.playersRecent || b.playersEver - a.playersEver);
+      const active = o.people.filter((p) => !p.left);
+      const played = new Set(o.plays.map(([, w]) => w));
+      const never = o.people.filter((p, k) => !p.left && !played.has(k));
+      const top = [...o.board].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([w, n]) => ({ name: o.people[w]?.name, department: o.people[w]?.department, points: n }));
+      return {
+        data: { recentDays: days, games: per, peopleAtCompany: active.length, neverPlayedAny: never.length, topByGamePoints: top, note: 'Points are engagement points that games paid; a ranking is for HR to read, not to post.' },
+        tables: never.length ? [{ title: 'Never played a game', columns: ['Name', 'Department', 'Office'], rows: never.slice(0, 200).map((p) => [p.name, p.department, p.location]) }] : undefined,
+        links: [{ label: 'Open games', view: 'games' }],
       };
     },
   },
