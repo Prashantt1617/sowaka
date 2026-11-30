@@ -31,6 +31,8 @@ interface Reason { kind: string; evidence: string; link?: { label: string; view?
 defineTools({
   name: 'recognition_candidates',
   area: 'connect',
+  // Reviews, attendance, games and claims in one go: 5–7 s from a cold start (30 Nov 2026 check), past the 3 s limit.
+  timeoutMs: 8000,
   label: (i) => `People worth recognising this ${str(i.window) === 'month' ? 'month' : 'week'}`,
   description: 'People worth a shout-out this week (default) or month, from facts: a review score that rose or a strong latest review, a game leaderboard win or the most engagement points this week, perfect attendance over the last quarter, a work anniversary or birthday in the window, and a run of approved expense claims with none declined. Each person comes with the evidence and a link. One person per shout-out: use prepare_connect_post with kind shoutout. Never rank people publicly.',
   input_schema: { type: 'object', properties: { window: { type: 'string', enum: ['week', 'month'] }, limit: { type: 'number' } } },

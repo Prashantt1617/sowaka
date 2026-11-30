@@ -10,7 +10,7 @@ defineTools({
   name: 'leave_balances_list',
   area: 'attendance',
   label: (i) => `Leave balances${i.type ? ` for ${i.type}` : ''}${i.usedUp ? ', used up' : ''}`,
-  description: "Everyone's leave balance for a year from the Leave balances page: per person and leave type, total, used and left. Filters: type (leave type key or name), usedUp true (nothing left), atMostLeft N, department, location, template (shift template), names. Use for 'who has no casual leave left', 'people with zero earned leave', 'who has less than 2 sick leaves'. Leave without pay and unlimited types have no balance and are left out of used-up lists. For one person's balance with pending days use leave_balance.",
+  description: "Everyone's leave balance for a year from the Leave balances page (for ONE named person use leave_balance): per person and leave type, total, used and left. Filters: type (leave type key or name), usedUp true (nothing left), atMostLeft N, department, location, template (shift template), names. Use for 'who has no casual leave left', 'people with zero earned leave', 'who has less than 2 sick leaves'. Leave without pay and unlimited types have no balance and are left out of used-up lists. For one person's balance with pending days use leave_balance.",
   input_schema: {
     type: 'object',
     properties: {

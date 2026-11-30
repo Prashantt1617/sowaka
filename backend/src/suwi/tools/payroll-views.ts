@@ -23,7 +23,7 @@ defineTools(
     area: 'payroll',
     payroll: true,
     label: (i) => `FBP bills${i.fy ? ` ${i.fy}` : ''}`,
-    description: 'FBP bills employees uploaded for a financial year (Payroll › FBP requests): who, which head, month, amount, status (pending, approved, rejected) and counts. To approve or reject use prepare_decide_fbp_bills.',
+    description: 'Company-wide FBP bills (for ONE named person use person_fbp): bills employees uploaded for a financial year (Payroll › FBP requests): who, which head, month, amount, status (pending, approved, rejected) and counts. To approve or reject use prepare_decide_fbp_bills.',
     input_schema: { type: 'object', properties: { ...FY_PROP, status: { type: 'string', enum: ['pending', 'approved', 'rejected'] } } },
     api: { method: 'GET', path: '/admin/payroll/fbp/requests' },
     async run(ctx, i) {
@@ -42,7 +42,7 @@ defineTools(
     area: 'payroll',
     payroll: true,
     label: (i) => `FBP splits${i.fy ? ` ${i.fy}` : ''}`,
-    description: 'Who has a flexible benefit plan and whether they declared their FBP split for a financial year (Payroll › FBP splits), with each head\'s amount and bills due, approved, in review and missing.',
+    description: 'Company-wide FBP splits (for ONE named person use person_fbp): who has a flexible benefit plan and whether they declared their FBP split for a financial year (Payroll › FBP splits), with each head\'s amount and bills due, approved, in review and missing.',
     input_schema: { type: 'object', properties: { ...FY_PROP } },
     api: { method: 'GET', path: '/admin/payroll/fbp/splits' },
     async run(ctx, i) {

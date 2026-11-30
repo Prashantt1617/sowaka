@@ -30,7 +30,7 @@ defineTools({
   name: 'leave_balance',
   area: 'attendance',
   label: (i) => `Leave balance for ${i.name || 'one person'}${i.year ? ` in ${i.year}` : ''}`,
-  description: 'One person\'s leave balance per leave type for a year (this year unless given): total entitled, used (approved leave), left, and pending (applied, not yet decided). Give a userId from search_people, or a name. Monthly types show this month\'s figure.',
+  description: 'ONE person\'s leave balance — use this, not leave_balances_list, for one named person. Per leave type for a year (this year unless given): total entitled, used (approved leave), left, and pending (applied, not yet decided). Give a userId from search_people, or a name. Monthly types show this month\'s figure.',
   input_schema: { type: 'object', properties: { userId: { type: 'string' }, name: { type: 'string' }, year: { type: 'number' } }, required: [] },
   api: { method: 'GET', path: '/admin/leaves' },
   async run(ctx, i) {

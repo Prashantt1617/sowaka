@@ -104,7 +104,7 @@ defineTools(
     name: 'shift_templates',
     area: 'attendance',
     label: () => 'Shift templates and who is on them',
-    description: 'The shift templates in this company: name, timings, punch format, how many people are on each, which is the Default, and (if asked) everyone not explicitly assigned to a template.',
+    description: 'The shift templates in this company (for ONE named person\'s shift use person_policy_summary): name, timings, punch format, how many people are on each, which is the Default, and (if asked) everyone not explicitly assigned to a template.',
     input_schema: { type: 'object', properties: { includeUnassigned: { type: 'boolean' } } },
     api: { method: 'GET', path: '/admin/shifts' },
     async run(ctx, i) {
@@ -133,7 +133,7 @@ defineTools(
     name: 'person_policy_summary',
     area: 'attendance',
     label: (i) => `${i.name ?? 'Their'} policy${i.date ? ` on ${i.date}` : ''}${i.since ? ` and changes since ${i.since}` : ''}`,
-    description: "The policy one person's app reads on a date (default today): shift, timings, grace, half-day rules, weekly offs, punch format, missed-punch marks, leave types; in 3–4 plain lines. With `since`, also what changed for them since that date (template moves from the assignment history, and whether their template was edited). Needs their userId.",
+    description: "ONE person's shift and attendance policy — use this, not shift_templates, for one named person (which shift template they are on). The policy their app reads on a date (default today): shift, timings, grace, half-day rules, weekly offs, punch format, missed-punch marks, leave types; in 3–4 plain lines. With `since`, also what changed for them since that date (template moves from the assignment history, and whether their template was edited). Needs their userId.",
     input_schema: { type: 'object', properties: { userId: { type: 'string' }, name: { type: 'string', description: 'Their name, for the label' }, date: { type: 'string', description: 'YYYY-MM-DD, default today' }, since: { type: 'string', description: 'YYYY-MM-DD: list what changed since then' } }, required: ['userId'] },
     api: { method: 'GET', path: '/admin/shifts' },
     async run(ctx, i) {

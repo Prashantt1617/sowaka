@@ -37,7 +37,7 @@ defineTools(
     area: 'payroll',
     payroll: true,
     label: (i) => `Tax declarations and proofs for FY ${i.fy ?? 'this year'}`,
-    description: "For a financial year (default: the current one, like 2026-27): everyone on payroll and where their income-tax declaration stands: no declaration (they're taxed on the company's default regime with no deductions), declared but no proofs, proofs submitted, proofs verified; with their regime. Use for 'who hasn't submitted tax proofs', 'who hasn't declared their regime'. For Form 16 uploads use form16_status.",
+    description: "Company-wide tax declarations (for ONE named person use person_tax_declaration). For a financial year (default: the current one, like 2026-27): everyone on payroll and where their income-tax declaration stands: no declaration (they're taxed on the company's default regime with no deductions), declared but no proofs, proofs submitted, proofs verified; with their regime. Use for 'who hasn't submitted tax proofs', 'who hasn't declared their regime'. For Form 16 uploads use form16_status.",
     input_schema: { type: 'object', properties: { fy: { type: 'string', description: 'Like 2026-27' } } },
     api: { method: 'GET', path: '/admin/payroll/employees/x/tax-declaration' },
     async run(ctx, i) {

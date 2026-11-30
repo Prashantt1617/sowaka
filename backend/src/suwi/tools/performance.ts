@@ -84,7 +84,7 @@ defineTools(
     name: 'review_progress',
     area: 'performance',
     label: (i) => `Review progress for the ${isPeriod(i.period) ? i.period : 'current'} cycle`,
-    description: 'Where the performance review cycle stands: the cycle dates, and for each manager how many of their reports have a sent review and who is still pending. Use for "reviews pending", "which managers still have reviews to do", "how far is the cycle". Default is the cycle in progress; give period YYYY-MM for an earlier one.',
+    description: 'Where the performance review cycle stands company-wide (for ONE named person\'s reviews use review_material): the cycle dates, and for each manager how many of their reports have a sent review and who is still pending. Use for "reviews pending", "which managers still have reviews to do", "how far is the cycle". Default is the cycle in progress; give period YYYY-MM for an earlier one.',
     input_schema: { type: 'object', properties: { period: { type: 'string', description: 'YYYY-MM cycle key' }, manager: { type: 'string', description: "Only this manager (name)" }, onlyPending: { type: 'boolean' } } },
     api: { method: 'GET', path: '/admin/feedback' },
     async run(ctx, i) {
@@ -116,7 +116,7 @@ defineTools(
     // Reads every sent review of the cycles asked: more than the usual 3 s at Convrse's size.
     timeoutMs: 8000,
     label: (i) => `${i.parameter ? `KPI "${i.parameter}"` : 'Overall review score'} by cycle${i.department ? ` for ${i.department}` : i.manager ? ` for ${i.manager}'s team` : ''}`,
-    description: "One KPI parameter (or the overall score when no parameter is given) by review cycle for one person (userId), a department, a manager's team (manager name) or the whole company: the average score each cycle, how many reviews it rests on, the change between cycles, and the feedback texts managers wrote on it. Sent reviews only. Default: the last 6 cycles. Report the texts' themes without judging anyone.",
+    description: "One KPI parameter (or the overall score when no parameter is given) by review cycle for one person (userId or name), a department, a manager's team (manager name) or the whole company: the average score each cycle, how many reviews it rests on, the change between cycles, and the feedback texts managers wrote on it. Sent reviews only. Default: the last 6 cycles. Report the texts' themes without judging anyone.",
     input_schema: {
       type: 'object',
       properties: {
@@ -179,7 +179,7 @@ defineTools(
     name: 'review_material',
     area: 'performance',
     label: () => 'Review material: KPIs and feedback for one person',
-    description: "Everything behind one person's review, structured: who they are, the KPI parameters (with guidance and weights) they are reviewed on this cycle, any draft their manager has saved, and their sent reviews from earlier cycles with each parameter's score and the manager's note. Use it to draft a review for the manager to edit (the draft is text only; nothing is saved). Find the userId with search_people first.",
+    description: "ONE person's reviews and KPIs (their scores per cycle, the manager's notes, what they are reviewed on) — use this, not review_progress or performance_consistency, for one named person. Structured: who they are, the KPI parameters (with guidance and weights) they are reviewed on this cycle, any draft their manager has saved, and their sent reviews from earlier cycles with each parameter's score and the manager's note. Use it to draft a review for the manager to edit (the draft is text only; nothing is saved). Give their name, employee ID or userId.",
     input_schema: { type: 'object', properties: { userId: { type: 'string' }, period: { type: 'string', description: 'Cycle YYYY-MM, default the one in progress' }, cycles: { type: 'number', description: 'Earlier cycles to include, default 3, max 12' } }, required: ['userId'] },
     api: { method: 'GET', path: '/admin/feedback' },
     async run(ctx, i) {

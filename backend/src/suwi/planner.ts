@@ -18,7 +18,7 @@
  * access rules and numbers are the same.
  */
 import { addDays } from './tools/attendance';
-import { contextFor, SuwiContext, SuwiLink, SuwiTable, toolAllowed, toolByName } from './tools';
+import { contextFor, forReader, SuwiContext, SuwiLink, SuwiTable, toolAllowed, toolByName, userFacingText } from './tools';
 import { hashOf, keptGet, keptSet, normalQuestion, suwiDataVersion } from './kept';
 import { callModel, costUsd } from './llm';
 import { SUWI_SMALL_MODEL } from './digest';
@@ -185,7 +185,8 @@ export async function runPlan(ctx: SuwiContext, plan: Plan, onProgress?: (checki
     return { text, checked: r.checked, links: r.links, tables: table ? [table] : [], costUsd: 0, live: r.live || p.to >= ctx.today, tools: r.tools };
   }
   // attention: one write by the small model, thinking at its least; the plain lines if it can't.
-  const facts = JSON.stringify(compact(r.data));
+  // The small writer's words go straight to HR: model-only notes are left out of its facts.
+  const facts = JSON.stringify(compact(forReader(r.data)));
   const overBudget = opts.budgetUsd !== undefined && (opts.spentUsd ?? 0) >= opts.budgetUsd;
   let text = '';
   let cost = 0;
@@ -204,6 +205,7 @@ export async function runPlan(ctx: SuwiContext, plan: Plan, onProgress?: (checki
       writer = { model: reply.model || SUWI_SMALL_MODEL, ms: Date.now() - started, input: reply.usage.input_tokens ?? 0, output: reply.usage.output_tokens ?? 0, ...(firstTextMs !== undefined ? { firstTextMs } : {}) };
     } catch { text = ''; }
   }
+  text = userFacingText(text);
   if (!text) { text = plainAttention(r.data); onText?.(text); }
   return { text, checked: r.checked, links: r.links.slice(0, 6), tables: r.tables.filter((t) => /overdue|need a closer look|waiting/i.test(t.title)).slice(0, 2), costUsd: cost, live: true, tools: r.tools, ...(writer ? { writer } : {}) };
 }

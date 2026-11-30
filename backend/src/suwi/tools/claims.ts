@@ -181,7 +181,7 @@ defineTools(
     name: 'claims_by_person',
     area: 'claims',
     label: (i) => `Claims per person, ${i.period === 'fy' ? 'this financial year' : i.period === 'all' ? 'all time' : i.month ?? 'this month'}`,
-    description: 'Reimbursement claim totals per person: approved, paid, pending and declined (count and ₹), with a split by type. By expense month (default this month), this financial year, or all time; optionally one person (userId from search_people) or one type. Use for FBP/limit questions like "how much has X claimed for internet this year", "who has the most pending".',
+    description: 'Reimbursement claim totals per person: approved, paid, pending and declined (count and ₹), with a split by type. By expense month (default this month), this financial year, or all time; optionally one person (userId, name or employee ID) or one type. Use for FBP/limit questions like "how much has X claimed for internet this year", "who has the most pending".',
     input_schema: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM' }, period: { type: 'string', enum: ['month', 'fy', 'all'] }, userId: { type: 'string' }, type: { type: 'string', description: 'Reimbursement type name' }, limit: { type: 'number' } } },
     api: { method: 'GET', path: '/admin/reimbursements' },
     async run(ctx, i) {

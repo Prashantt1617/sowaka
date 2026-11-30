@@ -25,7 +25,7 @@ defineTools({
   name: 'lifecycle_offboarding_board',
   area: 'people',
   label: () => 'Offboarding board',
-  description: 'The Offboarding board (employee lifecycle): everyone leaving, from a resignation not yet accepted to the settlement, with their stage, exit type, last day, the next step and who holds it (late or not), and the clearance items still open (laptop, ID card, advances, handover). Use for "Who is leaving and what is pending?", "Whose last day is this week?", "What is waiting on HR?". includeClosed adds exits closed in the last 90 days. To act use prepare_offboarding_step.',
+  description: 'The Offboarding board (employee lifecycle; for ONE named leaver use exit_detail or handover_files): everyone leaving, from a resignation not yet accepted to the settlement, with their stage, exit type, last day, the next step and who holds it (late or not), and the clearance items still open (laptop, ID card, advances, handover). Use for "Who is leaving and what is pending?", "Whose last day is this week?", "What is waiting on HR?". includeClosed adds exits closed in the last 90 days. To act use prepare_offboarding_step.',
   input_schema: {
     type: 'object',
     properties: {

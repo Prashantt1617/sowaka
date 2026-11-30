@@ -118,7 +118,7 @@ defineTools(
     name: 'attendance_summary',
     area: 'attendance',
     label: (i) => `Attendance ${i.from ?? 'from the 1st'} to ${i.to ?? 'today'}`,
-    description: 'Attendance for a date range (default: this month to today). For ONE day (from = to, e.g. today) the answer has `day`: the names of who is on leave (type, half or full day, paid or unpaid), absent, late (minutes, punch-in time), missed a punch, and not punched in yet. That one call answers "who is on leave / absent / late / not in today"; approved leave is here, not in pending_requests (which is only requests waiting for a decision). For a longer range: per person days present, half days, late arrivals (with the days and a count per weekday), early exits, missed punches, absences, leave, leave without pay (unpaidLeave); optionally only people with at least N lates / absences / missed punches / early exits, or one department or manager. Use for "who was late 3+ times", "missed punches this week", "which weekday are people late most". Today is not over: a working day today with no punch yet is notPunchedInYet, not absent.',
+    description: 'Attendance for the company, a department or a team over a date range (default: this month to today); for ONE named person use person_attendance. For ONE day (from = to, e.g. today) the answer has `day`: the names of who is on leave (type, half or full day, paid or unpaid), absent, late (minutes, punch-in time), missed a punch, and not punched in yet. That one call answers "who is on leave / absent / late / not in today"; approved leave is here, not in pending_requests (which is only requests waiting for a decision). For a longer range: per person days present, half days, late arrivals (with the days and a count per weekday), early exits, missed punches, absences, leave, leave without pay (unpaidLeave); optionally only people with at least N lates / absences / missed punches / early exits, or one department or manager. Use for "who was late 3+ times", "missed punches this week", "which weekday are people late most". Today is not over: a working day today with no punch yet is notPunchedInYet, not absent.',
     input_schema: {
       type: 'object',
       properties: {
@@ -181,7 +181,7 @@ defineTools(
     name: 'person_attendance',
     area: 'attendance',
     label: (i) => `${i.name ?? 'Their'} calendar for ${i.month ?? 'this month'}`,
-    description: "One person's day-by-day attendance for a month: each day's mark (present, half day, late, early, missed punch and what it counts as, absent, leave, leave without pay, weekly off, holiday, HR's marks). Needs their userId (find it with search_people).",
+    description: "ONE person's attendance for a month (their LOP / absent days, half days, lates, missed punches, leave days) — use this, not attendance_summary or payroll_report, for one named person. Day by day: each day's mark (present, half day, late, early, missed punch and what it counts as, absent, leave, leave without pay, weekly off, holiday, HR's marks). Give their name, employee ID or userId.",
     input_schema: { type: 'object', properties: { userId: { type: 'string' }, name: { type: 'string', description: 'Their name, for the label' }, month: { type: 'string', description: 'YYYY-MM' } }, required: ['userId'] },
     api: { method: 'GET', path: '/admin/employees/x/calendar' },
     async run(ctx, i) {

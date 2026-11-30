@@ -313,6 +313,26 @@ export function defaultLinks(ctx: SuwiContext, ran: string[], links: SuwiLink[])
   return [];
 }
 
+// —— Notes meant for the model, never for HR (30 Nov 2026: "Lists show the first 60; counts are complete" reached an
+// instant answer). Tools put such notes in their data (`cut`, `shownToHr`, or a `note` like "HR sees them all in the
+// table: do not list them"); the model reads them, but text shown to HR is scrubbed of them here. ——
+/** Keys in a tool's data that only steer the model. */
+export const MODEL_ONLY_KEYS = new Set(['cut', 'shownToHr']);
+const INTERNAL_NOTE = /[^.;\n]*(\bdo not (?:list|repeat|name)\b[^.;\n]*|in the table under your answer|\bLists show the first \d+|\b[Tt]he table shows the first \d+|\bcounts are complete|ask with a narrower filter or a bigger limit[^.;\n]*|\bHR sees (?:them all|everyone|all \d+|each row|every change)[^.;\n]*)[.;]?/g;
+/** Text for HR with the model-only notes taken out. */
+export function userFacingText(text: string, keepIfEmpty = true): string {
+  if (!text) return text;
+  const out = text.replace(INTERNAL_NOTE, '').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([.,:;])/g, '$1').replace(/\n{3,}/g, '\n\n').trim();
+  return out || (keepIfEmpty ? text : out);
+}
+/** A tool's data for a writer whose words go straight to HR: model-only keys dropped and notes scrubbed. */
+export function forReader(v: unknown, depth = 0): unknown {
+  if (typeof v === 'string') return userFacingText(v, false);
+  if (Array.isArray(v)) return v.map((x) => forReader(x, depth + 1));
+  if (v && typeof v === 'object' && !(v instanceof Date) && depth < 8) return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => !MODEL_ONLY_KEYS.has(k)).map(([k, x]) => [k, forReader(x, depth + 1)]));
+  return v;
+}
+
 // —— Small helpers for tool code ——
 export const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 export const num = (v: unknown, dflt: number, min = -Infinity, max = Infinity) => {

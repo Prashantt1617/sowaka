@@ -18,7 +18,7 @@ defineTools(
     name: 'claims_list',
     area: 'claims',
     label: (i) => `Claims${i.status ? ` (${i.status})` : ''}${i.month ? `, ${i.month}` : ''}${i.type ? `, ${i.type}` : ''}`,
-    description: 'Every reimbursement claim, any status, as Reimbursements lists them: filter by status (pending, approved, paid, declined), expense month (YYYY-MM), type (a claim type name), and/or person (userId from search_people). Returns one row per claim (person, type, amount, expense date, filed, status, decided date, HR\'s note) as a table, with totals by status. Use for "show me last month\'s approved claims", "all declined travel claims", "claims history for X", "list of paid claims to export". For per-person totals use claims_by_person; for checks on pending ones use claims_to_check.',
+    description: 'Every reimbursement claim, any status, as Reimbursements lists them: filter by status (pending, approved, paid, declined), expense month (YYYY-MM), type (a claim type name), and/or person (userId, or a name or employee ID: for one named person, pass it here). Returns one row per claim (person, type, amount, expense date, filed, status, decided date, HR\'s note) as a table, with totals by status. Use for "show me last month\'s approved claims", "all declined travel claims", "claims history for X", "list of paid claims to export". For per-person totals use claims_by_person; for checks on pending ones use claims_to_check.',
     input_schema: {
       type: 'object',
       properties: {

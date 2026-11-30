@@ -188,7 +188,7 @@ defineTools(
     name: 'person_details',
     area: 'people',
     label: (i) => `${str(i.person) || 'A person'}'s record`,
-    description: "One person's record: employee ID, email, designation, department, location, type, joining date, manager, org path, direct reports, shift template, and exactly which fields are empty on the record versus hidden from this tool. Use for \"is X's joining date set?\", \"who does X report to?\", \"what's X's org path?\".",
+    description: "ONE person's profile — use this, not search_people, for one named person. Their record: employee ID, email, designation, department, location, type, joining date, manager, org path, direct reports, shift template, and exactly which fields are empty on the record versus hidden from this tool. Use for \"is X's joining date set?\", \"who does X report to?\", \"what's X's org path?\".",
     input_schema: { type: 'object', properties: { person: { type: 'string', description: 'Name, employee ID or userId' } }, required: ['person'] },
     api: { method: 'GET', path: '/admin/employees' },
     async run(ctx, i) {

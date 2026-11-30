@@ -148,7 +148,7 @@ defineTools(
     area: 'payroll',
     payroll: true,
     label: () => 'Salary templates',
-    description: 'The company\'s salary templates: code, name, each component\'s rule, the balancing component, PF/ESI wage settings, and who is on each.',
+    description: 'The company\'s salary templates (for which template ONE named person is on, use person_salary): code, name, each component\'s rule, the balancing component, PF/ESI wage settings, and who is on each.',
     input_schema: { type: 'object', properties: { code: { type: 'string', description: 'One template\'s code or name, for its people' } } },
     api: { method: 'GET', path: '/admin/payroll/salary-templates' },
     async run(ctx, i) {

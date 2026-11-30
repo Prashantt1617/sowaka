@@ -3127,21 +3127,21 @@
    "area": "Payroll",
    "task": "See one person's salary structure",
    "who": "HR with payroll access",
-   "status": "not-yet",
+   "status": "answers",
    "tools": [
-    "payslip_explain"
+    "person_salary"
    ],
    "examples": [
-    "what is <person>'s CTC",
-    "<person> ka salary breakup",
-    "which template is <person> on"
+    "show <person>'s salary",
+    "which template is <person> on",
+    "<person> ka salary breakup"
    ],
    "reply": "{name}: ₹{ctc} a year on {template} from {date}. Monthly: basic ₹{basic}, HRA ₹{hra}, … net about ₹{net}.\n[Open salary details]",
    "notAllowed": {
     "manager": "Only HR can do this. Pay isn't shown on the managers' dashboard. I can show your team's attendance. [Show team attendance]",
     "hrNoPayroll": "This needs payroll access, which you don't have. A dashboard admin can give it in People › Accesses. [Ask an admin]"
    },
-   "notes": "Build salary_structure → GET /admin/payroll/salary-structures/:userId."
+   "notes": "person_salary → GET /admin/payroll/salary-structures/:userId (30 Nov 2026: was guessed from the template list)."
   },
   {
    "id": "salary-templates-view",
@@ -7436,6 +7436,249 @@
     "manager": "Only HR can do this. They can check in from home through the app, and you approve it. [Open punch log]",
     "hrNoTab": "You don't have the Employees page. A dashboard admin can add it in People › Accesses. [Ask an admin]"
    }
+  },
+  {
+   "id": "person-tax-declaration",
+   "area": "Tax",
+   "task": "See one person's tax declaration and proofs",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "person_tax_declaration"
+   ],
+   "examples": [
+    "show <person>'s tax declaration",
+    "which regime is <person> on and has she uploaded proofs"
+   ],
+   "reply": "{name}, FY {fy}: {regime} regime, declared by {who}. 80C ₹{amount}, rent ₹{rent}. Proofs: {n} uploaded, {m} approved.\n[Open salary details]",
+   "notAllowed": {
+    "manager": "Only HR can do this. Pay isn't shown on the managers' dashboard. I can show your team's attendance. [Show team attendance]",
+    "hrNoPayroll": "This needs payroll access, which you don't have. A dashboard admin can give it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "One person, not tax_proofs_status (company-wide). GET /admin/payroll/employees/:userId/tax-declaration + investment proofs ?userId=."
+  },
+  {
+   "id": "person-fbp",
+   "area": "Payroll",
+   "task": "See one person's FBP split and bills",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "person_fbp"
+   ],
+   "examples": [
+    "show <person>'s FBP",
+    "has <person> declared the FBP split and uploaded bills"
+   ],
+   "reply": "{name}, FY {fy}: split declared from {month} — {head} ₹{amount}, … ({unassigned} unassigned). Bills: {n} uploaded, {p} pending.\n[Open salary details]",
+   "notAllowed": {
+    "manager": "Only HR can do this. Pay isn't shown on the managers' dashboard. I can show your team's attendance. [Show team attendance]",
+    "hrNoPayroll": "This needs payroll access, which you don't have. A dashboard admin can give it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "One person, not fbp_splits / fbp_bills (company-wide). GET /admin/payroll/employees/:userId/flexible-split."
+  },
+  {
+   "id": "person-paid-days-template",
+   "area": "Payroll",
+   "task": "Which paid days template one person is on",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "paid_days_templates"
+   ],
+   "examples": [
+    "which paid days template is <person> on",
+    "how is LOP worked out for <person>"
+   ],
+   "reply": "{name} is on {template}: each absent day costs a paid day, each half day half; {rules}.\n[Open salary details]",
+   "notAllowed": {
+    "manager": "Only HR can do this. Pay isn't shown on the managers' dashboard. I can show your team's attendance. [Show team attendance]",
+    "hrNoPayroll": "This needs payroll access, which you don't have. A dashboard admin can give it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "paid_days_templates with person; without one it lists every template with its people count."
+  },
+  {
+   "id": "name-for-userid",
+   "area": "General",
+   "task": "Any lookup by name where the tool takes a userId",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "simulate_pay",
+    "review_material",
+    "kpi_trend",
+    "claims_list",
+    "claims_by_person"
+   ],
+   "examples": [
+    "what would <person> take home at ₹12 lakh",
+    "show <person>'s reviews and KPI scores",
+    "<person>'s claims this month"
+   ],
+   "reply": "(the same answer as with a userId; never 'That person is not in this company' for a name on the roll)",
+   "notAllowed": {
+    "manager": "Only for people in your team. [Show my team]"
+   },
+   "notes": "tools.ts resolves any userId/userIds input that is not a userId with findPerson (resolveUserId); a manager's roster is their team."
+  },
+  {
+   "id": "one-person-attendance-lop",
+   "area": "Time Office",
+   "task": "One named person's LOP / absences / lates for a month",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "person_attendance"
+   ],
+   "examples": [
+    "LOP days for <person> in November",
+    "how many times was <person> late this month"
+   ],
+   "reply": "{name}, {month}: {absent} absent, {half} half days, {late} lates, {leave} days leave.\n[Open calendar]",
+   "notAllowed": {
+    "manager": "Only for people in your team. [Show my team]",
+    "hrNoTab": "You don't have the Attendance page. A dashboard admin can add it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "One person routes to person_attendance, never attendance_summary or payroll_report (the register timed out). For LOP on the payslip use payslip_explain."
+  },
+  {
+   "id": "one-person-leave-history",
+   "area": "Time Office",
+   "task": "One named person's leave / overtime / correction history",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "request_history"
+   ],
+   "examples": [
+    "show <person>'s leave history this year",
+    "what corrections has <person> applied for"
+   ],
+   "reply": "{name}: {n} requests from {from} to {to} — {approved} approved, {declined} declined.\n[Open requests]",
+   "notAllowed": {
+    "manager": "Only for people in your team. [Show my team]",
+    "hrNoTab": "You don't have the Leave requests page. A dashboard admin can add it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "request_history with names=[person]; pending ones: pending_requests where.name."
+  },
+  {
+   "id": "one-person-reviews",
+   "area": "Performance",
+   "task": "One named person's reviews and KPI scores",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "review_material",
+    "kpi_trend"
+   ],
+   "examples": [
+    "show <person>'s reviews",
+    "how has <person> scored on quality over the last 6 cycles"
+   ],
+   "reply": "{name}: overall {score} in {cycle} (was {prev}); {parameter} {pscore}. Manager's note: {note}.\n[Open performance reviews]",
+   "notAllowed": {
+    "manager": "Only for people in your team. [Show my team]",
+    "hrNoTab": "You don't have the Performance Reviews page. A dashboard admin can add it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "One person, not review_progress/performance_consistency. Reads that person's reviews through the index (reviewsFor), not every review ever written."
+  },
+  {
+   "id": "one-person-claims",
+   "area": "Claims",
+   "task": "One named person's reimbursement claims",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "claims_list",
+    "claims_by_person"
+   ],
+   "examples": [
+    "show <person>'s claims this month",
+    "how much has <person> claimed this year"
+   ],
+   "reply": "{name}: {n} claims, ₹{total} — {approved} approved, {pending} pending.\n[Open reimbursements]",
+   "notAllowed": {
+    "manager": "Only HR can do this. I can show your team's attendance and requests. [Show team attendance]",
+    "hrNoTab": "You don't have the Reimbursements page. A dashboard admin can add it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "userId accepts a name; the person and month are filtered in the database."
+  },
+  {
+   "id": "one-person-exit",
+   "area": "Employee Lifecycle",
+   "task": "One named leaver's exit",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "exit_detail"
+   ],
+   "examples": [
+    "show <person>'s exit",
+    "what's pending in <person>'s clearance"
+   ],
+   "reply": "{name}: {kind}, last day {date}, {state}. Clearance: {done}/{total} done.\n[Open exit]",
+   "notAllowed": {
+    "manager": "Only HR can do this. I can show your team's attendance and requests. [Show team attendance]",
+    "hrNoTab": "You don't have the Employees page. A dashboard admin can add it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "One person, not lifecycle_offboarding_board."
+  },
+  {
+   "id": "one-person-onboarding",
+   "area": "Employee Lifecycle",
+   "task": "One named joiner's onboarding journey",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "journey_tasks"
+   ],
+   "examples": [
+    "what is pending for <person>'s onboarding",
+    "has <person>'s laptop been set up"
+   ],
+   "reply": "{name}: {open} steps open, {late} late — {step} ({owner}, due {date}).\n[Open journey]",
+   "notAllowed": {
+    "manager": "Only HR can do this. I can show your team's attendance and requests. [Show team attendance]",
+    "hrNoTab": "You don't have the Onboarding page. A dashboard admin can add it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "One joiner, not lifecycle_onboarding_board."
+  },
+  {
+   "id": "one-person-shift",
+   "area": "Time Office",
+   "task": "Which shift one named person is on",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "person_policy_summary"
+   ],
+   "examples": [
+    "which shift is <person> on",
+    "what are <person>'s timings and grace"
+   ],
+   "reply": "{name} is on {template}: {start}–{end}, {grace} min grace, weekly off {off}.\n[Open profile]",
+   "notAllowed": {
+    "manager": "Only for people in your team. [Show my team]",
+    "hrNoTab": "You don't have the Shifts page. A dashboard admin can add it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "One person, not shift_templates."
+  },
+  {
+   "id": "no-internal-notes",
+   "area": "Suwi",
+   "task": "Answers never show notes meant for Suwi",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "attendance_summary"
+   ],
+   "examples": [
+    "who was on leave yesterday",
+    "list everyone absent today"
+   ],
+   "reply": "{n} people were on leave yesterday ({date}): {a}, {b}, {c} and {m} more.\n(no 'Lists show the first 60; counts are complete', no 'do not list them')",
+   "notAllowed": {},
+   "notes": "userFacingText scrubs model-only notes (cut, shownToHr, 'HR sees them all…') from instant, planned and written answers."
   }
  ]
 }
