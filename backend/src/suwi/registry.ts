@@ -99,3 +99,4 @@ import './tools/people-switches';
 import './tools/lifecycle-bank-pf';
 import './tools/lifecycle-confirm';
 import './tools/lifecycle-pending-setup';
+import './tools/lifecycle-template-edit';
