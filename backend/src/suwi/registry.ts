@@ -101,3 +101,4 @@ import './tools/lifecycle-confirm';
 import './tools/lifecycle-pending-setup';
 import './tools/lifecycle-template-edit';
 import './tools/engagement-games-admin';
+import './tools/pay-edits';
