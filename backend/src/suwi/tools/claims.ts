@@ -12,7 +12,7 @@ import { typesForOrg } from '../../services/reimbursement-type.service';
 import { billCategories, billsByComponent, reimbursementsPaidBefore } from '../../services/reimbursementBills.service';
 import { tdsConfigsFor } from '../../services/tds.service';
 import { fyOf, roundToTenRupees, taxOnIncome } from '../../shared/payroll/tds';
-import { defineTools, monthOf, num, rupees, str, SuwiContext } from '../tools';
+import { defineTools, monthOf, num, rupees, str, SuwiContext, viewLink } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { BillRead, billTags, readBill, readClaimIds, receiptHash, sameBillElsewhere } from './bills';
 
@@ -164,7 +164,7 @@ defineTools(
           billsRead: mode === 'read' ? rows.filter((r) => r.bill).length : 0,
           note: mode === 'none' ? 'Receipts were not fetched; ask with bills="hash" or "read" to check the files themselves.' : mode === 'hash' ? 'Files were compared by hash; bills not yet read were not compared with the claim (ask with bills="read").' : undefined,
         },
-        links: [{ label: 'Open reimbursements', view: 'reimbursements' }],
+        links: [viewLink('Open pending claims', 'reimbursements', { status: 'Pending' })],
       };
     },
   },
@@ -209,7 +209,8 @@ defineTools(
           rows: rows.slice(0, num(i.limit, 25, 1, 200)),
           note: 'Approved and paid both count as settled; paid means a payroll run has included it. Amounts in ₹.',
         },
-        links: [{ label: 'Open reimbursements', view: 'reimbursements' }],
+        // One person: the list opened on their claims; else the whole list (it has no expense-month filter to pass).
+        links: [uid && rows[0] ? viewLink(`${rows[0].name.split(' ')[0]}'s claims`, 'reimbursements', { q: rows[0].name, status: 'all' }) : { label: 'Open reimbursements', view: 'reimbursements' }],
       };
     },
   },

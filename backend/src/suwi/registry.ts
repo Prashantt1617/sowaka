@@ -32,6 +32,7 @@ import './tools/payroll-explain';
 import './tools/payroll-check';
 import './tools/payroll-tax';
 import './tools/payroll-terms';
+import './tools/explain';
 import './tools/reports';
 import './tools/payroll-actions';
 import './tools/salary-templates';

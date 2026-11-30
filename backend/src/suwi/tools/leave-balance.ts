@@ -4,7 +4,7 @@
 import { leaves, users } from '../../config/db';
 import { getMyLeaveBalance, setLeaveTotal } from '../../services/leave.service';
 import { leaveRulesFor } from '../../services/shift.service';
-import { defineTools, num, str, SuwiContext } from '../tools';
+import { defineTools, num, str, SuwiContext, viewLink } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { LIGHT_USER, peopleWith } from '../toolCache';
 
@@ -57,7 +57,11 @@ defineTools({
           ...((t as { unpaid?: boolean }).unpaid ? { leaveWithoutPay: true, balance: 'unlimited; every approved day is loss of pay' } : {}),
         })),
       },
-      links: [{ label: `Open ${person.name.split(' ')[0]}'s requests`, userId: person.userId, tab: 'requests' }, { label: 'Open leave requests', view: 'leave' }],
+      links: [
+        { label: `Open ${person.name.split(' ')[0]}'s requests`, userId: person.userId, tab: 'requests' },
+        viewLink(`${person.name.split(' ')[0]} in Leave balances`, 'leavebalances', { q: person.name }),
+        viewLink(`${person.name.split(' ')[0]}'s leave requests`, 'leave', { q: person.name, status: 'all' }),
+      ],
     };
   },
 });
