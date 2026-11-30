@@ -55,8 +55,8 @@ async function exportXlsx(filename: string, title: string[], header: string[], r
 }
 
 /**
- * The run's Salary Register for PF or TDS (30 Nov 2026, HR): PF = the people with PF, every register column but the
- * TDS ones, plus UAN; TDS = the people with income tax, every column but the PF ones, plus PAN; Both = everyone,
+ * The run's Salary Register for PF or TDS (30 Nov 2026, HR): PF = people with PF and no TDS, every register column but
+ * the TDS ones, plus UAN; TDS = people with TDS and no PF, every column but the PF ones, plus PAN; Both = everyone,
  * every column, plus UAN and PAN. ESI, PT and LWF stay in all three. One sheet. People who have left the company
  * (last working day passed, or offboarded) are left out of all three; people on notice stay.
  */
@@ -97,8 +97,12 @@ export async function exportStatutory(choice: StatutoryExport, d: SalaryRegister
   ];
   const keep = cols.filter((x) => choice === 'both' || x.tag === '' || x.tag === choice);
   // Only people who still work here (30 Nov 2026, HR): leavers stay on the run, not in these files.
+  // Who goes in (30 Nov 2026, HR): PF = PF and no TDS this month; TDS = TDS and no PF; Both = everyone (both, one, or
+  // neither). By this month's payslip. People who have left stay out of all three.
+  const hasPf = (r: Row) => (r.deductions.epf ?? 0) > 0 || (r.employer.epf ?? 0) > 0;
+  const hasTds = (r: Row) => r.incomeTaxPaise > 0;
   const rows = d.rows.filter((r) => !r.exited).filter((r) => choice === 'both'
-    || (choice === 'pf' ? (r.deductions.epf ?? 0) > 0 || (r.employer.epf ?? 0) > 0 : r.incomeTaxPaise > 0));
+    || (choice === 'pf' ? hasPf(r) && !hasTds(r) : hasTds(r) && !hasPf(r)));
   const title = choice === 'pf' ? 'Salary Register - PF' : choice === 'tds' ? 'Salary Register - TDS' : 'Salary Register - PF and TDS';
   return exportXlsx(`${title} - ${d.period}`, [title, monthLabel(d.period)], keep.map((x) => x.h), rows.map((r) => keep.map((x) => x.v(r))));
 }
