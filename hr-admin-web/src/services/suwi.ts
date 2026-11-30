@@ -1,9 +1,9 @@
 // Suwi, the HR assistant: ask, confirm or undo a prepared action, settings and activity.
-import { api } from './http';
+import { api, BASE_URL, getToken } from './http';
 
 /** A review Suwi walked a manager through: opens the review page with these scores and comments filled in. */
 export type SuwiReviewPrefill = { userId: string; period: string; parameters: { parameterId: string; score: number; note: string }[] };
-export type SuwiLink = { label: string; view?: string; userId?: string; tab?: string; review?: SuwiReviewPrefill; url?: string };
+export type SuwiLink = { label: string; view?: string; userId?: string; tab?: string; review?: SuwiReviewPrefill; url?: string; file?: { path: string; name: string; size: number } };
 export type SuwiProposal = {
   id: string; kind: string; area: string; title: string; summary: string;
   lines: { text: string; why?: string; tone?: 'info' | 'warn' }[];
@@ -48,6 +48,33 @@ export async function askSuwi(question: string, page: string, history: SuwiHisto
     if (next.partial) onPartial?.(next.partial);
   }
   throw new Error('Suwi is taking too long to answer. Try again in a moment.');
+}
+/**
+ * A file Suwi made, downloaded through the API with the person's sign-in so the chat can show progress.
+ * `onProgress` hears 0–1. Resolves with the file as a Blob.
+ */
+export async function downloadSuwiFile(path: string, size: number, onProgress: (share: number) => void): Promise<Blob> {
+  const token = getToken();
+  const res = await fetch(`${BASE_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) {
+    let message = 'Could not download that file. Try again.';
+    try { message = ((await res.json()) as { message?: string }).message ?? message; } catch { /* not JSON */ }
+    throw new Error(message);
+  }
+  const total = Number(res.headers.get('content-length')) || size || 0;
+  if (!res.body) { const b = await res.blob(); onProgress(1); return b; }
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.length;
+    if (total) onProgress(Math.min(1, got / total));
+  }
+  onProgress(1);
+  return new Blob(parts as BlobPart[], { type: res.headers.get('content-type') || 'application/octet-stream' });
 }
 export const confirmSuwiAction = (id: string, typed?: string) =>
   api<{ action: SuwiProposal }>(`/suwi/actions/${id}/confirm`, { method: 'POST', body: { typed } }).then((r) => r.action);
