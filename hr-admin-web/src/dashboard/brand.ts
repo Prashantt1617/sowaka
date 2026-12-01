@@ -30,6 +30,8 @@ export type Brand = {
    * whose name is too long to set beside the mark shows the logo they drew.
    */
   logo?: string;
+  /** The sign-in logo's height in px (default 104). */
+  logoHeight?: number;
 };
 
 const BRANDS: Record<string, Brand> = {
@@ -60,6 +62,8 @@ const BRANDS: Record<string, Brand> = {
     // Their mark is "prime" in a heavy black lowercase with an orange dot.
     wordmark: { text: 'prime garments', weight: 700, letterSpacing: '-.01em', color: '#111111', lowercase: true },
     logo: '/brand/maxima-logo.png',
+    // A bit smaller than the default on the sign-in card (1 Dec 2026, the owner).
+    logoHeight: 72,
   },
   hrorgsol: {
     name: "HR Organization's Solutions",
