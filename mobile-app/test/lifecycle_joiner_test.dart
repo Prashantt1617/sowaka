@@ -421,12 +421,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const ValueKey('app-tour-start-card')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('app-tour-start')));
-      for (var i = 0; i < 60; i++) {
+      // No tabs here: the two Help-page stops are looked for (about 2 s each) and left out.
+      for (var i = 0; i < 110; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }
-      expect(find.text('You’re all set, Priya'), findsOneWidget);
+      // Finish (1 Dec 2026): no finish card; every lesson noted, the tour closed.
+      expect(find.text('You’re all set, Priya'), findsNothing);
       expect(api.calls.where((c) => c.startsWith('lesson:')), ['lesson:missed', 'lesson:leave', 'lesson:overtime']);
-      await tester.tap(find.byKey(const ValueKey('app-tour-explore')));
       await tester.pump(const Duration(milliseconds: 300));
       expect(AppTour.isRunning, isFalse);
     });

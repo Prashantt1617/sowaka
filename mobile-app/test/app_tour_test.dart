@@ -46,6 +46,8 @@ class _ShellState extends State<_Shell> {
     closeProfile: () => setState(() => profile = false),
     isManager: () => widget.manager,
     firstName: () => 'Priya',
+    currentTab: () => tab,
+    profileOnHelp: () => profile,
   );
 
   String get where => profile ? 'profile' : (tab == ManagerTab.manage ? '${tab.name}/${section.name}' : tab.name);
@@ -76,6 +78,7 @@ class _ShellState extends State<_Shell> {
         children: [
           _box('My Profile', height: 200),
           if (widget.helpCard) Padding(padding: const EdgeInsets.all(16), child: AppTourHelpCard(onStart: () {})),
+          if (widget.helpCard) Padding(padding: const EdgeInsets.all(16), child: SupportDeskHelpCard(onOpen: () {})),
         ],
       );
     }
@@ -181,17 +184,17 @@ Future<List<String>> _walk(WidgetTester tester, _ShellState shell, {int frames =
 }
 
 void main() {
-  test('13 stops for a manager, 11 for anyone else; a missing tab drops its stops', () {
-    expect(appTourStopsFor(manager: true, tabs: _allTabs), hasLength(13));
+  test('14 stops for a manager, 12 for anyone else; a missing tab drops its stops', () {
+    expect(appTourStopsFor(manager: true, tabs: _allTabs), hasLength(14));
     final employee = appTourStopsFor(manager: false, tabs: _allTabs);
-    expect(employee, hasLength(11));
+    expect(employee, hasLength(12));
     expect(employee.map((s) => s.title), isNot(contains('Your approvals inbox')));
     expect(employee.map((s) => s.title), isNot(contains('Monthly feedback')));
     expect(appTourStopsFor(manager: true, tabs: const [ManagerTab.connect, ManagerTab.manage, ManagerTab.quick]).map((s) => s.title), isNot(contains('Games, your office game night')));
     expect(appTourStops.where((s) => s.animation != null).map((s) => s.chapter), ['HOME', 'TEAMS · REQUESTS', 'TEAMS · FEEDBACK', 'ACTIONS', 'ACTIONS · ATTENDANCE']);
   });
 
-  testWidgets('a manager: start card, 13 stops over the tabs it opens, the finish card', (tester) async {
+  testWidgets('a manager: start card, 14 stops over the tabs it opens; Finish goes back where it started', (tester) async {
     final shell = await _open(tester, manager: true);
     final titles = await _walk(tester, shell);
     expect(titles, appTourStops.map((s) => s.title).toList());
@@ -209,22 +212,21 @@ void main() {
       'Games, your office game night': 'games',
       'Your digital ID card': 'connect',
       'A help desk in your pocket': 'profile',
+      'When you need help': 'profile',
     });
-    // The finish card, over Connect's home; the joiner's lessons noted once.
-    expect(find.text('You’re all set, Priya'), findsOneWidget);
-    expect(shell.where, 'connect');
-    expect(completed, 1);
-    await tester.tap(find.byKey(const ValueKey('app-tour-explore')));
-    await _settle(tester, frames: 2);
-    expect(AppTour.isRunning, isFalse);
+    // Finish (1 Dec 2026): no finish card; noted once, back on the tab it was started from, closed.
     expect(find.byKey(const ValueKey('app-tour-done-card')), findsNothing);
+    expect(find.text('You’re all set, Priya'), findsNothing);
+    expect(completed, 1);
+    expect(shell.where, 'quick');
+    expect(AppTour.isRunning, isFalse);
   });
 
-  testWidgets('anyone else: 11 stops, no Requests or Feedback, Teams in their words', (tester) async {
+  testWidgets('anyone else: 12 stops, no Requests or Feedback, Teams in their words', (tester) async {
     final shell = await _open(tester, manager: false);
     await tester.tap(find.byKey(const ValueKey('app-tour-start')));
     await _settle(tester);
-    expect(_counter(tester), '1 of 11');
+    expect(_counter(tester), '1 of 12');
     // Back appears from the second stop and returns.
     expect(find.byKey(const ValueKey('app-tour-back')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('app-tour-next')));
@@ -250,12 +252,12 @@ void main() {
     }
     expect(rest.first, 'Your stories, for work');
     expect(rest, isNot(contains('Your approvals inbox')));
-    expect(rest.length, 10);
-    expect(find.byKey(const ValueKey('app-tour-done-card')), findsOneWidget);
-    // The last stop's button said Finish.
-    await tester.tap(find.byKey(const ValueKey('app-tour-replay')));
-    await _settle(tester);
-    expect(_counter(tester), '1 of 11');
+    expect(rest.length, 11);
+    expect(rest.last, 'When you need help');
+    // Finish closed it, back where it started.
+    expect(find.byKey(const ValueKey('app-tour-done-card')), findsNothing);
+    expect(AppTour.isRunning, isFalse);
+    expect(shell.where, 'quick');
   });
 
   testWidgets('Skip tour: the spotlight on the header photo, Got it closes it', (tester) async {
@@ -289,12 +291,15 @@ void main() {
 
   testWidgets('a stop whose widget is not on screen is left out', (tester) async {
     final shell = await _open(tester, manager: true, tabs: const [ManagerTab.connect, ManagerTab.manage, ManagerTab.quick], helpCard: false);
-    // No Games tab: 12. The Help card never shows: dropped on the way.
-    final titles = await _walk(tester, shell, frames: 50);
+    // No Games tab: 13. The Help and Support cards never show: dropped on the way
+    // (about 2 s each, so the walk waits long enough for both).
+    final titles = await _walk(tester, shell, frames: 90);
     expect(titles, hasLength(11));
+    expect(titles, isNot(contains('When you need help')));
     expect(titles, isNot(contains('Games, your office game night')));
     expect(titles, isNot(contains('A help desk in your pocket')));
-    expect(find.byKey(const ValueKey('app-tour-done-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('app-tour-done-card')), findsNothing);
+    expect(AppTour.isRunning, isFalse);
   });
 
   testWidgets('every picture plays its whole loop, at the card\'s width', (tester) async {

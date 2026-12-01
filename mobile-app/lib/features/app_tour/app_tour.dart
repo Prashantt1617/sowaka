@@ -15,6 +15,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../manager/data/manager_models.dart' show ManagerTab, TeamSection;
+import '../support/support_launcher.dart';
 import 'app_tour_anchor.dart';
 import 'app_tour_animations.dart';
 
@@ -33,6 +34,8 @@ class AppTourHost {
     required this.closeProfile,
     required this.isManager,
     required this.firstName,
+    this.currentTab,
+    this.profileOnHelp,
   });
 
   final List<ManagerTab> Function() tabs;
@@ -47,6 +50,11 @@ class AppTourHost {
   final VoidCallback closeProfile;
   final bool Function() isManager;
   final String Function() firstName;
+
+  /// Where the tour was started from, so Finish goes back there (1 Dec 2026,
+  /// owner): the tab shown, and whether the profile was open (on Help).
+  final ManagerTab Function()? currentTab;
+  final bool Function()? profileOnHelp;
 }
 
 // ─── The stops ──────────────────────────────────────────────────────────────
@@ -94,7 +102,8 @@ class AppTourStop {
   final EdgeInsets pad;
   final double radius;
 
-  String bodyFor({required bool manager}) => manager ? (managerBody ?? body) : body;
+  String bodyFor({required bool manager}) =>
+      manager ? (managerBody ?? body) : body;
 }
 
 const _navPad = EdgeInsets.symmetric(horizontal: 2, vertical: 10);
@@ -126,7 +135,8 @@ const appTourStops = <AppTourStop>[
     pad: _navPad,
     title: 'Your teammates, all in one place',
     body: 'Who’s on which team, no more asking around.',
-    managerBody: 'Who’s on which team, plus the requests and feedback waiting on you.',
+    managerBody:
+        'Who’s on which team, plus the requests and feedback waiting on you.',
   ),
   AppTourStop(
     chapter: 'TEAMS · REQUESTS',
@@ -150,7 +160,8 @@ const appTourStops = <AppTourStop>[
     pad: EdgeInsets.all(8),
     radius: 27,
     title: 'Monthly feedback',
-    body: 'Like a report card, but kinder. Rate each teammate; the badge shows who’s left.',
+    body:
+        'Like a report card, but kinder. Rate each teammate; the badge shows who’s left.',
   ),
   AppTourStop(
     chapter: 'ACTIONS TAB',
@@ -167,7 +178,8 @@ const appTourStops = <AppTourStop>[
     animation: AppTourAnimation.punch,
     radius: 30,
     title: 'Swipe to punch in',
-    body: 'Like unlocking your phone. Slide in when you start, slide out when you leave.',
+    body:
+        'Like unlocking your phone. Slide in when you start, slide out when you leave.',
   ),
   AppTourStop(
     chapter: 'ACTIONS',
@@ -175,7 +187,8 @@ const appTourStops = <AppTourStop>[
     tab: ManagerTab.quick,
     radius: 30,
     title: 'Swipe to punch out',
-    body: 'Like locking your phone at the end of the day. Slide again to punch out before you head home.',
+    body:
+        'Like locking your phone at the end of the day. Slide again to punch out before you head home.',
   ),
   AppTourStop(
     chapter: 'ACTIONS · ATTENDANCE',
@@ -185,7 +198,8 @@ const appTourStops = <AppTourStop>[
     pad: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
     radius: 22,
     title: 'Your work calendar',
-    body: 'Like your phone calendar, for work. Plan leave, spot holidays, fix missed punches.',
+    body:
+        'Like your phone calendar, for work. Plan leave, spot holidays, fix missed punches.',
   ),
   AppTourStop(
     chapter: 'ACTIONS',
@@ -222,6 +236,15 @@ const appTourStops = <AppTourStop>[
     title: 'A help desk in your pocket',
     body: 'Stuck? Replay this tour, read FAQs or watch quick how-to videos.',
   ),
+  // The Support Desk, under Help as on Actions (1 Dec 2026, owner).
+  AppTourStop(
+    chapter: 'SUPPORT DESK',
+    target: AppTourTarget.supportCard,
+    profile: true,
+    radius: 26,
+    title: 'When you need help',
+    body: 'Any support or feedback to improve your employee experience.',
+  ),
 ];
 
 /// "Skip tour" and "Maybe later": the spotlight on the header photo.
@@ -237,9 +260,14 @@ const appTourSkippedStop = AppTourStop(
 
 /// The stops [manager] gets where the company has [tabs]: 13 for a manager,
 /// 11 for anyone else, fewer where a tab is missing.
-List<AppTourStop> appTourStopsFor({required bool manager, required Iterable<ManagerTab> tabs}) => [
+List<AppTourStop> appTourStopsFor({
+  required bool manager,
+  required Iterable<ManagerTab> tabs,
+}) => [
   for (final stop in appTourStops)
-    if ((manager || !stop.managerOnly) && (stop.tab == null || tabs.contains(stop.tab))) stop,
+    if ((manager || !stop.managerOnly) &&
+        (stop.tab == null || tabs.contains(stop.tab)))
+      stop,
 ];
 
 // ─── Starting it ────────────────────────────────────────────────────────────
@@ -257,7 +285,8 @@ abstract final class AppTour {
     _host = null;
     // The shell has gone (a log-out): so does a tour over it, once the
     // frame that took it away is done.
-    if (_entry != null) WidgetsBinding.instance.addPostFrameCallback((_) => close());
+    if (_entry != null)
+      WidgetsBinding.instance.addPostFrameCallback((_) => close());
   }
 
   static bool get isRunning => _entry != null;
@@ -266,10 +295,17 @@ abstract final class AppTour {
   /// pages over them), then the start card ([intro]) or the first stop.
   /// [onComplete] runs when the finish card shows (not on Skip or Maybe
   /// later). Completes when the tour closes; at once when there is no shell.
-  static Future<void> start(BuildContext context, {bool intro = true, FutureOr<void> Function()? onComplete}) {
+  static Future<void> start(
+    BuildContext context, {
+    bool intro = true,
+    FutureOr<void> Function()? onComplete,
+  }) {
     final host = _host;
     if (host == null) return Future.value();
     final navigator = Navigator.of(context);
+    // Where it was started, for Finish to come back to.
+    final fromTab = host.currentTab?.call();
+    final fromHelp = host.profileOnHelp?.call() ?? false;
     navigator.popUntil((route) => route.isFirst);
     final overlay = navigator.overlay;
     if (overlay == null) return Future.value();
@@ -281,6 +317,8 @@ abstract final class AppTour {
         host: host,
         intro: intro,
         onComplete: onComplete,
+        fromTab: fromTab,
+        fromHelp: fromHelp,
         onClose: () {
           if (identical(_entry, entry)) close();
         },
@@ -310,7 +348,20 @@ const _scrim = Color(0xAD0C1424);
 enum _Mode { start, tour, done, skipped }
 
 class AppTourOverlay extends StatefulWidget {
-  const AppTourOverlay({super.key, required this.host, required this.onClose, this.intro = true, this.onComplete});
+  const AppTourOverlay({
+    super.key,
+    required this.host,
+    required this.onClose,
+    this.intro = true,
+    this.onComplete,
+    this.fromTab,
+    this.fromHelp = false,
+  });
+
+  /// Where Finish takes her back to: the tab the tour was started on, and the
+  /// profile's Help when it was started there.
+  final ManagerTab? fromTab;
+  final bool fromHelp;
 
   final AppTourHost host;
   final VoidCallback onClose;
@@ -354,7 +405,10 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
     }
     // The spotlit widget can move under the tour (a feed loading, a card
     // growing): measured again a few times a second.
-    _follow = Timer.periodic(const Duration(milliseconds: 300), (_) => _remeasure());
+    _follow = Timer.periodic(
+      const Duration(milliseconds: 300),
+      (_) => _remeasure(),
+    );
   }
 
   @override
@@ -451,7 +505,12 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
     final padding = MediaQuery.paddingOf(context);
     if (top >= padding.top && bottom <= screen.height - padding.bottom) return;
     if (Scrollable.maybeOf(target) == null) return;
-    await Scrollable.ensureVisible(target, alignment: 0.2, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    await Scrollable.ensureVisible(
+      target,
+      alignment: 0.2,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
     await WidgetsBinding.instance.endOfFrame;
   }
 
@@ -460,7 +519,12 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
     final self = context.findRenderObject();
     if (box == null || self is! RenderBox || !self.hasSize) return null;
     final rect = box.localToGlobal(Offset.zero, ancestor: self) & box.size;
-    return Rect.fromLTRB(rect.left - stop.pad.left, rect.top - stop.pad.top, rect.right + stop.pad.right, rect.bottom + stop.pad.bottom);
+    return Rect.fromLTRB(
+      rect.left - stop.pad.left,
+      rect.top - stop.pad.top,
+      rect.right + stop.pad.right,
+      rect.bottom + stop.pad.bottom,
+    );
   }
 
   void _remeasure() {
@@ -469,7 +533,9 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
     final ring = _measure(stop);
     if (ring == null) return;
     final old = _ring!;
-    if ((ring.topLeft - old.topLeft).distance > .5 || (ring.width - old.width).abs() > .5 || (ring.height - old.height).abs() > .5) {
+    if ((ring.topLeft - old.topLeft).distance > .5 ||
+        (ring.width - old.width).abs() > .5 ||
+        (ring.height - old.height).abs() > .5) {
       setState(() => _ring = ring);
     }
   }
@@ -490,21 +556,36 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
     unawaited(_show(_index - 1, forward: false));
   }
 
+  /// Finish (1 Dec 2026, owner): no "You're all set" card. The tour is
+  /// noted as done, the app goes back to where it was started, and it closes.
   Future<void> _finish() async {
     _run++;
-    _home();
     setState(() {
-      _mode = _Mode.done;
       _ring = null;
       _busy = false;
     });
-    if (_completed) return;
-    _completed = true;
-    try {
-      await widget.onComplete?.call();
-    } catch (_) {
-      // The tour was seen; a failed note of it is not hers to deal with.
+    if (!_completed) {
+      _completed = true;
+      try {
+        await widget.onComplete?.call();
+      } catch (_) {
+        // The tour was seen; a failed note of it is not hers to deal with.
+      }
     }
+    _returnToStart();
+    widget.onClose();
+  }
+
+  /// Back to the tab (and the profile's Help) the tour was started from.
+  void _returnToStart() {
+    _host.closeProfile();
+    final tab = widget.fromTab;
+    if (tab != null && _host.tabs().contains(tab)) {
+      _host.showTab(tab, false);
+    } else if (_host.tabs().contains(ManagerTab.connect)) {
+      _host.showTab(ManagerTab.connect, false);
+    }
+    if (widget.fromHelp) _host.openHelp();
   }
 
   /// Skip tour, Maybe later: the spotlight on the header photo, where the
@@ -528,11 +609,6 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
     });
   }
 
-  /// Connect's home, as the finish and the skipped cards sit over it.
-  void _home() {
-    _host.closeProfile();
-    if (_host.tabs().contains(ManagerTab.connect)) _host.showTab(ManagerTab.connect, false);
-  }
 
   void _replay() => unawaited(_begin());
 
@@ -540,7 +616,10 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
   Widget build(BuildContext context) {
     final stop = _stop;
     final ring = _ring;
-    final spot = (_mode == _Mode.tour || _mode == _Mode.skipped) && ring != null && stop != null;
+    final spot =
+        (_mode == _Mode.tour || _mode == _Mode.skipped) &&
+        ring != null &&
+        stop != null;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 200),
@@ -552,7 +631,12 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
           child: Stack(
             children: [
               // Nothing under the tour takes a tap; it moves itself.
-              Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () {})),
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {},
+                ),
+              ),
               Positioned.fill(
                 child: IgnorePointer(
                   child: spot
@@ -560,7 +644,8 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
                           tween: _SpotTween(end: _Spot(ring, stop.radius)),
                           duration: const Duration(milliseconds: 350),
                           curve: Curves.ease,
-                          builder: (context, value, _) => CustomPaint(painter: _ScrimPainter(value)),
+                          builder: (context, value, _) =>
+                              CustomPaint(painter: _ScrimPainter(value)),
                         )
                       : const ColoredBox(color: _scrim),
                 ),
@@ -570,7 +655,9 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
                   child: _TipLayout(
                     ring: ring,
                     insets: MediaQuery.paddingOf(context),
-                    child: _mode == _Mode.skipped ? _skippedTip(stop) : _tourTip(stop),
+                    child: _mode == _Mode.skipped
+                        ? _skippedTip(stop)
+                        : _tourTip(stop),
                   ),
                 ),
               if (_mode == _Mode.start) _CenterCard(child: _startCard()),
@@ -590,7 +677,11 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
     children: [
       const AppTourGlobe(),
       const SizedBox(height: 16),
-      Text('Let’s show you around', textAlign: TextAlign.center, style: tourText(21, FontWeight.w800, TourInk.ink, height: 1.25)),
+      Text(
+        'Let’s show you around',
+        textAlign: TextAlign.center,
+        style: tourText(21, FontWeight.w800, TourInk.ink, height: 1.25),
+      ),
       const SizedBox(height: 8),
       Text(
         'A quick tour of where everything lives in Connect. It takes about a minute.',
@@ -598,9 +689,21 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
         style: tourText(14, FontWeight.w400, TourInk.body, height: 1.55),
       ),
       const SizedBox(height: 22),
-      _Pill(key: const ValueKey('app-tour-start'), label: 'Start tour', width: 200, height: 48, size: 15, onTap: () => unawaited(_begin())),
+      _Pill(
+        key: const ValueKey('app-tour-start'),
+        label: 'Start tour',
+        width: 200,
+        height: 48,
+        size: 15,
+        onTap: () => unawaited(_begin()),
+      ),
       const SizedBox(height: 6),
-      _Quiet(key: const ValueKey('app-tour-later'), label: 'Maybe later', expand: true, onTap: () => unawaited(_skip())),
+      _Quiet(
+        key: const ValueKey('app-tour-later'),
+        label: 'Maybe later',
+        expand: true,
+        onTap: () => unawaited(_skip()),
+      ),
     ],
   );
 
@@ -610,7 +713,13 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
       key: const ValueKey('app-tour-done-card'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        const ExcludeSemantics(child: Image(image: AssetImage('assets/images/app_tour_done.png'), width: 52, height: 60)),
+        const ExcludeSemantics(
+          child: Image(
+            image: AssetImage('assets/images/app_tour_done.png'),
+            width: 52,
+            height: 60,
+          ),
+        ),
         const SizedBox(height: 16),
         Text(
           name.isEmpty ? 'You’re all set' : 'You’re all set, $name',
@@ -624,19 +733,44 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
           style: tourText(14, FontWeight.w400, TourInk.body, height: 1.55),
         ),
         const SizedBox(height: 22),
-        _Pill(key: const ValueKey('app-tour-explore'), label: 'Start exploring', expand: true, height: 48, size: 15, onTap: widget.onClose),
+        _Pill(
+          key: const ValueKey('app-tour-explore'),
+          label: 'Start exploring',
+          expand: true,
+          height: 48,
+          size: 15,
+          onTap: widget.onClose,
+        ),
         const SizedBox(height: 6),
-        _Quiet(key: const ValueKey('app-tour-replay'), label: 'Replay tour', expand: true, onTap: _replay),
+        _Quiet(
+          key: const ValueKey('app-tour-replay'),
+          label: 'Replay tour',
+          expand: true,
+          onTap: _replay,
+        ),
       ],
     );
   }
 
-  Widget _chip(String text, {required Color bg, required Color fg, double spacing = .7}) => Container(
+  Widget _chip(
+    String text, {
+    required Color bg,
+    required Color fg,
+    double spacing = .7,
+  }) => Container(
     height: 22,
     padding: const EdgeInsets.symmetric(horizontal: 8),
     alignment: Alignment.center,
-    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
-    child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: tourText(11, FontWeight.w800, fg, letterSpacing: spacing)),
+    decoration: BoxDecoration(
+      color: bg,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: tourText(11, FontWeight.w800, fg, letterSpacing: spacing),
+    ),
   );
 
   Widget _heading(AppTourStop stop, {String? counter}) => Row(
@@ -644,15 +778,41 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
       Expanded(
         child: Row(
           children: [
-            Flexible(child: _chip(stop.chapter, bg: const Color(0xFFE8F2F9), fg: TourInk.blue)),
-            if (stop.managerOnly) ...[const SizedBox(width: 8), _chip('MANAGER', bg: const Color(0xFFF1EDF8), fg: const Color(0xFF5B3E96), spacing: .5)],
-            if (stop.isNew) ...[const SizedBox(width: 8), _chip('NEW', bg: const Color(0xFFB23500), fg: Colors.white, spacing: 0)],
+            Flexible(
+              child: _chip(
+                stop.chapter,
+                bg: const Color(0xFFE8F2F9),
+                fg: TourInk.blue,
+              ),
+            ),
+            if (stop.managerOnly) ...[
+              const SizedBox(width: 8),
+              _chip(
+                'MANAGER',
+                bg: const Color(0xFFF1EDF8),
+                fg: const Color(0xFF5B3E96),
+                spacing: .5,
+              ),
+            ],
+            if (stop.isNew) ...[
+              const SizedBox(width: 8),
+              _chip(
+                'NEW',
+                bg: const Color(0xFFB23500),
+                fg: Colors.white,
+                spacing: 0,
+              ),
+            ],
           ],
         ),
       ),
       if (counter != null) ...[
         const SizedBox(width: 8),
-        Text(counter, key: const ValueKey('app-tour-counter'), style: tourText(12, FontWeight.w700, TourInk.muted)),
+        Text(
+          counter,
+          key: const ValueKey('app-tour-counter'),
+          style: tourText(12, FontWeight.w700, TourInk.muted),
+        ),
       ],
     ],
   );
@@ -662,9 +822,16 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
     mainAxisSize: MainAxisSize.min,
     children: [
       const SizedBox(height: 8),
-      Text(stop.title, key: const ValueKey('app-tour-title'), style: tourText(17, FontWeight.w800, TourInk.ink, height: 1.3)),
+      Text(
+        stop.title,
+        key: const ValueKey('app-tour-title'),
+        style: tourText(17, FontWeight.w800, TourInk.ink, height: 1.3),
+      ),
       const SizedBox(height: 6),
-      Text(stop.bodyFor(manager: _manager), style: tourText(14, FontWeight.w400, TourInk.body, height: 1.5)),
+      Text(
+        stop.bodyFor(manager: _manager),
+        style: tourText(14, FontWeight.w400, TourInk.body, height: 1.5),
+      ),
       const SizedBox(height: 14),
     ],
   );
@@ -679,19 +846,28 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (animation != null) ...[
-          AppTourAnimationPanel(key: ValueKey('app-tour-animation-${animation.name}'), kind: animation),
+          AppTourAnimationPanel(
+            key: ValueKey('app-tour-animation-${animation.name}'),
+            kind: animation,
+          ),
           const SizedBox(height: 14),
         ],
         LayoutBuilder(
           builder: (context, constraints) => Container(
             height: 4,
             alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(color: const Color(0xFFEDEDF0), borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEDEDF0),
+              borderRadius: BorderRadius.circular(2),
+            ),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 350),
               curve: Curves.ease,
               width: constraints.maxWidth * (_index + 1) / math.max(total, 1),
-              decoration: BoxDecoration(color: TourInk.blue, borderRadius: BorderRadius.circular(2)),
+              decoration: BoxDecoration(
+                color: TourInk.blue,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
         ),
@@ -703,15 +879,27 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
             Flexible(
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: _Quiet(key: const ValueKey('app-tour-skip'), label: 'Skip tour', onTap: () => unawaited(_skip())),
+                child: _Quiet(
+                  key: const ValueKey('app-tour-skip'),
+                  label: 'Skip tour',
+                  onTap: () => unawaited(_skip()),
+                ),
               ),
             ),
             const SizedBox(width: 8),
             if (_index > 0) ...[
-              _Outline(key: const ValueKey('app-tour-back'), label: 'Back', onTap: _back),
+              _Outline(
+                key: const ValueKey('app-tour-back'),
+                label: 'Back',
+                onTap: _back,
+              ),
               const SizedBox(width: 8),
             ],
-            _Pill(key: const ValueKey('app-tour-next'), label: last ? 'Finish' : 'Next', onTap: _next),
+            _Pill(
+              key: const ValueKey('app-tour-next'),
+              label: last ? 'Finish' : 'Next',
+              onTap: _next,
+            ),
           ],
         ),
       ],
@@ -727,7 +915,12 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
       _words(stop),
       Align(
         alignment: Alignment.centerRight,
-        child: _Pill(key: const ValueKey('app-tour-got-it'), label: 'Got it', padding: 24, onTap: widget.onClose),
+        child: _Pill(
+          key: const ValueKey('app-tour-got-it'),
+          label: 'Got it',
+          padding: 24,
+          onTap: widget.onClose,
+        ),
       ),
     ],
   );
@@ -749,7 +942,10 @@ class _SpotTween extends Tween<_Spot> {
   @override
   _Spot lerp(double t) {
     final a = begin ?? end!, b = end!;
-    return _Spot(Rect.lerp(a.ring, b.ring, t)!, a.radius + (b.radius - a.radius) * t);
+    return _Spot(
+      Rect.lerp(a.ring, b.ring, t)!,
+      a.radius + (b.radius - a.radius) * t,
+    );
   }
 }
 
@@ -763,7 +959,10 @@ class _ScrimPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final ring = spot.ring;
-    final hole = RRect.fromRectAndRadius(ring.deflate(5), Radius.circular(math.max(spot.radius - 5, 4)));
+    final hole = RRect.fromRectAndRadius(
+      ring.deflate(5),
+      Radius.circular(math.max(spot.radius - 5, 4)),
+    );
     canvas.drawPath(
       Path()
         ..fillType = PathFillType.evenOdd
@@ -772,7 +971,10 @@ class _ScrimPainter extends CustomPainter {
       Paint()..color = _scrim,
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(ring.deflate(1), Radius.circular(math.max(spot.radius - 1, 0))),
+      RRect.fromRectAndRadius(
+        ring.deflate(1),
+        Radius.circular(math.max(spot.radius - 1, 0)),
+      ),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
@@ -781,13 +983,18 @@ class _ScrimPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ScrimPainter old) => old.spot.ring != spot.ring || old.spot.radius != spot.radius;
+  bool shouldRepaint(_ScrimPainter old) =>
+      old.spot.ring != spot.ring || old.spot.radius != spot.radius;
 }
 
 /// The card under the ring when there is room there, else over it, with its
 /// caret pointing at the ring's middle; kept on the screen.
 class _TipLayout extends StatelessWidget {
-  const _TipLayout({required this.ring, required this.insets, required this.child});
+  const _TipLayout({
+    required this.ring,
+    required this.insets,
+    required this.child,
+  });
 
   final Rect ring;
 
@@ -803,7 +1010,8 @@ class _TipLayout extends StatelessWidget {
       final size = constraints.biggest;
       final width = math.min(358.0, size.width - 32);
       final left = (size.width - width) / 2;
-      final below = size.height - insets.bottom - ring.bottom >= ring.top - insets.top;
+      final below =
+          size.height - insets.bottom - ring.bottom >= ring.top - insets.top;
       final caretX = (ring.center.dx - left - 8).clamp(18.0, width - 34);
       final card = Semantics(
         container: true,
@@ -819,7 +1027,13 @@ class _TipLayout extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(18),
-                boxShadow: const [BoxShadow(color: Color(0x47000000), blurRadius: 16, offset: Offset(0, 12))],
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x47000000),
+                    blurRadius: 16,
+                    offset: Offset(0, 12),
+                  ),
+                ],
               ),
               child: child,
             ),
@@ -827,13 +1041,22 @@ class _TipLayout extends StatelessWidget {
               left: caretX,
               top: below ? -8 : null,
               bottom: below ? null : -8,
-              child: CustomPaint(size: const Size(16, 8), painter: _CaretPainter(up: below)),
+              child: CustomPaint(
+                size: const Size(16, 8),
+                painter: _CaretPainter(up: below),
+              ),
             ),
           ],
         ),
       );
       return CustomSingleChildLayout(
-        delegate: _TipDelegate(ring: ring, below: below, left: left, gap: _gap, insets: insets),
+        delegate: _TipDelegate(
+          ring: ring,
+          below: below,
+          left: left,
+          gap: _gap,
+          insets: insets,
+        ),
         child: card,
       );
     },
@@ -841,7 +1064,13 @@ class _TipLayout extends StatelessWidget {
 }
 
 class _TipDelegate extends SingleChildLayoutDelegate {
-  _TipDelegate({required this.ring, required this.below, required this.left, required this.gap, required this.insets});
+  _TipDelegate({
+    required this.ring,
+    required this.below,
+    required this.left,
+    required this.gap,
+    required this.insets,
+  });
 
   final Rect ring;
   final bool below;
@@ -850,19 +1079,27 @@ class _TipDelegate extends SingleChildLayoutDelegate {
   final EdgeInsets insets;
 
   @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) => constraints.loosen();
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     const margin = 8.0;
     final minTop = insets.top + margin;
-    final maxTop = math.max(minTop, size.height - insets.bottom - childSize.height - margin);
+    final maxTop = math.max(
+      minTop,
+      size.height - insets.bottom - childSize.height - margin,
+    );
     final top = below ? ring.bottom + gap : ring.top - gap - childSize.height;
     return Offset(left, top.clamp(minTop, maxTop));
   }
 
   @override
-  bool shouldRelayout(_TipDelegate old) => old.ring != ring || old.below != below || old.left != left || old.insets != insets;
+  bool shouldRelayout(_TipDelegate old) =>
+      old.ring != ring ||
+      old.below != below ||
+      old.left != left ||
+      old.insets != insets;
 }
 
 class _CaretPainter extends CustomPainter {
@@ -907,7 +1144,10 @@ class _CenterCard extends StatelessWidget {
             child: Container(
               width: 330,
               padding: const EdgeInsets.fromLTRB(24, 28, 24, 22),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+              ),
               child: child,
             ),
           ),
@@ -920,7 +1160,16 @@ class _CenterCard extends StatelessWidget {
 // ─── Buttons ────────────────────────────────────────────────────────────────
 
 class _Pill extends StatelessWidget {
-  const _Pill({super.key, required this.label, required this.onTap, this.width, this.height = 44, this.size = 14, this.padding = 22, this.expand = false});
+  const _Pill({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.width,
+    this.height = 44,
+    this.size = 14,
+    this.padding = 22,
+    this.expand = false,
+  });
 
   final String label;
   final VoidCallback onTap;
@@ -975,7 +1224,12 @@ class _Outline extends StatelessWidget {
 }
 
 class _Quiet extends StatelessWidget {
-  const _Quiet({super.key, required this.label, required this.onTap, this.expand = false});
+  const _Quiet({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.expand = false,
+  });
 
   final String label;
   final VoidCallback onTap;
@@ -1027,18 +1281,34 @@ class AppTourHelpCard extends StatelessWidget {
               Container(
                 width: 40,
                 height: 40,
-                decoration: const BoxDecoration(color: TourInk.panel, shape: BoxShape.circle),
+                decoration: const BoxDecoration(
+                  color: TourInk.panel,
+                  shape: BoxShape.circle,
+                ),
                 padding: const EdgeInsets.all(6),
-                child: const ExcludeSemantics(child: Image(image: AssetImage(AppTourGlobe.globeAsset))),
+                child: const ExcludeSemantics(
+                  child: Image(image: AssetImage(AppTourGlobe.globeAsset)),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('App tour', style: tourText(16, FontWeight.w800, TourInk.ink)),
+                    Text(
+                      'App Tour',
+                      style: tourText(16, FontWeight.w800, TourInk.ink),
+                    ),
                     const SizedBox(height: 2),
-                    Text('Where everything lives, in about a minute.', style: tourText(13, FontWeight.w400, TourInk.body, height: 1.4)),
+                    Text(
+                      'Quick guide on where you can find everything on the app',
+                      style: tourText(
+                        13,
+                        FontWeight.w400,
+                        TourInk.body,
+                        height: 1.4,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1049,7 +1319,9 @@ class AppTourHelpCard extends StatelessWidget {
             height: 36,
             child: FilledButton(
               key: const ValueKey('app-tour-help-start'),
-              onPressed: onStart ?? () => unawaited(AppTour.start(context, intro: false)),
+              onPressed:
+                  onStart ??
+                  () => unawaited(AppTour.start(context, intro: false)),
               style: FilledButton.styleFrom(
                 backgroundColor: TourInk.blue,
                 foregroundColor: Colors.white,
@@ -1065,4 +1337,87 @@ class AppTourHelpCard extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Profile › Help's Support Desk card (1 Dec 2026, owner): the same Support
+/// Desk as the Actions tab's, for any support or feedback.
+class SupportDeskHelpCard extends StatelessWidget {
+  const SupportDeskHelpCard({super.key, this.onOpen});
+
+  /// Instead of opening the desk (tests).
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    void open() => onOpen != null ? onOpen!() : openSupportDeskAnywhere();
+    return AppTourAnchor(
+      target: AppTourTarget.supportCard,
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          key: const ValueKey('support-desk-help-card'),
+          borderRadius: BorderRadius.circular(20),
+          onTap: open,
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFEBEBEB)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: const BoxDecoration(
+                    color: TourInk.panel,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.support_agent_rounded,
+                    color: TourInk.blue,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Support Desk',
+                        style: tourText(16, FontWeight.w800, TourInk.ink),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'When you need help',
+                        style: tourText(
+                          13,
+                          FontWeight.w700,
+                          TourInk.ink,
+                          height: 1.4,
+                        ),
+                      ),
+                      Text(
+                        'Any support or feedback to improve your employee experience',
+                        style: tourText(
+                          13,
+                          FontWeight.w400,
+                          TourInk.body,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded, color: TourInk.body),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

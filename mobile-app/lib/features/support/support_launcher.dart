@@ -24,10 +24,30 @@ bool raiseSupportTicket({String? about}) {
   return true;
 }
 
+VoidCallback? _deskOpener;
+
+/// Registered by the signed-in shell: opens the Support Desk itself (its
+/// tickets), as the Actions tab's Support desk tile does.
+void registerSupportDeskOpener(VoidCallback opener) => _deskOpener = opener;
+
+void unregisterSupportDeskOpener(VoidCallback opener) {
+  if (_deskOpener == opener) _deskOpener = null;
+}
+
+/// Opens the Support Desk (Profile › Help's card). False when no signed-in
+/// shell is listening.
+bool openSupportDeskAnywhere() {
+  final open = _deskOpener;
+  if (open == null) return false;
+  open();
+  return true;
+}
+
 /// Whether a ticket can be raised from here right now.
 bool get canRaiseSupportTicket => _opener != null;
 
-void registerSupportTicketOpener(SupportTicketOpener opener) => _opener = opener;
+void registerSupportTicketOpener(SupportTicketOpener opener) =>
+    _opener = opener;
 
 /// Only clears [opener]'s own registration.
 void unregisterSupportTicketOpener(SupportTicketOpener opener) {
@@ -45,7 +65,12 @@ bool mentionsHrOrSupport(String message) => RegExp(
 /// "Raise a ticket at the Support Desk ›": the line that sits under any text
 /// that tells the person to go to HR. Hidden when nothing can open the desk.
 class RaiseTicketLink extends StatelessWidget {
-  const RaiseTicketLink({super.key, this.about, this.label = 'Raise a ticket at the Support Desk', this.center = false});
+  const RaiseTicketLink({
+    super.key,
+    this.about,
+    this.label = 'Raise a ticket at the Support Desk',
+    this.center = false,
+  });
 
   /// What the new ticket's message starts with.
   final String? about;
@@ -68,7 +93,11 @@ class RaiseTicketLink extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.support_agent_rounded, size: 17, color: Color(0xFF0571A6)),
+                const Icon(
+                  Icons.support_agent_rounded,
+                  size: 17,
+                  color: Color(0xFF0571A6),
+                ),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(

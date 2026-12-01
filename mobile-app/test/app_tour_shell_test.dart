@@ -14,7 +14,7 @@ import 'package:mobile_app/features/manager/presentation/manager_screen.dart';
 import 'profile_settings_test.dart' show ok, phone, session;
 
 void main() {
-  testWidgets('Profile › Help starts the tour over the real tabs, to the finish card', (tester) async {
+  testWidgets('Profile › Help starts the tour over the real tabs; Finish brings it back to Help', (tester) async {
     phone(tester);
     final client = MockClient((request) async {
       if (request.url.path.endsWith('/manager/workspace')) {
@@ -99,12 +99,15 @@ void main() {
       'Your HR speed dial',
       'Your digital ID card',
       'A help desk in your pocket',
+      'When you need help',
     ]));
-    expect(find.text('You’re all set, Pankaj'), findsOneWidget);
-    expect(find.byKey(const ValueKey('profile-screen')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('app-tour-explore')));
-    await tester.pump(const Duration(milliseconds: 300));
+    // Finish (1 Dec 2026): no finish card; the tour closes and the app is back
+    // where it was started, the profile's Help.
+    expect(find.text('You’re all set, Pankaj'), findsNothing);
     expect(AppTour.isRunning, isFalse);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('profile-screen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('support-desk-help-card')), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     bloc.dispose();
