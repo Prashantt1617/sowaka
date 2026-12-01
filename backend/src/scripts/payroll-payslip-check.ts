@@ -7,7 +7,9 @@
  */
 import assert from 'node:assert/strict';
 import { payslipHtml } from '../services/payslip-html';
-import { computeZohoCase, ZOHO_CASES, ZOHO_TEMPLATES } from './payroll-zoho-check';
+import { applyStatutory } from '../shared/payroll/statutory-apply';
+import type { ResolvedRuleSet } from '../models/statutoryRule.model';
+import { computeZohoCase, HARYANA, ZOHO_CASES, ZOHO_SETTINGS, ZOHO_STATUTORY, ZOHO_TEMPLATES } from './payroll-zoho-check';
 
 const a = ZOHO_CASES[0];
 const plain = computeZohoCase(a);
@@ -52,4 +54,31 @@ assert.ok(!html.includes('Internet Reimbursement'), 'hidden reimbursement not li
 assert.ok(html.includes('Fuel Reimbursement'), 'visible reimbursement listed');
 // Gross earnings row still includes the hidden lines: 2,24,827 + 16,800.
 assert.ok(html.includes('₹2,41,627'), 'totals include hidden lines');
-console.log('Payslip check passed: payslip names used, hidden lines unlisted, totals unchanged.');
+// A person's Professional Tax switch: off means no PT for them, and nothing else moves.
+const ptState: ResolvedRuleSet = {
+  ...HARYANA,
+  pt: { slabs: [{ upToPaise: 1000000, amountPaise: 0 }, { upToPaise: null, amountPaise: 20000 }] },
+};
+const ptInput = {
+  settings: ZOHO_SETTINGS,
+  config: ZOHO_STATUTORY,
+  ruleSet: ptState,
+  month: 11,
+  grossPaise: 5000000,
+  pfAlwaysPaise: 2500000,
+  pfConditionalPaise: 0,
+  pfTestPaise: 2500000,
+  ceilingPaise: 1500000,
+};
+const ptDefault = applyStatutory(ptInput);
+const ptOn = applyStatutory({ ...ptInput, person: { pt: true } });
+const ptOff = applyStatutory({ ...ptInput, person: { pt: false } });
+assert.equal(ptDefault.pt.amountPaise, 20000, 'PT applies when the person has no switch');
+assert.equal(ptOn.pt.amountPaise, 20000, 'PT applies when switched on');
+assert.equal(ptOff.pt.amountPaise, 0, 'no PT when switched off for the person');
+assert.deepEqual({ ...ptOff, pt: ptDefault.pt }, ptDefault, 'PF, ESI and LWF unchanged by the PT switch');
+// LWF off must not switch PT off, and the other way round.
+assert.equal(applyStatutory({ ...ptInput, person: { lwf: false } }).pt.amountPaise, 20000, 'LWF off leaves PT on');
+assert.deepEqual(applyStatutory({ ...ptInput, person: { pt: false } }).lwf, ptDefault.lwf, 'PT off leaves LWF as it was');
+
+console.log('Payslip check passed: payslip names used, hidden lines unlisted, totals unchanged, PT switch per person.');

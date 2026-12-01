@@ -315,12 +315,13 @@ function normalizeInput(input: SalaryStructureInput, catalog: PayHead[]): Normal
 
   if (input.statutory !== undefined) {
     if (!isRecord(input.statutory)) {
-      throw new SalaryStructureError(400, 'statutory must be an object of epf/esi/lwf booleans');
+      throw new SalaryStructureError(400, 'statutory must be an object of epf/esi/lwf/pt booleans');
     }
     const s: EmployeeStatutory = {};
     if (input.statutory.epf !== undefined) s.epf = Boolean(input.statutory.epf);
     if (input.statutory.esi !== undefined) s.esi = Boolean(input.statutory.esi);
     if (input.statutory.lwf !== undefined) s.lwf = Boolean(input.statutory.lwf);
+    if (input.statutory.pt !== undefined) s.pt = Boolean(input.statutory.pt);
     if (input.statutory.pfActualWage !== undefined) s.pfActualWage = Boolean(input.statutory.pfActualWage);
     if (input.statutory.contributeEps !== undefined) s.contributeEps = Boolean(input.statutory.contributeEps);
     const text = (value: unknown, field: string, max: number): string | undefined => {

@@ -23,6 +23,8 @@ export interface PersonStatutory {
   epf?: boolean;
   esi?: boolean;
   lwf?: boolean;
+  /** false: no Professional Tax for this person (e.g. a consultant), whatever the work state's slabs say. */
+  pt?: boolean;
   /** PF on the actual PF wage for this person; honoured only when the org allows overrides. */
   pfActualWage?: boolean;
   /** false: the employer's contribution all goes to PF, nothing to the pension scheme. */
@@ -131,7 +133,7 @@ export function applyStatutory(input: StatutoryApplyInput): StatutoryApplied {
     applicable: esiOn && isEsiApplicable(input.config.esi, { grossPaise: input.esiTestPaise ?? esiWage, wasApplicableAtPeriodStart: input.esiCoveredEarlier }),
   });
 
-  const pt = input.ruleSet.pt ? computePt(input.ruleSet.pt, { grossPaise: input.grossPaise, month: input.month }) : { amountPaise: 0 };
+  const pt = person?.pt !== false && input.ruleSet.pt ? computePt(input.ruleSet.pt, { grossPaise: input.grossPaise, month: input.month }) : { amountPaise: 0 };
 
   const lwfOn =
     person?.lwf !== false && Boolean(input.ruleSet.lwf) && !settings.lwfDisabledStates.includes(input.ruleSet.state.toLowerCase());

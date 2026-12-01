@@ -363,6 +363,11 @@ export function EmployeeSalary({ userId, name }: { userId: string; name: string 
                 <td style={td}>{person.lwf === false ? 'Disabled for this person' : settingUp || !computed ? 'Worked out once the salary has a template and a CTC' : computed.statutory.lwf.applicable ? `₹${rupees(computed.statutory.lwf.employeePaise)} this month` : 'Not applicable in the work state this month'}</td>
                 <td style={{ ...td, textAlign: 'right' }}><Switch on={person.lwf !== false} disabled={saving} onToggle={() => void patch({ statutory: { ...person, lwf: person.lwf === false } }, person.lwf === false ? 'LWF enabled' : 'LWF disabled')} /></td>
               </tr>
+              <tr>
+                <td style={td}><div style={{ fontWeight: 400 }}>Professional Tax</div></td>
+                <td style={td}>{person.pt === false ? 'Disabled for this person' : settingUp || !computed ? 'Worked out once the salary has a template and a CTC' : computed.statutory.pt.amountPaise > 0 ? `₹${rupees(computed.statutory.pt.amountPaise)} this month` : 'Not applicable in the work state this month'}</td>
+                <td style={{ ...td, textAlign: 'right' }}><Switch on={person.pt !== false} disabled={saving} onToggle={() => void patch({ statutory: { ...person, pt: person.pt === false } }, person.pt === false ? 'Professional Tax enabled' : 'Professional Tax disabled')} /></td>
+              </tr>
               {settings?.bonus.enabled && (
                 <tr>
                   <td style={td}><div style={{ fontWeight: 400 }}>Statutory Bonus</div></td>
