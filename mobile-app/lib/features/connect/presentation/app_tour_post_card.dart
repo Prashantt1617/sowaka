@@ -24,7 +24,16 @@ abstract final class AppTourPostDefaults {
 }
 
 class AppTourPostCard extends StatelessWidget {
-  const AppTourPostCard({super.key, required this.post, this.onGetTour});
+  const AppTourPostCard({
+    super.key,
+    required this.post,
+    this.onGetTour,
+    this.bare = false,
+  });
+
+  /// On the feed: the card alone, edge to edge with a post card's rounding
+  /// (no account row or frame around it).
+  final bool bare;
 
   final ConnectPost post;
 
@@ -78,9 +87,11 @@ class AppTourPostCard extends StatelessWidget {
   Widget _body(BuildContext context, String? url, VoidCallback start) {
     return Padding(
       key: const ValueKey('app-tour-post'),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: bare
+          ? EdgeInsets.zero
+          : const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(bare ? 20 : 16),
         child: AspectRatio(
           aspectRatio: 16 / 9,
           child: url == null ? const AppTourPostArt() : _Picture(url: url),

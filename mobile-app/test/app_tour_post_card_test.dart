@@ -146,7 +146,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
-  testWidgets('in the feed: the company\'s author row and the card, with no likes or comments', (tester) async {
+  testWidgets('in the feed: only the card, with no account row, likes or comments', (tester) async {
     tester.view.physicalSize = const Size(1179, 2556);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -191,7 +191,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.byType(AppTourPostCard), findsOneWidget);
-    expect(find.text('Convrse'), findsWidgets);
+    // Only the card on the feed: no account row (the company's name is nowhere on the post).
+    expect(find.descendant(of: find.byType(AppTourPostCard), matching: find.text('Convrse')), findsNothing);
+    expect(find.text('HR'), findsNothing);
     expect(find.text('Take the Sowaka tour'), findsNothing);
     expect(find.byType(FilledButton), findsNothing);
     // The text older builds show stays off this card.
