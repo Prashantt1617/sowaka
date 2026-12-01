@@ -429,7 +429,10 @@ class ManagerBloc {
         canManage: session.user.role == 'manager',
         // Land on the first tab the company shows. That is Connect for every
         // company today, but a list is a list.
-        firstTab: visibleTabs(session.user.enabledTabs).first,
+        // A company that opens on Actions (features.homeActions, CDE) lands there.
+        firstTab: session.user.homeActionsFirst && visibleTabs(session.user.enabledTabs).contains(ManagerTab.quick)
+            ? ManagerTab.quick
+            : visibleTabs(session.user.enabledTabs).first,
       );
 
   /// Who is signed in. The bottom bar reads the company's tab list from here.

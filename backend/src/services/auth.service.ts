@@ -494,6 +494,8 @@ async function toAuthUser(
       payrollLock: company?.features?.payrollLock === true,
       // A company the app has no logo for shows Sowaka's (else the header's old default): only where switched on.
       sowakaLogo: company?.features?.sowakaLogo === true,
+      // The app opens on the Actions tab instead of Connect: only where switched on.
+      homeActions: company?.features?.homeActions === true,
     },
   };
 }

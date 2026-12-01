@@ -168,6 +168,8 @@ export interface CompanyFeatures {
   payrollLock?: boolean;
   /** For a company the app has no logo for, the app header shows Sowaka's logo. Off: the header's old default. */
   sowakaLogo?: boolean;
+  /** The app opens on Quick Actions (the Actions tab) instead of Connect, and back returns there (1 Dec 2026, CDE). */
+  homeActions?: boolean;
   /**
    * Speed Poker's big tables: eight seats, a 1,000 buy-in, table chat, watching
    * a full table, sounds and the newer table. Off: six seats and 1,500, as before.

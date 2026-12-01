@@ -307,6 +307,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
   bool _shouldOfferPunch(ManagerDashboard dashboard) {
     if (!dashboard.shift.punchIsGeofenced) return false;
     final now = DateTime.now();
+    // Only around the shift: not at midnight, where its one showing a day
+    // would be spent before the morning that needs it.
+    if (!dashboard.shift.inPunchWindow(now)) return false;
     final today = DateTime(now.year, now.month, now.day);
     if (dashboard.shift.isWeekOff(today)) return false;
     if (dashboard.holidays.any(
@@ -377,6 +380,10 @@ class _ManagerScreenState extends State<ManagerScreen> {
   ManagerTab get _defaultTab {
     final dashboard = _bloc.state.dashboard;
     if (_punchPromptUsed && dashboard != null && _shouldOfferPunch(dashboard)) {
+      return ManagerTab.quick;
+    }
+    // A company that opens on Actions (features.homeActions, CDE): back returns there too.
+    if (_session.user.homeActionsFirst && visibleTabs(_session.user.enabledTabs).contains(ManagerTab.quick)) {
       return ManagerTab.quick;
     }
     return ManagerTab.connect;

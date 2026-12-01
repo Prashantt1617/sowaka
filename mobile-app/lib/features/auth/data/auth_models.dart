@@ -27,6 +27,7 @@ class AuthUser {
     this.placementsEnabled = false,
     this.payrollLockEnabled = false,
     this.sowakaDefaultLogo = false,
+    this.homeActionsFirst = false,
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
@@ -72,6 +73,7 @@ class AuthUser {
       placementsEnabled: _feature(json, 'placements'),
       payrollLockEnabled: _feature(json, 'payrollLock'),
       sowakaDefaultLogo: _feature(json, 'sowakaLogo'),
+      homeActionsFirst: _feature(json, 'homeActions'),
     );
   }
 
@@ -142,6 +144,11 @@ class AuthUser {
   /// (`features.sowakaLogo`). False when missing: the header's old default.
   final bool sowakaDefaultLogo;
 
+  /// The app opens on Quick Actions (the Actions tab), and back returns there,
+  /// where the company switched it on (`features.homeActions`). False when
+  /// missing: Connect, as before.
+  final bool homeActionsFirst;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'email': email,
@@ -169,7 +176,7 @@ class AuthUser {
       'enrolled': faceIdEnrolled,
       'atPunch': faceIdAtPunch,
     },
-    'features': {'placements': placementsEnabled, 'payrollLock': payrollLockEnabled, 'sowakaLogo': sowakaDefaultLogo},
+    'features': {'placements': placementsEnabled, 'payrollLock': payrollLockEnabled, 'sowakaLogo': sowakaDefaultLogo, 'homeActions': homeActionsFirst},
   };
 
   AuthUser copyWith({String? profilePhotoUrl, List<String>? interests}) => AuthUser(
@@ -200,6 +207,7 @@ class AuthUser {
     placementsEnabled: placementsEnabled,
     payrollLockEnabled: payrollLockEnabled,
     sowakaDefaultLogo: sowakaDefaultLogo,
+    homeActionsFirst: homeActionsFirst,
   );
 }
 

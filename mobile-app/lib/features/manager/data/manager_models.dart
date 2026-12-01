@@ -1998,6 +1998,23 @@ class ShiftPolicy {
       ? (punchIn == null ? 'Both punches missing' : 'Both punches present')
       : CorrectionRules.triggerFor(punchIn: punchIn, punchOut: punchOut);
 
+  /// Whether [at] is in this shift's punch-in window: from two hours before
+  /// the shift starts until it ends (1 Dec 2026, owner: the punch screen that
+  /// opens once a day came up at midnight). A shift past midnight (22:00 to
+  /// 06:00) wraps. Malformed times: always in the window, as before.
+  bool inPunchWindow(DateTime at) {
+    final start = startMinutes, end = endMinutes;
+    if (start == null || end == null) return true;
+    const lead = 120;
+    final now = at.hour * 60 + at.minute;
+    final open = (start - lead) % 1440;
+    // The window's length: lead + the shift's own length (a shift past midnight wraps).
+    final shiftLength = end > start ? end - start : end + 1440 - start;
+    final length = lead + shiftLength;
+    final since = (now - open) % 1440;
+    return since < length;
+  }
+
   /// Minutes past midnight for [startTime] / [endTime], or null if malformed.
   int? get startMinutes => _minutes(startTime);
   int? get endMinutes => _minutes(endTime);
