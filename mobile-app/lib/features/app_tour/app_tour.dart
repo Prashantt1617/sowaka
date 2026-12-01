@@ -233,8 +233,9 @@ const appTourStops = <AppTourStop>[
     profile: true,
     isNew: true,
     radius: 26,
-    title: 'A help desk in your pocket',
-    body: 'Stuck? Replay this tour, read FAQs or watch quick how-to videos.',
+    // One plain line (1 Dec 2026, owner).
+    title: 'Replay this tour any time from here',
+    body: '',
   ),
   // The Support Desk, under Help as on Actions (1 Dec 2026, owner).
   AppTourStop(
@@ -827,11 +828,14 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
         key: const ValueKey('app-tour-title'),
         style: tourText(17, FontWeight.w800, TourInk.ink, height: 1.3),
       ),
-      const SizedBox(height: 6),
-      Text(
-        stop.bodyFor(manager: _manager),
-        style: tourText(14, FontWeight.w400, TourInk.body, height: 1.5),
-      ),
+      // A stop with only a title (Help: one plain line) draws no empty body.
+      if (stop.bodyFor(manager: _manager).isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Text(
+          stop.bodyFor(manager: _manager),
+          style: tourText(14, FontWeight.w400, TourInk.body, height: 1.5),
+        ),
+      ],
       const SizedBox(height: 14),
     ],
   );

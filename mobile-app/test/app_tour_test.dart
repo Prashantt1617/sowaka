@@ -211,7 +211,7 @@ void main() {
       'Your HR speed dial': 'quick',
       'Games, your office game night': 'games',
       'Your digital ID card': 'connect',
-      'A help desk in your pocket': 'profile',
+      'Replay this tour any time from here': 'profile',
       'When you need help': 'profile',
     });
     // Finish (1 Dec 2026): no finish card; noted once, back on the tab it was started from, closed.
@@ -297,7 +297,7 @@ void main() {
     expect(titles, hasLength(11));
     expect(titles, isNot(contains('When you need help')));
     expect(titles, isNot(contains('Games, your office game night')));
-    expect(titles, isNot(contains('A help desk in your pocket')));
+    expect(titles, isNot(contains('Replay this tour any time from here')));
     expect(find.byKey(const ValueKey('app-tour-done-card')), findsNothing);
     expect(AppTour.isRunning, isFalse);
   });
