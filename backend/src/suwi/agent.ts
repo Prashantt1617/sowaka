@@ -456,7 +456,8 @@ async function answer(
   if (voice) ({ text, followUps } = finish(text));
   // A change asked for and nothing prepared (switched off, or not possible): the lookups behind the "can't" are not shown
   // as tables (30 Nov 2026: "make his basic 50lpa" drew his salary, the template's components and everyone on it).
-  if (!proposalIds.length && (asksForChange(ctx, question) || DO_IT.test(question))) tables.length = 0;
+  // Only when the answer says it can't (1 Dec 2026: "summary … to send to the CEO" lost its department table on "send").
+  if (!proposalIds.length && (asksForChange(ctx, question) || DO_IT.test(question)) && /\b(can[’']?t|cannot|not able|switched off|isn[’']?t possible)\b/i.test(text)) tables.length = 0;
   if (voice && tables.length) text = withoutTypedTables(text);
   // Data read but no button back (and nothing prepared): point at the report the numbers came from.
   if (!proposalIds.length) links.push(...defaultLinks(ctx, toolLog.filter((t) => t.ok).map((t) => t.name), links));
