@@ -11,11 +11,11 @@ import type { SuwiArea, SuwiTool } from './tools';
  * tools are offered, so the model reads a fraction of the tool list. Nothing recognised: every tool.
  */
 const AREA_WORDS: [SuwiArea, RegExp][] = [
-  ['payroll', /\bpay(roll|slip|run)?s?\b|salar|\bctc\b|\btax|\btds\b|\bpf\b|\besi\b|bonus|deduct|form ?16|gross|net pay|arrear|gratuity|settlement/],
+  ['payroll', /\bpay(roll|slip|run)?s?\b|salar|\bctc\b|\btax|\btds\b|\bpf\b|\besi\b|\bpt\b|\blwf\b|labour welfare|statutory|consultant|\blop\b|loss of pay|pay ?days|paid days|bonus|deduct|form ?16|gross|net pay|arrear|gratuity|settlement/],
   ['claims', /claim|reimburs|\bbills?\b|expense|receipt|\bzip\b/],
   ['performance', /\bkpi|review|apprais|performanc|rating|goal|feedback|review cycle|\bcycle (start|open|day)/],
   ['connect', /\bposts?\b|\bpoll|connect|engag|\bfeed\b|survey|relay|\bgames?\b|recogni|kudos|contest|tournament|report(ed)? content|announce|app usage|(logged|signed) in|log(ged)? ?in to the app|us(e|es|ed|ing) the app/],
-  ['people', /\bpeople\b|employee|headcount|designation|department|profile|joined|joining|birthday|missing|no salary|without (a )?salary|not (been )?set up|document|reports? to|\bteam\b|\bwho is\b/],
+  ['people', /\bpeople\b|employee|headcount|designation|department|profile|joined|joining|birthday|anniversar|celebrat|gender|\bratio\b|missing|no salary|without (a )?salary|not (been )?set up|document|reports? to|\bteam\b|\bwho is\b/],
   ['settings', /setting|polic|how do i|where (do|can)|\bshift|template|holiday|week ?off|\bhelp\b/],
   ['requests', /\bleave|overtime|correction|check-?in|pending|waiting|approv|request|decid|remind/],
   ['attendance', /\blate\b|absent|attend|punch|\bleave|present|missed|half day|\bwfh\b|work from home|\bin today\b|\bcalendar|geotag|location|face (check|id)|\bface\b|\bmark\b|history|decided|declined|balances?|\bshift/],

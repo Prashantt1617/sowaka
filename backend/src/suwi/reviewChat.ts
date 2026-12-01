@@ -270,9 +270,11 @@ function namedIn(people: Report[], text: string): Report[] {
   const byId = people.filter((r) => r.employeeId && q.includes(` ${norm(r.employeeId)} `));
   if (byId.length) return byId;
   const said = q.trim().split(' ').filter((s) => !NOT_A_PERSON.has(s) && !WRITING.test(s) && !REVIEW_WORD.test(s));
-  const byWord = people.filter((r) => r.name && norm(r.name).split(' ').some((w) => w.length > 2 && q.includes(` ${w} `)));
+  // A name word that is also a review word ("Play Review 1") never matches on that word.
+  const nameWord = (w: string) => w.length > 2 && !NOT_A_PERSON.has(w) && !REVIEW_WORD.test(w) && !WRITING.test(w);
+  const byWord = people.filter((r) => r.name && norm(r.name).split(' ').some((w) => nameWord(w) && q.includes(` ${w} `)));
   if (byWord.length) return byWord;
-  return people.filter((r) => r.name && norm(r.name).split(' ').some((w) => said.some((s) => s.length >= 4 && w.startsWith(s))));
+  return people.filter((r) => r.name && norm(r.name).split(' ').some((w) => nameWord(w) && said.some((s) => s.length >= 4 && w.startsWith(s))));
 }
 
 const NOT_A_PERSON = new Set(['my', 'our', 'the', 'a', 'an', 'someone', 'somebody', 'anyone', 'team', 'him', 'her', 'them', 'this', 'that', 'last', 'previous', 'month', 'cycle', 'all', 'everyone', 'people', 'member', 'members', 'now', 'please', 'me', 'it', 'for', 'to', 'of', 'one', 'person', 'employee', 'employees', 'report', 'reports', 'direct', 'today', 'his', 'their', 'with', 'in', 'on', 'review', 'reviews', 'feedback', 'quarter', 'year', 'performance', 'each', 'every', 'members', 'someones', 'whom', 'who', 'current', 'next', 'kpi', 'kpis',

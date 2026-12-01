@@ -20,6 +20,8 @@ const PERSON_FIELDS = (byId: Map<string, Person>): Record<string, (p: Person) =>
 
 export const ACTIVE = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] } } as const;
 export const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** A gender as the profile shows it ("female" → Female); empty stays empty ("(not set)" in counts). */
+export const genderLabel = (g: unknown) => { const v = String(g ?? '').trim(); return v ? v[0].toUpperCase() + v.slice(1).toLowerCase() : undefined; };
 /** A stored date as its India day (a joining date saved as IST midnight is 18:30 UTC the day before), the same rule Connect's anniversaries use. */
 export const isoDay = (d: unknown) => (d instanceof Date && !Number.isNaN(d.valueOf()) ? new Date(d.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10) : typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null);
 
@@ -74,6 +76,17 @@ export function editDistance(a: string, b: string): number {
     for (let j = 1; j <= b.length; j++) { const t = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
   }
   return row[b.length];
+}
+
+/**
+ * Whether a typed name is a close spelling of a person's name: every word typed is a word of the name, its
+ * start (3+ letters), or within one typo of one (two for long words). "neel kapor" → Neel Kapoor, "rohn desai" → Rohan Desai.
+ */
+export function nameClose(typed: string, name: string | undefined): boolean {
+  const words = norm(typed).split(' ').filter(Boolean);
+  const parts = norm(name).split(' ').filter(Boolean);
+  if (!words.length || !parts.length) return false;
+  return words.every((w) => parts.some((x) => x === w || (w.length >= 3 && x.startsWith(w)) || (w.length >= 4 && x.length >= 4 && editDistance(w, x) <= (Math.max(w.length, x.length) >= 8 ? 2 : 1))));
 }
 
 /**
@@ -183,6 +196,13 @@ defineTools(
         }
         return true;
       });
+      // A misspelt name ("check: neel kapor") finds the closest names instead of nobody (1 Dec 2026).
+      let spelled = false;
+      const onlyText = t && !dep && !des && !loc && !i.employeeType && typeof i.joinedAfter !== 'string' && typeof i.joinedBefore !== 'string' && typeof i.missing !== 'string' && !w.given;
+      if (!rows.length && onlyText) {
+        const close = narrowed.rows.filter((p) => nameClose(t, p.name));
+        if (close.length) { rows.push(...close); spelled = true; }
+      }
       const limit = num(i.limit, 25, 1, 200);
       // Joining filters list the newest joiner first (24 Nov: a miscount came from reading the roster in name order).
       if (typeof i.joinedAfter === 'string' || typeof i.joinedBefore === 'string') rows.sort((a, b) => (isoDay(b.joiningDate) ?? '').localeCompare(isoDay(a.joiningDate) ?? ''));
@@ -200,6 +220,7 @@ defineTools(
         ...(tables && shown.length ? { tables } : {}),
         data: {
           total: rows.length,
+          ...(spelled ? { closestNames: `Nobody is spelt exactly "${str(i.text)}"; these are the closest names. With one, answer about that person by their real name; with several, ask which one.` } : {}),
           ...(w.given ? { where: whereChips(w) } : {}), ...(narrowed.ignored.length ? { ignoredFilters: narrowed.ignored } : {}),
           ...(tables && shown.length ? { shownToHr: `HR sees all ${shown.length} in the table under your answer: give the total (${rows.length}) and anything notable in one or two sentences, and do not list the people.` } : {}),
           ...(lead ? { team: { of: lead.name, userId: lead.userId, designation: lead.designation || null, direct: teamOf(lead.userId, all, false).length, total: teamOf(lead.userId, all, true).length, showing: i.includeIndirect === true ? 'everyone below them' : 'direct reports' } } : {}),
@@ -244,8 +265,8 @@ defineTools(
     name: 'headcount',
     area: 'people',
     label: (i) => (i.under ? `Team size under ${i.under}` : 'Headcount on the active roll'),
-    description: "How many active employees there are, split by department, location, designation, employee type or manager. With `under`, a manager's team size (direct and everyone below) and its split.",
-    input_schema: { type: 'object', properties: { by: { type: 'string', enum: ['department', 'location', 'designation', 'employeeType', 'manager'] }, under: { type: 'string', description: "Manager's name: count their team instead of the company" } } },
+    description: "How many active employees there are, split by department, location, designation, employee type, manager or gender (gender ratio). With `under`, a manager's team size (direct and everyone below) and its split.",
+    input_schema: { type: 'object', properties: { by: { type: 'string', enum: ['department', 'location', 'designation', 'employeeType', 'manager', 'gender'] }, under: { type: 'string', description: "Manager's name: count their team instead of the company" } } },
     api: { method: 'GET', path: '/admin/employees' },
     async run(ctx, i) {
       const all = await roster(ctx);
@@ -260,10 +281,11 @@ defineTools(
       };
       const by = str(i.by);
       // The split asked for (department by default) as a table, from the counts above.
-      const splitBy = (by || 'department') as 'department' | 'location' | 'designation' | 'employeeType' | 'manager';
+      const splitBy = (by || 'department') as 'department' | 'location' | 'designation' | 'employeeType' | 'manager' | 'gender';
       const SPLIT: Record<typeof splitBy, [string, (p: Person) => string | undefined]> = {
         department: ['Department', (p) => p.department], location: ['Location', (p) => p.location ?? p.branch], designation: ['Designation', (p) => p.designation],
         employeeType: ['Type', (p) => p.employeeType], manager: ['Manager', (p) => byId.get(p.managerUserId ?? '')?.name],
+        gender: ['Gender', (p) => genderLabel(p.gender)],
       };
       const [splitName, splitKey] = SPLIT[splitBy] ?? SPLIT.department;
       const split = listTable(`Headcount by ${splitName.toLowerCase()}${lead ? ` under ${lead.name}` : ''} (${pool.length})`, Object.entries(count(splitKey)), [[splitName, ([k]) => k], ['People', ([, n]) => n]],
@@ -278,10 +300,64 @@ defineTools(
           ...(by === '' || by === 'location' ? { byLocation: count((p) => p.location ?? p.branch) } : {}),
           ...(by === 'designation' ? { byDesignation: count((p) => p.designation) } : {}),
           ...(by === 'manager' ? { byManager: count((p) => byId.get(p.managerUserId ?? '')?.name) } : {}),
+          ...(by === 'gender' ? { byGender: count((p) => genderLabel(p.gender)) } : {}),
           ...(by === '' || by === 'employeeType' ? { byType: count((p) => p.employeeType) } : {}),
           note: '"(not set)" means the field is empty on those records.',
         },
         links: [lead ? { label: `Open ${lead.name.split(' ')[0]}'s org chart`, userId: lead.userId, tab: 'orgchart' } : { label: 'Open employees', view: 'employees' }],
+      };
+    },
+  },
+  {
+    name: 'celebrations',
+    area: 'people',
+    label: (i) => `${i.kind === 'anniversary' ? 'Work anniversaries' : i.kind === 'birthday' ? 'Birthdays' : 'Birthdays and work anniversaries'} ${str(i.from) || 'this week'}`,
+    description: "Birthdays and work anniversaries in a date range (default: today and the next 6 days): who, the day, and for anniversaries the years completed. \"Birthdays this week\", \"whose work anniversary is this month\". Day and month only: never a birth year or age. Team-scoped viewers see their team.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'YYYY-MM-DD, default today' }, to: { type: 'string', description: 'YYYY-MM-DD, default from + 6 days' },
+        kind: { type: 'string', enum: ['birthday', 'anniversary', 'both'] }, under: { type: 'string', description: "Manager's name: only their team" },
+      },
+    },
+    api: { method: 'GET', path: '/admin/employees' },
+    async run(ctx, i) {
+      const all = await roster(ctx);
+      let pool = all;
+      let lead: Person | null = null;
+      if (str(i.under)) { lead = await findPerson(ctx, i.under, all); pool = teamOf(lead.userId, all, true); }
+      const day = (s: unknown) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
+      const from = day(i.from) ?? ctx.today;
+      const plus = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+      const to = day(i.to) ?? plus(from, 6);
+      const days: string[] = [];
+      for (let d = from; d <= to && days.length < 92; d = plus(d, 1)) days.push(d);
+      const onDay = new Map<string, string[]>();
+      for (const d of days) onDay.set(d.slice(5), [...(onDay.get(d.slice(5)) ?? []), d]);
+      const kind = i.kind === 'birthday' || i.kind === 'anniversary' ? i.kind : 'both';
+      type Row = { name: string; userId: string; date: string; what: string };
+      const rows: Row[] = [];
+      for (const p of pool) {
+        const b = isoDay(p.birthday);
+        if (kind !== 'anniversary' && b) for (const d of onDay.get(b.slice(5)) ?? []) rows.push({ name: p.name, userId: p.userId, date: d, what: 'Birthday' });
+        const j = isoDay(p.joiningDate);
+        if (kind !== 'birthday' && j) for (const d of onDay.get(j.slice(5)) ?? []) {
+          const years = Number(d.slice(0, 4)) - Number(j.slice(0, 4));
+          if (years >= 1) rows.push({ name: p.name, userId: p.userId, date: d, what: `${years}-year work anniversary` });
+        }
+      }
+      rows.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+      const dm = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+      const table = listTable(`${kind === 'anniversary' ? 'Work anniversaries' : kind === 'birthday' ? 'Birthdays' : 'Birthdays and work anniversaries'}, ${dm(from)} – ${dm(to)}${lead ? ` under ${lead.name}` : ''}`, rows, [['Who', (r) => r.name], ['Day', (r) => dm(r.date)], ['What', (r) => r.what]], viewLink('Employees', 'employees'));
+      return {
+        ...(table ? { tables: [table] } : {}),
+        data: {
+          from, to, total: rows.length,
+          people: rows.slice(0, 40).map((r) => ({ name: r.name, userId: r.userId, day: dm(r.date), what: r.what })),
+          noDateOfBirth: kind !== 'anniversary' ? pool.filter((p) => !p.birthday).length : undefined,
+          note: 'Day and month only. noDateOfBirth = people whose profile has no date of birth (they cannot show up); mention it only if asked.',
+        },
+        links: [{ label: 'Open employees', view: 'employees' }],
       };
     },
   },
