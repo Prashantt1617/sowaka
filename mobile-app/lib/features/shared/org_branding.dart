@@ -127,6 +127,18 @@ class OrgBranding {
       homeLogoAsset: 'assets/images/cde_logo.png',
       iosIconName: 'AppIconCde',
     ),
+    // Maxima's company is Prime Garments Pvt Ltd (1 Dec 2026): their logo,
+    // drawn for a white ground (the file's baked-in checkerboard whitened).
+    // The icon on the phone stays Sowaka's.
+    'maxima': OrgBranding(
+      org: 'maxima',
+      wordmark: 'Prime Garments',
+      tagline: 'Your app is powered by',
+      logoAsset: 'assets/images/maxima_logo.png',
+      light: true,
+      homeLogoAsset: 'assets/images/maxima_logo.png',
+      iosIconName: null,
+    ),
     'hrorgsol': OrgBranding(
       org: 'hrorgsol',
       wordmark: 'HR Organization\'s Solutions',
@@ -143,7 +155,8 @@ class OrgBranding {
 
   /// The branding for an org id, or Sowaka's when there is none for it.
   static OrgBranding of(String? org, {bool sowakaLogo = false}) =>
-      _known[(org ?? '').trim().toLowerCase()] ?? (sowakaLogo ? sowakaWithLogo : sowaka);
+      _known[(org ?? '').trim().toLowerCase()] ??
+      (sowakaLogo ? sowakaWithLogo : sowaka);
 
   static const _key = 'branding.org';
 

@@ -114,6 +114,17 @@ void main() {
       expect(started, 1);
     });
 
+    testWidgets('a tap anywhere on the card starts the tour (picture, title, caption)', (tester) async {
+      var started = 0;
+      await tester.pumpWidget(_frame(AppTourPostCard(post: _post(), onGetTour: () => started++)));
+      await tester.tap(find.byKey(const ValueKey('app-tour-post-art')));
+      await tester.pump();
+      expect(started, 1);
+      await tester.tap(find.text(AppTourPostDefaults.title).first);
+      await tester.pump();
+      expect(started, 2);
+    });
+
     testWidgets('on its own it opens the tour\'s start card', (tester) async {
       final host = AppTourHost(
         tabs: () => const [ManagerTab.connect],
