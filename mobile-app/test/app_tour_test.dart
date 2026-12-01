@@ -253,7 +253,7 @@ void main() {
     expect(rest.first, 'Your stories, for work');
     expect(rest, isNot(contains('Your approvals inbox')));
     expect(rest.length, 11);
-    expect(rest.last, 'When you need help');
+    expect(rest.last, 'Replay this tour any time from here');
     // Finish closed it, back where it started.
     expect(find.byKey(const ValueKey('app-tour-done-card')), findsNothing);
     expect(AppTour.isRunning, isFalse);
