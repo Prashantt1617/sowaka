@@ -120,11 +120,19 @@ defineTools({
         return { ...(t ? { tables: [t] } : {}), data: { report: R.title, criteria, run: r.run?.status ?? unsubmitted ?? 'no run', people: rows.length, rows: rows.slice(0, limit).map((x) => ({ employeeId: x.employeeId, name: x.name, workLocation: x.workLocation, pt: rupees(x.ptPaise) })), total: rupees(rows.reduce((t, x) => t + x.ptPaise, 0)) }, links };
       }
       const r = await salaryRegister(ctx.userId, month, opts);
-      // "Only consultants" (1 Dec 2026): the salary template people are on, not a department.
-      const tq = norm(i.template);
-      const onTpl = tq ? await templateOf(ctx.org, r.rows.map((x) => x.userId)) : null;
-      if (tq) criteria.push(`Salary template contains "${i.template}"`);
-      let rows = r.rows.filter((x) => (!dep || norm(x.department).includes(dep)) && (!who || norm(x.name).includes(who)) && (!onTpl || norm(onTpl.get(x.userId)).includes(tq)) && x.lopDays >= num(i.minLopDays, 0));
+      // "Only consultants" (1 Dec 2026): the salary template people are on, not a department. A "department" no row
+      // has that names a salary template is read as the template.
+      let tq = norm(i.template);
+      const tplAll = tq || dep ? await templateOf(ctx.org, r.rows.map((x) => x.userId)) : new Map<string, string>();
+      if (!tq && dep && !r.rows.some((x) => norm(x.department).includes(dep)) && [...tplAll.values()].some((t) => norm(t).includes(dep.replace(/s$/, '')))) {
+        tq = dep.replace(/s$/, '');
+        const at = criteria.findIndex((c) => c.startsWith('Department contains'));
+        if (at >= 0) criteria.splice(at, 1);
+      }
+      const onTpl = tq ? tplAll : null;
+      if (tq) criteria.push(`Salary template contains "${tq}"`);
+      const depUsed = dep && !(tq && tq === dep.replace(/s$/, '') && !norm(i.template));
+      let rows = r.rows.filter((x) => (!depUsed || norm(x.department).includes(dep)) && (!who || norm(x.name).includes(who)) && (!onTpl || norm(onTpl.get(x.userId)).includes(tq)) && x.lopDays >= num(i.minLopDays, 0));
       if (num(i.minLopDays, 0) > 0) criteria.push(`At least ${i.minLopDays} loss-of-pay days`);
       // PF / TDS status (30 Nov 2026: "is there anyone who is not on PF or TDS?" could not be answered from the register).
       const hasPf = (x: (typeof rows)[number]) => (x.deductions.epf ?? 0) > 0 || (x.employer.epf ?? 0) > 0;

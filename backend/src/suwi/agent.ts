@@ -369,7 +369,10 @@ async function answer(
   }
   // A stable order keeps the tool list identical between questions, so it caches; only the areas the
   // question is about are offered (relevantTools), so the model reads a fraction of the list.
-  const tools = relevantTools(toolsFor(ctx), question, page).sort((a, b) => a.name.localeCompare(b.name));
+  // A follow-up is about what came before ("use default then" after a shift, "how many pending under Rhea" after
+  // reviews: 1 Dec 2026, both lost their tools): the areas come from the last two messages too.
+  const topic = continuing || question.split(/\s+/).length <= 6 ? [...recentAsks.slice(-2), question].join(' \n ') : question;
+  const tools = relevantTools(toolsFor(ctx), topic, page).sort((a, b) => a.name.localeCompare(b.name));
   // The file goes with this message only: an image for the model to see, a spreadsheet as its rows.
   // A people sheet is read on the server, so the model sees its first rows only; Bulk assign reads them all.
   const tableLines = attachment?.table?.split('\n') ?? [];
