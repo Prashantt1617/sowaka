@@ -1,18 +1,19 @@
 // A list HR wants as a spreadsheet ("Export November attendance", "Export everyone in Interiors"): the
 // month's attendance per person, leave taken in a month, the people list with the columns HR names, or
-// everything waiting on a decision. Built from the same services the dashboard pages export from
-// (attendanceReport for Reports › Attendance, listAllLeavesForAdmin for Leave requests, the roster for
-// Employees, pendingRows for the waiting pile), each only when this person may open that page. The
-// Suwi panel has no file download yet, so the whole list comes back as a table under the answer, with a
-// link to the page whose Export button downloads it. Never mobile, date of birth, bank, PAN or pay.
+// everything waiting on a decision, or reimbursement claims. Built from the same services the dashboard
+// pages export from (attendanceReport for Reports › Attendance, listAllLeavesForAdmin for Leave requests, the
+// roster for Employees, pendingRows for the waiting pile, listAllReimbursementsForAdmin for Claims), each
+// only when this person may open that page. The whole list comes back as a table under the answer, and the
+// panel's Download Excel button on it is the file (1 Dec 2026). Never mobile, date of birth, bank, PAN or pay.
 import { attendanceReport } from '../../services/attendance-report.service';
 import { listAllLeavesForAdmin } from '../../services/leave.service';
+import { listAllReimbursementsForAdmin } from '../../services/reimbursement.service';
 import { mayRead } from '../insight';
 import { defineTools, monthOf, str, SuwiContext, SuwiLink, SuwiTable } from '../tools';
 import { isoDay, norm, roster } from './people';
 import { pendingRows } from './requests';
 
-const LISTS = ['attendance', 'leave', 'people', 'pending'] as const;
+const LISTS = ['attendance', 'leave', 'people', 'pending', 'claims'] as const;
 type List = (typeof LISTS)[number];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const monthName = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
@@ -88,6 +89,21 @@ async function build(ctx: SuwiContext, list: List, i: Record<string, unknown>): 
     const rows = people.filter((p) => keep({ name: p.name, department: p.department, location: p.location || p.branch })).sort((a, b) => a.name.localeCompare(b.name)).map((p) => fields.map((f) => value(p, f)));
     return { table: { title: `People${criteria.length ? ` (${criteria.join(', ')})` : ''}`, columns: fields.map((f) => PEOPLE_FIELDS[f]), rows }, link: { label: 'Open Employees (Export list)', view: 'employees' }, criteria: [...criteria, 'Active roll (not people who have left)'] };
   }
+  if (list === 'claims') {
+    if (!mayRead(ctx.user, '/admin/reimbursements')) return { denied: 'Reimbursement requests' };
+    // A month = claims whose expense date is in it ("Nov-26 invoices"); no month = every claim.
+    const month = typeof i.month === 'string' && /^\d{4}-\d{2}$/.test(i.month) ? i.month : '';
+    const range = month ? { expenseFrom: new Date(`${month}-01T00:00:00Z`), expenseTo: new Date(Date.parse(`${lastDay(month)}T00:00:00Z`) + 86400000) } : {};
+    const status = ['pending', 'approved', 'declined', 'paid'].includes(str(i.status)) ? str(i.status) : undefined;
+    const all = await listAllReimbursementsForAdmin(ctx.userId, { ...(status ? { status } : {}), ...range });
+    const typeName = (c: string) => c.replace(/[_-]+/g, ' ').replace(/^\w/, (x) => x.toUpperCase());
+    const rows = all.filter((c) => keep({ name: c.employee.name, department: c.employee.department }))
+      .sort((a, b) => a.employee.name.localeCompare(b.employee.name) || a.expenseDate.localeCompare(b.expenseDate))
+      .map((c) => [c.employee.name, c.employee.department ?? '', typeName(c.category), c.expenseDate, c.amount, c.status[0].toUpperCase() + c.status.slice(1), c.hasReceipt ? 'Yes' : 'No', c.createdAt.slice(0, 10), c.decidedAt?.slice(0, 10) ?? '']);
+    criteria.unshift(month ? `Expense date in ${monthName(month)}` : 'Every claim');
+    if (status) criteria.push(`Status: ${status}`);
+    return { table: { title: `Reimbursement claims${month ? `, ${monthName(month)}` : ''}${status ? ` (${status})` : ''}`, columns: ['Name', 'Department', 'Type', 'Expense date', 'Amount (₹)', 'Status', 'Bill attached', 'Submitted', 'Decided'], rows }, link: { label: 'Open Reimbursement requests', view: 'reimbursements' }, criteria };
+  }
   const rows = (await pendingRows(ctx, str(i.type))).filter((r) => keep(r)).sort((a, b) => b.daysWaiting - a.daysWaiting)
     .map((r) => [r.name, r.department ?? '', r.type, r.what, r.dates, r.submitted, r.daysWaiting]);
   return { table: { title: 'Waiting on a decision', columns: ['Name', 'Department', 'Type', 'What', 'Dates', 'Submitted', 'Days waiting'], rows }, link: { label: 'Open the Overview', view: 'overview' }, criteria: [...criteria, 'Only the request types you can open'] };
@@ -97,7 +113,7 @@ defineTools({
   name: 'export_list',
   area: 'people',
   label: (i) => `Export: the ${str(i.list) || 'people'} list${str(i.month) ? ` for ${str(i.month)}` : ''}`,
-  description: `Build a list HR asked to export or download as a spreadsheet. list: attendance (per person for a month: present, half days, late, early exits, missed punches, absent, leave, unpaid leave), leave (approved leave overlapping a month: who, type, dates, days), people (the active roll with the columns in fields: ${Object.keys(PEOPLE_FIELDS).join(', ')}), pending (every request waiting on a decision; type narrows it: leave, overtime, corrections, checkins, claims). month is YYYY-MM (this month if left out). Filters: department, location, name. Examples: "Export November attendance" → list attendance, month 2026-11; "Export everyone in Interiors" → list people, department Interiors. HR gets every row as a table under the answer and a link to the page whose Export button downloads the file: say so, give the row count, and do not write the rows out.`,
+  description: `Build a list HR asked to export or download as a spreadsheet. list: attendance (per person for a month: present, half days, late, early exits, missed punches, absent, leave, unpaid leave), leave (approved leave overlapping a month: who, type, dates, days), people (the active roll with the columns in fields: ${Object.keys(PEOPLE_FIELDS).join(', ')}), pending (every request waiting on a decision; type narrows it: leave, overtime, corrections, checkins, claims), claims (reimbursement claims: who, type, expense date, amount, status, bill attached; month = expense month, status narrows; "download the reimbursement excel"). month is YYYY-MM (this month if left out). Filters: department, location, name. Examples: "Export November attendance" → list attendance, month 2026-11; "Export everyone in Interiors" → list people, department Interiors. HR gets every row as a table under the answer and a link to the page whose Export button downloads the file: say so, give the row count, and do not write the rows out.`,
   input_schema: {
     type: 'object',
     properties: {
@@ -105,6 +121,7 @@ defineTools({
       fields: { type: 'array', items: { type: 'string', enum: Object.keys(PEOPLE_FIELDS) }, description: 'people only: the columns' },
       department: { type: 'string' }, location: { type: 'string' }, name: { type: 'string' },
       type: { type: 'string', enum: ['leave', 'overtime', 'corrections', 'checkins', 'claims'], description: 'pending only' },
+      status: { type: 'string', enum: ['pending', 'approved', 'declined', 'paid'], description: 'claims only' },
     },
     required: ['list'],
   },
@@ -118,7 +135,7 @@ defineTools({
       data: {
         list, title: table.title, rows: table.rows.length, columns: table.columns, criteria,
         note: table.rows.length
-          ? `HR sees all ${table.rows.length} rows in the table under your answer: do not list them. Suwi can't hand over a file yet: the ${link.label.replace(/^Open /, '')} button opens the page that downloads it.`
+          ? `The ${table.rows.length} rows are in the table under your answer, and its Download Excel button saves them as a file. Say in one sentence that it is ready to download there; do not list the rows or send them to another page.`
           : 'Nothing matches, so there is nothing to export.',
       },
       // The table's "See all in …" is the page whose Export downloads it ("Open Employees (Export list)" → "Employees").

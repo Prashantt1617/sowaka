@@ -26,7 +26,7 @@ import { proposalsCol } from '../store';
 import { defineTools, str, SuwiContext, toolAllowed, toolByName, type SuwiLink, type ToolOutput } from '../tools';
 import type { SheetField } from '../sheet';
 import { currentAssignments, cycles } from './kpi-templates';
-import { orgPathOf, teamOf, type Person } from './people';
+import { orgPathOf, teamOf, type Person, nameClose } from './people';
 import { currentTemplatesFor, liveTemplates, prepareMove, templateNamed } from './shifts';
 import { ACTIVE, norm } from './team';
 
@@ -71,12 +71,22 @@ export async function resolveBulk(ctx: SuwiContext, i: Record<string, unknown>) 
     const p = byId.get(id);
     if (p) listed.set(p.userId, p); else skipped.push({ who: id, reason: 'Not an active employee here' });
   }
+  const readAs: { typed: string; as: string }[] = [];
   for (const n of list(i.names)) {
+    // "Piyush - CS211" (27 Nov 2026, Convrse): an employee ID written next to the name settles who it is.
+    const idWord = n.split(/[\s,()/:]+/).map((w) => w.replace(/^-+|-+$/g, '')).find((w) => /\d/.test(w) && all.some((x) => x.employeeId && norm(x.employeeId) === norm(w)));
+    const byIdWord = idWord ? all.find((x) => norm(x.employeeId) === norm(idWord)) : undefined;
+    if (byIdWord) { listed.set(byIdWord.userId, byIdWord); continue; }
     const k = norm(n);
     const exact = all.filter((p) => norm(p.name) === k || norm(p.email) === k);
-    const loose = exact.length ? exact : all.filter((p) => norm(p.name).includes(k));
+    let loose = exact.length ? exact : all.filter((p) => norm(p.name).includes(k));
+    // A misspelt name ("rohn desai", 1 Dec 2026) is read as the one close spelling there is.
+    if (!loose.length) {
+      loose = all.filter((p) => nameClose(n, p.name));
+      if (loose.length === 1) readAs.push({ typed: n, as: loose[0].name });
+    }
     if (loose.length === 1) listed.set(loose[0].userId, loose[0]);
-    else skipped.push({ who: n, reason: loose.length ? `Matches ${loose.length} people (${loose.slice(0, 3).map((p) => p.name).join(', ')}); give the employee ID` : 'Nobody by this name on the active roll' });
+    else skipped.push({ who: n, reason: loose.length ? `Matches ${loose.length} people (${loose.slice(0, 3).map((p) => p.name).join(', ')}); ask which one` : 'Nobody by this name or a close spelling on the active roll' });
   }
   // The attached sheet's rows, matched by employee ID, else email, else a name only one person has.
   const rowValue = new Map<string, Partial<Record<SheetField, string>>>();
@@ -119,7 +129,7 @@ export async function resolveBulk(ctx: SuwiContext, i: Record<string, unknown>) 
     how.push(...filters.map(([, , words]) => words));
   } else if (i.everyone === true && !anyList) how.push(`everyone (${all.length})`);
   if (!anyList && !filters.length && i.everyone !== true) throw new Error('Say who gets it: everyone, a department, location, designation, a manager\'s reports, names, or the employee IDs from the attached sheet');
-  return { people: picked.slice(0, 1000), skipped, how: how.join(' in ') || 'the people named', all, rowValue };
+  return { people: picked.slice(0, 1000), skipped, how: how.join(' in ') || 'the people named', all, rowValue, readAs };
 }
 
 const tableOf = (field: Field, rows: { name: string; current: string; next: string }[], skipped: Skip[]) => ({ field: FIELD_LABEL[field], rows: rows.slice(0, 300), skipped: skipped.slice(0, 100) });
@@ -175,7 +185,10 @@ defineTools({
     const picked = await resolveBulk(ctx, i);
     const column = !value && i.fromSheet === true ? ctx.sheet?.fieldColumns[field] : undefined;
     if (!value && !column) throw new Error(`Say which ${FIELD_LABEL[field].toLowerCase()} to assign${ctx.sheet ? `, or add a ${FIELD_LABEL[field]} column to the sheet` : ''}`);
-    if (!column) return prepareOne(ctx, field, value, picked, i);
+    if (!column) {
+      const out = await prepareOne(ctx, field, value, picked, i);
+      return picked.readAs.length ? { ...out, data: { ...(out.data as object), readAs: picked.readAs, readAsNote: 'Names typed with a spelling slip, read as the person shown; say the real name in the reply.' } } : out;
+    }
 
     // A value per row: one card for each value; the sheet's skipped rows go on the first card made.
     const groups = new Map<string, { value: string; people: Picked[] }>();

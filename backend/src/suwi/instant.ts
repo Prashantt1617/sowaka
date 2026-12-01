@@ -68,7 +68,7 @@ function attendanceCategories(q: string): DayCategory[] {
 
 const PENDING_TYPE: [RegExp, string, string][] = [
   [/\bleave\b/, 'leave', 'leave'], [/\bovertime\b|\bot\b/, 'overtime', 'overtime'], [/\bcorrection/, 'corrections', 'correction'],
-  [/\bcheck-?ins?\b|\bout of location\b|\bool\b/, 'checkins', 'checkin'], [/\bclaims?\b|\breimburse/, 'claims', 'claim'],
+  [/\bcheck-?ins?\b|\bout of location\b|\bool\b/, 'checkins', 'checkin'], [/\bclaims?\b|\breimb\w*|\breimur\w*|\bbills?\b|\bexpenses?\b/, 'claims', 'claim'],
 ];
 
 async function run(ctx: SuwiContext, name: string, input: Record<string, unknown>) {
@@ -150,7 +150,10 @@ async function instantAnswerInner(ctx: SuwiContext, question: string): Promise<I
   }
 
   // What is waiting on a decision (optionally one type, or only HR's turn).
-  if (/\b(pending|waiting)\b/.test(q) && !/\bon me\b|\bmy\b|\bmine\b/.test(q)) {
+  // Pending things that are not requests (1 Dec 2026: a manager's "which feedbacks are pending" got "nothing is
+  // waiting on a decision"): reviews, offers, tickets, proofs and the like go on to the tools that hold them.
+  const notRequests = /\bfeedbacks?\b|\breviews?\b|\bkpis?\b|apprais|\bratings?\b|probation|\boffers?\b|\btickets?\b|\bproofs?\b|declaration|settlement|clearance|payroll|salar|joiner|onboard|\btasks?\b|\bletters?\b|document|\bsignatures?\b|\bexits?\b/;
+  if (/\b(pending|waiting)\b/.test(q) && !/\bon me\b|\bmy\b|\bmine\b/.test(q) && !notRequests.test(q)) {
     const matched = PENDING_TYPE.filter(([re]) => re.test(q));
     if (matched.length > 1) return null;
     const [, toolType, rowType] = matched[0] ?? [];

@@ -3,6 +3,7 @@
 // returns a preview (the first rows and the totals) and the criteria in
 // words, from the same service functions the Reports page calls, so the
 // numbers agree. Export stays on the Reports page. Never bank numbers or PAN.
+import { salaryStructures, salaryTemplates } from '../../config/db';
 import { tabsForRequest } from '../../models/dashboard-tabs';
 import { hasAllDashboardTabs } from '../../middleware/admin.middleware';
 import { liabilitySummary, payrollSummary, ptAnnualReturn, ptSummary, salaryRegister } from '../../services/payrollReports.service';
@@ -47,6 +48,7 @@ defineTools({
       minLopDays: { type: 'number' }, sortBy: { type: 'string', enum: ['net', 'gross', 'lop', 'tax', 'name'] },
       statutory: { type: 'string', enum: ['pf', 'tds', 'pf_and_tds', 'pf_only', 'tds_only', 'neither'], description: 'Salary register only: people by what this run deducts (PF = employee or employer PF; TDS = income tax). "Not on PF or TDS" = neither.' },
       minLate: { type: 'number' }, minAbsent: { type: 'number' },
+      groupBy: { type: 'string', enum: ['department', 'location', 'template'], description: 'Salary register only: totals per department, work location or salary template ("which department costs the most", "payroll by location")' },
       rows: { type: 'number', description: 'Preview rows, default 10, max 40' },
     },
     required: ['report'],
@@ -130,6 +132,28 @@ defineTools({
       };
       const statusCounts = { pfAndTds: r.rows.filter((x) => hasPf(x) && hasTds(x)).length, pfOnly: r.rows.filter((x) => hasPf(x) && !hasTds(x)).length, tdsOnly: r.rows.filter((x) => hasTds(x) && !hasPf(x)).length, neither: r.rows.filter((x) => !hasPf(x) && !hasTds(x)).length };
       if (ST[statutory]) { rows = rows.filter(ST[statutory][1]); criteria.push(ST[statutory][0]); }
+      // Totals per department / location / salary template (1 Dec 2026: "which department costs the most?" had no answer).
+      const groupBy = str(i.groupBy);
+      if (groupBy === 'department' || groupBy === 'location' || groupBy === 'template') {
+        const tpl = groupBy === 'template' ? await templateOf(ctx.org, rows.map((x) => x.userId)) : new Map<string, string>();
+        const keyOf = (x: (typeof rows)[number]) => (groupBy === 'department' ? x.department : groupBy === 'location' ? x.workLocation : tpl.get(x.userId)) || '(not set)';
+        const g = new Map<string, { people: number; gross: number; net: number; employer: number; cost: number }>();
+        for (const x of rows) {
+          const k = keyOf(x);
+          const v = g.get(k) ?? { people: 0, gross: 0, net: 0, employer: 0, cost: 0 };
+          v.people++; v.gross += x.grossPaise; v.net += x.netPayPaise; v.employer += x.employerTotalPaise; v.cost += x.grossPaise + x.employerTotalPaise;
+          g.set(k, v);
+        }
+        const list = [...g.entries()].sort((a, b) => b[1].cost - a[1].cost);
+        const label = groupBy === 'department' ? 'Department' : groupBy === 'location' ? 'Work location' : 'Salary template';
+        criteria.push(`Totals by ${label.toLowerCase()}`);
+        const gt = listTable(`Payroll by ${label.toLowerCase()}, ${monthLabel(month)}`, list, [[label, ([k]) => k], ['People', ([, v]) => v.people], ['Gross', ([, v]) => rupees(v.gross)], ['Employer contributions', ([, v]) => rupees(v.employer)], ['Cost (gross + employer)', ([, v]) => rupees(v.cost)], ['Net pay', ([, v]) => rupees(v.net)]], report);
+        return {
+          ...(gt ? { tables: [gt] } : {}),
+          data: { report: R.title, criteria, run: r.run?.status ?? unsubmitted ?? 'no run for this month', groups: list.map(([k, v]) => ({ [groupBy]: k, people: v.people, gross: rupees(v.gross), employerContributions: rupees(v.employer), cost: rupees(v.cost), netPay: rupees(v.net) })), note: 'Cost = gross pay + employer contributions; groups are sorted by cost, highest first.' },
+          links,
+        };
+      }
       const sort = str(i.sortBy);
       const by: Record<string, (x: (typeof rows)[number]) => number> = { net: (x) => x.netPayPaise, gross: (x) => x.grossPaise, lop: (x) => x.lopDays, tax: (x) => x.incomeTaxPaise };
       if (by[sort]) { rows = [...rows].sort((a, b) => by[sort](b) - by[sort](a)); criteria.push(`Sorted by ${sort}, highest first`); }
@@ -210,5 +234,76 @@ defineTools({
     const t = toolByName('payroll_report');
     if (!t) throw new Error('payroll_report missing');
     return t.run(ctx, { report: 'register', statutory: str(i.status) || 'neither', month: i.month, department: i.department, rows: 40 });
+  },
+});
+
+/** Each person's salary template name, by userId (active salary structures). */
+async function templateOf(org: string, userIds: string[]): Promise<Map<string, string>> {
+  const [structs, tpls] = await Promise.all([
+    salaryStructures().find({ org, userId: { $in: userIds }, status: 'active' } as never, { projection: { _id: 0, userId: 1, salaryTemplateCode: 1 } }).toArray(),
+    salaryTemplates().find({ org } as never, { projection: { _id: 0, code: 1, name: 1 } }).toArray(),
+  ]);
+  const name = new Map(tpls.map((t) => [t.code, t.name]));
+  return new Map(structs.map((x) => [x.userId, (x.salaryTemplateCode && name.get(x.salaryTemplateCode)) || x.salaryTemplateCode || '']));
+}
+
+// "Which consultants have PT?", "who has LWF deducted this month?" (1 Dec 2026): any deduction or employer
+// contribution on a run, per person, with the salary template and department filters HR asks by.
+const DEDUCTION_WORDS: [RegExp, string, string][] = [
+  [/^(pt|professional ?tax)$/i, 'pt', 'Professional Tax'], [/^(lwf|labou?r welfare( fund)?)$/i, 'lwf', 'Labour Welfare Fund'],
+  [/^(esi|esic)$/i, 'esi', 'ESI'], [/^(pf|epf|provident fund)$/i, 'epf', 'PF'], [/^(tds|income ?tax|tax)$/i, 'income_tax', 'TDS'],
+  [/^(lop|loss of pay|hr lop)$/i, 'hr_lop', 'Loss of pay (HR days)'],
+];
+defineTools({
+  name: 'deduction_status',
+  area: 'payroll',
+  payroll: true,
+  timeoutMs: 10000,
+  label: (i) => `Who has ${str(i.deduction) || 'a deduction'}${i.template ? ` on ${str(i.template)}` : ''}`,
+  description: 'Who in a payroll run has a given deduction or employer contribution, and who does not: PT (professional tax), LWF, ESI, PF, TDS, or any deduction by its name (food coupon, salary advance, hold…). Filter by salary template ("which consultants have PT"), department or the people without it (has: false). Month YYYY-MM (default: the latest run, drafts included). Counts and amounts come back; a table lists everyone.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      deduction: { type: 'string', description: 'pt, lwf, esi, pf, tds, or a deduction name' }, has: { type: 'boolean', description: 'false = people WITHOUT it' },
+      template: { type: 'string', description: 'Salary template name, e.g. Consultant' }, department: { type: 'string' }, month: { type: 'string' },
+    },
+    required: ['deduction'],
+  },
+  api: { method: 'GET', path: '/admin/payroll/reports/salary-register' },
+  async run(ctx, i) {
+    const asked = str(i.deduction).trim();
+    const runs = bestByPeriod(await allRuns(ctx.org));
+    const month = isPeriod(i.month) && runs.has(i.month) ? i.month : [...runs.keys()].sort().pop();
+    if (!month) return { data: { note: 'No payroll run yet.' } };
+    const r = await salaryRegister(ctx.userId, month, { includeDrafts: true });
+    const cols = [...r.columns.deductions, ...r.columns.employer.map((e) => ({ key: e.key, name: `${e.name} (employer)` }))];
+    const word = DEDUCTION_WORDS.find(([re]) => re.test(asked));
+    const key = word?.[1] ?? cols.find((c) => norm(c.name) === norm(asked) || norm(c.key) === norm(asked))?.key ?? cols.find((c) => norm(c.name).includes(norm(asked)))?.key;
+    const name = word?.[2] ?? cols.find((c) => c.key === key)?.name ?? asked;
+    const tpl = await templateOf(ctx.org, r.rows.map((x) => x.userId));
+    const tq = norm(i.template), dep = norm(i.department);
+    const pool = r.rows.filter((x) => (!tq || norm(tpl.get(x.userId)).includes(tq)) && (!dep || norm(x.department).includes(dep)));
+    const emp = (x: (typeof pool)[number]) => (key === 'income_tax' ? x.incomeTaxPaise : key ? x.deductions[key] ?? 0 : 0);
+    const er = (x: (typeof pool)[number]) => (key ? x.employer[key] ?? 0 : 0);
+    const withIt = pool.filter((x) => emp(x) > 0 || er(x) > 0);
+    const shown = i.has === false ? pool.filter((x) => !(emp(x) > 0 || er(x) > 0)) : withIt;
+    const sum = (f: (x: (typeof pool)[number]) => number) => withIt.reduce((t, x) => t + f(x), 0);
+    const scope = [tq ? `${str(i.template)} template` : '', dep ? `${str(i.department)} department` : ''].filter(Boolean).join(', ');
+    const t = listTable(`${i.has === false ? 'Without' : 'With'} ${name}, ${monthLabel(month)}${scope ? ` (${scope})` : ''}`, shown, [
+      ['Employee', (x) => x.name], ['Employee ID', (x) => x.employeeId ?? ''], ['Salary template', (x) => tpl.get(x.userId) || '—'], ['Department', (x) => x.department || '—'],
+      ['Work location', (x) => x.workLocation || '—'], ['Employee share', (x) => rupees(emp(x))], ['Employer share', (x) => rupees(er(x))],
+    ], viewLink('Salary Register', 'payrollreports'));
+    return {
+      ...(t ? { tables: [t] } : {}),
+      data: {
+        month, run: r.run?.status ?? 'no run', deduction: name, known: Boolean(key),
+        ...(key ? {} : { note: `No deduction called "${asked}" on this run. Deductions on it: ${cols.map((c) => c.name).join(', ') || 'none'}.` }),
+        inScope: pool.length, withIt: withIt.length, without: pool.length - withIt.length,
+        people: shown.slice(0, 12).map((x) => ({ name: x.name, template: tpl.get(x.userId) || null, employee: rupees(emp(x)), employer: rupees(er(x)) })),
+        totals: { employee: rupees(sum(emp)), employer: rupees(sum(er)) },
+        perPerson: 'Each person\'s PT and LWF can be switched off on their profile › Salary details › Statutory (Professional Tax and Labour Welfare Fund switches).',
+      },
+      links: [{ label: 'Open Salary Register in Reports', view: 'payrollreports' }],
+    };
   },
 });

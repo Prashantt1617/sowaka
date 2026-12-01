@@ -177,7 +177,7 @@ const data = (o: { data: unknown }) => o.data as Record<string, unknown>;
   const ppl = await run(ctx, 'export_list', { list: 'people', department: 'Interiors', fields: ['employeeId', 'designation'] });
   const pt = ppl.tables?.[0];
   ok('everyone in Interiors, with the fields asked for', pt?.rows.length === 4 && JSON.stringify(pt.columns) === '["Name","Employee ID","Designation"]', pt);
-  ok('the export links to the page that downloads it', ppl.links?.[0]?.view === 'employees' && /can't hand over a file/.test(String(data(ppl).note)), ppl);
+  ok('the export is the file under the answer (Download Excel), the page linked too', ppl.links?.[0]?.view === 'employees' && /Download Excel/.test(String(data(ppl).note)) && !/can't hand over a file/.test(String(data(ppl).note)), ppl);
   await leaves().insertOne({ userId: 'asha', type: 'casual', startDate: new Date(`${month}-02T00:00:00Z`), endDate: new Date(`${month}-03T00:00:00Z`), days: 2, reason: 'x', status: 'approved', createdAt: new Date() } as never);
   await leaves().insertOne({ userId: 'ravi', type: 'casual', startDate: new Date(`${month}-04T00:00:00Z`), endDate: new Date(`${month}-04T00:00:00Z`), days: 1, reason: 'x', status: 'pending', createdAt: new Date() } as never);
   const lv = await run(ctx, 'export_list', { list: 'leave', month });

@@ -3,9 +3,10 @@
 // shows the day's current mark, the new one, the effect in paid days, and the
 // rule that a mark only reaches the current month (or a month whose payroll
 // run is still open). Undo clears the mark, or puts back the one it replaced.
-import { attendanceOverrides, paidDaysTemplates, payrollRuns, salaryStructures, users } from '../../config/db';
+import { attendanceOverrides, paidDaysTemplates, salaryStructures, users } from '../../config/db';
 import { HR_DAY_STATUSES, HrDayStatus } from '../../models/attendance.model';
-import { clearAttendanceOverride, currentMonthIst, setAttendanceOverride } from '../../services/attendance-override.service';
+import { clearAttendanceOverride, currentMonthIst, markRefusals, setAttendanceOverride } from '../../services/attendance-override.service';
+import { payrollPeriodHolding } from '../../services/payroll-inputs.service';
 import { CalendarDay, employeeCalendar, employeeDayStatuses } from '../../services/attendance-report.service';
 import { leaveTypeRulesFor, policyForUser, shiftPolicyViewOf } from '../../services/shift.service';
 import { defineTools, str } from '../tools';
@@ -32,14 +33,16 @@ const describe = (day: CalendarDay) => `${LABEL[day.status] ?? day.status}${day.
 
 /** The same month rule the calendar applies, checked up front so a card never promises what Confirm would refuse. */
 export async function markableMonth(org: string, date: string) {
-  const month = date.slice(0, 7);
-  const thisMonth = currentMonthIst();
-  const openRun = month < thisMonth ? await payrollRuns().findOne({ org, period: month, status: { $in: ['draft', 'pending_approval'] } } as never, { projection: { _id: 1 } }) : null;
-  const finished = await payrollRuns().findOne({ org, period: month, status: { $in: ['approved', 'paid'] } } as never, { projection: { _id: 1 } });
-  const M = monthName(month);
-  if (finished) throw new Error(`Payroll for ${M} is submitted: its days can no longer be changed`);
-  if (month !== thisMonth && !openRun) throw new Error(`Only the current month (${monthName(thisMonth)}) can be corrected, or an earlier month whose payroll run is still open; ${M} is neither`);
-  return { month, thisMonth, openRun: Boolean(openRun), M };
+  // The calendar's own rule, so a company paying 26th to 25th can mark 26–31 Oct in the open November run
+  // (25 Nov 2026, Convrse: "mark everyone present from 26 Oct" was refused as "October is submitted").
+  const why = (await markRefusals(org, [date])).get(date);
+  if (why) throw new Error(why);
+  const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  const [held, now] = await Promise.all([payrollPeriodHolding(org, date), payrollPeriodHolding(org, today)]);
+  const key = (r?: { year: number; month: number }) => (r ? `${r.year}-${String(r.month).padStart(2, '0')}` : undefined);
+  const month = key(held) ?? date.slice(0, 7);
+  const thisMonth = key(now) ?? currentMonthIst();
+  return { month, thisMonth, openRun: month < thisMonth, M: monthName(month) };
 }
 
 defineTools(

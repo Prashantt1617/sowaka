@@ -7679,6 +7679,161 @@
    "reply": "{n} people were on leave yesterday ({date}): {a}, {b}, {c} and {m} more.\n(no 'Lists show the first 60; counts are complete', no 'do not list them')",
    "notAllowed": {},
    "notes": "userFacingText scrubs model-only notes (cut, shownToHr, 'HR sees them all…') from instant, planned and written answers."
+  },
+  {
+   "id": "deduction-status",
+   "area": "Payroll",
+   "task": "Who has a deduction (PT, LWF, ESI, PF, TDS) on a run, by template or department",
+   "who": "HR with payroll access",
+   "status": "answers",
+   "tools": [
+    "deduction_status"
+   ],
+   "examples": [
+    "which consultants have pt?",
+    "who has lwf deducted this month?",
+    "kis kis ka ESI kat raha hai",
+    "who doesn't have PT on the Standard template"
+   ],
+   "reply": "{count} people on the {template} template have {deduction} in {month}: {first three} and {n} more.",
+   "notAllowed": {
+    "hrNoPayroll": "You don't have payroll access, so pay details aren't shown to you.",
+    "manager": "Pay details are for HR with payroll access."
+   }
+  },
+  {
+   "id": "payroll-by-group",
+   "area": "Payroll",
+   "task": "Payroll cost by department, location or salary template",
+   "who": "HR with payroll access",
+   "status": "answers",
+   "tools": [
+    "payroll_report"
+   ],
+   "examples": [
+    "which department costs the most?",
+    "payroll by location",
+    "consultant template ka total kitna hai"
+   ],
+   "reply": "{department} costs the most in {month}: {cost} for {people} people.",
+   "notAllowed": {
+    "hrNoPayroll": "You don't have payroll access, so pay details aren't shown to you.",
+    "manager": "Pay details are for HR with payroll access."
+   }
+  },
+  {
+   "id": "celebrations",
+   "area": "People",
+   "task": "Birthdays and work anniversaries in a period",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "celebrations"
+   ],
+   "examples": [
+    "who has birthdays this week",
+    "work anniversaries this month",
+    "is hafte kiska birthday hai"
+   ],
+   "reply": "{count} birthdays this week: {first three} and {n} more."
+  },
+  {
+   "id": "gender-ratio",
+   "area": "People",
+   "task": "Headcount by gender",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "headcount"
+   ],
+   "examples": [
+    "gender ratio?",
+    "how many women do we have",
+    "headcount by gender in Engineering"
+   ],
+   "reply": "{women} women and {men} men on the active roll; {notSet} have no gender set."
+  },
+  {
+   "id": "mark-range-except",
+   "area": "Time Office",
+   "task": "Mark many people for a date range, leaving a team out",
+   "who": "HR with Company calendar",
+   "status": "does",
+   "tools": [
+    "prepare_bulk_mark_day"
+   ],
+   "examples": [
+    "mark everyone present from 26th oct till 25th nov except 3D team",
+    "24 se 28 nov tak sabko present kar do except Engineering",
+    "mark sales present for last week"
+   ],
+   "reply": "Ready: {days} days marked Present for {people} people between {from} and {to}; week offs and holidays stay. Press Confirm on the card.\n[Confirm]"
+  },
+  {
+   "id": "export-claims-excel",
+   "area": "Claims",
+   "task": "Reimbursement claims as an Excel file",
+   "who": "HR with Claims access",
+   "status": "does",
+   "tools": [
+    "export_list"
+   ],
+   "examples": [
+    "pls download the reimb. excel",
+    "export november claims as excel",
+    "pending reimbursements ki excel do"
+   ],
+   "reply": "The {count} claims are ready: use Download Excel under this answer."
+  },
+  {
+   "id": "misspelt-names",
+   "area": "People",
+   "task": "Find a person from a misspelt name or an employee ID next to a name",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "search_people",
+    "person_details"
+   ],
+   "examples": [
+    "check: neel kapor",
+    "whon is inderjet's managwer?",
+    "add Piyush - CS211 to sahil's team"
+   ],
+   "reply": "{real name} ({designation}) …"
+  },
+  {
+   "id": "feedbacks-pending-manager",
+   "area": "Performance",
+   "task": "A manager's reviews still to write this cycle",
+   "who": "Manager",
+   "status": "answers",
+   "tools": [
+    "review_progress"
+   ],
+   "examples": [
+    "which feedbacks are pending",
+    "kiska review baaki hai",
+    "pending reviews in my team"
+   ],
+   "reply": "{count} reviews still to write for {cycle}: {names}."
+  },
+  {
+   "id": "statutory-switch-person",
+   "area": "Payroll",
+   "task": "Turn PT or LWF off for one person or a group (consultants)",
+   "who": "HR with payroll access",
+   "status": "guides",
+   "tools": [
+    "dashboard_help",
+    "explain"
+   ],
+   "examples": [
+    "turn off pt for consultants",
+    "remove lwf for this person",
+    "consultants pe PT nahi lagna chahiye"
+   ],
+   "reply": "Open their profile › Salary details › Statutory and switch off Professional Tax (and Labour Welfare Fund). A draft run follows it when recalculated."
   }
  ]
 }

@@ -440,11 +440,27 @@ function AnswerTable({ t, onOpen }: { t: SuwiTable; onOpen: (l: SuwiLink) => voi
           </button>
         )}
         {t.rows.length > 8 && <button type="button" className="suwi-whyb" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${t.rows.length}`}</button>}
-        {/* Every table Suwi shows downloads as it is (24 Nov 2026: "Export November attendance" gives the file). */}
-        <button type="button" className="suwi-whyb" onClick={() => downloadCsv(`${t.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'suwi-table'}.csv`, t.columns.map((c, j) => ({ header: c, value: (r: (string | number)[]) => r[j] ?? '' })), t.rows)}>Download CSV</button>
+        {/* Every table Suwi shows downloads as it is (24 Nov 2026: "Export November attendance" gives the file); as an
+            Excel workbook since 1 Dec 2026 (HR asks for "the excel"), CSV if the spreadsheet library can't load. */}
+        <button type="button" className="suwi-whyb" onClick={() => void downloadTable(t)}>Download Excel</button>
       </div>
     </div>
   );
+}
+
+/** A Suwi table as an .xlsx file named after its title (the library loads on first use); CSV if it can't load. */
+async function downloadTable(t: SuwiTable): Promise<void> {
+  const base = t.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'suwi-table';
+  try {
+    const XLSX = await import('xlsx');
+    const ws = XLSX.utils.aoa_to_sheet([t.columns, ...t.rows]);
+    ws['!cols'] = t.columns.map((c, j) => ({ wch: Math.max(10, Math.min(40, Math.max(c.length, ...t.rows.slice(0, 200).map((r) => String(r[j] ?? '').length)) + 2)) }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, (t.title.replace(/[\\/?*[\]:]/g, ' ').trim() || 'Suwi').slice(0, 31));
+    XLSX.writeFile(wb, `${base}.xlsx`);
+  } catch {
+    downloadCsv(`${base}.csv`, t.columns.map((c, j) => ({ header: c, value: (r: (string | number)[]) => r[j] ?? '' })), t.rows);
+  }
 }
 
 function PreviewTable({ preview }: { preview: NonNullable<SuwiProposal['preview']> }) {

@@ -203,13 +203,13 @@ export const CARDS: ExplainCard[] = [
     key: 'pt', title: 'Professional tax (PT)', topic: 'statutory', setting: true, view: 'statutorycomponents', liveFrom: 'payroll_term',
     aliases: ['professional tax', 'profession tax', 'pt slab', 'pt slabs', 'pt deduction'],
     explain: 'A small tax some states levy on salaried people, taken from salary by the employer and paid to the state. The amount depends on the state the person works in and their monthly gross, by slabs; some states charge a different amount in one month of the year, and some levy none. Under the old regime it is deductible from taxable income.',
-    inSowaka: `${STAT} › Professional Tax, by the work location's state.`,
+    inSowaka: `${STAT} › Professional Tax, by the work location's state. One person can be taken off PT (e.g. a consultant): their profile › Salary details › Statutory › Professional Tax switch; the next payroll run or recompute follows it.`,
   },
   {
     key: 'lwf', title: 'Labour Welfare Fund (LWF)', topic: 'statutory', setting: true, view: 'statutorycomponents', liveFrom: 'payroll_term',
     aliases: ['labour welfare', 'welfare fund', 'lwf deduction'],
     explain: 'A small contribution by employee and employer to a state welfare fund. Each state sets the amount and how often it is taken (some monthly, some twice a year); states without one charge nothing.',
-    inSowaka: `${STAT} › Labour Welfare Fund, by state; a company can switch it off for a state.`,
+    inSowaka: `${STAT} › Labour Welfare Fund, by state; a company can switch it off for a state, and one person can be taken off it on their profile › Salary details › Statutory › Labour Welfare Fund switch.`,
   },
   {
     key: 'bonus', title: 'Statutory bonus', topic: 'statutory', setting: true, view: 'statutorycomponents', liveFrom: 'payroll_term',

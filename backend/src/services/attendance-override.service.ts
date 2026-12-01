@@ -84,6 +84,14 @@ function refusal(workDate: string, ctx: DateContext): AttendanceOverrideError | 
   return null;
 }
 
+/** For each day, why HR can't mark it now (the calendar's own rule, pay cycles included), or nothing: Suwi checks a card's days up front. */
+export async function markRefusals(org: string, days: string[]): Promise<Map<string, string>> {
+  const c = await dateContext(org);
+  const out = new Map<string, string>();
+  for (const d of days) { const e = refusal(d, c); if (e) out.set(d, e.message); }
+  return out;
+}
+
 async function checkDate(workDate: string, org: string) {
   const error = refusal(workDate, await dateContext(org));
   if (error) throw error;
