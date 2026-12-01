@@ -1368,17 +1368,28 @@ class SupportDeskHelpCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // The Actions tab's Support Desk picture, drawn the same way
+                // (1 Dec 2026, owner: "use the same logo as in the quick actions").
                 Container(
                   width: 40,
                   height: 40,
-                  decoration: const BoxDecoration(
-                    color: TourInk.panel,
-                    shape: BoxShape.circle,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x14000000),
+                        blurRadius: 1.5,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
                   ),
-                  child: const Icon(
-                    Icons.support_agent_rounded,
-                    color: TourInk.blue,
-                    size: 22,
+                  child: Image.asset(
+                    'assets/icons/support_headset.png',
+                    width: 24,
+                    height: 24,
+                    fit: BoxFit.cover,
                   ),
                 ),
                 const SizedBox(width: 12),
