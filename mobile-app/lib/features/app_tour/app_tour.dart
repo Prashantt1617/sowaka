@@ -227,6 +227,16 @@ const appTourStops = <AppTourStop>[
     title: 'Your digital ID card',
     body: 'Tap your photo for your details, org chart, settings and help.',
   ),
+  // The Support Desk, under Help as on Actions (1 Dec 2026, owner); before the App Tour line,
+  // which closes the tour (2 Dec 2026, owner).
+  AppTourStop(
+    chapter: 'SUPPORT DESK',
+    target: AppTourTarget.supportCard,
+    profile: true,
+    radius: 26,
+    title: 'When you need help',
+    body: 'Any support or feedback to improve your employee experience.',
+  ),
   AppTourStop(
     chapter: 'PROFILE · HELP',
     target: AppTourTarget.helpCard,
@@ -236,15 +246,6 @@ const appTourStops = <AppTourStop>[
     // One plain line (1 Dec 2026, owner).
     title: 'Replay this tour any time from here',
     body: '',
-  ),
-  // The Support Desk, under Help as on Actions (1 Dec 2026, owner).
-  AppTourStop(
-    chapter: 'SUPPORT DESK',
-    target: AppTourTarget.supportCard,
-    profile: true,
-    radius: 26,
-    title: 'When you need help',
-    body: 'Any support or feedback to improve your employee experience.',
   ),
 ];
 

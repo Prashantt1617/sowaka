@@ -98,8 +98,8 @@ void main() {
       'Swipe to punch in',
       'Your HR speed dial',
       'Your digital ID card',
-      'Replay this tour any time from here',
       'When you need help',
+      'Replay this tour any time from here',
     ]));
     // Finish (1 Dec 2026): no finish card; the tour closes and the app is back
     // where it was started, the profile's Help.
