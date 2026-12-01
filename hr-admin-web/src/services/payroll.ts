@@ -307,6 +307,8 @@ export type EmployeeStatutory = {
   epf?: boolean;
   esi?: boolean;
   lwf?: boolean;
+  /** false: no Professional Tax for this person. */
+  pt?: boolean;
   pfActualWage?: boolean;
   /** false: the employer's 12% all goes to PF, nothing to the pension scheme. */
   contributeEps?: boolean;

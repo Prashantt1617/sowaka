@@ -57,6 +57,7 @@ export interface EmployeeStatutory {
   epf?: boolean; // default true
   esi?: boolean; // default true
   lwf?: boolean; // default true
+  pt?: boolean; // Professional Tax; default true
   /** 12% of actual PF wage for this person; used only when the org allows employee-level PF override. */
   pfActualWage?: boolean;
   /** Employer PF goes to the pension scheme (8.33%) and PF; false sends all of it to PF. Default true. */
