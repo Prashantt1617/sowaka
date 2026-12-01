@@ -63,7 +63,7 @@ export const NEXT_RULE = `- Last line, exactly: NEXT: <q> | <q> | <q> (2–3 lik
 
 /** Lines a model adds that say nothing; removed from the start or end of an answer. */
 const STOCK_OPENERS = /^(?:based on (?:the )?(?:data|records|information)(?: (?:available|provided|i have))?,?\s*|according to (?:the )?(?:data|records),?\s*|sure[,!]\s*|certainly[,!]\s*|great question[,!]\s*)/i;
-const CAVEATS = /\s*(?:(?:these |the )?(?:figures|numbers|amounts|totals)[^.]{0,40}(?:can|may|might) (?:still )?change[^.]*\.|(?:this|these) (?:is|are) subject to change[^.]*\.|please note[^.]*\.)\s*$/i;
+const CAVEATS = /\s*(?:(?:these |the )?(?:figures|numbers|amounts|totals)[^.]{0,40}(?:can|may|might) (?:still )?change[^.]*\.|(?:this|these) (?:is|are) subject to change[^.]*\.|please note[^.]*\.|(?:some |a few )?punches (?:may|might|can) still[^.]*\.|this covers working days only[^.]*\.)\s*$/i;
 const STOCK_CLOSERS = /\n*(?:(?:please )?(?:let me know|feel free to (?:ask|reach out))[^\n]*|i hope (?:this|that) helps[^\n]*|is there anything else[^\n]*|happy to help[^\n]*)\s*$/i;
 
 export interface Finished { text: string; followUps: string[] }
