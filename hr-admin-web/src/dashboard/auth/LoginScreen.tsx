@@ -96,7 +96,7 @@ export function LoginScreen() {
         {brand.logo ? (
           // Their own logo carries the name; only "HR Admin" is added.
           <div style={{ marginBottom: 22 }}>
-            <img src={brand.logo} alt={brand.name ?? ''} style={{ display: 'block', height: 104, maxWidth: '100%', borderRadius: 12, objectFit: 'contain' }} />
+            <img src={brand.logo} alt={brand.name ?? ''} style={{ display: 'block', height: brand.logoHeight ?? 104, maxWidth: '100%', borderRadius: 12, objectFit: 'contain' }} />
             <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--ink-3)', marginTop: 8 }}>HR Admin</div>
           </div>
         ) : brand.wordmark ? (
