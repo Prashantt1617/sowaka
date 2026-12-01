@@ -104,11 +104,20 @@ defineTools(
     name: 'shift_templates',
     area: 'attendance',
     label: () => 'Shift templates and who is on them',
-    description: 'The shift templates in this company (for ONE named person\'s shift use person_policy_summary): name, timings, punch format, how many people are on each, which is the Default, and (if asked) everyone not explicitly assigned to a template.',
-    input_schema: { type: 'object', properties: { includeUnassigned: { type: 'boolean' } } },
+    description: 'The shift templates in this company, as a list (for ONE named person\'s shift, working hours or timings use person_policy_summary, or give person here to get only theirs): name, timings, punch format, how many people are on each, which is the Default, and (if asked) everyone not explicitly assigned to a template.',
+    input_schema: { type: 'object', properties: { includeUnassigned: { type: 'boolean' }, person: { type: 'string', description: 'Only this person\'s template (name or employee ID): no list of the others' } } },
     api: { method: 'GET', path: '/admin/shifts' },
     async run(ctx, i) {
       const all = await liveTemplates(ctx);
+      // One person asked about (1 Dec 2026: "working hours for Diksha" drew every template as a table): only theirs.
+      if (str(i.person)) {
+        const { findPerson } = await import('./people');
+        const who = await findPerson(ctx, i.person);
+        const orgPolicy0 = await getOrgShiftPolicy(ctx.org);
+        const t = all.find((x) => x.active && (x.assignedUserIds ?? []).includes(who.userId)) ?? all.find((x) => x.isDefault);
+        const v = shiftPolicyViewOf(t ? mergeTemplatePolicy(orgPolicy0, t) : orgPolicy0 as never);
+        return { data: { person: who.name, template: t?.name ?? 'the company policy', onDefault: !t || !(t.assignedUserIds ?? []).includes(who.userId), start: v.startTime, end: v.endTime, weeklyOff: weeklyOffWords(v.weeklyOff), punchFormat: v.correction.punchFormat }, links: [{ label: `Open ${who.name}'s profile`, userId: who.userId }] };
+      }
       const orgPolicy = await getOrgShiftPolicy(ctx.org);
       const assigned = new Set(all.filter((t) => t.active).flatMap((t) => t.assignedUserIds ?? []));
       const templates = all.map((t) => {
@@ -133,7 +142,7 @@ defineTools(
     name: 'person_policy_summary',
     area: 'attendance',
     label: (i) => `${i.name ?? 'Their'} policy${i.date ? ` on ${i.date}` : ''}${i.since ? ` and changes since ${i.since}` : ''}`,
-    description: "ONE person's shift and attendance policy — use this, not shift_templates, for one named person (which shift template they are on). The policy their app reads on a date (default today): shift, timings, grace, half-day rules, weekly offs, punch format, missed-punch marks, leave types; in 3–4 plain lines. With `since`, also what changed for them since that date (template moves from the assignment history, and whether their template was edited). Needs their userId.",
+    description: "ONE person's working hours, shift timings, shift template, weekly offs and attendance rules (\"what are Diksha's working hours\", \"what shift is X on\"). ONE person's shift and attendance policy — use this, not shift_templates, for one named person (which shift template they are on). The policy their app reads on a date (default today): shift, timings, grace, half-day rules, weekly offs, punch format, missed-punch marks, leave types; in 3–4 plain lines. With `since`, also what changed for them since that date (template moves from the assignment history, and whether their template was edited). Needs their userId.",
     input_schema: { type: 'object', properties: { userId: { type: 'string' }, name: { type: 'string', description: 'Their name, for the label' }, date: { type: 'string', description: 'YYYY-MM-DD, default today' }, since: { type: 'string', description: 'YYYY-MM-DD: list what changed since then' } }, required: ['userId'] },
     api: { method: 'GET', path: '/admin/shifts' },
     async run(ctx, i) {
