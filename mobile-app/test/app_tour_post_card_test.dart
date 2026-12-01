@@ -146,7 +146,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
-  testWidgets('in the feed: the company\'s author row, the card, and likes as on any post', (tester) async {
+  testWidgets('in the feed: the company\'s author row and the card, with no likes or comments', (tester) async {
     tester.view.physicalSize = const Size(1179, 2556);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -196,14 +196,9 @@ void main() {
     expect(find.byType(FilledButton), findsNothing);
     // The text older builds show stays off this card.
     expect(find.textContaining('Update the Sowaka app'), findsNothing);
-    final heart = find.byKey(const ValueKey('post-like-heart'));
-    await tester.ensureVisible(heart);
-    await tester.pump();
-    await tester.tap(heart);
-    for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(milliseconds: 250));
-    }
-    expect(reactions, hasLength(1));
+    // Only the card (1 Dec 2026, owner): no like or comment row on it.
+    expect(find.byKey(const ValueKey('post-like-heart')), findsNothing);
+    expect(reactions, isEmpty);
 
     await tester.pumpWidget(const SizedBox.shrink());
     bloc.dispose();

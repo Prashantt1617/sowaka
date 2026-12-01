@@ -63,34 +63,6 @@ class _JoinerHomeScreenState extends State<JoinerHomeScreen> {
   );
 }
 
-/// The Sowaka tour as the feed post draws it: only the animated card ("Your
-/// workday, on Sowaka. Take the tour"); a tap anywhere on it opens the tour.
-class _TourCard extends StatelessWidget {
-  const _TourCard({required this.onTap});
-
-  final VoidCallback onTap;
-
-  static const asset = 'assets/images/app_tour_card.webp';
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: 'Take the Sowaka tour',
-    child: GestureDetector(
-      key: const ValueKey('tour-card'),
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: const AspectRatio(
-          aspectRatio: 16 / 9,
-          child: Image(image: AssetImage(asset), fit: BoxFit.cover),
-        ),
-      ),
-    ),
-  );
-}
-
 class JoinerHomeBody extends StatelessWidget {
   const JoinerHomeBody({super.key, required this.c, required this.d});
 
@@ -100,9 +72,6 @@ class JoinerHomeBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lens = JoinerLens(d, c.lens);
-    // The Sowaka tour card (the feed post's animated card) stays on the home
-    // for as long as there is an Onboarding tab (1 Dec 2026, owner).
-    final tourCard = lens.showsTour;
     final openScreen = c.shell.openAppScreen;
     return JPage(
       onRefresh: c.load,
@@ -136,13 +105,6 @@ class JoinerHomeBody extends StatelessWidget {
                 await FirstPunchTour.start(context, c.shell);
                 await c.load();
               },
-            ),
-          ),
-        if (tourCard)
-          OnbRise(
-            delay: 60,
-            child: _TourCard(
-              onTap: () => unawaited(startJoinerTour(context, c)),
             ),
           ),
         OnbRise(

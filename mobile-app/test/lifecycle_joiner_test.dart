@@ -373,8 +373,8 @@ void main() {
       expect(find.byKey(const ValueKey('stage-title')), findsOneWidget);
       expect(find.byKey(const ValueKey('first-punch-card')), findsOneWidget);
       expect(find.text('Learn to punch in'), findsOneWidget);
-      // The tour card stays for as long as there is an Onboarding tab (1 Dec 2026).
-      expect(find.byKey(const ValueKey('tour-card')), findsOneWidget);
+      // No tour card on the home (1 Dec 2026, owner); the Sowaka tour tile stays.
+      expect(find.byKey(const ValueKey('tour-card')), findsNothing);
       expect(find.byKey(const ValueKey('performance-card')), findsNothing);
       expect(find.byKey(const ValueKey('tile-meetings')), findsOneWidget);
       expect(find.text('0 of 2 met'), findsOneWidget);
@@ -391,8 +391,8 @@ void main() {
     testWidgets('Day 1 after it: the Sowaka tour on its card and tile', (tester) async {
       await _open(tester, _home('d1', punched: true));
       expect(find.byKey(const ValueKey('first-punch-card')), findsNothing);
-      // The spotlight tour over the app, not a lesson: the feed post's card and the tile.
-      expect(find.byKey(const ValueKey('tour-card')), findsOneWidget);
+      // The spotlight tour over the app, from its tile (no card on the home).
+      expect(find.byKey(const ValueKey('tour-card')), findsNothing);
       expect(find.text('Let’s show you around'), findsOneWidget);
       expect(find.text('About a minute'), findsOneWidget);
     });

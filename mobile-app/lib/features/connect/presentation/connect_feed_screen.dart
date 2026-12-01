@@ -886,8 +886,10 @@ class _ConnectPostCardState extends State<_ConnectPostCard> {
               ),
             ),
             // A contest is played, not discussed: entries and votes are the
-            // whole interaction, so it carries no like or comment row.
-            if (!_isContestPost(post.type))
+            // whole interaction, so it carries no like or comment row. The
+            // Sowaka tour card is only the card, a tap to the tour (1 Dec
+            // 2026, owner): no like or comment row either.
+            if (!_isContestPost(post.type) && post.type != ConnectPostType.appTour)
               _PostFooter(
                 post: post,
                 busy: widget.busy,
