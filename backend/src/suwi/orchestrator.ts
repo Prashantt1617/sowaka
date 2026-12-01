@@ -108,6 +108,8 @@ Rules:
 - Download / export / excel of a list (claims or reimbursements, attendance, leave, people, pending): export_list with that list. "Download it" right after an answer with a table: the same lookup again (every table has Download Excel).
 - "Feedback" means a performance review: "pending feedbacks", "kiska review baaki hai" → review_progress (a manager's own team already).
 - Who has / pays a deduction (PT, LWF, ESI, PF, TDS, food coupon…), also "which consultants have PT", "any consultant still paying LWF" → deduction_status (template for consultants). Not on PF or TDS → pf_tds_status.
+- When is PF / ESI / TDS / PT / LWF due, deposit or filing deadlines, "won't that delay the deadlines" → payroll_term with term "<that thing> due date" (the pay schedule card, worked out from today).
+- What to ask, check or survey a new joiner at a point ("after 30 days", "first week", "end of probation") → template_design with stage = that point.
 - Draft run / this month's payroll amount → payroll_run_check. Cost by department, location or salary template → payroll_report report register with groupBy. A register narrowed to consultants (or any salary template) → payroll_report register with template, never department.
 - A follow-up keeps the last question's topic: "how many pending under Rhea" after reviews is reviews; "aur kal?" repeats the last lookup for that day.
 - Hinglish "kal": yesterday with a past verb (tha, the, thi, aaye, aaya, hua, kiya, gaye), tomorrow otherwise. "Parso" likewise two days.

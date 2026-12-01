@@ -39,6 +39,8 @@ export interface SuwiContext {
   levels: Record<SuwiArea, SuwiLevel>;
   /** Today in the company's calendar, YYYY-MM-DD. */
   today: string;
+  /** The question as asked (agent.ts), for tools that must read past the router's short arguments. */
+  question?: string;
   /** The spreadsheet HR attached to this question, or in the last half hour, read into rows. */
   sheet?: ParsedSheet;
 }
