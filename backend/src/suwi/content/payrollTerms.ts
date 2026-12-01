@@ -150,8 +150,8 @@ export const CARDS: ExplainCard[] = [
     inSowaka: 'Each person\'s payslips are on their profile › Salary details and on Payroll › Payroll Runs; employees download them in the app under Actions › Payroll › Downloads.',
   },
   {
-    key: 'pay_schedule', title: 'Pay period and pay day', topic: 'pay', view: 'payschedule',
-    aliases: ['pay period', 'payroll cycle', 'cut off', 'cutoff', 'pay day', 'salary date', 'payroll period', '26 to 25'],
+    key: 'pay_schedule', title: 'Pay period, pay day and payroll deadlines', topic: 'pay', setting: true, view: 'payschedule', liveFrom: 'payroll_term',
+    aliases: ['pay period', 'payroll cycle', 'cut off', 'cutoff', 'pay day', 'salary date', 'payroll period', '26 to 25', 'deadline', 'deadlines', 'payroll deadline', 'due date', 'due dates', 'when to submit payroll', 'statutory due dates', 'when is pf due', 'when is tds due'],
     explain: 'The pay period is the stretch of days one month\'s salary covers; it can be the calendar month or a cycle that ends mid-month so attendance closes before pay day. Attendance and loss of pay are counted over the period, and the pay day is when salaries are paid.',
     inSowaka: `${SETTINGS} Setup › Payroll › Pay schedule.`,
   },
@@ -236,6 +236,13 @@ export const CARDS: ExplainCard[] = [
     inSowaka: 'Payroll › Payroll Reports (PF, ESI, PT reports and the Payroll Liability Summary). Payroll › Payroll Dashboard shows what is owed for the last finished month.',
   },
 
+  // —— All of them at once (1 Dec 2026: "what forms of taxes are there in our payroll?" found no card) ——
+  {
+    key: 'taxes_overview', title: 'Taxes and statutory deductions in payroll', topic: 'tax', setting: true, view: 'statutorycomponents', liveFrom: 'payroll_term',
+    aliases: ['taxes', 'forms of tax', 'forms of taxes', 'types of tax', 'types of taxes', 'kinds of tax', 'what taxes', 'which taxes', 'taxes in payroll', 'taxes on salary', 'statutory deductions', 'statutory components', 'government deductions', 'what is deducted from salary', 'deductions in payroll', 'tax and deductions'],
+    explain: 'Two are taxes: income tax (TDS), which the employer withholds every month (cess and, on high incomes, surcharge are part of it), and Professional Tax, a small state tax on salaried people in the states that levy it. The rest are statutory contributions rather than taxes: Provident Fund (12% from the employee, 12% from the employer), ESI (for wages up to the ESI ceiling), Labour Welfare Fund (a small state levy, monthly or twice a year by state) and statutory bonus (paid to eligible employees, not deducted). Which of these apply depends on the company\'s setup and each person\'s state and wage.',
+    inSowaka: `${STAT}: Income Tax (TDS), Provident Fund, ESI, Professional Tax, Labour Welfare Fund and Statutory Bonus, each on its own tab; payroll_term's answer for your company says which are on.`,
+  },
   // —— Income tax ——
   {
     key: 'tds', title: 'Income tax on salary (TDS)', topic: 'tax', setting: true, view: 'statutorycomponents', liveFrom: 'payroll_term',
