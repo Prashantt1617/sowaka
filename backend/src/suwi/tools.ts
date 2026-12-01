@@ -188,6 +188,9 @@ const TEAM_TOOLS = new Set([
   // One person's balance, calendar and punches, and the team's balances: found through the roster, which is cut
   // to the manager's team (and checked again with inTeam before reading).
   'leave_balance', 'leave_balances_list', 'person_attendance', 'punch_attempts', 'ool_checkins',
+  // Review progress (1 Dec 2026: a manager's "which feedbacks are pending" had no tool): it reads the asker's roster,
+  // which for a manager is their own subtree, so it shows only their team's managers and reviews.
+  'review_progress',
 ]);
 /**
  * A userId from what the model passed as one: a userId of this company is kept as it is (leavers too, whose

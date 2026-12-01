@@ -4,13 +4,14 @@
 // Suwi reads scores and the words managers wrote; it never grades anyone
 // itself. The one action here reminds managers, through the same notification
 // the app's own Friday reminder uses.
+import { subtreeOf } from '../../services/manager-scope';
 import { feedbackRecords, users } from '../../config/db';
 import { User } from '../../models/user.model';
 import { cycleInfoFor, cycleWindow, previousPeriod } from '../../services/cycle';
 import { cycleName, feedbackProgress } from '../../services/feedback-notifications.service';
 import { assignedParametersFor } from '../../services/kpi.service';
 import { notifyUsers } from '../../services/notification.service';
-import { defineTools, listTable, num, str, SuwiContext, viewLink } from '../tools';
+import { defineTools, listTable, num, str, SuwiContext, viewLink, teamScoped } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 
 const ACTIVE = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] } } as const;
@@ -96,7 +97,12 @@ defineTools(
     api: { method: 'GET', path: '/admin/feedback' },
     async run(ctx, i) {
       const cycle = await cycleOf(ctx, i.period);
-      const all = await roster(ctx);
+      let all = await roster(ctx);
+      // A manager (team scope) sees their own subtree only: themselves and the managers under them.
+      if (teamScoped(ctx.user)) {
+        const mine = await subtreeOf(ctx.org, ctx.userId);
+        all = all.filter((p) => mine.has(p.userId));
+      }
       let rows = await managersProgress(ctx, cycle.period, all);
       const mgr = norm(i.manager);
       if (mgr) {

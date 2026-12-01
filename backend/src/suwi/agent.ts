@@ -18,7 +18,7 @@ import './registry';
 import { describeSheet, lastSheet, parseSheet, rememberSheet } from './sheet';
 import { reviewChat } from './reviewChat';
 import { ObjectId } from 'mongodb';
-import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, replyIn, streamable, voiceOn, VOICE_RULES, withoutTypedTables } from './voice';
+import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, replyIn, streamable, voiceOn, VOICE_RULES, withoutTypedTables, dayHint } from './voice';
 import { describeMemory, peopleIn, recall, remember } from './memory';
 import { lessonInstant } from './lessons';
 
@@ -92,7 +92,7 @@ function istToday(): string {
  */
 function switchedOff(ctx: SuwiContext): string {
   const off: string[] = [];
-  if (ctx.payroll && !payActionsOn(ctx.org)) off.push('anything that changes pay (a salary or CTC revision, salary template, bank/PAN/UAN details, salary holds, payroll inputs)');
+  if (ctx.payroll && !payActionsOn(ctx.org)) off.push('anything that changes one person\'s pay (a salary or CTC revision, salary template, bank/PAN/UAN details, salary holds, HR loss-of-pay days); payroll runs themselves are NOT off: create, calculate and submit a run with prepare_payroll_run / prepare_run_step, as a card HR confirms');
   if (!notifyActionsOn(ctx.org)) off.push('sending notifications, emails or announcements');
   if (!off.length) return '';
   return `\n- Switched off for Suwi at this company, so you cannot prepare them: ${off.join('; ')}. When asked to do one, don't search for a way: say in one line that Suwi can't make that change here yet, then give the exact place to do it (dashboard_help) with its link, and offer what you can do (e.g. show the current numbers).`;
@@ -381,7 +381,8 @@ async function answer(
     ? `${question}\n\n[Attached spreadsheet "${attachment.name}", as CSV, one block per sheet]\n${tableShown}`
     : attachment?.image ? `${question}\n\n[Attached image "${attachment.name}"]` : question;
   const memNote = describeMemory(mem);
-  const askedIn = voice ? `${asked}\n\n[${replyIn(question)}]` : asked;
+  const day = dayHint(question, ctx.today);
+  const askedIn = `${asked}${day ? `\n\n[${day}]` : ''}${voice ? `\n\n[${replyIn(question)}]` : ''}`;
   const messages: LlmMessage[] = [...history, { role: 'user', content: memNote ? `${askedIn}\n\n[${memNote}]` : askedIn, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
 
   const checked: string[] = [];
