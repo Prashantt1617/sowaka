@@ -226,6 +226,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
     registerPersonProfileOpener(_openTeamMember);
     // "Ask HR", "contact support": anywhere, a ticket at the Support Desk.
     registerSupportTicketOpener(_raiseSupportTicket);
+    registerSupportDeskOpener(_openSupportDeskHome);
     // The inbox wears the shell's header, this avatar included.
     registerInboxProfileAction(_inboxProfileAction);
     // A profile's Post tab shares this feed's directory, composer and list.
@@ -254,6 +255,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
       if (_profileOpen) _closeProfile();
     },
     isManager: () => _bloc.state.canManage,
+    currentTab: () => _bloc.state.tab,
+    profileOnHelp: () => _profileOpen,
     firstName: () => _session.user.name.trim().split(RegExp(r'\s+')).first,
   );
 
@@ -262,6 +265,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
     if (identical(_profileFeed, _connectComposerController)) _profileFeed = null;
     unregisterPersonProfileOpener(_openTeamMember);
     unregisterSupportTicketOpener(_raiseSupportTicket);
+    unregisterSupportDeskOpener(_openSupportDeskHome);
     unregisterInboxProfileAction(_inboxProfileAction);
     unregisterOnboardingShell(_onboardingShell);
     AppTour.unregister(_tourHost);
@@ -831,6 +835,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
 
   /// "Ask HR" anywhere in the app: the Support Desk, straight on a new ticket.
   void _raiseSupportTicket({String? about}) => _openSupportTicket('', raise: true, about: about);
+
+  /// Profile › Help's Support Desk card: the desk itself, as from Actions.
+  void _openSupportDeskHome() => _openSupportTicket('');
 
   void _openSupportTicket(String ticketId, {bool raise = false, String? about}) {
     final dashboard = _bloc.state.dashboard;

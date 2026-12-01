@@ -1458,18 +1458,25 @@ class _ProfileScreenState extends State<_ProfileScreen> {
     final helpOnly = !worksHere && helpHere;
     final posts = _posts;
     final showsOnboarding = LifecycleMeStore.instance.value.showsOnboarding;
-    final tabs = profileTabsOpeningOn([
-      for (final tab in ownProfileTabs(
-        hasManager: dashboard.hasManager,
-        showsHelp: helpHere,
-        showsResignation: _offboarding.showsResignationTab,
-        showsOnboarding: showsOnboarding,
-      ))
-        if (tab != ProfileTab.posts || posts != null) tab,
-    // Onboarding leads while it runs: the usual opening (Work detail) gives
-    // way to it; a profile opened on purpose elsewhere (Post, Org chart)
-    // still opens there.
-    ], showsOnboarding && _profileOnboardingTab && widget.openOn == ProfileTab.workDetail ? ProfileTab.onboarding : widget.openOn);
+    final tabs = profileTabsOpeningOn(
+      [
+        for (final tab in ownProfileTabs(
+          hasManager: dashboard.hasManager,
+          showsHelp: helpHere,
+          showsResignation: _offboarding.showsResignationTab,
+          showsOnboarding: showsOnboarding,
+        ))
+          if (tab != ProfileTab.posts || posts != null) tab,
+        // Onboarding leads while it runs: the usual opening (Work detail) gives
+        // way to it; a profile opened on purpose elsewhere (Post, Org chart)
+        // still opens there.
+      ],
+      showsOnboarding &&
+              _profileOnboardingTab &&
+              widget.openOn == ProfileTab.workDetail
+          ? ProfileTab.onboarding
+          : widget.openOn,
+    );
     final selected = _shownTab(tabs, _tab);
     final today = DateTime.now();
     final todayRecord = dashboard.attendance
@@ -1609,7 +1616,12 @@ class _ProfileScreenState extends State<_ProfileScreen> {
       ProfileTab.posts => [if (posts != null) posts.tab(session)],
       ProfileTab.counselor => [HelpProfileSection(session: session)],
       // The Sowaka tour from its first stop (it closes the profile).
-      ProfileTab.help => [const AppTourHelpCard()],
+      // The app tour and the Support Desk (the same desk as on Actions).
+      ProfileTab.help => [
+        const AppTourHelpCard(),
+        const SizedBox(height: 12),
+        const SupportDeskHelpCard(),
+      ],
       // One's own documents are not loaded with the workspace.
       ProfileTab.documentation => const <Widget>[],
       ProfileTab.settings => [
@@ -5098,12 +5110,23 @@ class _NoKpisCard extends StatelessWidget {
     child: const Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('No KPIs assigned', style: TextStyle(color: Color(0xFF222222), fontSize: 16, fontWeight: FontWeight.w700)),
+        Text(
+          'No KPIs assigned',
+          style: TextStyle(
+            color: Color(0xFF222222),
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
         SizedBox(height: 6),
         Text(
           'Your manager or HR sets the KPIs you are reviewed on each month. '
           'They show here once they are set.',
-          style: TextStyle(color: Color(0xFF717171), fontSize: 14, height: 20 / 14),
+          style: TextStyle(
+            color: Color(0xFF717171),
+            fontSize: 14,
+            height: 20 / 14,
+          ),
         ),
       ],
     ),

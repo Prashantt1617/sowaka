@@ -16,6 +16,7 @@ enum AppTourTarget {
   actionTiles,
   avatar,
   helpCard,
+  supportCard,
 }
 
 /// Marks [child] as the place the tour spotlights for [target]. The same
