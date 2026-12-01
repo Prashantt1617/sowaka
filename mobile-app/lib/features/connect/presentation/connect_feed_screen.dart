@@ -830,6 +830,11 @@ class _ConnectPostCardState extends State<_ConnectPostCard> {
         mentions: _mentions,
       );
     }
+    // The Sowaka tour post is only the card (1 Dec 2026, owner): no account
+    // row, no likes or comments, no frame around it; a tap opens the tour.
+    if (post.type == ConnectPostType.appTour) {
+      return AppTourPostCard(post: post, bare: true);
+    }
     if (_isVideoPost(post)) return _buildVideoCard(post);
     final badges = _postBadges(post);
     return DecoratedBox(
