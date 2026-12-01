@@ -30,6 +30,7 @@ async function monthTotals(viewer: string, period: string, today: string, keep: 
   const per = countReport(r.days, 0, today);
   const all = zero();
   const byDept = new Map<string, Totals>();
+  const lateWd: Record<string, number> = {};
   for (const [uid, c] of per) {
     const dept = String(r.people[uid]?.department ?? '').trim() || 'No department';
     if (!keep(dept)) continue;
@@ -47,8 +48,9 @@ async function monthTotals(viewer: string, period: string, today: string, keep: 
       x.missed += c.missed;
     }
     byDept.set(dept, t);
+    for (const [w, n] of Object.entries(c.lateByWeekday ?? {})) lateWd[w] = (lateWd[w] ?? 0) + Number(n);
   }
-  return { all, byDept, to };
+  return { all, byDept, to, lateWd };
 }
 
 defineTools({
@@ -86,8 +88,9 @@ defineTools({
           leaveDays: `${now.all.leave} (${now.all.leave - then.all.leave >= 0 ? '+' : ''}${now.all.leave - then.all.leave} on ${monthLabel(before)})`,
           missedPunches: `${now.all.missed} (${now.all.missed - then.all.missed >= 0 ? '+' : ''}${now.all.missed - then.all.missed})`,
         },
+        mostLateOn: Object.entries(now.lateWd).sort((x, y) => y[1] - x[1]).slice(0, 2).map(([d, n]) => `${d} (${n})`),
         lowestAttendance: depts.filter((d) => d.people >= 3).sort((x, y) => x.attendance - y.attendance).slice(0, 3).map((d) => `${d.name} ${d.attendance}%`),
-        answerScope: 'Write it ready to send: a title line, one headline sentence (attendance rate and its change), then 4 short bullets (absences, late arrivals, leave days, missed punches, each with its change), then one line naming the departments with the lowest attendance. The department table is under the answer. No caveats.',
+        answerScope: 'Write it ready to send, in this shape (the owner\'s model answer, 1 Dec 2026), with this month\'s own numbers: "### Attendance summary · November 2026" / "Attendance was 83.5% across 236 people, down 10 points from October (93.5%), mainly because leave rose." / bullets: "Leave: 391 days, up from 112." "Absences: 376.5 days, 8.1% of working days (4.3% in October)." "Late arrivals: 648, 16.7% of days at work (11.8%); most on Thursdays and Mondays." "Missed punches: 28 (4); early exits 219 (60)." / then one short paragraph "By department:" naming the largest team\'s figure, the lowest departments, and that very small teams with low figures are worth checking for missed punch-ins before reading them as absence. Say what drove the change only from these numbers. The department table is under the answer. No caveats.',
       },
       tables: depts.length ? [listTable(`Attendance by department · ${monthLabel(month)}`, depts, [
         ['Department', (d) => d.name], ['People', (d) => d.people], ['Attendance', (d) => `${d.attendance}%`], ['Absent days', (d) => d.absentDays], ['Late arrivals', (d) => d.lateArrivals], ['Leave days', (d) => d.leaveDays],
