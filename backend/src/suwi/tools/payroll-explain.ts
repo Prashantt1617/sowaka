@@ -12,6 +12,9 @@ import { notFbpBillFilter } from '../../services/reimbursementBills.service';
 import { defineTools, listTable, rupees, str, SuwiContext, viewLink } from '../tools';
 import { allRuns, bestByPeriod, daysInMonth, delta, lastDayOf, monthLabel, pct, showLines, slipLines, slipsOfRun, STATUS_LABEL, StoredRun, StoredSlip, taxSource } from './payroll-common';
 import { payslips } from '../../config/db';
+import { declarationsFor, tdsConfigsFor, ytdFor } from '../../services/tds.service';
+import { statutorySettingsFor } from '../../services/statutorySettings.service';
+import { fyOf, taxOnIncome } from '../../shared/payroll/tds';
 import { arrearsItemText, employedDaysOf, lossOfPayDaysOf, lossOfPayPaiseOf, notEmployedDaysOf, notEmployedPaiseOf, notEmployedWords, salarySplitText } from '../../services/payslipDays';
 
 const ACTIVE = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] } } as const;
@@ -154,6 +157,52 @@ function netPayChange(cur: StoredSlip, prev: StoredSlip, salaryCause: string) {
   };
 }
 
+/**
+ * A rough check of a typed income tax (1 Dec 2026: "explain Vikrant's TDS, why this much?" got "typed by HR, the
+ * reason isn't available"). With the TDS engine off, HR types the tax; this works out what the year's tax would be at
+ * this month's taxable pay under the person's regime (Sowaka's own slabs, cess and rebate), what Sowaka has already
+ * deducted this financial year, and what that leaves per month to March, so the typed figure can be read against it.
+ * Months of the year paid outside Sowaka, declarations and other income are not known here: a check, not the tax.
+ */
+async function typedTaxCheck(ctx: SuwiContext, userId: string, slip: StoredSlip) {
+  try {
+    const i = (slip as { inputs?: { tds?: unknown; incomeTaxEnteredByHr?: boolean } }).inputs;
+    if (i?.tds) return undefined;
+    const { fy, monthsAfter } = fyOf(slip.period);
+    const settings = await statutorySettingsFor(ctx.org);
+    const decl = (await declarationsFor(ctx.org, fy, [userId])).get(userId);
+    const regime = decl?.regime ?? settings.tds?.defaultRegime ?? 'new';
+    const config = (await tdsConfigsFor(fy)).get(regime);
+    if (!config) return undefined;
+    const ytd = (await ytdFor(ctx.org, slip.period, [userId])).get(userId) ?? { taxablePaise: 0, tdsPaise: 0 };
+    const monthTaxable = (slip as { taxablePaise?: number }).taxablePaise ?? slip.grossPaise;
+    const yearAtThisRate = monthTaxable * 12;
+    const taxable = Math.max(0, Math.round((yearAtThisRate - config.standardDeductionPaise) / 1000) * 1000);
+    const t = taxOnIncome(taxable, config);
+    const monthsLeft = monthsAfter + 1;
+    const leftToDeduct = Math.max(0, t.annualTaxPaise - ytd.tdsPaise);
+    const typed = slipLines(slip).incomeTaxPaise;
+    return {
+      what: 'A rough check of the typed tax, not the tax itself: Sowaka does not know months paid in another payroll system, declarations or other income.',
+      regime,
+      monthlyTaxablePay: rupees(monthTaxable),
+      yearlyTaxableAtThisRate: rupees(yearAtThisRate),
+      standardDeduction: rupees(config.standardDeductionPaise),
+      yearlyTaxOnIt: rupees(t.annualTaxPaise),
+      ofWhichCess: rupees(t.cessPaise),
+      ...(t.surchargePaise > 0 ? { ofWhichSurcharge: rupees(t.surchargePaise) } : {}),
+      evenMonthlyShare: rupees(Math.round(t.annualTaxPaise / 12)),
+      deductedInSowakaThisYearBeforeThisMonth: rupees(ytd.tdsPaise),
+      leftPerMonthToMarch: rupees(Math.round(leftToDeduct / monthsLeft)),
+      monthsLeftIncludingThis: monthsLeft,
+      typedThisMonth: rupees(typed),
+      read: 'Say the typed figure, then this check in one or two lines (yearly tax at this pay and its monthly share), and that HR set the actual figure (earlier months, declarations or another system can explain a difference).',
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 defineTools(
   {
     name: 'payslip_explain',
@@ -267,6 +316,7 @@ defineTools(
           found: true, name: person.name, userId,
           ...(movedFrom ? { monthNote: `No payslip for ${monthLabel(movedFrom)} yet; this is their latest, ${monthLabel(cur.period)}. Answer for ${monthLabel(cur.period)}.` } : {}),
           thisMonth: { ...nowOut, attendance: attNow },
+          ...(await (async () => { const c = slipLines(cur).incomeTaxPaise > 0 ? await typedTaxCheck(ctx, userId, cur) : undefined; return c ? { incomeTaxCheck: c } : {}; })()),
           previousMonth: before ? { ...beforeOut, attendance: attBefore } : null,
           netPayChange: prev ? netPayChange(cur, prev, salaryCause) : null,
           differences: before ? {
