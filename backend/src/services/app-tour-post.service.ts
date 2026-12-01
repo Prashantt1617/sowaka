@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import fs from 'fs';
+import path from 'path';
 import { connectPosts } from '../config/db';
 import type { ConnectPost } from '../models/connect.model';
 import type { User } from '../models/user.model';
@@ -69,7 +71,22 @@ export async function currentAppTourPost(admin: Admin) {
   };
 }
 
-export async function publishAppTourPost(admin: Admin, input: AppTourInput, image?: ConnectMediaFile) {
+/**
+ * The tour card picture every post gets when HR uploads none (1 Dec 2026, owner: "I should be able to post it on any
+ * org anytime"): the animated "Your workday, on Sowaka. Take the tour" card, 768 × 432, 180 frames, ~630 KB.
+ */
+const DEFAULT_CARD = path.resolve(__dirname, '../../game-pages/app-tour-card.webp');
+function defaultCard(): ConnectMediaFile | undefined {
+  try {
+    const bytes = fs.readFileSync(DEFAULT_CARD);
+    return { originalName: 'sowaka-tour.webp', contentType: 'image/webp', size: bytes.length, bytes };
+  } catch {
+    return undefined;
+  }
+}
+
+export async function publishAppTourPost(admin: Admin, input: AppTourInput, uploaded?: ConnectMediaFile) {
+  const image = uploaded ?? defaultCard();
   const org = orgForUser(admin);
   const replace = input.replace === true || input.replace === 'true';
   const live = await connectPosts()

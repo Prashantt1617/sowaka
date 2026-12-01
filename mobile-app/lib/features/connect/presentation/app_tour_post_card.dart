@@ -72,53 +72,19 @@ class AppTourPostCard extends StatelessWidget {
     );
   }
 
+  /// Only the card (1 Dec 2026, owner: "no Get tour button, no text, just
+  /// the card"): the picture is itself the invitation ("Take the tour"), and a
+  /// tap anywhere on it opens the tour.
   Widget _body(BuildContext context, String? url, VoidCallback start) {
     return Padding(
       key: const ValueKey('app-tour-post'),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: url == null ? const AppTourPostArt() : _Picture(url: url),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            title,
-            style: tourText(18, FontWeight.w800, TourInk.ink, height: 24 / 18),
-          ),
-          if (caption.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              caption,
-              style: tourText(
-                15,
-                FontWeight.w400,
-                TourInk.body,
-                height: 22 / 15,
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 48,
-            child: FilledButton(
-              key: const ValueKey('app-tour-post-start'),
-              onPressed: start,
-              style: FilledButton.styleFrom(
-                backgroundColor: TourInk.blue,
-                foregroundColor: Colors.white,
-                shape: const StadiumBorder(),
-                textStyle: tourText(15, FontWeight.w800, Colors.white),
-              ),
-              child: Text(actionLabel),
-            ),
-          ),
-        ],
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: AspectRatio(
+          aspectRatio: 16 / 9,
+          child: url == null ? const AppTourPostArt() : _Picture(url: url),
+        ),
       ),
     );
   }

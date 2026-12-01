@@ -229,7 +229,10 @@ class JoinerLens {
   /// Day 1 and Week 1 (looked at), and Month 1 while a lesson is left.
   /// Day 1 and Week 1 (24 Nov, HR: hidden from Month 1): the next lesson, or
   /// all done (lessons still replay from it).
-  bool get showsTour => d.tour.lessons.isNotEmpty && (isNow ? current <= 1 : at <= 1);
+  /// The Sowaka tour tile stays for as long as there is an Onboarding tab
+  /// (1 Dec 2026, owner), at every stage, whatever the template's lessons:
+  /// it opens the spotlight tour over the app, which needs none of them.
+  bool get showsTour => true;
 
   // ── Devices, profile, check-ins ───────────────────────────────────────────
 
