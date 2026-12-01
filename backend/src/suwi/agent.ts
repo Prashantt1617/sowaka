@@ -278,6 +278,7 @@ async function answer(
   if (spent >= settings.monthlyBudgetUsd) throw new SuwiLlmError(429, `Suwi has used this month's budget ($${settings.monthlyBudgetUsd}). An admin can raise it in Settings → Suwi.`);
 
   const ctx = contextFor(user, settings.levels, istToday());
+  ctx.question = question;
   const voice = voiceOn(ctx.org);
   const newChat = !(Array.isArray(input.history) && input.history.length > 0);
   const mem = voice && !evalRun ? await recall(ctx.org, ctx.userId, newChat) : null;

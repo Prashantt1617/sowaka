@@ -265,7 +265,7 @@ defineTools({
     // A due date, deadline or deposit is the dues answer, whichever tax it names (1 Dec 2026: "when is PF due?" matched
     // the PF card, which has no dates).
     const asked = str(i.term);
-    const term = /\b(due|deadline|deadlines|deposit|deposited|last date|by when|late filing|delay)\b/i.test(asked) ? findPayrollTerm('pay_schedule') : findPayrollTerm(asked);
+    const term = /\b(due|deadline|deadlines|deposit|deposited|last date|by when|late filing|delay)\b/i.test(`${asked} ${ctx.question ?? ''}`.replace(/\bdue to\b/gi, '')) ? findPayrollTerm('pay_schedule') : findPayrollTerm(asked);
     if (!term) return { data: { found: false, known: PAYROLL_TERMS.map((t) => t.title), note: 'Not a term I have an explanation for.' } };
     const { setting, links } = await companySetting(ctx, term.key);
     // Form 16 hidden in the app here: the explanation must not promise employees a download.
