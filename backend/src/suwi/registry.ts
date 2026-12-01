@@ -17,6 +17,7 @@ import './tools/bulk';
 import './tools/exit';
 import './tools/letters';
 import './tools/attendance-patterns';
+import './tools/attendance-brief';
 import './tools/geotag';
 import './tools/correct-day';
 import './tools/bulk-mark-day';
