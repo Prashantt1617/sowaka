@@ -13,6 +13,8 @@ import { listPaidDaysTemplates } from '../../services/paidDaysTemplate.service';
 import { listReimbursementTypes } from '../../services/reimbursement-type.service';
 import { tdsConfigsFor } from '../../services/tds.service';
 import { form16ForHr } from '../../services/form16.service';
+import { payrollPeriodRange } from '../../services/payroll-inputs.service';
+import { payrollRuns } from '../../config/db';
 import { findPayrollTerm, PAYROLL_TERMS } from '../content/payrollTerms';
 import { defineTools, rupees, str, SuwiContext, SuwiLink } from '../tools';
 import { FORM16_UPLOAD_NOTE, form16HiddenText, form16InAppLine, fyOfPeriod, monthLabel } from './payroll-common';
@@ -79,6 +81,24 @@ export async function companySetting(ctx: SuwiContext, key: string): Promise<Set
     }
     case 'fbp':
       return { setting: { fbpComponents: await componentSetting(ctx, (h) => h.fbp === true), note: 'Components count in the flexible benefit pool when marked FBP on the salary component.' }, links: [{ label: 'Open Salary Components', view: 'payheads' }] };
+    // Which taxes and statutory deductions this company has switched on, in one place.
+    case 'taxes_overview': {
+      const o = await getStatutoryOverview(ctx.userId);
+      const ptStates = [...new Set(o.pt.filter((r) => r.pt?.slabs.length).map((r) => r.state).filter(Boolean))];
+      const lwfStates = [...new Set(o.lwf.filter((r) => r.enabled && r.rule?.cycle).map((r) => r.state).filter(Boolean))];
+      return {
+        setting: {
+          incomeTaxTds: s.tds?.enabled === true ? 'worked out by Sowaka each month' : 'on, typed by HR on each run (the TDS engine is off)',
+          professionalTax: ptStates.length ? `deducted in ${ptStates.join(', ')}` : 'no state with PT set up',
+          providentFund: s.epf.enabled ? 'on' : 'off',
+          esi: s.esi.enabled ? 'on (for wages up to the ESI ceiling)' : 'off',
+          labourWelfareFund: lwfStates.length ? `deducted in ${lwfStates.join(', ')}` : 'not deducted in any state',
+          statutoryBonus: (s as { bonus?: { enabled?: boolean } }).bonus?.enabled ? 'on (paid, not deducted)' : 'off',
+          answerScope: 'List them briefly: the two taxes, then the statutory contributions, with what this company has on. One line each.',
+        },
+        links: [statLink()],
+      };
+    }
     case 'pf': {
       const cfg = await statutoryConfigForPeriod(period);
       return {
@@ -200,6 +220,26 @@ export async function companySetting(ctx: SuwiContext, key: string): Promise<Set
         },
         links: [{ label: 'Open exits', view: 'exits' }, { label: 'Open exit settings', view: 'exitsettings' }],
       };
+    // The pay period and the deadlines around it (1 Dec 2026: "won't that delay the deadlines?" had none to give).
+    case 'pay_schedule': {
+      const range = await payrollPeriodRange(ctx.org, period);
+      const run = await payrollRuns().findOne({ org: ctx.org, period } as never, { projection: { _id: 0, status: 1 } });
+      const next = (d: number) => `${d} ${new Date(Date.UTC(range.end.getUTCFullYear(), range.end.getUTCMonth() + 1, 1)).toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })}`;
+      return {
+        setting: {
+          thisPeriod: `${monthLabel(period)}: ${range.from} to ${range.to}`,
+          thisRun: run ? String((run as { status?: string }).status) : 'not started',
+          statutoryDueDates: {
+            tdsDeposit: `by ${next(7)} (7th of the next month)`,
+            pfAndEsi: `by ${next(15)} (15th of the next month)`,
+            professionalTax: 'by the state\'s own date (West Bengal: by the 21st of the next month; verify for other states)',
+            lwf: 'by the state\'s own date (Haryana: monthly; West Bengal: by 15 July and 15 January)',
+          },
+          note: 'Paying salaries late is the company\'s own policy date; the statutory dates above are fixed by law, and depositing late adds interest and damages.',
+        },
+        links: [{ label: 'Open Payroll runs', view: 'payruns' }],
+      };
+    }
     default:
       return { setting: {}, links: [] };
   }
@@ -210,7 +250,7 @@ defineTools({
   area: 'payroll',
   payroll: true,
   label: (i) => `What "${i.term ?? 'that'}" means here`,
-  description: `Explain a payroll term in plain words with a worked example, and this company's actual setting for it (rates, ceilings, which components and templates, who it applies to) with a link to that settings page. Always use this for rates and rules: never state a rate from memory. Terms: ${PAYROLL_TERMS.map((t) => t.key).join(', ')} (and their usual names: CTC/gross/net, Basic, HRA, FBP, PF and the ceiling, ESI, PT, TDS and regimes, Form 16, gratuity, arrears, full and final, statutory bonus, LWF, reimbursements, meal card, overtime).`,
+  description: `Explain a payroll term in plain words with a worked example, and this company's actual setting for it (rates, ceilings, which components and templates, who it applies to) with a link to that settings page. Always use this for rates and rules: never state a rate from memory. Terms: ${PAYROLL_TERMS.map((t) => t.key).join(', ')} (and their usual names: CTC/gross/net, Basic, HRA, FBP, PF and the ceiling, ESI, PT, TDS and regimes, Form 16, gratuity, arrears, full and final, statutory bonus, LWF, reimbursements, meal card, overtime). Also "what taxes / deductions are there in our payroll" (all of them in one answer) and payroll deadlines and due dates (pay period, TDS, PF, ESI, PT, LWF).`,
   input_schema: { type: 'object', properties: { term: { type: 'string', description: 'The term or the question, e.g. "PF ceiling", "what is LOP"' } }, required: ['term'] },
   api: { method: 'GET', path: '/admin/payroll/statutory-settings' },
   async run(ctx, i) {
