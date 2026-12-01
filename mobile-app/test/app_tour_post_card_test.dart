@@ -73,7 +73,7 @@ void main() {
   });
 
   group('the card', () {
-    testWidgets('HR\'s title, caption and button, and the tour\'s art', (tester) async {
+    testWidgets('only the card: no title, caption or button (1 Dec 2026)', (tester) async {
       await tester.pumpWidget(
         _frame(
           AppTourPostCard(
@@ -82,20 +82,11 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Find your way'), findsOneWidget);
-      expect(find.text('A minute, start to finish.'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Show me'), findsOneWidget);
       expect(find.byKey(const ValueKey('app-tour-post-art')), findsOneWidget);
-      // What older builds show is not on this card.
+      expect(find.text('Find your way'), findsNothing);
+      expect(find.text('A minute, start to finish.'), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
       expect(find.textContaining('Update the Sowaka app'), findsNothing);
-    });
-
-    testWidgets('empty slots read as the defaults', (tester) async {
-      await tester.pumpWidget(
-        _frame(AppTourPostCard(post: _post(body: {'title': '', 'caption': '', 'actionLabel': ' '}), onGetTour: () {})),
-      );
-      expect(find.text('Take the Sowaka tour'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Get tour'), findsOneWidget);
     });
 
     test('a picture only when the post carries one', () {
@@ -106,23 +97,20 @@ void main() {
       );
     });
 
-    testWidgets('Get tour starts the tour, once a tap', (tester) async {
+    testWidgets('a tap on the card starts the tour, once a tap', (tester) async {
       var started = 0;
       await tester.pumpWidget(_frame(AppTourPostCard(post: _post(), onGetTour: () => started++)));
-      await tester.tap(find.byKey(const ValueKey('app-tour-post-start')));
+      await tester.tap(find.byKey(const ValueKey('app-tour-post-card')));
       await tester.pump();
       expect(started, 1);
     });
 
-    testWidgets('a tap anywhere on the card starts the tour (picture, title, caption)', (tester) async {
+    testWidgets('a tap anywhere on the picture starts the tour', (tester) async {
       var started = 0;
       await tester.pumpWidget(_frame(AppTourPostCard(post: _post(), onGetTour: () => started++)));
       await tester.tap(find.byKey(const ValueKey('app-tour-post-art')));
       await tester.pump();
       expect(started, 1);
-      await tester.tap(find.text(AppTourPostDefaults.title).first);
-      await tester.pump();
-      expect(started, 2);
     });
 
     testWidgets('on its own it opens the tour\'s start card', (tester) async {
@@ -141,7 +129,7 @@ void main() {
         AppTour.unregister(host);
       });
       await tester.pumpWidget(_frame(AppTourPostCard(post: _post())));
-      await tester.tap(find.byKey(const ValueKey('app-tour-post-start')));
+      await tester.tap(find.byKey(const ValueKey('app-tour-post-card')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(AppTour.isRunning, isTrue);
@@ -152,7 +140,7 @@ void main() {
 
     testWidgets('with no app around it, a tap does nothing and breaks nothing', (tester) async {
       await tester.pumpWidget(_frame(AppTourPostCard(post: _post())));
-      await tester.tap(find.byKey(const ValueKey('app-tour-post-start')));
+      await tester.tap(find.byKey(const ValueKey('app-tour-post-card')));
       await tester.pump();
       expect(AppTour.isRunning, isFalse);
       expect(tester.takeException(), isNull);
@@ -204,8 +192,8 @@ void main() {
 
     expect(find.byType(AppTourPostCard), findsOneWidget);
     expect(find.text('Convrse'), findsWidgets);
-    expect(find.text('Take the Sowaka tour'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Get tour'), findsOneWidget);
+    expect(find.text('Take the Sowaka tour'), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
     // The text older builds show stays off this card.
     expect(find.textContaining('Update the Sowaka app'), findsNothing);
     final heart = find.byKey(const ValueKey('post-like-heart'));

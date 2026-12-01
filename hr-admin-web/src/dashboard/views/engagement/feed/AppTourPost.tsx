@@ -25,6 +25,9 @@ const TOUR_PANEL = '#EEF5FB';
 
 const LIMITS = { title: 80, caption: 300, actionLabel: 24 } as const;
 
+/** The picture a post gets when HR uploads none: the server's built-in tour card (backend/game-pages/app-tour-card.webp). */
+export const DEFAULT_TOUR_CARD = '/brand/app-tour-card.webp';
+
 /**
  * The post's picture: HR's own, or until there is one the tour's start-card
  * art (its globe and paper plane on the tour's pale blue), as the app draws it.
@@ -50,18 +53,9 @@ export function AppTourArt({ src }: { src?: string }) {
   );
 }
 
-/** Everything under the author row: picture, title, caption, the button. */
-export function AppTourCardBody({ words, imageSrc }: { words: AppTourWords; imageSrc?: string }) {
-  return (
-    <>
-      <AppTourArt src={imageSrc} />
-      {words.title && <div className="af-t">{words.title}</div>}
-      {words.caption && <p className="af-b">{words.caption}</p>}
-      <span className="af-cta" style={{ background: TOUR_BLUE }}>
-        {words.actionLabel || 'Get tour'}
-      </span>
-    </>
-  );
+/** Everything under the author row: only the card (1 Dec 2026, owner: no title, caption or button; a tap on it opens the tour). */
+export function AppTourCardBody({ imageSrc }: { words?: AppTourWords; imageSrc?: string }) {
+  return <AppTourArt src={imageSrc ?? DEFAULT_TOUR_CARD} />;
 }
 
 export function AppTourDialog({ onClose, onPosted }: { onClose: () => void; onPosted: (postId: string) => void }) {
@@ -176,18 +170,6 @@ export function AppTourDialog({ onClose, onPosted }: { onClose: () => void; onPo
               </div>
             )}
             <div>
-              <label style={L.label} htmlFor="at-title">Title</label>
-              <input id="at-title" className="lk-in" style={L.input} value={words.title} maxLength={LIMITS.title} onChange={(e) => set({ title: e.target.value })} />
-            </div>
-            <div>
-              <label style={L.label} htmlFor="at-caption">Caption</label>
-              <textarea id="at-caption" className="lk-in" style={L.textarea} value={words.caption} maxLength={LIMITS.caption} onChange={(e) => set({ caption: e.target.value })} />
-            </div>
-            <div>
-              <label style={L.label} htmlFor="at-label">Button label</label>
-              <input id="at-label" className="lk-in" style={{ ...L.input, maxWidth: 220 }} value={words.actionLabel} maxLength={LIMITS.actionLabel} onChange={(e) => set({ actionLabel: e.target.value })} />
-            </div>
-            <div>
               <div style={L.label}>Picture (optional)</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <label className={btnClass()} style={{ ...btn('secondary', 'sm'), cursor: 'pointer' }}>
@@ -205,7 +187,7 @@ export function AppTourDialog({ onClose, onPosted }: { onClose: () => void; onPo
                 )}
               </div>
               <div style={{ ...L.cardNote, marginTop: 6 }}>
-                {image ? image.name : 'Without one, the app draws the tour’s globe and plane. JPEG, PNG or WEBP, shown 16:9.'}
+                {image ? image.name : 'Without one, the post uses Sowaka’s animated tour card (shown). JPEG, PNG or WEBP, shown 16:9.'}
               </div>
             </div>
           </div>
@@ -226,7 +208,8 @@ export function AppTourDialog({ onClose, onPosted }: { onClose: () => void; onPo
                     <small>HR · now</small>
                   </div>
                 </div>
-                <AppTourCardBody words={words} imageSrc={imageSrc} />
+                {/* No upload: the server posts the built-in animated tour card (1 Dec 2026). */}
+                <AppTourCardBody words={words} imageSrc={imageSrc ?? DEFAULT_TOUR_CARD} />
               </article>
             </div>
           </div>
