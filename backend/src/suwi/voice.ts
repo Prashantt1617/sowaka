@@ -38,6 +38,20 @@ export function replyLanguage(question: string): 'english' | 'hinglish' | 'devan
   return words.filter((w) => HINGLISH.has(w)).length >= 2 ? 'hinglish' : 'english';
 }
 
+/**
+ * Hinglish "kal" is yesterday or tomorrow, "parso" the day before or after: the verb decides (1 Dec 2026: "aur kal
+ * kitne the?" was read as tomorrow twice). Worked out here and given to the model as a note, not left to it.
+ */
+export function dayHint(question: string, today: string): string {
+  const q = ` ${question.toLowerCase()} `;
+  const kal = /\bkal\b/.test(q), parso = /\bparso\b|\bparson\b/.test(q);
+  if (!kal && !parso) return '';
+  const past = /\b(tha|the|thi|thay|thhe|aaye|aaya|aayi|aye|aya|ayi|hua|hui|huye|hue|kiya|kiye|ki thi|gaye|gaya|gayi|gya|gyi|liya|li|rahe the|raha tha|rahi thi|absent the|late the|present the)\b/.test(q);
+  const shift = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const n = (parso ? 2 : 1) * (past ? -1 : 1);
+  return `"${parso ? 'parso' : 'kal'}" here means ${past ? (parso ? 'the day before yesterday' : 'yesterday') : (parso ? 'the day after tomorrow' : 'tomorrow')}: ${shift(n)}.`;
+}
+
 /** The line added under the question for the model that writes the answer. */
 export function replyIn(question: string): string {
   const l = replyLanguage(question);
