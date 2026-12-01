@@ -53,6 +53,14 @@ const BRANDS: Record<string, Brand> = {
     // Their mark is CDE in cyan, indigo and magenta; the indigo carries best as type.
     wordmark: { text: 'CDE Enterprises', weight: 700, letterSpacing: '-.01em', color: '#33308C' },
   },
+  maxima: {
+    // Maxima's company is Prime Garments Pvt Ltd (1 Dec 2026): their logo, cleaned of the checkerboard baked into the file.
+    name: 'Prime Garments Pvt Ltd',
+    icon: '/brand/maxima-icon.png',
+    // Their mark is "prime" in a heavy black lowercase with an orange dot.
+    wordmark: { text: 'prime garments', weight: 700, letterSpacing: '-.01em', color: '#111111', lowercase: true },
+    logo: '/brand/maxima-logo.png',
+  },
   hrorgsol: {
     name: "HR Organization's Solutions",
     // The hand and person mark from their logo, cropped square.
