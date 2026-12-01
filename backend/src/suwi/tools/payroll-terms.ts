@@ -262,7 +262,10 @@ defineTools({
   input_schema: { type: 'object', properties: { term: { type: 'string', description: 'The term or the question, e.g. "PF ceiling", "what is LOP"' } }, required: ['term'] },
   api: { method: 'GET', path: '/admin/payroll/statutory-settings' },
   async run(ctx, i) {
-    const term = findPayrollTerm(str(i.term));
+    // A due date, deadline or deposit is the dues answer, whichever tax it names (1 Dec 2026: "when is PF due?" matched
+    // the PF card, which has no dates).
+    const asked = str(i.term);
+    const term = /\b(due|deadline|deadlines|deposit|deposited|last date|by when|late filing|delay)\b/i.test(asked) ? findPayrollTerm('pay_schedule') : findPayrollTerm(asked);
     if (!term) return { data: { found: false, known: PAYROLL_TERMS.map((t) => t.title), note: 'Not a term I have an explanation for.' } };
     const { setting, links } = await companySetting(ctx, term.key);
     // Form 16 hidden in the app here: the explanation must not promise employees a download.
