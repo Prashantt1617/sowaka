@@ -55,8 +55,8 @@ async function exportXlsx(filename: string, title: string[], header: string[], r
 }
 
 /**
- * The run's Salary Register for PF or TDS (30 Nov 2026, HR): PF = everyone with PF (with or without TDS), every register column but
- * the TDS ones, plus UAN; TDS = people with TDS and no PF, every column but the PF ones, plus PAN; Both = everyone,
+ * The run's Salary Register for PF or TDS (30 Nov 2026, HR): PF = everyone with PF (with or without TDS), every register column,
+ * with UAN and the TDS columns (1 Dec 2026); TDS = people with TDS and no PF, every column but the PF ones, plus PAN; Both = everyone,
  * every column, plus UAN and PAN. ESI, PT and LWF stay in all three. One sheet. People who have left the company
  * (last working day passed, or offboarded) are left out of all three; people on notice stay.
  */
@@ -95,7 +95,9 @@ export async function exportStatutory(choice: StatutoryExport, d: SalaryRegister
     { h: 'Total Employer Contributions', tag: '', v: (r) => rupees(r.employerTotalPaise) },
     { h: 'Net Pay', tag: '', v: (r) => rupees(r.netPayPaise) },
   ];
-  const keep = cols.filter((x) => choice === 'both' || x.tag === '' || x.tag === choice);
+  // Columns (1 Dec 2026, HR): the PF file holds people with PF and TDS too, so it keeps the TDS columns (tax for those,
+  // ₹0 for PF-only people) as well as the PF ones; the TDS file (nobody in it has PF) leaves the PF columns out.
+  const keep = cols.filter((x) => choice === 'both' || choice === 'pf' || x.tag === '' || x.tag === choice);
   // Only people who still work here (30 Nov 2026, HR): leavers stay on the run, not in these files.
   // Who goes in (30 Nov 2026, HR): PF = everyone with PF (PF only, and PF with TDS); TDS = TDS and no PF; Both =
   // everyone (both, one, or neither). By this month's payslip. People who have left stay out of all three.
