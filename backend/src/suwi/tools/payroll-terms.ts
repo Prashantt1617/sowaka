@@ -224,14 +224,22 @@ export async function companySetting(ctx: SuwiContext, key: string): Promise<Set
     case 'pay_schedule': {
       const range = await payrollPeriodRange(ctx.org, period);
       const run = await payrollRuns().findOne({ org: ctx.org, period } as never, { projection: { _id: 0, status: 1 } });
-      const next = (d: number) => `${d} ${new Date(Date.UTC(range.end.getUTCFullYear(), range.end.getUTCMonth() + 1, 1)).toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })}`;
+      // The dues that come next from today: a month's wages are paid to the government in the month after.
+      // Before the 7th / 15th they are last month's; after it, this month's (1 Dec 2026: "when is PF due" named December's).
+      const [y, m, d] = ctx.today.split('-').map(Number);
+      const label = (yy: number, mm: number) => new Date(Date.UTC(yy, mm - 1, 1)).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+      const due = (day: number) => {
+        const wages = d <= day ? new Date(Date.UTC(y, m - 2, 1)) : new Date(Date.UTC(y, m - 1, 1));
+        const pay = new Date(Date.UTC(wages.getUTCFullYear(), wages.getUTCMonth() + 1, day));
+        return `${label(wages.getUTCFullYear(), wages.getUTCMonth() + 1)} wages: by ${pay.getUTCDate()} ${pay.toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })}`;
+      };
       return {
         setting: {
           thisPeriod: `${monthLabel(period)}: ${range.from} to ${range.to}`,
           thisRun: run ? String((run as { status?: string }).status) : 'not started',
-          statutoryDueDates: {
-            tdsDeposit: `by ${next(7)} (7th of the next month)`,
-            pfAndEsi: `by ${next(15)} (15th of the next month)`,
+          nextStatutoryDues: {
+            tdsDeposit: `${due(7)} (7th of the month after the wages)`,
+            pfAndEsi: `${due(15)} (15th of the month after the wages)`,
             professionalTax: 'by the state\'s own date (West Bengal: by the 21st of the next month; verify for other states)',
             lwf: 'by the state\'s own date (Haryana: monthly; West Bengal: by 15 July and 15 January)',
           },
