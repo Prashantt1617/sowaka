@@ -373,7 +373,8 @@ void main() {
       expect(find.byKey(const ValueKey('stage-title')), findsOneWidget);
       expect(find.byKey(const ValueKey('first-punch-card')), findsOneWidget);
       expect(find.text('Learn to punch in'), findsOneWidget);
-      expect(find.byKey(const ValueKey('tour-card')), findsNothing);
+      // The tour card stays for as long as there is an Onboarding tab (1 Dec 2026).
+      expect(find.byKey(const ValueKey('tour-card')), findsOneWidget);
       expect(find.byKey(const ValueKey('performance-card')), findsNothing);
       expect(find.byKey(const ValueKey('tile-meetings')), findsOneWidget);
       expect(find.text('0 of 2 met'), findsOneWidget);
@@ -390,10 +391,10 @@ void main() {
     testWidgets('Day 1 after it: the Sowaka tour on its card and tile', (tester) async {
       await _open(tester, _home('d1', punched: true));
       expect(find.byKey(const ValueKey('first-punch-card')), findsNothing);
-      expect(find.text('SOWAKA TOUR · TOMORROW'), findsOneWidget);
-      // The spotlight tour over the app, not a lesson: the card and the tile.
-      expect(find.text('Let’s show you around'), findsNWidgets(2));
-      expect(find.text('About a minute'), findsNWidgets(2));
+      // The spotlight tour over the app, not a lesson: the feed post's card and the tile.
+      expect(find.byKey(const ValueKey('tour-card')), findsOneWidget);
+      expect(find.text('Let’s show you around'), findsOneWidget);
+      expect(find.text('About a minute'), findsOneWidget);
     });
 
     testWidgets('the tour tile opens the tour’s start card; its finish marks every lesson done', (tester) async {
@@ -600,6 +601,9 @@ void main() {
       final api = await _open(tester, _home('w1', punched: true));
       await scrollTo(tester, find.byKey(const ValueKey('tile-checkins')));
       expect(find.text('Week 1 check-in · about a minute'), findsOneWidget);
+      // The tour card above makes the home taller: bring the tile fully into view first.
+      await tester.ensureVisible(find.byKey(const ValueKey('tile-checkins')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('tile-checkins')));
       await tester.pumpAndSettle();
       expect(find.text('Your check-ins'), findsOneWidget);
