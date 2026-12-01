@@ -36,11 +36,14 @@ class AppTourPostCard extends StatelessWidget {
     return value is String ? value.trim() : '';
   }
 
-  String get title => _text('title').isEmpty ? AppTourPostDefaults.title : _text('title');
+  String get title =>
+      _text('title').isEmpty ? AppTourPostDefaults.title : _text('title');
 
   String get caption => _text('caption');
 
-  String get actionLabel => _text('actionLabel').isEmpty ? AppTourPostDefaults.actionLabel : _text('actionLabel');
+  String get actionLabel => _text('actionLabel').isEmpty
+      ? AppTourPostDefaults.actionLabel
+      : _text('actionLabel');
 
   /// HR's picture, when the post carries one.
   String? get imageUrl {
@@ -51,6 +54,25 @@ class AppTourPostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = imageUrl;
+    void start() =>
+        onGetTour != null ? onGetTour!() : unawaited(AppTour.start(context));
+    // The whole card opens the tour (1 Dec 2026, HR: "click anywhere on the
+    // whole card opens the Sowaka tour"): HR's picture is itself a "Take the
+    // tour" card. The author row above and the likes and comments below are
+    // the post card's, outside this, and keep their own taps.
+    return Semantics(
+      button: true,
+      label: actionLabel,
+      child: GestureDetector(
+        key: const ValueKey('app-tour-post-card'),
+        behavior: HitTestBehavior.opaque,
+        onTap: start,
+        child: _body(context, url, start),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, String? url, VoidCallback start) {
     return Padding(
       key: const ValueKey('app-tour-post'),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -65,17 +87,28 @@ class AppTourPostCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          Text(title, style: tourText(18, FontWeight.w800, TourInk.ink, height: 24 / 18)),
+          Text(
+            title,
+            style: tourText(18, FontWeight.w800, TourInk.ink, height: 24 / 18),
+          ),
           if (caption.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(caption, style: tourText(15, FontWeight.w400, TourInk.body, height: 22 / 15)),
+            Text(
+              caption,
+              style: tourText(
+                15,
+                FontWeight.w400,
+                TourInk.body,
+                height: 22 / 15,
+              ),
+            ),
           ],
           const SizedBox(height: 16),
           SizedBox(
             height: 48,
             child: FilledButton(
               key: const ValueKey('app-tour-post-start'),
-              onPressed: onGetTour ?? () => unawaited(AppTour.start(context)),
+              onPressed: start,
               style: FilledButton.styleFrom(
                 backgroundColor: TourInk.blue,
                 foregroundColor: Colors.white,
@@ -101,7 +134,8 @@ class _Picture extends StatelessWidget {
   Widget build(BuildContext context) => Image(
     image: mediaImageProvider(url, width: feedImageWidth),
     fit: BoxFit.cover,
-    frameBuilder: (context, child, frame, sync) => frame == null && !sync ? const AppTourPostArt() : child,
+    frameBuilder: (context, child, frame, sync) =>
+        frame == null && !sync ? const AppTourPostArt() : child,
     errorBuilder: (context, error, stack) => const AppTourPostArt(),
   );
 }
@@ -123,7 +157,9 @@ class AppTourPostArt extends StatelessWidget {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              Positioned.fill(child: Image(image: AssetImage(AppTourGlobe.globeAsset))),
+              Positioned.fill(
+                child: Image(image: AssetImage(AppTourGlobe.globeAsset)),
+              ),
               // Where the start card's plane sits, at this size.
               Positioned(
                 left: 44,

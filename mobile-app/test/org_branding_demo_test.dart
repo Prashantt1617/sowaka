@@ -39,6 +39,7 @@ void main() {
       'toyota': 'assets/images/toyota_logo.png',
       'cde': 'assets/images/cde_logo.png',
       'hrorgsol': 'assets/images/hrorgsol_logo.png',
+      'maxima': 'assets/images/maxima_logo.png',
       // Sowaka's own companies: Sowaka Test, Sowaka Demo, SOWAKA, Sowaka Care.
       'sowaka': 'assets/images/sowaka_header_logo.png',
       'halcyon': 'assets/images/sowaka_header_logo.png',

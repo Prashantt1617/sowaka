@@ -236,6 +236,44 @@ class _WebGameScreenState extends State<WebGameScreen> {
     talks: _voice != null,
   );
 
+  /// What the page says to a back press: `window.sowakaBack()` on a page
+  /// that has it closes its own sheet or goes one screen up inside the game
+  /// (a level back to the game's lobby) and returns true; false, or no hook,
+  /// means the player is on the game's first screen.
+  static const _backScript =
+      '(function(){try{return (typeof window.sowakaBack==="function"&&window.sowakaBack()===true)?"1":"0";}catch(e){return "0";}})()';
+
+  bool _backing = false;
+
+  /// Back (the bar's arrow and Android's back), 1 Dec 2026: one step back to
+  /// where the player came from, as everywhere else in the app. Inside a game
+  /// that is the page's previous screen; from the game's own first screen it
+  /// is the Games tab. A page that does not answer within a moment is left.
+  Future<void> _onBack() async {
+    if (_backing) return;
+    _backing = true;
+    var handled = false;
+    try {
+      if (_error == null) {
+        final answer = await _controller
+            .runJavaScriptReturningResult(_backScript)
+            .timeout(const Duration(milliseconds: 800));
+        final text = answer.toString().replaceAll('"', '').trim();
+        handled = text == '1' || text == 'true';
+        if (!handled && _game == null && await _controller.canGoBack()) {
+          await _controller.goBack();
+          handled = true;
+        }
+      }
+    } catch (_) {
+      handled = false;
+    } finally {
+      _backing = false;
+    }
+    // pop, not maybePop: this route's PopScope would only ask again.
+    if (!handled && mounted) Navigator.of(context).pop();
+  }
+
   Future<void> _runInPage(String script) async {
     if (!mounted) return;
     try {
@@ -518,87 +556,94 @@ class _WebGameScreenState extends State<WebGameScreen> {
     final explains =
         game != null &&
         (game.instructions.isNotEmpty || game.description.isNotEmpty);
-    return Scaffold(
-      backgroundColor: _background,
-      appBar: AppBar(
+    return PopScope(
+      // The system back asks the page first, like the bar's arrow.
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_onBack());
+      },
+      child: Scaffold(
         backgroundColor: _background,
-        foregroundColor: _foreground,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        systemOverlayStyle: _dark
-            ? SystemUiOverlayStyle.light
-            : SystemUiOverlayStyle.dark,
-        leading: const BackButton(),
-        titleSpacing: 0,
-        title: Text(
-          widget.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: _foreground,
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.2,
-          ),
-        ),
-        actions: [
-          if (explains)
-            IconButton(
-              onPressed: _showHowToPlay,
-              tooltip: 'How to play',
-              icon: const Icon(Icons.help_outline_rounded),
-            ),
-          // A catalog game keeps its round going; only a hosted one by
-          // address offers a reload.
-          if (game == null)
-            IconButton(
-              onPressed: () => _controller.reload(),
-              tooltip: 'Reload',
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          // The Sowaka GAMES lockup in the top-right corner, where the pages
-          // draw it too, until this build is everyone's and theirs goes.
-          const Padding(
-            padding: EdgeInsets.only(left: 2, right: 14),
-            child: Center(
-              child: SowakaGamesBadge(key: ValueKey('game-header-logo')),
+        appBar: AppBar(
+          backgroundColor: _background,
+          foregroundColor: _foreground,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          systemOverlayStyle: _dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
+          leading: BackButton(onPressed: () => unawaited(_onBack())),
+          titleSpacing: 0,
+          title: Text(
+            widget.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: _foreground,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
             ),
           ),
-        ],
-      ),
-      // Under the bar the page has the screen to itself, clear of the home
-      // indicator; the strip below it is the page's colour.
-      body: SafeArea(
-        top: false,
-        child: Stack(
-          children: [
-            // The page takes every touch at once. Left to the gesture arena,
-            // a tap reached the web view only after the shell's swipe and
-            // scroll recognizers gave it up, and one that moved a little
-            // never did: letters and Play needed several taps.
-            WebViewWidget(
-              controller: _controller,
-              gestureRecognizers: const {
-                Factory<OneSequenceGestureRecognizer>(
-                  EagerGestureRecognizer.new,
-                ),
-              },
-            ),
-            if (_error != null) Positioned.fill(child: _errorView(_error!)),
-            if (_loading && _error == null)
-              Align(
-                alignment: Alignment.topCenter,
-                child: LinearProgressIndicator(
-                  value: _progress == 0 ? null : _progress / 100,
-                  minHeight: 3,
-                  backgroundColor: _dark
-                      ? Colors.white.withValues(alpha: 0.12)
-                      : const Color(0xFFEFE7DA),
-                  color: game?.accentColor ?? _terra,
-                ),
+          actions: [
+            if (explains)
+              IconButton(
+                onPressed: _showHowToPlay,
+                tooltip: 'How to play',
+                icon: const Icon(Icons.help_outline_rounded),
               ),
+            // A catalog game keeps its round going; only a hosted one by
+            // address offers a reload.
+            if (game == null)
+              IconButton(
+                onPressed: () => _controller.reload(),
+                tooltip: 'Reload',
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            // The Sowaka GAMES lockup in the top-right corner, where the pages
+            // draw it too, until this build is everyone's and theirs goes.
+            const Padding(
+              padding: EdgeInsets.only(left: 2, right: 14),
+              child: Center(
+                child: SowakaGamesBadge(key: ValueKey('game-header-logo')),
+              ),
+            ),
           ],
+        ),
+        // Under the bar the page has the screen to itself, clear of the home
+        // indicator; the strip below it is the page's colour.
+        body: SafeArea(
+          top: false,
+          child: Stack(
+            children: [
+              // The page takes every touch at once. Left to the gesture arena,
+              // a tap reached the web view only after the shell's swipe and
+              // scroll recognizers gave it up, and one that moved a little
+              // never did: letters and Play needed several taps.
+              WebViewWidget(
+                controller: _controller,
+                gestureRecognizers: const {
+                  Factory<OneSequenceGestureRecognizer>(
+                    EagerGestureRecognizer.new,
+                  ),
+                },
+              ),
+              if (_error != null) Positioned.fill(child: _errorView(_error!)),
+              if (_loading && _error == null)
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: LinearProgressIndicator(
+                    value: _progress == 0 ? null : _progress / 100,
+                    minHeight: 3,
+                    backgroundColor: _dark
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : const Color(0xFFEFE7DA),
+                    color: game?.accentColor ?? _terra,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
