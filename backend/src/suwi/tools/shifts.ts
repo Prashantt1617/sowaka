@@ -146,8 +146,15 @@ defineTools(
     input_schema: { type: 'object', properties: { userId: { type: 'string' }, name: { type: 'string', description: 'Their name, for the label' }, date: { type: 'string', description: 'YYYY-MM-DD, default today' }, since: { type: 'string', description: 'YYYY-MM-DD: list what changed since then' } }, required: ['userId'] },
     api: { method: 'GET', path: '/admin/shifts' },
     async run(ctx, i) {
-      const userId = str(i.userId);
-      const person = await users().findOne({ org: ctx.org, userId }, { projection: { _id: 0, name: 1 } });
+      // A name or employee ID in place of the id (1 Dec 2026: "working hours for Neel Kapoor" said he isn't here).
+      let userId = str(i.userId);
+      let person: { name: string } | null = await users().findOne({ org: ctx.org, userId }, { projection: { _id: 0, name: 1 } });
+      if (!person) {
+        const { findPerson } = await import('./people');
+        const found = await findPerson(ctx, str(i.userId) || str(i.name));
+        userId = found.userId;
+        person = { name: found.name };
+      }
       if (!person) throw new Error('That person is not in this company');
       const date = isDate(i.date) ? i.date : ctx.today;
       const policy = await policyForUser(userId, date);
