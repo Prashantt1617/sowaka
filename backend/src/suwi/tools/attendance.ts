@@ -132,6 +132,8 @@ defineTools(
     api: { method: 'GET', path: '/admin/reports/attendance' },
     async run(ctx, i) {
       const { from, to } = rangeOf(i, ctx.today);
+      // A day still to come has no attendance (1 Dec 2026: "aur kal kitne the?" read as tomorrow listed 59 "not punched in").
+      if (from > ctx.today) return { data: { from, to, future: `${from} has not happened yet (today is ${ctx.today}), so there is no attendance for it. If they meant yesterday ("kal ... tha/the"), ask again for that day.` } };
       const r = await attendanceReport(ctx.userId, { from, to });
       const per = countReport(r.days, 8, ctx.today);
       const dep = str(i.department).toLowerCase();

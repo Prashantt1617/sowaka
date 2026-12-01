@@ -44,7 +44,7 @@ defineTools({
       month: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, fy: { type: 'string' },
       fromDate: { type: 'string' }, toDate: { type: 'string' },
       includeDrafts: { type: 'boolean' },
-      department: { type: 'string' }, name: { type: 'string' },
+      department: { type: 'string' }, name: { type: 'string' }, template: { type: 'string', description: 'Salary register only: people on this salary template (e.g. Consultant)' },
       minLopDays: { type: 'number' }, sortBy: { type: 'string', enum: ['net', 'gross', 'lop', 'tax', 'name'] },
       statutory: { type: 'string', enum: ['pf', 'tds', 'pf_and_tds', 'pf_only', 'tds_only', 'neither'], description: 'Salary register only: people by what this run deducts (PF = employee or employer PF; TDS = income tax). "Not on PF or TDS" = neither.' },
       minLate: { type: 'number' }, minAbsent: { type: 'number' },
@@ -120,7 +120,11 @@ defineTools({
         return { ...(t ? { tables: [t] } : {}), data: { report: R.title, criteria, run: r.run?.status ?? unsubmitted ?? 'no run', people: rows.length, rows: rows.slice(0, limit).map((x) => ({ employeeId: x.employeeId, name: x.name, workLocation: x.workLocation, pt: rupees(x.ptPaise) })), total: rupees(rows.reduce((t, x) => t + x.ptPaise, 0)) }, links };
       }
       const r = await salaryRegister(ctx.userId, month, opts);
-      let rows = r.rows.filter((x) => (!dep || norm(x.department).includes(dep)) && (!who || norm(x.name).includes(who)) && x.lopDays >= num(i.minLopDays, 0));
+      // "Only consultants" (1 Dec 2026): the salary template people are on, not a department.
+      const tq = norm(i.template);
+      const onTpl = tq ? await templateOf(ctx.org, r.rows.map((x) => x.userId)) : null;
+      if (tq) criteria.push(`Salary template contains "${i.template}"`);
+      let rows = r.rows.filter((x) => (!dep || norm(x.department).includes(dep)) && (!who || norm(x.name).includes(who)) && (!onTpl || norm(onTpl.get(x.userId)).includes(tq)) && x.lopDays >= num(i.minLopDays, 0));
       if (num(i.minLopDays, 0) > 0) criteria.push(`At least ${i.minLopDays} loss-of-pay days`);
       // PF / TDS status (30 Nov 2026: "is there anyone who is not on PF or TDS?" could not be answered from the register).
       const hasPf = (x: (typeof rows)[number]) => (x.deductions.epf ?? 0) > 0 || (x.employer.epf ?? 0) > 0;
@@ -170,7 +174,7 @@ defineTools({
           more: Math.max(0, rows.length - limit),
           pfTdsCounts: statusCounts,
           totals: { gross: rupees(sum((x) => x.grossPaise)), deductions: rupees(sum((x) => x.totalDeductionsPaise)), incomeTax: rupees(sum((x) => x.incomeTaxPaise)), reimbursements: rupees(sum((x) => x.reimbursementsPaise)), netPay: rupees(sum((x) => x.netPayPaise)), employerContributions: rupees(sum((x) => x.employerTotalPaise)) },
-          note: 'Bank details are left out here; the Excel export on the Reports page has every column.',
+          note: 'Every row is in the table under the answer, and its Download Excel button saves it ("download it" = that). Bank details are left out here; the Excel export on the Reports page has every column.',
         },
         links,
       };

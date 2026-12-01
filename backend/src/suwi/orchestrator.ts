@@ -105,6 +105,11 @@ Rules:
 - mode: "act" when they ask to change something (approve, assign, create, delete, remind, move, post…); "draft" when they ask you to write something (a letter, policy, post, review text); "analysis" for why/compare/trends/recommendations; otherwise "lookup".
 - No data needed (a greeting, "what can you do", how-to questions answered by dashboard_help): use dashboard_help for how-to and where-is-it, explain for what a term means (add payroll_term when they ask for this company's rate or rule), else calls = [].
 - "Why did <name>'s net pay / salary drop (or go up)": payslip_explain with their name (it finds them); add the month if they gave one.
+- Download / export / excel of a list (claims or reimbursements, attendance, leave, people, pending): export_list with that list. "Download it" right after an answer with a table: the same lookup again (every table has Download Excel).
+- "Feedback" means a performance review: "pending feedbacks", "kiska review baaki hai" → review_progress (a manager's own team already).
+- Draft run / this month's payroll amount → payroll_run_check. Cost by department, location or salary template → payroll_report report register with groupBy. "Only consultants" on a register → payroll_report register with template.
+- A follow-up keeps the last question's topic: "how many pending under Rhea" after reviews is reviews; "aur kal?" repeats the last lookup for that day.
+- Hinglish "kal": yesterday with a past verb (tha, the, thi, aaye, aaya, hua, kiya, gaye), tomorrow otherwise. "Parso" likewise two days.
 Tools:
 ${tools.map(catalogueLine).join('\n')}
 Today: ${ctx.today} (India time). Asking: ${ctx.user.name}. "Me", "my team", "my reports" mean ${ctx.user.name}: their team is search_people with reportsTo = "${ctx.user.name}" (includeIndirect true for everyone below them).${teamScoped(ctx.user) ? ` ${ctx.user.name} is a manager: every tool already returns only their own team.` : ''}${examples.length ? `

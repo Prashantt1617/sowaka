@@ -154,6 +154,8 @@ defineTools({
     'Picked people with any of: everyone, department, location, designation, manager (their direct reports), names, employeeIds (e.g. the Employee ID column of an attached sheet: pass every ID in it), userIds. Lists are matched one by one and unmatched rows come back in `skipped` with the reason; filters narrow the lists.',
     'Changes nothing: it creates a card with a table of each person\'s current and new value and the rows that were skipped, for HR to confirm. Tell HR how many change, how many already have it, and each skipped row with its reason.',
     'Attendance source and leave policy belong to the shift template: setting a source moves people to the template that uses it (asks which if several do). A shift starts tomorrow; a KPI template applies from the next cycle; a paid days template needs a salary assigned.',
+    'field shift = a shift template ("assign General/Default/Night shift", "use default then" after a shift); paid_days_template ONLY when they say paid days; kpi_template only for KPIs.',
+    'If the template, department or manager they named does not exist, do not pick a different one: the tool says so with the real names, and you ask which.',
     'Full name and work email can\'t be bulk assigned.',
   ].join(' '),
   input_schema: {

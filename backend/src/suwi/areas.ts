@@ -12,7 +12,7 @@ import type { SuwiArea, SuwiTool } from './tools';
  */
 const AREA_WORDS: [SuwiArea, RegExp][] = [
   ['payroll', /\bpay(roll|slip|run)?s?\b|salar|\bctc\b|\btax|\btds\b|\bpf\b|\besi\b|\bpt\b|\blwf\b|labour welfare|statutory|consultant|\blop\b|loss of pay|pay ?days|paid days|bonus|deduct|form ?16|gross|net pay|arrear|gratuity|settlement/],
-  ['claims', /claim|reimburs|\bbills?\b|expense|receipt|\bzip\b/],
+  ['claims', /claim|\breimb|reimburs|\bbills?\b|expense|receipt|invoice|\bzip\b/],
   ['performance', /\bkpi|review|apprais|performanc|rating|goal|feedback|review cycle|\bcycle (start|open|day)/],
   ['connect', /\bposts?\b|\bpoll|connect|engag|\bfeed\b|survey|relay|\bgames?\b|recogni|kudos|contest|tournament|report(ed)? content|announce|app usage|(logged|signed) in|log(ged)? ?in to the app|us(e|es|ed|ing) the app/],
   ['people', /\bpeople\b|employee|headcount|designation|department|profile|joined|joining|birthday|anniversar|celebrat|gender|\bratio\b|missing|no salary|without (a )?salary|not (been )?set up|document|reports? to|\bteam\b|\bwho is\b/],

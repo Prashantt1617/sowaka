@@ -5,7 +5,7 @@
 // of pay, joiners and leavers paid a full month, large claims, tax moved with
 // no salary change. Read-only.
 import { ObjectId } from 'mongodb';
-import { employeePaymentDetails, payslips, reimbursementClaims, salaryStructures, users } from '../../config/db';
+import { employeePaymentDetails, payslips, reimbursementClaims, salaryStructures, salaryTemplates, users } from '../../config/db';
 import { peopleTasks } from '../../services/peopleTasks.service';
 import { notFbpBillFilter } from '../../services/reimbursementBills.service';
 import { statutorySettingsFor } from '../../services/statutorySettings.service';
@@ -93,6 +93,17 @@ defineTools({
     const onAnyRun = new Set((await payslips().find({ org: ctx.org }, { projection: { 'inputs.reimbursementClaimIds': 1 } }).toArray()).flatMap((s) => s.inputs?.reimbursementClaimIds ?? []));
     // FBP bills are never on a run (the head was paid as salary; the bill only makes it tax-free).
     const approvedLeft = (await reimbursementClaims().find({ userId: { $in: [...onRun] }, status: 'approved', ...(await notFbpBillFilter(ctx.org)) }).toArray()).filter((c) => !onAnyRun.has((c as { _id?: ObjectId })._id?.toHexString() ?? ''));
+    // Consultants paid a fee carry no PT or LWF (1 Dec 2026, Convrse): someone added to a consultant template later still has
+    // both until their Salary details › Statutory switches are turned off, so the run says who before it is submitted.
+    const consultantCodes = new Set((await salaryTemplates().find({ org: ctx.org } as never, { projection: { _id: 0, code: 1, name: 1 } }).toArray()).filter((t) => /consult/i.test(`${t.code} ${t.name}`)).map((t) => t.code));
+    if (consultantCodes.size) {
+      const onConsultant = new Set(structures.filter((s) => s.salaryTemplateCode && consultantCodes.has(s.salaryTemplateCode)).map((s) => s.userId));
+      const withPtLwf = slips.filter((p) => onConsultant.has(p.userId) && p.deductions.some((d) => (d.key === 'pt' || d.key === 'lwf') && d.amountPaise > 0));
+      for (const p of withPtLwf.slice(0, 20)) {
+        const keys = p.deductions.filter((d) => (d.key === 'pt' || d.key === 'lwf') && d.amountPaise > 0).map((d) => (d.key === 'pt' ? 'PT' : 'LWF'));
+        flags.push({ person: { userId: p.userId, name: p.employeeName }, what: `On a consultant template but has ${keys.join(' and ')} deducted`, fix: 'Profile › Salary details › Statutory: switch off Professional Tax / Labour Welfare Fund, then recalculate the run' });
+      }
+    }
     if (approvedLeft.length) flags.push({ what: `${approvedLeft.length} approved claim${approvedLeft.length === 1 ? '' : 's'} not on any run yet`, numbers: rupees(approvedLeft.reduce((t, c) => t + Math.round((c.amount ?? 0) * 100), 0)), fix: 'Recalculate the run to include them' });
     if (settings.tds?.enabled) {
       const cfg = await tdsConfigsFor(fyOfPeriod(period));
