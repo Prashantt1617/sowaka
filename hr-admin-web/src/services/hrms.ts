@@ -910,6 +910,8 @@ export type PunchDayDTO = {
   dayType: string | null;
   /** An out-of-location punch still waiting on the manager (no record yet). */
   waiting: boolean;
+  /** Which punches the phone made on its own (hands-free punch). Absent from older servers. */
+  handsFree?: { in: boolean; out: boolean };
 };
 export const getPunchLog = (from: string, to: string) =>
   api<{ punches: PunchDayDTO[] }>(`/admin/punch-log?from=${from}&to=${to}`).then((r) => r.punches);
@@ -1349,6 +1351,16 @@ export type FaceCheckDTO = {
   usedForPunch: boolean;
 };
 
+/** Hands-free punch: the company switch, and who has turned it on in the app (GET /admin/hands-free-punch). */
+export type HandsFreePunchDTO = {
+  enabled: boolean;
+  faceCheckAtPunch: boolean;
+  people: { total: number; on: number; always: number; whileUsing: number };
+};
+export const getHandsFreePunch = () =>
+  api<{ handsFreePunch: HandsFreePunchDTO }>('/admin/hands-free-punch').then((r) => r.handsFreePunch);
+export const setHandsFreePunch = (enabled: boolean) =>
+  api<{ handsFreePunch: HandsFreePunchDTO }>('/admin/hands-free-punch', { method: 'PATCH', body: { enabled } }).then((r) => r.handsFreePunch);
 export const getFaceIdOverview = () => api<FaceIdOverviewDTO>('/admin/face-id');
 export const updateFaceIdSettings = (input: FaceIdSettingsDTO) =>
   api<{ settings: FaceIdSettingsDTO }>('/admin/face-id/settings', { method: 'PATCH', body: input }).then((r) => r.settings);

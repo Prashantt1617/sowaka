@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import { handleHandsFreeEvent, handsFreeOverviewForAdmin, setHandsFreeConsent, setHandsFreeForAdmin } from '../services/hands-free-punch.service';
 import {
   AttendanceError, decideRegularization, getManagerRegularizations, punchOfficesFor,
   getMyAttendance, getTeamMemberAttendance, recordPunch, requestRegularization, checkPunchLocation } from '../services/attendance.service';
@@ -94,4 +95,25 @@ export async function updateDecision(req: Request, res: Response, next: NextFunc
     const regularization = await decideRegularization(userId(req), String(req.params.id ?? ''), req.body ?? {});
     res.json({ success: true, regularization });
   } catch (error) { next(error); }
+}
+
+/** Hands-free punch: the phone reached or left an office, or the app opened (hands-free-punch.service.ts). */
+export async function handsFreeEvent(req: Request, res: Response, next: NextFunction) {
+  try { res.json({ success: true, ...(await handleHandsFreeEvent(userId(req), req.body ?? {})) }); }
+  catch (error) { next(error); }
+}
+/** Hands-free punch: the person turned it on or off on the app's consent screen. */
+export async function handsFreeConsent(req: Request, res: Response, next: NextFunction) {
+  try { res.json({ success: true, handsFreePunch: await setHandsFreeConsent(userId(req), req.body ?? {}) }); }
+  catch (error) { next(error); }
+}
+/** HR: the company's hands-free punch switch and who has it on. */
+export async function adminHandsFreeOverview(req: Request, res: Response, next: NextFunction) {
+  try { res.json({ success: true, handsFreePunch: await handsFreeOverviewForAdmin(userId(req)) }); }
+  catch (error) { next(error); }
+}
+/** HR: turn hands-free punch on or off for the company. */
+export async function adminHandsFreeSettings(req: Request, res: Response, next: NextFunction) {
+  try { res.json({ success: true, handsFreePunch: await setHandsFreeForAdmin(userId(req), req.body ?? {}) }); }
+  catch (error) { next(error); }
 }

@@ -61,6 +61,8 @@ export interface AuthUser {
   enabledGames?: string[];
   /** Face ID: whether they have set it up, and whether their punches are checked. */
   faceId?: { enrolled: boolean; atPunch: boolean };
+  /** Hands-free punch: whether this person turned it on, and the location access the phone gave. */
+  handsFreePunch?: { on: boolean; permission: 'always' | 'while_using' | null };
   /** Features this person's company has; see Company.features. */
-  features?: { placements: boolean; payroll: boolean; exits: boolean; lifecycle?: boolean; payrollLock?: boolean; sowakaLogo?: boolean; homeActions?: boolean };
+  features?: { placements: boolean; payroll: boolean; exits: boolean; lifecycle?: boolean; payrollLock?: boolean; sowakaLogo?: boolean; homeActions?: boolean; handsFreePunch?: boolean };
 }

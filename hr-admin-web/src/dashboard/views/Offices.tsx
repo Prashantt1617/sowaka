@@ -11,6 +11,7 @@ import { EmptyRow, ListPending } from '../ui';
 import { IconPlus } from '../icons';
 import { IconInfo } from './peopleTable';
 import { PdEdit, PdPin, PdTrash } from './pdIcons';
+import { HandsFreePunchCard } from './HandsFreePunchCard';
 import './people.css';
 import {
   createOffice, deleteOffice, getOffices, updateOffice,
@@ -106,6 +107,8 @@ export function Offices() {
           where you also choose what happens when someone punches from outside every office.
         </span>
       </div>
+
+      <HandsFreePunchCard />
 
       {editing !== null && (
         <section className="pd-card pd-form" style={{ marginBottom: 20, padding: 0 }}>

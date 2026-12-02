@@ -171,6 +171,11 @@ export interface CompanyFeatures {
   /** The app opens on Quick Actions (the Actions tab) instead of Connect, and back returns there (1 Dec 2026, CDE). */
   homeActions?: boolean;
   /**
+   * Hands-free punch: people who turn it on in the app are punched in as their phone reaches an
+   * office and out when it leaves (hands-free-punch.service.ts). Off: everyone punches by hand, as before.
+   */
+  handsFreePunch?: boolean;
+  /**
    * Speed Poker's big tables: eight seats, a 1,000 buy-in, table chat, watching
    * a full table, sounds and the newer table. Off: six seats and 1,500, as before.
    */

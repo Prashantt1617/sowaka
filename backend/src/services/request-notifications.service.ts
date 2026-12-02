@@ -574,6 +574,28 @@ export async function notifyPunchedIn(employeeUserId: string, at: Date) {
   });
 }
 
+/** Hands-free punch-in (hands-free-punch.service.ts): pushed, since the person did nothing and should know. */
+export async function notifyHandsFreePunchIn(employeeUserId: string, at: Date, officeName?: string) {
+  const { hour, minute } = istParts(at);
+  await deliver([employeeUserId], {
+    scenario: 'punch_in_hands_free',
+    title: 'Punched in automatically ✓',
+    body: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}${officeName ? ` at ${officeName}` : ''}. Not you at work? Raise a correction.`,
+    data: { type: 'attendance', view: 'mine' },
+  });
+}
+
+/** Hands-free punch-out at the time the phone left the office (hands-free-punch.service.ts, settleHandsFreePunchOuts). */
+export async function notifyHandsFreePunchOut(employeeUserId: string, at: Date, workedMinutes: number) {
+  const { hour, minute, dateKey } = istParts(at);
+  await deliver([employeeUserId], {
+    scenario: 'punch_out_hands_free',
+    title: 'Punched out automatically ✓',
+    body: `You left at ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} · ${hoursWorked(workedMinutes)} today. Wrong? Raise a correction.`,
+    data: { type: 'attendance', view: 'mine', workDate: dateKey },
+  });
+}
+
 /**
  * Row 62 for a full day (inbox only); row 15 when the day came up short,
  * pushed at punch-out while it can still be corrected.

@@ -24,7 +24,7 @@ import { resolveProfilePhoto } from './s3-connect-media.service';
 import { requestViewer } from '../middleware/request-viewer';
 import {
   notifyCorrectionDecided, notifyCorrectionSubmitted, notifyOutOfLocationDecided,
-  notifyOutOfLocationSubmitted, notifyPunchedIn, notifyPunchedOut,
+  notifyHandsFreePunchIn, notifyOutOfLocationSubmitted, notifyPunchedIn, notifyPunchedOut,
 } from './request-notifications.service';
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -116,6 +116,8 @@ export async function recordPunch(
   skipReason = false,
   /** The token a passed Face ID check handed back, where the company checks faces. */
   faceToken?: string,
+  /** `via: 'hands_free'`: the phone punched on its own as it reached the office (hands-free-punch.service.ts). */
+  options: { via?: 'hands_free' } = {},
 ) {
   if (type !== 'in' && type !== 'out') throw new AttendanceError(400, 'type must be in or out');
   // Narrowed once, for the closure below, which TypeScript does not narrow into.
@@ -239,10 +241,10 @@ export async function recordPunch(
         if (rules.outcome === 'request' && kind === 'in') {
           return requestOutOfLocation(employee, note, location, preloaded, face);
         }
-        return writePunch(employee, kind, location, policy, note, preloaded, face);
+        return writePunch(employee, kind, location, policy, note, preloaded, face, options.via);
       }
     }
-    return writePunch(employee, kind, location, policy, undefined, preloaded, face);
+    return writePunch(employee, kind, location, policy, undefined, preloaded, face, options.via);
   }
 }
 
@@ -285,6 +287,8 @@ async function writePunch(
   preloaded?: { workDate: string; record: WithId<AttendanceRecord> | null },
   /** The Face ID check the punch-in went through on. */
   face?: PunchFaceCheck,
+  /** 'hands_free': made by the phone reaching the office, not by the person's hand. */
+  via?: 'hands_free',
 ) {
   const { userId } = employee;
   const now = new Date();
@@ -310,6 +314,7 @@ async function writePunch(
           ...(location ? { punchInLocation: location } : {}),
           ...(outside ? { outsideLocation: outside } : {}),
           ...(face ? { punchInFace: face } : {}),
+          ...(via ? { punchInVia: via } : {}),
         },
         $setOnInsert: { source: 'manual', sourceKey: `manual|${employee.employeeId}|${workDate}`, importedAt: now },
       },
@@ -344,10 +349,13 @@ async function writePunch(
           punchOut: now,
           updatedAt: now,
           ...(location ? { punchOutLocation: location } : {}),
+          ...(via ? { punchOutVia: via } : {}),
           // A punch-out from outside is noted too, unless the day already
           // carries the punch-in's note: the first remark is the one HR reads.
           ...(outside && !existing?.outsideLocation ? { outsideLocation: outside } : {}),
         },
+        // The day is closed: a leaving the phone reported earlier has nothing left to settle.
+        $unset: { leftOfficeAt: '' },
       },
       { returnDocument: 'after' },
     );
@@ -358,7 +366,8 @@ async function writePunch(
   const tell = (sent: Promise<void>) =>
     void sent.catch((error) => logger.error('Punch notification failed', { userId, type }, error));
   if (type === 'in') {
-    tell(notifyPunchedIn(userId, now));
+    // A hands-free punch-in is pushed: the person did nothing, so the phone says it happened.
+    tell(via === 'hands_free' ? notifyHandsFreePunchIn(userId, now, location?.officeName) : notifyPunchedIn(userId, now));
   } else if (updated?.punchIn && updated?.punchOut) {
     // Grade the day the way the app does, so the message agrees with the
     // calendar the employee is about to open.

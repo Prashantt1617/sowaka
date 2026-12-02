@@ -13,6 +13,13 @@
          without this line the permission dialog never appears at all. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Hands-free punch (lib/features/attendance/data/hands_free_punch.dart): the phone wakes
+         the app as it crosses an office's edge, with the app closed. Asked for only when the
+         person turns it on, and only used for that. Play Console needs the background location
+         declaration (attendance) before a release with this. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Android forgets geofences at a restart: native_geofence sets them again. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Asking for fine location otherwise implies a GPS receiver, and Play
          hides the app from every device without one — a good deal of the
@@ -191,6 +198,16 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Used by plugin: native_geofence (hands-free punch). No foreground service: each
+             crossing is one short report, which needs none. -->
+        <receiver android:name="com.chunkytofustudios.native_geofence.receivers.NativeGeofenceBroadcastReceiver"
+            android:exported="true" />
+        <receiver android:name="com.chunkytofustudios.native_geofence.receivers.NativeGeofenceRebootBroadcastReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

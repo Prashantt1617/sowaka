@@ -78,6 +78,7 @@ import {
   adminPoliciesHandler, createPolicyHandler, deletePolicyHandler, reorderPoliciesHandler, updatePolicyHandler,
 } from '../controllers/policy-document.controller';
 import { adminFaceChecks, adminFaceOverview, adminFaceReset, adminFaceSettings } from '../controllers/face.controller';
+import { adminHandsFreeOverview, adminHandsFreeSettings } from '../controllers/attendance.controller';
 import { adminCreateGame, adminDeleteGame, adminListGames, adminPublishGame, adminUpdateGame } from '../controllers/game.controller';
 
 // HR dashboard surface: org-wide reads + request overrides. Every route requires
@@ -105,6 +106,9 @@ adminRouter.get('/face-id', adminFaceOverview);
 adminRouter.patch('/face-id/settings', adminFaceSettings);
 adminRouter.delete('/face-id/people/:userId', adminFaceReset);
 adminRouter.get('/face-id/checks', adminFaceChecks);
+// Hands-free punch: the company switch (the Offices page's card).
+adminRouter.get('/hands-free-punch', adminHandsFreeOverview);
+adminRouter.patch('/hands-free-punch', adminHandsFreeSettings);
 // The offices a geotagged punch is checked against.
 adminRouter.get('/offices', listOfficesHandler);
 adminRouter.post('/offices', saveOfficeHandler);

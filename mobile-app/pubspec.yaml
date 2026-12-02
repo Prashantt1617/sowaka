@@ -72,6 +72,7 @@ dependencies:
   audioplayers: ^6.8.1
   record: ^7.1.2
   local_auth: ^3.0.2
+  native_geofence: ^1.5.1
 
 dev_dependencies:
   flutter_test:

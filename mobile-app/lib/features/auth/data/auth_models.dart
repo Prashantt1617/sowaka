@@ -28,6 +28,9 @@ class AuthUser {
     this.payrollLockEnabled = false,
     this.sowakaDefaultLogo = false,
     this.homeActionsFirst = false,
+    this.handsFreePunchAvailable = false,
+    this.handsFreePunchOn = false,
+    this.handsFreePermission,
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
@@ -74,6 +77,9 @@ class AuthUser {
       payrollLockEnabled: _feature(json, 'payrollLock'),
       sowakaDefaultLogo: _feature(json, 'sowakaLogo'),
       homeActionsFirst: _feature(json, 'homeActions'),
+      handsFreePunchAvailable: _feature(json, 'handsFreePunch'),
+      handsFreePunchOn: json['handsFreePunch'] is Map && (json['handsFreePunch'] as Map)['on'] == true,
+      handsFreePermission: json['handsFreePunch'] is Map ? _optionalString((json['handsFreePunch'] as Map)['permission']) : null,
     );
   }
 
@@ -149,6 +155,14 @@ class AuthUser {
   /// missing: Connect, as before.
   final bool homeActionsFirst;
 
+  /// Hands-free punch (attendance/data/hands_free_punch.dart): offered by the
+  /// company (`features.handsFreePunch`), turned on by this person, and the
+  /// location access their phone gave ('always' or 'while_using'). All off
+  /// from a server that predates it.
+  final bool handsFreePunchAvailable;
+  final bool handsFreePunchOn;
+  final String? handsFreePermission;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'email': email,
@@ -176,10 +190,11 @@ class AuthUser {
       'enrolled': faceIdEnrolled,
       'atPunch': faceIdAtPunch,
     },
-    'features': {'placements': placementsEnabled, 'payrollLock': payrollLockEnabled, 'sowakaLogo': sowakaDefaultLogo, 'homeActions': homeActionsFirst},
+    'features': {'placements': placementsEnabled, 'payrollLock': payrollLockEnabled, 'sowakaLogo': sowakaDefaultLogo, 'homeActions': homeActionsFirst, 'handsFreePunch': handsFreePunchAvailable},
+    'handsFreePunch': {'on': handsFreePunchOn, 'permission': handsFreePermission},
   };
 
-  AuthUser copyWith({String? profilePhotoUrl, List<String>? interests}) => AuthUser(
+  AuthUser copyWith({String? profilePhotoUrl, List<String>? interests, bool? handsFreePunchOn, String? handsFreePermission}) => AuthUser(
     id: id,
     email: email,
     name: name,
@@ -208,6 +223,9 @@ class AuthUser {
     payrollLockEnabled: payrollLockEnabled,
     sowakaDefaultLogo: sowakaDefaultLogo,
     homeActionsFirst: homeActionsFirst,
+    handsFreePunchAvailable: handsFreePunchAvailable,
+    handsFreePunchOn: handsFreePunchOn ?? this.handsFreePunchOn,
+    handsFreePermission: handsFreePermission ?? this.handsFreePermission,
   );
 }
 
@@ -244,6 +262,10 @@ class AuthSession {
 
   AuthSession copyWith({AuthUser? user}) =>
       AuthSession(token: token, user: user ?? this.user);
+
+  /// The same session with this person's hands-free punch choice.
+  AuthSession withHandsFree({required bool on, String? permission}) =>
+      copyWith(user: user.copyWith(handsFreePunchOn: on, handsFreePermission: permission));
 }
 
 String? _optionalString(Object? value) {

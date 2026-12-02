@@ -87,6 +87,8 @@ type PunchRow = {
   workDate: string; punchIn: string | null; punchOut: string | null;
   inLocation: ReturnType<typeof where>; outLocation: ReturnType<typeof where>;
   outside: ReturnType<typeof outsideLocationView> | null; facePassed: boolean; dayType: string | null; waiting: boolean;
+  /** Which punches the phone made on its own (hands-free-punch.service.ts). */
+  handsFree: { in: boolean; out: boolean };
 };
 type Person = { userId: string; name?: string; employeeId?: string; department?: string; managerUserId?: string };
 type Kept = {
@@ -107,7 +109,7 @@ const SKEW_MS = 5_000;
 const kept = new Map<string, Kept>();
 onForgetSwr((org) => { for (const key of kept.keys()) if (key.startsWith(`${org}|`)) kept.delete(key); });
 
-const RECORD_FIELDS = { userId: 1, workDate: 1, punchIn: 1, punchOut: 1, punchInLocation: 1, punchOutLocation: 1, outsideLocation: 1, 'punchInFace.at': 1, dayType: 1 } as const;
+const RECORD_FIELDS = { userId: 1, workDate: 1, punchIn: 1, punchOut: 1, punchInLocation: 1, punchOutLocation: 1, outsideLocation: 1, 'punchInFace.at': 1, dayType: 1, punchInVia: 1, punchOutVia: 1 } as const;
 const hasPunch = { $or: [{ punchIn: { $exists: true } }, { punchOut: { $exists: true } }, { outsideLocation: { $exists: true } }] };
 
 function whoOf(people: Map<string, Person>, userId: string) {
@@ -127,6 +129,7 @@ function recordRow(people: Map<string, Person>, r: Record<string, unknown>): Pun
     facePassed: Boolean(r.punchInFace),
     dayType: (r.dayType as string | undefined) ?? null,
     waiting: false,
+    handsFree: { in: r.punchInVia === 'hands_free', out: r.punchOutVia === 'hands_free' },
   };
 }
 
@@ -143,6 +146,7 @@ function waitingRow(people: Map<string, Person>, q: Record<string, unknown>): Pu
     facePassed: false,
     dayType: null,
     waiting: true,
+    handsFree: { in: false, out: false },
   };
 }
 
