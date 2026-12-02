@@ -103,6 +103,8 @@ const RULES: Rule[] = [
   // Set-up
   // Face ID: who has enrolled and the check log are biometric records, so even reading needs the tab.
   { path: /^\/admin\/face-id/, read: ['faceid'], write: ['faceid'] },
+  // Hands-free punch: its card sits on the Offices page.
+  { path: /^\/admin\/hands-free-punch/, read: ['offices'], write: ['offices'] },
   { path: /^\/admin\/offices/, write: ['offices'] },
   { path: /^\/admin\/(shifts|shift-policy)/, write: ['shifttypes', 'shiftbulk'] },
   // Claim types from Reimbursement Types; FBP bill types from Payroll › FBP splits (payroll access).

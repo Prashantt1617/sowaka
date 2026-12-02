@@ -226,7 +226,7 @@ function Person({ name, userId, sub }: { name: string; userId: string; sub: stri
   );
 }
 
-function SettingRow({ title, note, on, disabled, onToggle }: {
+export function SettingRow({ title, note, on, disabled, onToggle }: {
   title: string;
   note: string;
   on: boolean;

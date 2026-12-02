@@ -480,6 +480,9 @@ async function toAuthUser(
       enrolled: Boolean(user.faceId?.faceId),
       atPunch: faceIdSettingsOf(company).checkAtPunch,
     },
+    // Hands-free punch (hands-free-punch.service.ts): the person's own choice, so a new phone
+    // or a reinstall picks up where they left it.
+    handsFreePunch: { on: user.handsFreePunch?.on === true, permission: user.handsFreePunch?.permission ?? null },
     // Features only some companies have, so the app and the dashboard show
     // their screens only there; the server refuses their routes elsewhere.
     features: {
@@ -496,6 +499,8 @@ async function toAuthUser(
       sowakaLogo: company?.features?.sowakaLogo === true,
       // The app opens on the Actions tab instead of Connect: only where switched on.
       homeActions: company?.features?.homeActions === true,
+      // Hands-free punch: the app offers it (consent screen, geofences) only where switched on.
+      handsFreePunch: company?.features?.handsFreePunch === true,
     },
   };
 }

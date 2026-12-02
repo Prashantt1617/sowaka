@@ -4179,6 +4179,18 @@ class ProfileSettingsTab extends StatelessWidget {
             ),
           ),
         ),
+        // Hands-free punch: only where the company offers it.
+        if (session.user.handsFreePunchAvailable)
+          _SettingsRow(
+            key: const ValueKey('profile-settings-hands-free'),
+            label: 'Hands-free punch',
+            icon: const Icon(Icons.near_me_outlined, size: 19.99, color: Color(0xFF1A1C1E)),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => HandsFreePunchScreen(session: HandsFreePunch.changed.value ?? session),
+              ),
+            ),
+          ),
         _SettingsRow(
           key: const ValueKey('profile-settings-delete'),
           label: 'Delete my account',

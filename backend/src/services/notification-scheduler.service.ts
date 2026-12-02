@@ -3,6 +3,7 @@ import { sendLeaveNextWeek, sendPendingRequestReminders } from './request-notifi
 import { sendOpenTicketReminders } from './support.service';
 import { runFeedbackCycleMessages } from './feedback-cycle-scheduler.service';
 import { sendLatePunchInReminders } from './punch-reminder.service';
+import { settleHandsFreePunchOuts } from './hands-free-punch.service';
 import { flushGroupedNotifications } from './notification-groups.service';
 import { istParts } from './notification-time';
 import { logger } from '../utils/logger';
@@ -63,6 +64,8 @@ export async function runHourlyJobs(now = new Date()): Promise<void> {
  */
 export async function runFiveMinuteJobs(): Promise<void> {
   await run('sendLatePunchInReminders', () => sendLatePunchInReminders());
+  // Hands-free punch: punch-outs for people who left an office and did not come back.
+  await run('settleHandsFreePunchOuts', () => settleHandsFreePunchOuts());
   await run('flushGroupedNotifications', () => flushGroupedNotifications());
   // Contests: two hours before closing, to those not in yet; then the results (once each).
   await run('runContestNotifications', () => runContestNotifications());

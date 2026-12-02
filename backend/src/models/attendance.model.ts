@@ -116,6 +116,15 @@ export interface AttendanceRecord {
   outsideLocation?: OutsideLocationNote;
   /** Set when the punch-in passed a Face ID check. */
   punchInFace?: PunchFaceCheck;
+  /** 'hands_free': the phone punched in on its own as the person reached the office (hands-free-punch.service.ts). */
+  punchInVia?: 'hands_free';
+  /** 'hands_free': the punch-out came from the phone leaving the office, at the time it left. */
+  punchOutVia?: 'hands_free';
+  /**
+   * When the phone last reported leaving the office, while the day is still open. Becomes the
+   * punch-out unless they come back first (hands-free-punch.service.ts, settleHandsFreePunchOuts).
+   */
+  leftOfficeAt?: Date;
   source: AttendanceSource;
   sourceKey: string;
   importedAt: Date;

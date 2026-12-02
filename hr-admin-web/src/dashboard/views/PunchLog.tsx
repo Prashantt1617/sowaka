@@ -433,8 +433,8 @@ function PunchDrawer({ r, onClose, onCorrections }: { r: Row; onClose: () => voi
   const face = r.face === 'passed' ? 'Face check passed' : r.face === 'failed' ? 'Face check failed' : null;
   const punch = (kind: string, at: string | null, loc: PunchPlaceDTO | null, extra?: string | null) => ({ kind, at, loc, extra });
   const list = [
-    punch('Punch in', r.punchIn, r.inLocation, face),
-    punch('Punch out', r.punchOut, r.outLocation, null),
+    punch('Punch in', r.punchIn, r.inLocation, [r.handsFree?.in ? 'Hands-free' : null, face].filter(Boolean).join(' · ') || null),
+    punch('Punch out', r.punchOut, r.outLocation, r.handsFree?.out ? 'Hands-free: the time the phone left the office' : null),
   ];
   return (
     <DrawerShell onClose={onClose}>

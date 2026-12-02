@@ -346,6 +346,12 @@ export interface User {
   helpMatch?: HelpMatch;
   /** The face enrolled for Face ID; absent until they set it up, or after HR resets it. */
   faceId?: UserFaceId;
+  /**
+   * Hands-free punch (hands-free-punch.service.ts): the person's own choice, made on the app's consent
+   * screen. `permission` is the location access the phone gave: 'always' punches with the app
+   * closed; 'while_using' only when the app is opened at the office.
+   */
+  handsFreePunch?: { on: boolean; at: Date; permission?: 'always' | 'while_using' };
   createdAt?: number;
   updatedAt?: Date;
   lastLoginAt?: Date;

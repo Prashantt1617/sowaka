@@ -1,4 +1,6 @@
 import 'dart:async';
+import '../../attendance/data/hands_free_punch.dart';
+import '../../attendance/presentation/hands_free_punch_screen.dart';
 import '../../manage/presentation/team_faces_layout.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -201,6 +203,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
     // The bell's dot: anything unread since the inbox was last opened, read
     // now and again whenever the app comes back to the front.
     unawaited(NotificationBadge.refresh(_session));
+    // Hands-free punch: watch the offices (or stop), and count this opening as
+    // arriving if they are at one.
+    HandsFreePunch.changed.addListener(_onHandsFreeChanged);
+    unawaited(HandsFreePunch.sync(_session));
+    unawaited(HandsFreePunch.appOpened(_session));
     // The minute's poll of leaves runs only while the app is in front.
     _lifecycle = AppLifecycleListener(
       onPause: () => _bloc.setInBackground(true),
@@ -208,6 +215,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
         _bloc.setInBackground(false);
         unawaited(NotificationBadge.refresh(_session));
         unawaited(LifecycleMeStore.instance.refresh(HttpOnboardingApi(session: _session)));
+        unawaited(HandsFreePunch.appOpened(_session));
+        unawaited(HandsFreePunch.sync(_session));
         // Back to the front: what HR or the manager did meanwhile shows.
         final offboarding = OffboardingStore.of(_session);
         if (offboarding.loaded) unawaited(offboarding.refresh());
@@ -220,6 +229,10 @@ class _ManagerScreenState extends State<ManagerScreen> {
       // the rail silently never appears.
       activeManagerBloc.value = _bloc;
       AppNotificationService.instance.consumePending();
+      // Once per phone where the company offers it: hands-free punch.
+      Future<void>.delayed(const Duration(seconds: 3), () {
+        if (mounted) unawaited(offerHandsFreePunch(context, _session));
+      });
     });
     // A name tapped anywhere — a post's author, a commenter — opens their
     // profile through here.
@@ -262,6 +275,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
 
   @override
   void dispose() {
+    HandsFreePunch.changed.removeListener(_onHandsFreeChanged);
     if (identical(_profileFeed, _connectComposerController)) _profileFeed = null;
     unregisterPersonProfileOpener(_openTeamMember);
     unregisterSupportTicketOpener(_raiseSupportTicket);
@@ -433,6 +447,14 @@ class _ManagerScreenState extends State<ManagerScreen> {
       return;
     }
     _connectComposerController.openComposer();
+  }
+
+  /// Hands-free punch turned on or off: the shell's session follows, so the
+  /// next return to the app checks with the new choice.
+  void _onHandsFreeChanged() {
+    final updated = HandsFreePunch.changed.value;
+    if (updated == null || !mounted || updated.user.id != _session.user.id) return;
+    setState(() => _session = updated);
   }
 
   /// One's own profile: from the avatar, Actions and anywhere else on Work
@@ -975,6 +997,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
     await clearGamesWebData().timeout(const Duration(seconds: 3), onTimeout: () {});
     forgetPolicies();
     LifecycleMeStore.instance.clear();
+    // The phone stops watching the offices for whoever signed out.
+    await HandsFreePunch.stop().timeout(const Duration(seconds: 3), onTimeout: () {});
     await AuthSessionStore().clear();
     if (!mounted) return;
     Navigator.of(

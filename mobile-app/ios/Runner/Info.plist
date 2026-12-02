@@ -48,9 +48,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Sowaka uses the camera for the selfie that confirms it's you when you punch in or out, to take a photo for your profile picture or a post, to photograph a receipt, bill or document for a leave, reimbursement or payroll request, and to scan a colleague's code in a game.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Sowaka checks that you are at the office when you punch in or out. Your location is only read at that moment — never in the background.</string>
+	<string>With hands-free punch on, Sowaka punches you in when you reach your office and out when you leave, even with the app closed. Your phone tells Sowaka only when it crosses an office’s edge, never where you are otherwise.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Sowaka checks that you are at the office when you punch in or out. Your location is only read at that moment — never in the background.</string>
+	<string>Sowaka checks that you are at the office when you punch in or out. Your location is read only at that moment, and when you open the app with hands-free punch on.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Sowaka uses the microphone to dictate feedback notes and to send voice messages to the players at your game table.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
