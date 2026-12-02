@@ -68,8 +68,106 @@ export function LoginScreen() {
     }
   };
 
+  const forms = (
+    <>
+  <div style={{ fontSize: 21, fontWeight: 600, letterSpacing: '-.4px', marginBottom: 6 }}>
+    {step === 'email' ? 'Sign in' : 'Enter your code'}
+  </div>
+  <div style={{ fontSize: 14, color: 'var(--ink-3)', fontWeight: 400, lineHeight: 1.5, marginBottom: 22 }}>
+    {step === 'email'
+      ? 'We’ll email you a one-time sign-in code.'
+      : `We sent a 6-digit code to ${email}.`}
+  </div>
+
+  {step === 'email' ? (
+    <form onSubmit={submitEmail} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <input
+        type="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        placeholder="you@company.com"
+        autoFocus
+        style={inputStyle}
+      />
+      {error && <div style={{ fontSize: 13, color: 'var(--bad)', fontWeight: 400 }}>{error}</div>}
+      <button type="submit" disabled={busy} style={{ ...primaryBtn, opacity: busy ? 0.7 : 1 }}>
+        {busy ? 'Sending…' : 'Send code'}
+      </button>
+    </form>
+  ) : (
+    <form onSubmit={submitOtp} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <input
+        value={otp}
+        onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+        inputMode="numeric"
+        autoFocus
+        style={{ ...inputStyle, letterSpacing: '6px', fontSize: 17, fontWeight: 500, textAlign: 'center' }}
+      />
+      {error && <div style={{ fontSize: 13, color: 'var(--bad)', fontWeight: 400 }}>{error}</div>}
+      <button type="submit" disabled={busy} style={{ ...primaryBtn, opacity: busy ? 0.7 : 1 }}>
+        {busy ? 'Verifying…' : 'Verify & sign in'}
+      </button>
+      <button
+        type="button"
+        onClick={() => { setStep('email'); setOtp(''); setError(''); }}
+        style={{ border: 'none', background: 'none', color: 'var(--ink-3)', fontSize: 13, fontWeight: 500, cursor: 'pointer', padding: 4 }}
+      >
+        ← Use a different email
+      </button>
+    </form>
+  )}
+    </>
+  );
+
   const brand = useBrand();
   const backdrop = brand.backdrop;
+  const splash = brand.splash;
+  if (splash) {
+    // The company's picture whole, on its own colour, with the card in the space beside it (below it on a phone), so
+    // no part of the picture is under the card. The card wears the picture's colours: the page's tokens are set here.
+    const dark = splash.background.toLowerCase() === '#000000' || splash.background.toLowerCase() === '#000';
+    return (
+      <div
+        className="splash-login"
+        style={{
+          background: splash.background,
+          ['--ink' as string]: dark ? '#ffffff' : undefined,
+          ['--ink-3' as string]: dark ? 'rgba(255,255,255,.62)' : undefined,
+          ['--line' as string]: dark ? 'rgba(255,255,255,.32)' : undefined,
+          ['--surface' as string]: splash.background,
+          ['--accent-grad' as string]: dark ? '#ffffff' : undefined,
+          ['--on-accent' as string]: dark ? '#000000' : undefined,
+          ['--bad' as string]: dark ? '#ff8f80' : undefined,
+          color: dark ? '#ffffff' : undefined,
+        }}
+      >
+        <style>{`
+          .splash-login{min-height:100vh;width:100%;display:grid;grid-template-columns:minmax(0,1fr) 420px;column-gap:56px;align-items:center;box-sizing:border-box;padding:0 56px 0 24px}
+          .splash-login .splash-art{height:100vh;display:flex;align-items:center;justify-content:center;min-width:0}
+          .splash-login .splash-art img{display:block;width:100%;height:100%;object-fit:contain}
+          .splash-login .splash-card{width:100%;box-sizing:border-box;padding:34px 32px;border:1px solid rgba(255,255,255,.85);border-radius:4px;background:${splash.background}}
+          .splash-login .splash-card button[type=submit]{box-shadow:none !important;border-radius:4px !important;font-weight:600 !important;letter-spacing:.02em}
+          .splash-login .splash-card input{border-radius:4px !important}
+          @media (max-width: 1099px){
+            .splash-login{grid-template-columns:minmax(0,1fr);align-content:start;padding:0 20px 32px}
+            .splash-login .splash-art{height:auto;padding-top:12px}
+            .splash-login .splash-art img{height:auto;max-height:46vh}
+            .splash-login .splash-card{max-width:440px;margin:8px auto 0}
+          }
+        `}</style>
+        <div className="splash-art">
+          <img src={splash.image} alt={brand.name ?? ''} />
+        </div>
+        <div className="splash-card">
+          <div style={{ marginBottom: 24 }}>
+            <div style={{ fontSize: 13, fontWeight: 500, letterSpacing: '.18em', textTransform: 'uppercase', lineHeight: 1.3 }}>{brand.name}</div>
+            <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--ink-3)', marginTop: 4 }}>HR Admin</div>
+          </div>
+          {forms}
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       style={{
@@ -135,52 +233,7 @@ export function LoginScreen() {
           </div>
         )}
 
-        <div style={{ fontSize: 21, fontWeight: 600, letterSpacing: '-.4px', marginBottom: 6 }}>
-          {step === 'email' ? 'Sign in' : 'Enter your code'}
-        </div>
-        <div style={{ fontSize: 14, color: 'var(--ink-3)', fontWeight: 400, lineHeight: 1.5, marginBottom: 22 }}>
-          {step === 'email'
-            ? 'We’ll email you a one-time sign-in code.'
-            : `We sent a 6-digit code to ${email}.`}
-        </div>
-
-        {step === 'email' ? (
-          <form onSubmit={submitEmail} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@company.com"
-              autoFocus
-              style={inputStyle}
-            />
-            {error && <div style={{ fontSize: 13, color: 'var(--bad)', fontWeight: 400 }}>{error}</div>}
-            <button type="submit" disabled={busy} style={{ ...primaryBtn, opacity: busy ? 0.7 : 1 }}>
-              {busy ? 'Sending…' : 'Send code'}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={submitOtp} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <input
-              value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              inputMode="numeric"
-              autoFocus
-              style={{ ...inputStyle, letterSpacing: '6px', fontSize: 17, fontWeight: 500, textAlign: 'center' }}
-            />
-            {error && <div style={{ fontSize: 13, color: 'var(--bad)', fontWeight: 400 }}>{error}</div>}
-            <button type="submit" disabled={busy} style={{ ...primaryBtn, opacity: busy ? 0.7 : 1 }}>
-              {busy ? 'Verifying…' : 'Verify & sign in'}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setStep('email'); setOtp(''); setError(''); }}
-              style={{ border: 'none', background: 'none', color: 'var(--ink-3)', fontSize: 13, fontWeight: 500, cursor: 'pointer', padding: 4 }}
-            >
-              ← Use a different email
-            </button>
-          </form>
-        )}
+        {forms}
       </div>
     </div>
   );

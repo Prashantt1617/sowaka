@@ -32,6 +32,11 @@ export type Brand = {
   logo?: string;
   /** The sign-in logo's height in px (default 104). */
   logoHeight?: number;
+  /**
+   * A picture the sign-in page shows whole, edge to edge on its own colour, with the card beside it (below it on a
+   * phone) so nothing of the picture is covered; the card takes the picture's colours (2 Dec 2026, Maxima).
+   */
+  splash?: { image: string; background: string };
 };
 
 const BRANDS: Record<string, Brand> = {
@@ -64,6 +69,8 @@ const BRANDS: Record<string, Brand> = {
     logo: '/brand/maxima-logo.png',
     // A bit smaller than the default on the sign-in card (1 Dec 2026, the owner).
     logoHeight: 72,
+    // Their brand sheet (Maxima and its labels, white on black) fills the sign-in page (2 Dec 2026, the owner).
+    splash: { image: '/backgrounds/maxima.jpg', background: '#000000' },
   },
   hrorgsol: {
     name: "HR Organization's Solutions",
