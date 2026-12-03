@@ -220,6 +220,8 @@ canvas#table{position:absolute;inset:0;width:100%;height:100%;display:block}
 /* a tournament table (the Pool Tournament's page plays its matches here): the match, the teams and the clock along the top */
 .cupbar{display:flex;align-items:center;gap:10px;margin:0 16px 8px;padding:8px 12px;border-radius:12px;background:rgba(215,243,106,.1);border:1px solid rgba(215,243,106,.35);color:var(--ink);font-size:13px;font-weight:700}
 .cupbar .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cupsound{display:block;margin:0 auto 8px;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(215,243,106,.55);background:rgba(215,243,106,.14);color:#d7f36a;font:800 14px/1 Figtree,system-ui;cursor:pointer}
+.cupsound[hidden]{display:none}
 .cupbar .clk{font-variant-numeric:tabular-nums;color:#d7f36a;white-space:nowrap}
 .cupbar .clk.low{color:#ff8f7a}
 .cupteams{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:6px 0 4px}
@@ -302,6 +304,7 @@ canvas#table{position:absolute;inset:0;width:100%;height:100%;display:block}
     <button class="chip" id="soundBtn" aria-label="Sound">🔊</button>
   </header>
   <div id="cupBar" class="cupbar" hidden role="status"></div>
+  <button type="button" id="cupSound" class="cupsound" hidden>🔊 Tap for sound</button>
   <section id="main">
     <div id="board">
       <div id="stage">
@@ -1202,7 +1205,10 @@ function cupTick(){ if(!CUP)return; const r=LIVE.room, bar=$('#cupBar'); if(!bar
   document.querySelectorAll('[data-cupcd]').forEach(el=>{ el.textContent=cupClock(+el.getAttribute('data-cupcd')); }); }
 if(CUP)setInterval(cupTick,500);
 /* The tournament page's "?" on its timer: this game's own How to play, over whatever is showing. */
-if(CUP)window.addEventListener('message',e=>{ const d=e.data; if(!d||d.type!=='pool-cup-cmd')return; if(d.act==='howto')howto(0); });
+if(CUP)window.addEventListener('message',e=>{ const d=e.data; if(!d||d.type!=='pool-cup-cmd')return; if(d.act==='howto')howto(0); if(d.act==='audio'&&soundOn)ctx(); });
+/* A tournament table opens by itself, with no tap on it yet, so a phone keeps it silent: until its sound runs, a button says so (one tap). */
+if(CUP){ const sb=$('#cupSound'); sb.addEventListener('click',()=>{ soundOn=true; save('sound',true); ctx(); SFX.pop(); $('#soundBtn').textContent='🔊'; sb.hidden=true; });
+  setInterval(()=>{ sb.hidden=!soundOn||audioLive()||!LIVE.room; },700); }
 /* ---------- the invite picker: Sowaka.colleagues(q) hands over at most 50 a time, so each name typed is searched on the server ---------- */
 async function openPicker(){ LIVE.picker={q:'',list:[],loading:true,sent:[],ask:0,error:null,searched:''}; pickerSheet(); await loadColleagues(''); }
 async function loadColleagues(q){ const pk=LIVE.picker, b=window.Sowaka; if(!pk)return; const ask=++pk.ask;

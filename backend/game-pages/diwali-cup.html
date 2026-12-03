@@ -1024,6 +1024,7 @@ $pool.appendChild(poolFrame); document.body.appendChild($pool);
 }).catch(function (err) { poolLoading = false; toast(err.message || 'The table didn\'t load. Try again.', true); });
 }
 function closePool() { if ($pool) $pool.hidden = true; poll(); }
+document.addEventListener('pointerdown', function () { if (poolFrame && poolFrame.contentWindow) { try { poolFrame.contentWindow.postMessage({ type: 'pool-cup-cmd', act: 'audio' }, '*'); } catch (er) {} } }, { capture: true, passive: true });
 var poolCmdNext = null;
 function poolCmd(act) {
 if (poolFrame && poolFrame.contentWindow && !poolLoading) { try { poolFrame.contentWindow.postMessage({ type: 'pool-cup-cmd', act: act }, '*'); } catch (er) {} }
