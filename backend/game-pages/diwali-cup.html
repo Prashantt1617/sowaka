@@ -696,8 +696,9 @@ return '<span class="pill co">' + esc(r ? (r.kind === 'sequential' ? (r.short ==
 }
 function showBalance() { var e = ev(); return !!(e && S.me && S.me.balance != null && (isTopN() || (S.bets && S.bets.mine && S.bets.mine.length) || e.phase === 'done')); }
 
-function seeded() { var e = ev(); return !(e && e.lobbyDraw) || !!(e && e.qualifier); }
-function seedWord(p) { return p && p.seed ? (isWordTrip() ? 'Rank #' : 'Seed ') + p.seed : ''; }
+/* Pool (owner, 3 Dec 2026): no seeds anywhere on the page. */
+function seeded() { var e = ev(); if (isPool()) return false; return !(e && e.lobbyDraw) || !!(e && e.qualifier); }
+function seedWord(p) { return p && p.seed && !isPool() ? (isWordTrip() ? 'Rank #' : 'Seed ') + p.seed : ''; }
 function seedLbl(p) { return seeded() && p && p.seed ? seedWord(p) : ''; }
 function isTrails() { var e = ev(); return !!(e && e.gameKey === 'trails'); }
 function isKnights() { var e = ev(); return !!(e && e.gameKey === 'knights'); }

@@ -609,7 +609,7 @@ a{color:inherit}
     var lead = '';
     if (m.a && m.b && decided && m.winnerId) {
       var w = m.winnerId === m.a.userId ? m.a : m.b;
-      lead = first(w.name) + (r.short === 'F' ? ' wins the tournament' : ' goes through') + (m.decidedBy === 'solo' ? ' (the other player did not show)' : m.decidedBy === 'absent' ? ' (neither played: the better rank goes through)' : '');
+      lead = first(w.name) + (r.short === 'F' ? ' wins the tournament' : ' goes through') + (m.decidedBy === 'solo' ? ' (the other player did not show)' : m.decidedBy === 'absent' ? (isPoolEv(state && state.event) ? ' (neither team came)' : ' (neither played: the better rank goes through)') : '');
     } else if (m.status === 'betting') lead = isPoolEv(state && state.event) ? 'Bets close, then both teams go to the table' : 'Bets close, then both play the same letters';
     return '<section class="ctv-panel ctv-stage"><div class="ctv-stagehead"><div style="display:flex;flex-direction:column;gap:10px">' + pill(m.status) + '<span class="ctv-stl">' + esc(matchName(m, r)) + (m.attempt ? ' · replay ' + m.attempt : '') + '</span></div>' +
       (tm ? '<div class="ctv-timer"><small>' + tm[0] + '</small>' + esc(tm[1]) + '</div>' : '') + '</div>' + rows + (lead ? '<span class="ctv-lead">' + esc(lead) + '</span>' : '') + bets + '</section>';
