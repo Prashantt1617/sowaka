@@ -281,6 +281,12 @@ html.kn{--bg:#060B26;--p1:#0B1440;--p2:#122057;--p3:#16266A;--line:#24408F;--y:#
 .poolwrap{position:fixed;inset:0;z-index:60;background:#0b1510}
 .poolwrap[hidden]{display:none}
 .poolwrap iframe{width:100%;height:100%;border:0;display:block;background:#0b1510}
+.pvhead{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.pvside{padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.05);border:2px solid transparent;display:flex;flex-direction:column;gap:2px}
+.pvside.turn{border-color:var(--y)}
+.pvside small{color:var(--mu);font-weight:600}
+.pvside span{font-weight:800}
+.pvsvg{width:100%;height:auto;display:block;margin:6px 0}
 </style>
 </head>
 <body>
@@ -530,7 +536,7 @@ function cd(t) { return '<span data-cd="' + t + '">' + left(t) + '</span>'; }
 var TF = null;
 try { TF = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }); } catch (e) {}
 function clock(t) { var d = new Date(ms(t)); return TF ? TF.format(d).toUpperCase().replace(/\s+/g, ' ') : d.toTimeString().slice(0, 5); }
-function first(name) { return String(name || '').split(/\s+/)[0] || 'Colleague'; }
+function first(name) { var t = String(name || '').trim(); if (/^[^\s&]+ & [^\s&]+$/.test(t)) return t; return t.split(/\s+/)[0] || 'Colleague'; }
 function initials(name) { var p = String(name || '?').trim().split(/\s+/); return ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); }
 var PAL = ['#FF8A7A', '#6FD3F2', '#B79CFF', '#3DDC97', '#FFD66B', '#F5B82E', '#FF9EC7'];
 function color(id) { var h = 0; id = String(id || ''); for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return PAL[Math.abs(h) % PAL.length]; }
@@ -602,7 +608,7 @@ var q = [];
 if (eventId) q.push('event=' + encodeURIComponent(eventId));
 if (S && version != null) q.push('since=' + encodeURIComponent(version));
 if (photosV != null) q.push('pv=' + encodeURIComponent(photosV));
-if (ui.duel && isWordTrip()) q.push('watch=' + encodeURIComponent(ui.duel));
+if (ui.duel && (isWordTrip() || isPool())) q.push('watch=' + encodeURIComponent(ui.duel));
 api('/state' + (q.length ? '?' + q.join('&') : '')).then(function (j) {
 var t1 = Date.now(), sn = ms(j.serverNow);
 if (isFinite(sn)) {
@@ -1361,9 +1367,53 @@ var shown = ui.watchAll ? sorted : sorted.slice(0, 20);
 return out + '<div class="row"><h2 class="sp">Live now</h2><span class="mut t13" style="font-weight:700">' + plural(lm.length, 'match', 'matches') + ' · closest first</span></div>' +
 '<div class="mini">' + shown.map(liveRow).join('') + '</div>' + (shown.length < sorted.length ? '<button type="button" class="btn2" data-act="watchall">Show all ' + sorted.length + '</button>' : '');
 }
+/* A live Pool table drawn as SVG (the TV and the phone watching): wood, cloth, brass pockets and the balls at rest. */
+function poolSvg(t, cls) {
+  var COL = { 1: '#f2b40c', 2: '#1f4fbf', 3: '#cc2a1f', 4: '#5e2c8c', 5: '#ea6a17', 6: '#14794b', 7: '#7d2215', 8: '#111111' };
+  var R = 1.125 / 39, rl = 0.085;
+  var pk = [[0, 0, 0.058], [1, -0.012, 0.054], [2, 0, 0.058], [0, 1, 0.058], [1, 1.012, 0.054], [2, 1, 0.058]];
+  var f = function (v) { return Math.round(v * 10000) / 10000; };
+  var dia = '';
+  [0.25, 0.5, 0.75, 1.25, 1.5, 1.75].forEach(function (x) { [-rl * 0.55, 1 + rl * 0.55].forEach(function (y) { dia += '<rect x="' + f(x - 0.008) + '" y="' + f(y - 0.008) + '" width=".016" height=".016" transform="rotate(45 ' + f(x) + ' ' + f(y) + ')" fill="#efe6d4"/>'; }); });
+  [0.25, 0.5, 0.75].forEach(function (y) { [-rl * 0.55, 2 + rl * 0.55].forEach(function (x) { dia += '<rect x="' + f(x - 0.008) + '" y="' + f(y - 0.008) + '" width=".016" height=".016" transform="rotate(45 ' + f(x) + ' ' + f(y) + ')" fill="#efe6d4"/>'; }); });
+  var pockets = pk.map(function (p) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + f(p[2] * 1.2) + '" fill="#1d0e06" stroke="#c99a46" stroke-width=".008"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '" fill="#020101"/>'; }).join('');
+  var balls = (t.balls || []).map(function (b) {
+    var n = b[0], x = f(b[1]), y = f(b[2]), c = COL[n > 8 ? n - 8 : n] || '#f3efe4', s = n > 8;
+    var g = '<g transform="translate(' + x + ' ' + y + ')"><ellipse cx="' + f(R * 0.3) + '" cy="' + f(R * 0.42) + '" rx="' + f(R * 1.1) + '" ry="' + f(R * 0.85) + '" fill="rgba(0,0,0,.35)"/>' +
+      '<circle r="' + f(R) + '" fill="' + (n === 0 || s ? '#f3efe4' : c) + '"/>';
+    if (s) g += '<rect x="' + f(-R) + '" y="' + f(-R * 0.52) + '" width="' + f(2 * R) + '" height="' + f(R * 1.04) + '" fill="' + c + '" clip-path="url(#pclip)"/>';
+    if (n > 0) g += '<circle r="' + f(R * 0.45) + '" fill="#fbf7ee"/><text y="' + f(R * 0.2) + '" text-anchor="middle" font-size="' + f(R * 0.58) + '" font-weight="800" font-family="system-ui,sans-serif" fill="#17130f">' + n + '</text>';
+    g += '<circle r="' + f(R) + '" fill="url(#pshade)"/><ellipse cx="' + f(-R * 0.36) + '" cy="' + f(-R * 0.44) + '" rx="' + f(R * 0.24) + '" ry="' + f(R * 0.14) + '" transform="rotate(-37 ' + f(-R * 0.36) + ' ' + f(-R * 0.44) + ')" fill="rgba(255,255,255,.9)"/></g>';
+    return g;
+  }).join('');
+  return '<svg class="' + (cls || '') + '" viewBox="' + f(-rl) + ' ' + f(-rl) + ' ' + f(2 + 2 * rl) + ' ' + f(1 + 2 * rl) + '" role="img" aria-label="The table"><defs>' +
+    '<linearGradient id="pwood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a200c"/><stop offset=".5" stop-color="#4c1405"/><stop offset="1" stop-color="#380d03"/></linearGradient>' +
+    '<radialGradient id="pfelt" cx=".5" cy=".46" r=".7"><stop offset="0" stop-color="#1f7d48"/><stop offset=".65" stop-color="#155a33"/><stop offset="1" stop-color="#0b3d21"/></radialGradient>' +
+    '<radialGradient id="pshade" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".85" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>' +
+    '<clipPath id="pclip"><circle r="' + f(R) + '"/></clipPath></defs>' +
+    '<rect x="' + f(-rl) + '" y="' + f(-rl) + '" width="' + f(2 + 2 * rl) + '" height="' + f(1 + 2 * rl) + '" rx="' + f(rl * 0.55) + '" fill="url(#pwood)"/>' +
+    '<rect x="' + f(-rl * 0.24) + '" y="' + f(-rl * 0.24) + '" width="' + f(2 + rl * 0.48) + '" height="' + f(1 + rl * 0.48) + '" rx=".02" fill="none" stroke="#d9a648" stroke-width=".005"/>' +
+    '<rect x="0" y="0" width="2" height="1" fill="url(#pfelt)"/>' + dia + pockets + balls + '</svg>';
+}
+
+/* Watching a Pool match: its table as it stands after each shot, both teams, whose shot, balls left. */
+function viewDuelPool(m) {
+var t = S.watchTable && S.watchTable.matchId === m.id ? S.watchTable : null;
+var sh = t && t.shooter >= 0 ? t.players[t.shooter] : null;
+var team = function (i) {
+var p = i ? m.b : m.a, ppl = t ? t.players.filter(function (x) { return x.side === i; }) : [];
+return '<div class="pvside' + (sh && sh.side === i ? ' turn' : '') + '"><b>' + esc(p ? p.name : '') + '</b><small>' + ppl.map(function (x) { return esc(first(x.name)) + (x.left ? ' (out)' : ''); }).join(' · ') + '</small><span>' + (t ? num(t.left[i]) + ' left' : '') + '</span></div>';
+};
+var clk = t && t.status === 'playing' && t.capAt ? '<p class="note" style="text-align:center">Time left <b data-cd="' + t.capAt + '">' + left(t.capAt) + '</b></p>' : '';
+return '<div class="duel" role="dialog" aria-modal="true" aria-label="Watching ' + esc(m.label || '') + '"><div class="in"><div class="row"><p class="lbl sp">Watching<br>' + esc(m.label || '') + '</p><button type="button" class="link" data-act="duel-close">Close</button></div>' +
+'<div class="pvhead">' + team(0) + team(1) + '</div>' + (t ? poolSvg(t, 'pvsvg') : '<p class="note" style="text-align:center">' + (m.status === 'done' ? 'This match is over.' : 'Loading the table…') + '</p>') + clk +
+(t && t.message ? '<p class="note" style="text-align:center">' + esc(t.message) + '</p>' : '') + '</div></div>';
+}
+
 function viewDuel(id) {
 var m = findMatch(id);
 if (!m || !m.a || !m.b) { ui.duel = null; return ''; }
+if (isPool()) return viewDuelPool(m);
 if (isWordTrip() && wtViews()) return viewDuelWordTrip(m);
 var sa = scoreOf(m, m.a.userId) || 0, sb = scoreOf(m, m.b.userId) || 0, sc = Math.max(2000, sa, sb) * 1.1;
 var bet = myBet(m.id);

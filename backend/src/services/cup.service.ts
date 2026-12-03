@@ -113,6 +113,7 @@ import { notifyUsers } from './notification.service';
 import { closeTournamentLaunch } from './game-launch.service';
 import { mintTicket, verifyTicket } from './scribble-ticket.service';
 import { createCupTable, peekRoom, setPoolCupReporter } from './pool-room.service';
+import { ownLeft } from './pool-rooms-engine';
 import type { PoolRoom } from '../models/pool.model';
 
 export class CupError extends Error {
@@ -914,6 +915,39 @@ export async function poolPageFor(viewer: CupViewer, have: unknown) {
   if (!page) throw new CupError(404, 'Pool Table is not available');
   if (typeof have === 'string' && have === page.version) return { version: page.version, same: true };
   return { version: page.version, html: page.html };
+}
+
+/** A live Pool table as the watchers see it (the TV, a phone watching): seats, balls at rest, whose shot, balls left. */
+async function poolTableView(rt: Runtime, match: CupMatch) {
+  if (!match.pool?.code) return null;
+  const room = await peekRoom(rt.event.org, match.pool.code);
+  if (!room) return null;
+  const st = room.state;
+  const team = (captain: string) => rt.event.entrants.find((e) => e.userId === captain)?.name ?? 'Team';
+  return {
+    matchId: match.id,
+    label: match.label,
+    status: room.status,
+    teams: [team(match.players[0]), team(match.players[1])],
+    players: room.players.map((p, i) => ({ userId: p.userId, name: p.name, side: i % 2, here: p.online && !p.left, left: p.left })),
+    shooter: st ? room.shooter : -1,
+    groups: st ? st.groups : [null, null],
+    balls: st ? st.balls.filter((b) => b.on).map((b) => [b.n, Math.round(b.x * 1000) / 1000, Math.round(b.y * 1000) / 1000]) : [],
+    left: st ? ownLeft(room) : [7, 7],
+    shotSeq: room.shotSeq,
+    startBy: room.cup?.startBy,
+    capAt: room.cup && room.cup.capMs > 0 && room.cup.startedAt ? room.cup.startedAt + room.cup.capMs : null,
+    message: room.message,
+  };
+}
+
+/** Every live table of the event's round now, for the TV. */
+export async function poolTablesOf(eventId: string) {
+  const rt = runtimes.get(eventId);
+  if (!rt || !isPoolEvent(rt.event)) return undefined;
+  const live = [...rt.matches.values()].filter((m) => m.status === 'live' && m.pool?.code).sort((a, b) => a.round - b.round || a.slot - b.slot);
+  const views = await Promise.all(live.slice(0, 40).map((m) => poolTableView(rt, m).catch(() => null)));
+  return views.filter((v) => !!v);
 }
 
 /** A table is decided: the match goes to the winning side's captain (nobody came: the better seed, as absent). */
@@ -3229,7 +3263,9 @@ export async function stateFor(viewer: CupViewer, askedId: unknown, since: unkno
   }
   // Word Trip: everyone's face address in one map, only when the page doesn't hold this version of it (`pv`).
   const sendPhotos = isWordTripEvent(rt.event) && String(photosHeld ?? '') !== String(rt.photosRev ?? 0);
-  if (since !== undefined && String(since) === String(rt.rev) && !sendPhotos) {
+  // Pool: a phone watching a table gets it on every poll (a shot moves the balls, not the tournament).
+  const watchingTable = typeof watching === 'string' && !!watching && isPoolEvent(rt.event);
+  if (since !== undefined && String(since) === String(rt.rev) && !sendPhotos && !watchingTable) {
     return JSON.stringify({ success: true, unchanged: true, version: rt.rev, serverNow: now });
   }
   const rosterCount = rt.event.phase === 'scheduled' ? (await rosterPreview(rt.event)).length : 0;
@@ -3241,6 +3277,11 @@ export async function stateFor(viewer: CupViewer, askedId: unknown, since: unkno
   const extra: Record<string, unknown> = { current: common.current ?? undefined };
   if (rt.event.phase === 'done') extra.standings = standingsOf(rt);
   // Word Trip: the match this phone is watching, both boards as the TV has them; only for someone not playing in it.
+  if (typeof watching === 'string' && watching && isPoolEvent(rt.event)) {
+    const wm = rt.matches.get(watching);
+    const table = wm && wm.status === 'live' ? await poolTableView(rt, wm).catch(() => null) : null;
+    if (table) extra.watchTable = table;
+  }
   if (typeof watching === 'string' && watching && isWordTripEvent(rt.event)) {
     const wm = rt.matches.get(watching);
     const watch = wm ? watchBoardsFor(viewer.userId, wm, wtBoardsOf(rt, wm)) : undefined;

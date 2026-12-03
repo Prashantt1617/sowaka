@@ -704,7 +704,13 @@ export function advance(room: PoolRoom, now: number): Effect[] | null {
       if (room.cup && room.cup.capMs > 0 && room.cup.startedAt && now >= room.cup.startedAt + room.cup.capMs && now >= room.replayUntil) {
         const winner = capWinner(room);
         const [a, b] = ownLeft(room);
-        effects.push(...settle(room, winner, 'cap', `Time! ${sideNames(room, winner)} ${winVerb(room, winner)} with fewer balls left (${winner === 0 ? a : b} v ${winner === 0 ? b : a})`, now));
+        const how =
+          a !== b
+            ? `with fewer balls left (${winner === 0 ? a : b} v ${winner === 0 ? b : a})`
+            : sunkBy(room, 0) !== sunkBy(room, 1)
+              ? `level on balls left, with more balls sunk`
+              : `level on balls left: the better seed goes through`;
+        effects.push(...settle(room, winner, 'cap', `Time! ${sideNames(room, winner)} ${winVerb(room, winner)} ${how}`, now));
         changed = true;
         break;
       }

@@ -226,6 +226,23 @@ a{color:inherit}
 @keyframes tw{50%{opacity:.1;transform:scale(.7)}}
 .gone{flex:1;display:grid;place-items:center;text-align:center}
 @media (prefers-reduced-motion:reduce){.wt-w,.lb-face,.ch-star,.ctv-pill i{animation:none}}
+.pt .pt-svg{width:100%;height:auto;display:block;margin:10px 0 6px;filter:drop-shadow(0 18px 30px rgba(0,0,0,.45))}
+.pt-head{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:start;margin-top:12px}
+.pt-side{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.04);border:2px solid transparent}
+.pt-side.turn{border-color:#F5B82E}
+.pt-side b{font-size:22px;line-height:1.15}
+.pt-side small{color:#B9B2D9;font-weight:700}
+.pt-pl{display:flex;gap:10px;flex-wrap:wrap}
+.pt-pl .pl{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.pt-pl .pl.on{color:#F5B82E}
+.pt-pl .pl.out{opacity:.4;text-decoration:line-through}
+.pt-vs{align-self:center;font-weight:900;color:#B9B2D9}
+.pt-minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.pt-mini{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);display:flex;flex-direction:column;gap:4px}
+.pt-mini small{color:#B9B2D9;font-weight:700}
+.pt-mini div{display:flex;justify-content:space-between;gap:8px}
+.pt-mini b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-mini em{font-style:normal;font-size:12px;color:#B9B2D9}
 </style>
 </head>
 <body>
@@ -251,7 +268,7 @@ a{color:inherit}
   function num(v) { return typeof v === 'number' && isFinite(v) ? v : undefined; }
   function msOf(v) { if (typeof v === 'number') return v; if (!v) return NaN; return new Date(v).getTime(); }
   function clock(left) { var s = Math.max(0, Math.ceil(left / 1000)); var h = Math.floor(s / 3600); var m = Math.floor((s % 3600) / 60); var ss = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; }
-  function first(name) { return String(name || '').trim().split(/\s+/)[0] || ''; }
+  function first(name) { var t = String(name || '').trim(); if (/^[^\s&]+ & [^\s&]+$/.test(t)) return t; return t.split(/\s+/)[0] || ''; }
   function initial(name) { var f = first(name); return f ? f[0].toUpperCase() : '?'; }
   function now() { return Date.now() + skew; }
   function colourOf(p) { var s = String((p && p.userId) || ''); var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return FACE_COLOURS[h % FACE_COLOURS.length]; }
@@ -629,8 +646,92 @@ a{color:inherit}
     return best;
   }
 
+
+  // —— Pool, 2 v 2 (Dec 2026): the tables live ——
+  /* A live Pool table drawn as SVG (the TV and the phone watching): wood, cloth, brass pockets and the balls at rest. */
+  function poolSvg(t, cls) {
+    var COL = { 1: '#f2b40c', 2: '#1f4fbf', 3: '#cc2a1f', 4: '#5e2c8c', 5: '#ea6a17', 6: '#14794b', 7: '#7d2215', 8: '#111111' };
+    var R = 1.125 / 39, rl = 0.085;
+    var pk = [[0, 0, 0.058], [1, -0.012, 0.054], [2, 0, 0.058], [0, 1, 0.058], [1, 1.012, 0.054], [2, 1, 0.058]];
+    var f = function (v) { return Math.round(v * 10000) / 10000; };
+    var dia = '';
+    [0.25, 0.5, 0.75, 1.25, 1.5, 1.75].forEach(function (x) { [-rl * 0.55, 1 + rl * 0.55].forEach(function (y) { dia += '<rect x="' + f(x - 0.008) + '" y="' + f(y - 0.008) + '" width=".016" height=".016" transform="rotate(45 ' + f(x) + ' ' + f(y) + ')" fill="#efe6d4"/>'; }); });
+    [0.25, 0.5, 0.75].forEach(function (y) { [-rl * 0.55, 2 + rl * 0.55].forEach(function (x) { dia += '<rect x="' + f(x - 0.008) + '" y="' + f(y - 0.008) + '" width=".016" height=".016" transform="rotate(45 ' + f(x) + ' ' + f(y) + ')" fill="#efe6d4"/>'; }); });
+    var pockets = pk.map(function (p) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + f(p[2] * 1.2) + '" fill="#1d0e06" stroke="#c99a46" stroke-width=".008"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '" fill="#020101"/>'; }).join('');
+    var balls = (t.balls || []).map(function (b) {
+      var n = b[0], x = f(b[1]), y = f(b[2]), c = COL[n > 8 ? n - 8 : n] || '#f3efe4', s = n > 8;
+      var g = '<g transform="translate(' + x + ' ' + y + ')"><ellipse cx="' + f(R * 0.3) + '" cy="' + f(R * 0.42) + '" rx="' + f(R * 1.1) + '" ry="' + f(R * 0.85) + '" fill="rgba(0,0,0,.35)"/>' +
+        '<circle r="' + f(R) + '" fill="' + (n === 0 || s ? '#f3efe4' : c) + '"/>';
+      if (s) g += '<rect x="' + f(-R) + '" y="' + f(-R * 0.52) + '" width="' + f(2 * R) + '" height="' + f(R * 1.04) + '" fill="' + c + '" clip-path="url(#pclip)"/>';
+      if (n > 0) g += '<circle r="' + f(R * 0.45) + '" fill="#fbf7ee"/><text y="' + f(R * 0.2) + '" text-anchor="middle" font-size="' + f(R * 0.58) + '" font-weight="800" font-family="system-ui,sans-serif" fill="#17130f">' + n + '</text>';
+      g += '<circle r="' + f(R) + '" fill="url(#pshade)"/><ellipse cx="' + f(-R * 0.36) + '" cy="' + f(-R * 0.44) + '" rx="' + f(R * 0.24) + '" ry="' + f(R * 0.14) + '" transform="rotate(-37 ' + f(-R * 0.36) + ' ' + f(-R * 0.44) + ')" fill="rgba(255,255,255,.9)"/></g>';
+      return g;
+    }).join('');
+    return '<svg class="' + (cls || '') + '" viewBox="' + f(-rl) + ' ' + f(-rl) + ' ' + f(2 + 2 * rl) + ' ' + f(1 + 2 * rl) + '" role="img" aria-label="The table"><defs>' +
+      '<linearGradient id="pwood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a200c"/><stop offset=".5" stop-color="#4c1405"/><stop offset="1" stop-color="#380d03"/></linearGradient>' +
+      '<radialGradient id="pfelt" cx=".5" cy=".46" r=".7"><stop offset="0" stop-color="#1f7d48"/><stop offset=".65" stop-color="#155a33"/><stop offset="1" stop-color="#0b3d21"/></radialGradient>' +
+      '<radialGradient id="pshade" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".85" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>' +
+      '<clipPath id="pclip"><circle r="' + f(R) + '"/></clipPath></defs>' +
+      '<rect x="' + f(-rl) + '" y="' + f(-rl) + '" width="' + f(2 + 2 * rl) + '" height="' + f(1 + 2 * rl) + '" rx="' + f(rl * 0.55) + '" fill="url(#pwood)"/>' +
+      '<rect x="' + f(-rl * 0.24) + '" y="' + f(-rl * 0.24) + '" width="' + f(2 + rl * 0.48) + '" height="' + f(1 + rl * 0.48) + '" rx=".02" fill="none" stroke="#d9a648" stroke-width=".005"/>' +
+      '<rect x="0" y="0" width="2" height="1" fill="url(#pfelt)"/>' + dia + pockets + balls + '</svg>';
+  }
+  function isPoolEv(ev) { return !!(ev && ev.gameKey === 'pool'); }
+  function tableOf(s, id) { return (s.poolTables || []).filter(function (t) { return t.matchId === id; })[0] || null; }
+  function poolHead(t) {
+    var sh = t.shooter >= 0 && t.players[t.shooter] ? t.players[t.shooter] : null;
+    var side = function (i) {
+      var who = t.players.filter(function (p) { return p.side === i; }).map(function (p) { return '<span class="pl' + (p.left ? ' out' : '') + (sh && sh.userId === p.userId ? ' on' : '') + '">' + face(p, i ? C.b : C.a) + esc(first(p.name)) + '</span>'; }).join('');
+      return '<div class="pt-side' + (sh && sh.side === i ? ' turn' : '') + '"><b style="color:' + (i ? C.b : C.a) + '">' + esc(t.teams[i] || '') + '</b><div class="pt-pl">' + who + '</div><small>' + (t.groups && t.groups[i] ? (t.groups[i] === 'solid' ? 'Solids' : 'Stripes') + ' · ' : '') + fmt(t.left ? t.left[i] : 7) + ' left</small></div>';
+    };
+    return '<div class="pt-head">' + side(0) + '<span class="pt-vs">V</span>' + side(1) + '</div>';
+  }
+  function poolClock(t) {
+    var now = Date.now() + skew;
+    if (t.status === 'lobby' && t.startBy) return ['STARTS IN', clock(t.startBy - now)];
+    if (t.status === 'playing' && t.capAt) return ['TIME LEFT', clock(t.capAt - now)];
+    if (t.status === 'playing') return ['NO LIMIT', '∞'];
+    return null;
+  }
+  function poolBig(m, r, t, split) {
+    var tm = poolClock(t);
+    var bets = split && m.a && m.b ? '<div class="ctv-split"><small>BETS ON THIS MATCH</small><div class="ctv-splitbar"><i style="width:' + ((split.a.stake + split.b.stake) > 0 ? (split.a.stake / (split.a.stake + split.b.stake)) * 100 : 50) + '%;background:' + C.a + '"></i><i style="flex:1;background:' + C.b + '"></i></div></div>' : '';
+    return '<section class="ctv-panel ctv-stage pt"><div class="ctv-stagehead"><div style="display:flex;flex-direction:column;gap:10px">' + pill(m.status) + '<span class="ctv-stl">' + esc(matchName(m, r)) + '</span></div>' +
+      (tm ? '<div class="ctv-timer"><small>' + tm[0] + '</small>' + esc(tm[1]) + '</div>' : '') + '</div>' + poolHead(t) + poolSvg(t, 'pt-svg') + (t.message ? '<span class="ctv-lead">' + esc(t.message) + '</span>' : '') + bets + '</section>';
+  }
+  var poolFeat = { id: null, at: 0 };
+  function poolFeatured(tables) {
+    var live = tables.filter(function (t) { return t.status === 'playing'; });
+    if (!live.length) return tables[0] || null;
+    var held = live.filter(function (t) { return t.matchId === poolFeat.id; })[0];
+    if (held && Date.now() - poolFeat.at < 25000) return held;
+    var best = live.slice().sort(function (x, y) { return (x.left[0] + x.left[1]) - (y.left[0] + y.left[1]) || (y.shotSeq - x.shotSeq); })[0];
+    poolFeat = { id: best.matchId, at: Date.now() };
+    return best;
+  }
+  function poolMini(t) {
+    return '<div class="pt-mini" data-k="' + esc(t.matchId) + '"><small>' + esc(t.label || '') + '</small><div><b style="color:' + C.a + '">' + esc(t.teams[0]) + '</b><span>' + fmt(t.left[0]) + '</span></div><div><b style="color:' + C.b + '">' + esc(t.teams[1]) + '</b><span>' + fmt(t.left[1]) + '</span></div><em>' + (t.status === 'lobby' ? 'Getting ready' : t.status === 'over' ? 'Finished' : 'Balls left') + '</em></div>';
+  }
+  function poolBracketView(s) {
+    var ev = s.event, rounds = bracketRounds(ev), seq = rounds.filter(function (r) { return r.kind === 'sequential'; });
+    var current = rounds.filter(function (r) { return r.n === ev.round; })[0];
+    var stage = stageOf(s), tables = s.poolTables || [];
+    var split = stage && s.bets && s.bets.onStage && s.bets.onStage.matchId === stage.match.id ? s.bets.onStage : undefined;
+    var side = '<div class="ctv-col">' + bracketPanel(seq, stage && stage.match.id, seq[0] ? playersIn(seq[0]) : ev.topN || 4) + tipstersPanel(s.tipsters) + '</div>';
+    if (stage) {
+      var st = tableOf(s, stage.match.id);
+      var left = st ? poolBig(stage.match, stage.round, st, split) : stageView(stage.match, stage.round, split, ev.roundSec || 600);
+      return '<div class="ctv-grid"><div class="ctv-col">' + left + '</div>' + side + '</div>';
+    }
+    var feat = tables.length ? poolFeatured(tables) : null;
+    if (!feat) return '<div class="ctv-grid"><div class="ctv-col">' + waitingView(ev) + '</div>' + side + '</div>';
+    var fm = null; (current ? current.matches : []).forEach(function (m) { if (m.id === feat.matchId) fm = m; });
+    var others = tables.filter(function (t) { return t.matchId !== feat.matchId; });
+    return '<div class="ctv-grid"><div class="ctv-col">' + (fm ? poolBig(fm, current, feat, null) : '') + '</div><div class="ctv-col"><section class="ctv-panel"><h2 class="ctv-h">' + esc(current ? roundName(current) : 'Live') + ' · ' + fmt(tables.length) + ' tables</h2><div class="pt-minis">' + others.map(poolMini).join('') + '</div></section>' + bracketPanel(seq, null, seq[0] ? playersIn(seq[0]) : ev.topN || 4) + '</div></div>';
+  }
   function bracketView(s) {
     var ev = s.event;
+    if (isPoolEv(ev)) return poolBracketView(s);
     var rounds = bracketRounds(ev);
     var seq = rounds.filter(function (r) { return r.kind === 'sequential'; });
     var current = rounds.filter(function (r) { return r.n === ev.round; })[0];
