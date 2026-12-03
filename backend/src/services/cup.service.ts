@@ -25,7 +25,7 @@
  * this process and written to the match at most every few seconds; the
  * pages read them from here. Production runs one instance.
  */
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import type { Collection } from 'mongodb';
 import { env } from '../config/env';
 import { companies, connectMedia, gameCatalog, gameScores, getDb, users } from '../config/db';
@@ -100,6 +100,11 @@ import {
   parseLiveBoard,
   parseScore,
   seedOrderOf,
+  betterSeed,
+  buildSpeedRounds,
+  nodeRef,
+  shuffle,
+  speedOrder,
   type LiveBoard,
   type MatchStep,
 } from './cup-rules';
@@ -107,6 +112,8 @@ import { newSeed } from './game-challenge-rules';
 import { notifyUsers } from './notification.service';
 import { closeTournamentLaunch } from './game-launch.service';
 import { mintTicket, verifyTicket } from './scribble-ticket.service';
+import { createCupTable, peekRoom, setPoolCupReporter } from './pool-room.service';
+import type { PoolRoom } from '../models/pool.model';
 
 export class CupError extends Error {
   constructor(
@@ -405,7 +412,7 @@ function photoSignature(eventId: string, userId: string, v: string): string {
 async function refreshPhotos(rt: Runtime): Promise<void> {
   const event = rt.event;
   // Before the draw (a lobby still open too) everyone who could be in it, so a lobby's faces show as people join.
-  const ids = event.phase === 'scheduled' || (event.phase === 'lobby' && !event.drawnAt) ? (await rosterPreview(event)).map((row) => row.userId) : event.entrants.map((e) => e.userId);
+  const ids = event.phase === 'scheduled' || (event.phase === 'lobby' && !event.drawnAt) ? (await rosterPreview(event)).map((row) => row.userId) : [...event.entrants.map((e) => e.userId), ...Object.values(event.partners ?? {}), ...(event.reserveId ? [event.reserveId] : [])];
   const key = `${drawKey(event)}:${ids.length}`;
   if (rt.photos && rt.photos.key === key && Date.now() - rt.photos.at < PHOTOS_EVERY_MS) return;
   const rows = ids.length
@@ -664,6 +671,332 @@ async function rosterPreview(event: CupEvent): Promise<RosterRow[]> {
 
 const matchId = (eventId: string, round: number, slot: number) => `${eventId}-r${round}-m${slot}`;
 
+// ---------------------------------------------------------------- Pool, 2 v 2 (Dec 2026)
+
+export const POOL_CUP = 'pool';
+const isPoolEvent = (event: Pick<CupEvent, 'gameKey'>) => event.gameKey === POOL_CUP;
+
+/** The team a player plays in, by its captain (themselves when they captain one, or when there are no teams). */
+function captainOf(event: CupEvent, userId: string): string {
+  if (!event.teams || !event.partners) return userId;
+  for (const [captain, partner] of Object.entries(event.partners)) if (partner === userId) return captain;
+  return userId;
+}
+
+/** A team's players, captain first. */
+const membersOf = (event: CupEvent, captain: string): string[] => {
+  const partner = event.partners?.[captain];
+  return partner ? [captain, partner] : [captain];
+};
+
+/** A player's own name (an entrant's name is their team's). */
+const personName = (event: CupEvent, userId: string): string =>
+  event.memberNames?.[userId] ?? event.entrants.find((e) => e.userId === userId)?.name ?? 'Player';
+
+/**
+ * The teams from the lobby: the pairs agreed there (both still in), then everyone else shuffled and paired; an odd
+ * one out is the reserve. The team's captain is the one who asked (or the first drawn); the order is a lucky draw.
+ */
+function drawTeams(people: { userId: string; name: string }[], pairs: [string, string][]) {
+  const present = new Set(people.map((p) => p.userId));
+  const used = new Set<string>();
+  const teams: [string, string][] = [];
+  for (const [a, b] of pairs) {
+    if (a === b || !present.has(a) || !present.has(b) || used.has(a) || used.has(b)) continue;
+    teams.push([a, b]);
+    used.add(a);
+    used.add(b);
+  }
+  const solos = shuffle(people.filter((p) => !used.has(p.userId)).map((p) => p.userId), cryptoRng);
+  const reserve = solos.length % 2 === 1 ? solos.pop() : undefined;
+  for (let i = 0; i + 1 < solos.length; i += 2) teams.push([solos[i], solos[i + 1]]);
+  const names = Object.fromEntries(people.map((p) => [p.userId, p.name]));
+  const order = shuffle(teams, cryptoRng);
+  const entrants: CupEntrant[] = order.map(([captain, partner], i) => ({
+    userId: captain,
+    name: `${firstNameOf(names[captain])} & ${firstNameOf(names[partner])}`,
+    seed: i + 1,
+    best: null,
+    boardRank: null,
+  }));
+  return { entrants, partners: Object.fromEntries(order) as Record<string, string>, names, reserve };
+}
+
+/** Asking a colleague to be your teammate is open until the lobby closes. */
+async function teamsOpen(viewer: CupViewer, askedId: unknown): Promise<Runtime> {
+  const rt = await runtimeFor(viewer, askedId);
+  if (!rt) throw new CupError(404, 'The tournament is not on');
+  const event = rt.event;
+  if (!event.teams) throw new CupError(409, 'This tournament has no teams');
+  if (event.drawnAt || event.lobbyClosedAt || (event.phase !== 'scheduled' && event.phase !== 'lobby')) throw new CupError(409, 'Teams are fixed now');
+  const roster = await rosterPreview(event);
+  if (!roster.some((row) => row.userId === viewer.userId)) throw new CupError(403, "You're not in this tournament");
+  return rt;
+}
+
+const pairOf = (event: CupEvent, userId: string) => (event.teamPairs ?? []).find((pair) => pair.includes(userId));
+
+/** "Be my teammate": one open ask at a time (a new one replaces it), only between two people not yet in a team. */
+export async function askTeammate(viewer: CupViewer, askedId: unknown, rawTo: unknown) {
+  const rt = await teamsOpen(viewer, askedId);
+  const event = rt.event;
+  const to = String(rawTo ?? '');
+  if (!to || to === viewer.userId) throw new CupError(400, 'Pick a colleague');
+  const roster = await rosterPreview(event);
+  if (!roster.some((row) => row.userId === to)) throw new CupError(404, "They're not in this tournament");
+  if (pairOf(event, viewer.userId)) throw new CupError(409, 'You already have a teammate');
+  if (pairOf(event, to)) throw new CupError(409, 'They already have a teammate');
+  // They asked me already: this is a yes.
+  if (event.teamAsks?.[to]?.to === viewer.userId) return answerTeammate(viewer, askedId, to, true);
+  const now = new Date();
+  const after = await cupEvents().findOneAndUpdate(
+    { id: event.id, drawnAt: { $exists: false }, lobbyClosedAt: { $exists: false } },
+    { $set: { [`teamAsks.${viewer.userId}`]: { to, at: now }, updatedAt: now }, $inc: { version: 1 } },
+    { returnDocument: 'after', projection: { _id: 0 } },
+  );
+  if (!after) throw new CupError(409, 'Teams are fixed now');
+  rt.event = after;
+  rt.rev += 1;
+  void pushCup(after, [to], 'cup_team_ask', `${firstNameOf(viewer.name)} wants you as a teammate`, `${after.name}: open it to say yes.`);
+  return { serverNow: new Date(), asked: to };
+}
+
+/** Yes or no to someone's ask. Yes makes the pair (the asker captains it) and clears every ask from or to either. */
+export async function answerTeammate(viewer: CupViewer, askedId: unknown, rawFrom: unknown, accept: boolean) {
+  const rt = await teamsOpen(viewer, askedId);
+  const event = rt.event;
+  const from = String(rawFrom ?? '');
+  if (event.teamAsks?.[from]?.to !== viewer.userId) throw new CupError(404, 'That ask has gone');
+  const now = new Date();
+  if (!accept) {
+    const after = await cupEvents().findOneAndUpdate(
+      { id: event.id, [`teamAsks.${from}.to`]: viewer.userId },
+      { $unset: { [`teamAsks.${from}`]: '' }, $set: { updatedAt: now }, $inc: { version: 1 } },
+      { returnDocument: 'after', projection: { _id: 0 } },
+    );
+    if (after) {
+      rt.event = after;
+      rt.rev += 1;
+    }
+    return { serverNow: new Date(), declined: from };
+  }
+  if (pairOf(event, from) || pairOf(event, viewer.userId)) throw new CupError(409, 'One of you already has a teammate');
+  const clear: Record<string, ''> = {};
+  for (const [asker, ask] of Object.entries(event.teamAsks ?? {})) {
+    if (asker === from || asker === viewer.userId || ask.to === from || ask.to === viewer.userId) clear[`teamAsks.${asker}`] = '';
+  }
+  const after = await cupEvents().findOneAndUpdate(
+    {
+      id: event.id,
+      drawnAt: { $exists: false },
+      lobbyClosedAt: { $exists: false },
+      [`teamAsks.${from}.to`]: viewer.userId,
+      teamPairs: { $not: { $elemMatch: { $in: [from, viewer.userId] } } },
+    },
+    { $push: { teamPairs: [from, viewer.userId] as [string, string] }, $unset: clear, $set: { updatedAt: now }, $inc: { version: 1 } },
+    { returnDocument: 'after', projection: { _id: 0 } },
+  );
+  if (!after) throw new CupError(409, 'That ask has gone');
+  rt.event = after;
+  rt.rev += 1;
+  void pushCup(after, [from], 'cup_team_yes', `${firstNameOf(viewer.name)} is your teammate`, `${after.name}: you're a team. Join the lobby when it opens.`);
+  return { serverNow: new Date(), partner: from };
+}
+
+/** Takes back your open ask, or splits your pair (both are solo again), while teams are still open. */
+export async function cancelTeammate(viewer: CupViewer, askedId: unknown) {
+  const rt = await teamsOpen(viewer, askedId);
+  const event = rt.event;
+  const now = new Date();
+  const pair = pairOf(event, viewer.userId);
+  const update: Record<string, unknown> = { $set: { updatedAt: now }, $inc: { version: 1 } };
+  if (pair) update.$pull = { teamPairs: pair };
+  if (event.teamAsks?.[viewer.userId]) update.$unset = { [`teamAsks.${viewer.userId}`]: '' };
+  if (!pair && !event.teamAsks?.[viewer.userId]) return { serverNow: new Date() };
+  const after = await cupEvents().findOneAndUpdate({ id: event.id, drawnAt: { $exists: false }, lobbyClosedAt: { $exists: false } }, update, {
+    returnDocument: 'after',
+    projection: { _id: 0 },
+  });
+  if (!after) throw new CupError(409, 'Teams are fixed now');
+  rt.event = after;
+  rt.rev += 1;
+  if (pair) {
+    const other = pair[0] === viewer.userId ? pair[1] : pair[0];
+    void pushCup(after, [other], 'cup_team_split', `${firstNameOf(viewer.name)} left your team`, `${after.name}: pick another teammate, or you'll be paired at random.`);
+  }
+  return { serverNow: new Date() };
+}
+
+/** The viewer's team status before the draw: their pair, their open ask, and who has asked them. */
+function teamLobbyOf(event: CupEvent, userId: string, names: Map<string, string>) {
+  if (!event.teams) return undefined;
+  const pair = pairOf(event, userId);
+  const partner = pair ? (pair[0] === userId ? pair[1] : pair[0]) : undefined;
+  const mine = event.teamAsks?.[userId];
+  const askedBy = Object.entries(event.teamAsks ?? {})
+    .filter(([, ask]) => ask.to === userId)
+    .map(([from]) => ({ userId: from, name: names.get(from) ?? 'Colleague' }));
+  return {
+    partner: partner ? { userId: partner, name: names.get(partner) ?? 'Colleague' } : undefined,
+    asked: mine && !partner ? { userId: mine.to, name: names.get(mine.to) ?? 'Colleague' } : undefined,
+    askedBy: partner ? [] : askedBy,
+  };
+}
+
+/** A photo address the Pool table (in its own frame) can load: this server's, made absolute. */
+const absolute = (event: CupEvent, url: string | null): string | null => (url && url.startsWith('/') ? `${event.linkBase.replace(/\/+$/, '')}${url}` : url);
+
+/** The match's table: made once (claimed on the match first, so one instance makes it), the match live from then. */
+async function advancePool(rt: Runtime, match: CupMatch, now: Date): Promise<void> {
+  const event = rt.event;
+  const lastRound = match.round >= event.rounds.length;
+  const capMs = lastRound && event.poolFinalUncapped ? 0 : Math.max(0, event.poolCapSec ?? 600) * 1000;
+  if (match.status === 'open' || (match.status === 'live' && match.pool && !match.pool.code && now.getTime() - new Date(match.updatedAt).getTime() > 20_000)) {
+    if (match.pool?.code) return;
+    const claimed = await cupMatches().findOneAndUpdate(
+      { id: match.id, attempt: match.attempt, updatedAt: match.updatedAt, status: match.status },
+      { $set: { status: 'live', startAt: now, pool: { code: '' }, updatedAt: now } },
+      { returnDocument: 'after', projection: { _id: 0 } },
+    );
+    if (!claimed) return;
+    keep(rt, claimed);
+    const [a, b] = match.players;
+    const seat = (userId: string) => ({ userId, name: personName(event, userId), photoUrl: absolute(event, photoOf(rt, userId)) });
+    const partnerSeat = (captain: string) => {
+      const partner = event.partners?.[captain];
+      return partner ? seat(partner) : { userId: `none-${captain}`, name: 'No partner', photoUrl: null, gone: true };
+    };
+    const deadline = match.deadlineAt ? new Date(match.deadlineAt).getTime() : now.getTime() + event.startWindowSec * 1000;
+    const teamName = (captain: string) => event.entrants.find((e) => e.userId === captain)?.name ?? 'Team';
+    try {
+      const room = await createCupTable({
+        org: event.org,
+        seats: [seat(a), seat(b), partnerSeat(a), partnerSeat(b)],
+        cup: { eventId: event.id, matchId: match.id, startBy: Math.max(deadline, now.getTime() + 15_000), capMs, label: match.label, teams: [teamName(a), teamName(b)] },
+        // The better seed's team breaks in round 1; after that a coin toss.
+        breaker: match.round === 1 ? 0 : (randomInt(2) as 0 | 1),
+      });
+      const after = await cupMatches().findOneAndUpdate(
+        { id: match.id },
+        { $set: { 'pool.code': room.code, ...(capMs ? { 'pool.capAt': new Date(room.cup!.startBy + capMs) } : {}), updatedAt: new Date() } },
+        { returnDocument: 'after', projection: { _id: 0 } },
+      );
+      if (after) keep(rt, after);
+      logger.info('Cup pool table set', { matchId: match.id, code: room.code });
+    } catch (error) {
+      logger.error('Cup pool table not made: will try again', { matchId: match.id }, error);
+    }
+    return;
+  }
+  if (match.status !== 'live' || !match.pool?.code) return;
+  // The table reports its result itself; this is the safety net for a word that never came.
+  const since = new Date(match.startAt ?? match.updatedAt).getTime();
+  const late = since + event.startWindowSec * 1000 + (capMs || 60 * 60_000) + 3 * 60_000;
+  if (now.getTime() < late) return;
+  const room = await peekRoom(event.org, match.pool.code);
+  if (room?.cup?.outcome) {
+    await reportPoolOutcome(room);
+    return;
+  }
+  if (room && (room.status === 'playing' || room.status === 'lobby') && now.getTime() < late + 30 * 60_000) return;
+  await decidePoolMatch(rt, match, null, { winner: null, reason: 'lost' }, now);
+}
+
+/**
+ * Pool Table's own page, for the tournament page to play a match in (in a frame it writes itself, with this viewer's
+ * ticket): the same game as the Games tab's, so the match is played exactly as practised. `have` is the version the
+ * page holds already: then just that it is the same.
+ */
+export async function poolPageFor(viewer: CupViewer, have: unknown) {
+  const rt = await runtimeFor(viewer, undefined);
+  if (!rt || !isPoolEvent(rt.event)) throw new CupError(404, 'No Pool tournament is on');
+  const page = await publicPageFor(POOL_CUP);
+  if (!page) throw new CupError(404, 'Pool Table is not available');
+  if (typeof have === 'string' && have === page.version) return { version: page.version, same: true };
+  return { version: page.version, html: page.html };
+}
+
+/** A table is decided: the match goes to the winning side's captain (nobody came: the better seed, as absent). */
+async function reportPoolOutcome(room: PoolRoom): Promise<void> {
+  const cup = room.cup;
+  if (!cup?.outcome) return;
+  const rt = await runtime(cup.eventId, true);
+  if (!rt) return;
+  const match = await reloadMatch(rt, cup.matchId);
+  if (!match || match.status === 'done') return;
+  await decidePoolMatch(rt, match, room.code, cup.outcome, new Date());
+}
+
+async function decidePoolMatch(
+  rt: Runtime,
+  match: CupMatch,
+  code: string | null,
+  outcome: NonNullable<NonNullable<PoolRoom['cup']>['outcome']>,
+  now: Date,
+): Promise<void> {
+  const [a, b] = match.players;
+  const winnerId = outcome.winner === null ? betterSeed(match, seedLookup(rt.event)) : match.players[outcome.winner];
+  const decidedBy: CupDecision = outcome.winner === null ? 'absent' : 'pool';
+  const left = outcome.left ? { [a]: outcome.left[0], [b]: outcome.left[1] } : undefined;
+  const after = await cupMatches().findOneAndUpdate(
+    { id: match.id, status: { $ne: 'done' } },
+    {
+      $set: {
+        status: 'done',
+        winnerId,
+        decidedBy,
+        result: left ?? { [a]: 0, [b]: 0 },
+        decidedAt: now,
+        updatedAt: now,
+        'pool.reason': outcome.reason,
+        ...(outcome.ms !== undefined ? { 'pool.ms': outcome.ms } : {}),
+        ...(outcome.shots !== undefined ? { 'pool.shots': outcome.shots } : {}),
+        ...(left ? { 'pool.left': left } : {}),
+      },
+    },
+    { returnDocument: 'after', projection: { _id: 0 } },
+  );
+  if (!after) return;
+  keep(rt, after);
+  logger.info('Cup pool match decided', { matchId: match.id, code, winnerId, reason: outcome.reason, ms: outcome.ms });
+  await hook('onMatchDecided', () => cupHooks.onMatchDecided?.(after, rt.event));
+  kick(rt);
+}
+
+/**
+ * Round 1 is over: its winners in speed order, and every later round built from that (the fastest straight on, the
+ * slowest through a play-off). Written once, before round 2 opens.
+ */
+async function reshapeAfterRound1(rt: Runtime, now: Date): Promise<boolean> {
+  const event = rt.event;
+  const r1 = event.rounds[0];
+  if (!r1) return false;
+  const rows = r1.nodes.map((node) => {
+    const ref = nodeRef(1, node.slot);
+    if (node.feeders.length === 1) return { ref, full: false, tie: randomInt(1_000_000) };
+    const m = rt.matches.get(matchId(event.id, 1, node.slot));
+    const reason = m?.pool?.reason;
+    const full = reason === 'eight' || reason === 'foul' || reason === 'cap';
+    return { ref, ms: full ? m?.pool?.ms : undefined, shots: full ? m?.pool?.shots : undefined, full, tie: randomInt(1_000_000) };
+  });
+  const ranked = speedOrder(rows);
+  const later = buildSpeedRounds(ranked, event.topN, 2);
+  const winners = ranked.map((ref) => holderOf(rt, ref)).filter((u): u is string => !!u);
+  const claimed = await cupEvents().findOneAndUpdate(
+    { id: event.id, round: 1, version: event.version, speedRank: { $exists: false } },
+    { $set: { rounds: [r1, ...later], speedRank: winners, updatedAt: now }, $inc: { version: 1 } },
+    { returnDocument: 'after', projection: { _id: 0 } },
+  );
+  if (!claimed) {
+    await refresh(event.id);
+    return false;
+  }
+  rt.event = claimed;
+  rt.rev += 1;
+  logger.info('Cup round 1 by speed', { eventId: event.id, winners: winners.length, rounds: claimed.rounds.length });
+  return true;
+}
+
 /** Seeds by userId, for the rules. Someone not in the draw ranks below everyone. */
 function seedLookup(event: CupEvent): (userId: string) => number {
   const seeds = new Map(event.entrants.map((e) => [e.userId, e.seed]));
@@ -758,8 +1091,17 @@ async function makeLobbyDraw(rt: Runtime, now: Date): Promise<void> {
   const present = lobbyPresent(event, now);
   const joined = new Set(present.kept);
   if (present.dropped.length) logger.info('Cup lobby draw: not connected, left out', { eventId: event.id, dropped: present.dropped.length, kept: present.kept.length });
-  const ordered = seedOrderOf(roster.filter((p) => joined.has(p.userId)), 'lucky', cryptoRng);
-  const entrants: CupEntrant[] = ordered.map((p, i) => ({ userId: p.userId, name: p.name, seed: i + 1, best: p.best, boardRank: null }));
+  let entrants: CupEntrant[];
+  let teamSet: Partial<CupEvent> = {};
+  if (event.teams) {
+    // 2 v 2: the pairs agreed in the lobby, the rest paired at random; the team is entered under its captain.
+    const drawn = drawTeams(roster.filter((p) => joined.has(p.userId)), event.teamPairs ?? []);
+    entrants = drawn.entrants;
+    teamSet = { partners: drawn.partners, memberNames: drawn.names, ...(drawn.reserve ? { reserveId: drawn.reserve } : {}) };
+  } else {
+    const ordered = seedOrderOf(roster.filter((p) => joined.has(p.userId)), 'lucky', cryptoRng);
+    entrants = ordered.map((p, i) => ({ userId: p.userId, name: p.name, seed: i + 1, best: p.best, boardRank: null }));
+  }
   const rounds = buildPyramidDraw(entrants.length, event.topN, cryptoRng);
   const none = entrants.length < 2;
   const claimed = await cupEvents().findOneAndUpdate(
@@ -768,6 +1110,7 @@ async function makeLobbyDraw(rt: Runtime, now: Date): Promise<void> {
       $set: {
         ...(none ? { phase: 'done' as const, finishedAt: now, ...(entrants[0] ? { championId: entrants[0].userId } : {}) } : {}),
         entrants,
+        ...teamSet,
         rounds,
         drawnAt: now,
         round: 0,
@@ -936,6 +1279,8 @@ async function cupPicture(event: CupEvent): Promise<string | null> {
 
 /** A push that opens the Cup in the Games tab. Never holds anything up. */
 async function pushCup(event: CupEvent, userIds: string[], scenario: string, title: string, body: string) {
+  // A team's push goes to both of its players.
+  if (event.teams && event.partners) userIds = [...new Set(userIds.flatMap((id) => membersOf(event, id)))];
   try {
     await notifyUsers(userIds, {
       scenario,
@@ -1040,6 +1385,7 @@ function kick(rt: Runtime) {
 const runnerPasses = new InFlight();
 
 export function startCupRunner(intervalMs = 1000) {
+  setPoolCupReporter(reportPoolOutcome);
   if (ticker || !env.cupRunner) return;
   ticker = setInterval(() => {
     if (ticking) return;
@@ -1137,7 +1483,10 @@ async function tickEvent(id: string): Promise<void> {
   const decided = [...rt.matches.values()].filter((m) => m.round === n && m.status === 'done').length;
   if (decided >= wanted) {
     now = new Date();
-    if (n >= event.rounds.length) await finish(rt, now);
+    if (n === 1 && rt.event.speedRound1 && !rt.event.speedRank && event.rounds.length > 1) {
+      if (!(await reshapeAfterRound1(rt, now))) return;
+    }
+    if (n >= rt.event.rounds.length) await finish(rt, now);
     else await openRound(rt, n + 1, now);
   }
 }
@@ -1299,6 +1648,11 @@ function stepFor(rt: Runtime, match: CupMatch, now: Date): MatchStep {
 /** Moves one match on, if its time has come. */
 async function advance(rt: Runtime, match: CupMatch, now: Date): Promise<void> {
   if (match.status !== 'open' && match.status !== 'live' && match.status !== 'solo') return;
+  // Pool: the match is played at its own table, which decides it; never by scores or the start window here.
+  if (isPoolEvent(rt.event)) {
+    await advancePool(rt, match, now);
+    return;
+  }
   // Word Trip: every word is in the match before it is decided (a restart must not decide on less).
   if (isWordTripEvent(rt.event) && match.startAt && match.status !== 'open') {
     const step = stepFor(rt, match, now);
@@ -1438,7 +1792,7 @@ async function playersMatch(viewer: CupViewer, id: string): Promise<{ rt: Runtim
   if (!rt || rt.event.org !== viewer.org || !rt.event.active) throw new CupError(404, 'Match not found');
   const match = rt.matches.get(id);
   if (!match) throw new CupError(404, 'Match not found');
-  if (!match.players.includes(viewer.userId)) throw new CupError(403, 'This is not your match');
+  if (!match.players.includes(captainOf(rt.event, viewer.userId))) throw new CupError(403, 'This is not your match');
   return { rt, match };
 }
 
@@ -2644,6 +2998,19 @@ function shared(rt: Runtime, rosterCount: number) {
     championId: event.championId,
     rounds: roundsView(rt),
     lobbyPeople: lobbyPeopleOf(rt),
+    ...(event.teams
+      ? {
+          teams: true,
+          poolCapSec: event.poolCapSec ?? 600,
+          poolFinalUncapped: event.poolFinalUncapped || undefined,
+          speedRound1: event.speedRound1 || undefined,
+          // Before the draw: the pairs made so far (for the lobby). After: every team's two players.
+          teamPairs: event.drawnAt ? undefined : (event.teamPairs ?? []),
+          partners: event.drawnAt ? event.partners : undefined,
+          memberNames: event.drawnAt ? event.memberNames : undefined,
+          reserveId: event.reserveId,
+        }
+      : {}),
   };
   const qual = qualifierView(rt);
   rt.shared = { rev: rt.rev, count: rosterCount, json: JSON.stringify(view), current: currentStage(rt), qual, qualJson: JSON.stringify({ phase: contractPhase(event), ...(qual ? { qualifier: qual } : {}) }) };
@@ -2753,6 +3120,12 @@ function myMatchView(rt: Runtime, match: CupMatch, userId: string) {
     lastTie: match.history?.length ? match.history[match.history.length - 1].scores : undefined,
     roundSec: event.roundSec,
     countdownSec: event.countdownSec,
+    ...(match.pool
+      ? {
+          pool: { code: match.pool.code || null, reason: match.pool.reason, ms: match.pool.ms, shots: match.pool.shots, left: match.pool.left, capAt: match.pool.capAt },
+          opponentPlayers: membersOf(event, them).map((id) => ({ userId: id, name: personName(event, id), photoUrl: photoOf(rt, id) })),
+        }
+      : {}),
   };
 }
 
@@ -2793,37 +3166,48 @@ async function meOf(rt: Runtime, viewer: CupViewer) {
   if (event.phase === 'scheduled') {
     const roster = await rosterPreview(event);
     const mine = roster.find((row) => row.userId === viewer.userId);
-    return { ...base, entered: !!mine, alive: !!mine, best: mine?.best ?? null, balance: await balanceOf(viewer, event) };
+    const team = teamLobbyOf(event, viewer.userId, new Map(roster.map((row) => [row.userId, row.name])));
+    return { ...base, entered: !!mine, alive: !!mine, best: mine?.best ?? null, ...(team ? { team } : {}), balance: await balanceOf(viewer, event) };
   }
   if (event.lobbyDraw && event.phase === 'lobby' && !event.drawnAt) {
     const roster = await rosterPreview(event);
     const mine = roster.find((row) => row.userId === viewer.userId);
     const inLobby = (event.lobbyJoined ?? []).includes(viewer.userId);
     const qual = qualMe(rt, viewer.userId, rt.shared?.qual ?? qualifierView(rt));
-    return { ...base, entered: !!mine, alive: !!mine, inLobby, best: mine?.best ?? null, ...(qual ? { qual } : {}), balance: await balanceOf(viewer, event) };
+    const team = teamLobbyOf(event, viewer.userId, new Map(roster.map((row) => [row.userId, row.name])));
+    return { ...base, entered: !!mine, alive: !!mine, inLobby, best: mine?.best ?? null, ...(qual ? { qual } : {}), ...(team ? { team } : {}), balance: await balanceOf(viewer, event) };
   }
-  const entrant = event.entrants.find((e) => e.userId === viewer.userId);
+  // 2 v 2: a partner sees their team's place in it, under the captain.
+  const me = captainOf(event, viewer.userId);
+  const entrant = event.entrants.find((e) => e.userId === me);
   const qualDone = event.qual?.done ? qualMe(rt, viewer.userId, rt.shared?.qual ?? qualifierView(rt)) : undefined;
-  if (!entrant) return { ...base, entered: false, alive: false, ...(qualDone ? { qual: qualDone } : {}), balance: await balanceOf(viewer, event) };
-  const outIn = eliminations(rt).get(viewer.userId);
+  if (!entrant) {
+    const reserve = event.reserveId === viewer.userId || undefined;
+    return { ...base, entered: false, alive: false, ...(reserve ? { reserve } : {}), ...(qualDone ? { qual: qualDone } : {}), balance: await balanceOf(viewer, event) };
+  }
+  const outIn = eliminations(rt).get(me);
   const mine = [...rt.matches.values()]
-    .filter((m) => m.players.includes(viewer.userId))
+    .filter((m) => m.players.includes(me))
     .sort((a, b) => b.round - a.round)[0];
   // Their latest match: this round's (round 1's in the lobby), else the last one they played.
   const showing = mine;
-  const me = {
+  const partnerId = event.teams ? membersOf(event, me).find((id) => id !== viewer.userId) : undefined;
+  const view = {
     ...base,
     entered: true,
+    ...(event.teams
+      ? { team: { captainId: me, name: entrant.name, partner: partnerId ? { userId: partnerId, name: personName(event, partnerId), photoUrl: photoOf(rt, partnerId) } : null } }
+      : {}),
     seed: entrant.seed,
     boardRank: entrant.boardRank,
     best: entrant.best,
     alive: !outIn,
     eliminatedIn: outIn ? { round: outIn, label: event.rounds[outIn - 1]?.label } : undefined,
-    champion: event.championId === viewer.userId || undefined,
-    freePass: outIn ? undefined : freePassOf(rt, viewer.userId) ?? undefined,
-    match: showing ? myMatchView(rt, showing, viewer.userId) : undefined,
+    champion: event.championId === me || undefined,
+    freePass: outIn ? undefined : freePassOf(rt, me) ?? undefined,
+    match: showing ? myMatchView(rt, showing, me) : undefined,
   };
-  return { ...me, balance: await balanceOf(viewer, event) };
+  return { ...view, balance: await balanceOf(viewer, event) };
 }
 
 /**

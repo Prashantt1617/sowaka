@@ -198,6 +198,60 @@ export function buildPyramidDraw(entrants: number, topN: number, rng: Rng = cryp
   });
 }
 
+/**
+ * Pool's round 1 by speed (owner, 2 Dec 2026): everyone plays round 1; its winners, fastest first (`ranked`), go on.
+ * With W winners and P the largest power of two not above W: when W = P they go straight into a seeded bracket
+ * (fastest v slowest first); otherwise the fastest 2P − W have a free pass through a play-off round in which the
+ * slowest 2(W − P) meet (the fastest of them v the slowest), and the play-off's winners take the last seeds.
+ * Rounds are numbered from `startN`.
+ */
+export function buildSpeedRounds(ranked: CupRef[], topN: number, startN = 2): CupRound[] {
+  const w = ranked.length;
+  if (w < 2) return [];
+  const p = largestPowerOfTwoAtMost(w);
+  const raw: { nodes: CupNode[]; playoff?: true }[] = [];
+  let places: CupRef[] = ranked;
+  if (w > p) {
+    const extra = w - p;
+    const straight = w - 2 * extra;
+    const slow = ranked.slice(straight);
+    const nodes: CupNode[] = [
+      ...ranked.slice(0, straight).map((ref) => ({ slot: 0, feeders: [ref] })),
+      ...Array.from({ length: extra }, (_, i) => ({ slot: 0, feeders: [slow[i], slow[slow.length - 1 - i]] })),
+    ];
+    nodes.forEach((node, i) => {
+      node.slot = i + 1;
+    });
+    raw.push({ nodes, playoff: true });
+    places = nodes.map((node) => nodeRef(startN, node.slot));
+  }
+  let seeds = bracketOrder(places.length).map((seed) => places[seed - 1]);
+  let n = startN + raw.length;
+  while (seeds.length > 1) {
+    const nodes: CupNode[] = [];
+    for (let i = 0; i < seeds.length; i += 2) nodes.push({ slot: nodes.length + 1, feeders: [seeds[i], seeds[i + 1]] });
+    raw.push({ nodes });
+    seeds = nodes.map((node) => nodeRef(n, node.slot));
+    n += 1;
+  }
+  const total = startN - 1 + raw.length;
+  return raw.map(({ nodes, playoff }, index) => {
+    const round = startN + index;
+    const { label, short } = playoff ? { label: 'Play-off', short: 'PO' } : roundName(round, total, nodes.length);
+    return { n: round, label, short, kind: playersIn(nodes) <= topN ? 'sequential' : 'parallel', nodes };
+  });
+}
+
+/**
+ * Round 1's winners fastest first: a game played to its end (the 8, a foul on the 8, or the cap) by its time, fewer
+ * shots first on a tie; then anyone who won without a full game (a no-show, a walkover, a side gone, a free pass).
+ */
+export function speedOrder(rows: { ref: CupRef; ms?: number; shots?: number; full: boolean; tie: number }[]): CupRef[] {
+  return [...rows]
+    .sort((a, b) => Number(b.full) - Number(a.full) || (a.ms ?? Infinity) - (b.ms ?? Infinity) || (a.shots ?? Infinity) - (b.shots ?? Infinity) || a.tie - b.tie)
+    .map((row) => row.ref);
+}
+
 export function roundName(n: number, total: number, nodes: number): { label: string; short: string } {
   if (n === total && nodes === 1) return { label: 'Final', short: 'F' };
   if (n === total - 1 && nodes === 2) return { label: 'Semi-finals', short: 'SF' };

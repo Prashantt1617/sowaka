@@ -4,6 +4,10 @@ import {
   entrantsFor,
   inlinePhoto,
   joinLobby,
+  askTeammate,
+  answerTeammate,
+  cancelTeammate,
+  poolPageFor,
   joinMatch,
   playWordIn,
   joinQualifier,
@@ -78,6 +82,12 @@ export const finalHandler = cupHandler((viewer, req) => reportFinal(viewer, idOf
 /** Word Trip: one word `{ stop, word, t }` (or a skip `{ skip: true, stop, t }`), played again by the server; the answer says whether it counted. */
 /** Word Trip: the normal game's page, to play the match in (`?v=` the version the page holds: just that it is the same). */
 export const wordTripGameHandler = cupHandler((viewer, req) => wordTripGameFor(viewer, req.query.v));
+/** Pool: the game's page, to play a match in (`?v=` the version held: just that it is the same). */
+export const poolPageHandler = cupHandler((viewer, req) => poolPageFor(viewer, req.query.v));
+/** Teams (2 v 2): ask a colleague `{ userId }`, answer an ask `{ from, accept }`, or take back your ask / split your pair. */
+export const teamAskHandler = cupHandler((viewer, req) => askTeammate(viewer, eventOf(req), req.body?.userId));
+export const teamAnswerHandler = cupHandler((viewer, req) => answerTeammate(viewer, eventOf(req), req.body?.from, req.body?.accept === true));
+export const teamCancelHandler = cupHandler((viewer, req) => cancelTeammate(viewer, eventOf(req)));
 /** Word Trip's qualifier: the viewer's run of the attempt open now, and a word of it. */
 export const qualifierJoinHandler = cupHandler((viewer, req) => joinQualifier(viewer, eventOf(req)));
 export const runWordHandler = cupHandler((viewer, req) => playRunWordIn(viewer, idOf(req), req.body));

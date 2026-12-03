@@ -63,6 +63,12 @@ export const POOL = {
   ballScore: 100,
 } as const;
 
+/** A tournament table's own clock: shorter shots, and a side away this long loses (Dec 2026). */
+export const CUP_POOL = { shotSecs: 20, goneMs: 60_000 } as const;
+
+/** The shot clock at this table. */
+const shotMs = (room: PoolRoom): number => (room.cup ? CUP_POOL.shotSecs : POOL.shotSecs) * 1000;
+
 export type Random = () => number;
 
 export function makeCode(random: Random): string {
@@ -237,6 +243,8 @@ export type Effect =
   | { type: 'notify'; userId: string; code: string; fromName: string }
   /** The game ended: record these final lines (carried here, since the room may be a lobby again by the time they are read). */
   | { type: 'finished'; gameId: string; lines: PoolFinalLine[] }
+  /** A tournament table is decided (`room.cup.outcome`): tell the tournament. */
+  | { type: 'cup' }
   /** The room is gone; whoever was in it is told so. */
   | { type: 'delete'; players: string[] };
 
@@ -326,7 +334,7 @@ export function startGame(room: PoolRoom, now: number, gameId: string): Effect[]
   room.final = null;
   room.finishedAt = null;
   room.replayUntil = 0;
-  room.shotEndsAt = now + POOL.shotSecs * 1000;
+  room.shotEndsAt = now + shotMs(room);
   room.message = `${firstName(nameAt(room, room.shooter))} breaks`;
   room.invited = [];
   room.invitesSent = 0;
@@ -362,7 +370,43 @@ export function finish(room: PoolRoom, winner: PoolSide, reason: PoolResultReaso
   room.status = 'over';
   room.shotEndsAt = 0;
   room.finishedAt = now;
-  return [{ type: 'finished', gameId: room.gameId ?? '', lines: room.final.filter((_line, i) => !room.players[i].left) }];
+  const effects: Effect[] = [{ type: 'finished', gameId: room.gameId ?? '', lines: room.final.filter((_line, i) => !room.players[i].left) }];
+  if (room.cup) {
+    room.cup.outcome = { winner, reason, ms: now - (room.cup.startedAt ?? now), shots: room.shotSeq, left: ownLeft(room) };
+    effects.push({ type: 'cup' });
+  }
+  return effects;
+}
+
+/**
+ * Each side's own balls still on the table: its group's, once groups are set; on an open table, 7 less what its
+ * players sank. A side on the 8 has 0.
+ */
+export function ownLeft(room: PoolRoom): [number, number] {
+  const st = room.state;
+  const left = (side: PoolSide): number => {
+    const group = st?.groups[side] ?? null;
+    if (st && group) return st.balls.filter((b) => b.on && b.n !== 0 && b.n !== 8 && groupOf(b.n) === group).length;
+    const sunk = Object.entries(room.pottedBy).filter(([n, seat]) => Number(n) !== 8 && Number(n) !== 0 && sideOf(seat) === side).length;
+    return Math.max(0, 7 - sunk);
+  };
+  return [left(0), left(1)];
+}
+
+/** Each side's balls sunk this game (any group): the cap's second word. */
+const sunkBy = (room: PoolRoom, side: PoolSide): number =>
+  Object.entries(room.pottedBy).filter(([n, seat]) => Number(n) !== 0 && sideOf(seat) === side).length;
+
+/**
+ * A tournament table at its cap: fewer of your own balls left wins; then more balls sunk; then side 0 (the better
+ * seed's team).
+ */
+export function capWinner(room: PoolRoom): PoolSide {
+  const [a, b] = ownLeft(room);
+  if (a !== b) return a < b ? 0 : 1;
+  const [sa, sb] = [sunkBy(room, 0), sunkBy(room, 1)];
+  if (sa !== sb) return sa > sb ? 0 : 1;
+  return 0;
 }
 
 /** The game is over, with the referee's last word. */
@@ -442,7 +486,7 @@ export function applyShot(room: PoolRoom, userId: string, shot: Shot, now: numbe
     return effects;
   }
   if (out.next.turn !== st.turn) passInning(room, out.next.turn);
-  room.shotEndsAt = room.replayUntil + POOL.shotSecs * 1000;
+  room.shotEndsAt = room.replayUntil + shotMs(room);
   return effects;
 }
 
@@ -456,7 +500,7 @@ function timeOut(room: PoolRoom, now: number): Effect[] {
   st.kitchen = st.breakShot;
   passInning(room, opp);
   room.replayUntil = 0;
-  room.shotEndsAt = now + POOL.shotSecs * 1000;
+  room.shotEndsAt = now + shotMs(room);
   room.message = `${firstName(nameAt(room, i))} ran out of time: ball in hand to ${firstName(nameAt(room, room.shooter))}`;
   return [{ type: 'feed', item: { kind: 'timeout', userId: room.players[i]?.userId, name: nameAt(room, i) } }];
 }
@@ -546,7 +590,7 @@ export function removePlayer(room: PoolRoom, userId: string, now: number): Effec
       if (room.shooter === i) {
         // The partner inherits the shot as it stands, with a fresh clock.
         passInning(room, side);
-        room.shotEndsAt = Math.max(now, room.replayUntil) + POOL.shotSecs * 1000;
+        room.shotEndsAt = Math.max(now, room.replayUntil) + shotMs(room);
       }
       room.message = `${firstName(player.name)} left the table: ${firstName(nameAt(room, partners[0]))} plays on alone`;
       effects.push({ type: 'feed', item: { kind: 'leave', userId, name: player.name } });
@@ -593,6 +637,30 @@ export function advance(room: PoolRoom, now: number): Effect[] | null {
 
   switch (room.status) {
     case 'lobby': {
+      if (room.cup) {
+        // A tournament table starts itself: everyone in, or the start window over (anyone missing gives up the seat).
+        const holding = seated(room);
+        const allIn = holding.length > 0 && holding.every((p) => p.online);
+        if (!allIn && now < room.cup.startBy) break;
+        if (!allIn) for (const p of room.players) if (!p.left && !p.online) p.left = true;
+        const has = (side: PoolSide) => seatsOf(room, side).length > 0;
+        if (has(0) && has(1)) {
+          effects.push(...startGame(room, now, `cup-${room.cup.matchId}-${now}`));
+          room.cup.startedAt = now;
+        } else {
+          const winner: PoolSide | null = has(0) ? 0 : has(1) ? 1 : null;
+          room.status = 'over';
+          room.finishedAt = now;
+          room.shotEndsAt = 0;
+          room.result = winner === null ? null : { winner, reason: 'noshow' };
+          room.final = room.players.map((p, i) => ({ userId: p.userId, name: p.name, potted: 0, won: winner !== null && !p.left && sideOf(i) === winner, score: 0 }));
+          room.message = winner === null ? 'Nobody came to this table' : `${sideNames(room, winner)} ${winVerb(room, winner)}: the other side never came`;
+          room.cup.outcome = { winner, reason: 'noshow' };
+          effects.push({ type: 'cup' });
+        }
+        changed = true;
+        break;
+      }
       if (online.length === 0) {
         const lastSeen = Math.max(room.updatedAt, ...room.players.map((p) => p.offlineAt ?? 0));
         if (now - lastSeen >= POOL.lobbyIdleMs) return [{ type: 'delete', players: seatedIds(room) }];
@@ -603,7 +671,8 @@ export function advance(room: PoolRoom, now: number): Effect[] | null {
       // A side with everyone away too long forfeits, but only to a side with
       // someone here: with both sides gone the game is abandoned, nobody wins
       // and nothing is paid. One offline player of a pair simply times out.
-      const away = (p: PoolPlayer) => !p.online && p.offlineAt !== null && now - p.offlineAt >= POOL.playerGoneMs;
+      const goneMs = room.cup ? CUP_POOL.goneMs : POOL.playerGoneMs;
+      const away = (p: PoolPlayer) => !p.online && p.offlineAt !== null && now - p.offlineAt >= goneMs;
       const sideAway = (side: PoolSide) => seatsOf(room, side).every((s) => away(room.players[s]));
       const sideHere = (side: PoolSide) => seatsOf(room, side).some((s) => room.players[s].online);
       if (sideAway(0) && sideAway(1)) {
@@ -617,6 +686,14 @@ export function advance(room: PoolRoom, now: number): Effect[] | null {
         const winner = (1 - gone) as PoolSide;
         const verb = seatsOf(room, gone).length > 1 ? 'have' : 'has';
         effects.push(...settle(room, winner, 'away', `${sideNames(room, gone)} ${verb} gone: ${sideNames(room, winner)} ${winVerb(room, winner)}`, now));
+        changed = true;
+        break;
+      }
+      // A tournament table's cap, once the last shot has stopped rolling: fewer of your own balls left wins.
+      if (room.cup && room.cup.capMs > 0 && room.cup.startedAt && now >= room.cup.startedAt + room.cup.capMs && now >= room.replayUntil) {
+        const winner = capWinner(room);
+        const [a, b] = ownLeft(room);
+        effects.push(...settle(room, winner, 'cap', `Time! ${sideNames(room, winner)} ${winVerb(room, winner)} with fewer balls left (${winner === 0 ? a : b} v ${winner === 0 ? b : a})`, now));
         changed = true;
         break;
       }

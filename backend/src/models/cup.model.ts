@@ -138,6 +138,18 @@ export interface CupEventConfig {
   walletStart?: number;
   /** Word Trip: round 1 is a qualifier (two runs each on letters of their own, best counts; the top power of two go on). */
   qualifier?: boolean;
+  /**
+   * Pool (Dec 2026): 2 v 2. People pair up in the lobby (one asks, the other accepts); at the draw the rest are paired at
+   * random, and an odd one out is the reserve. A team is entered under its captain (the one who asked, or the first
+   * drawn), whose partner is in `partners`. Every round is played at a four-seat Pool Table.
+   */
+  teams?: boolean;
+  /** Pool: a match is decided at this many seconds if the 8 has not gone down (fewer of your own balls left wins). 0: no cap. */
+  poolCapSec?: number;
+  /** Pool: the final has no cap. */
+  poolFinalUncapped?: boolean;
+  /** Pool: round 1's winners go on fastest first; the slowest play off for the places over a power of two (owner, 2 Dec 2026). */
+  speedRound1?: boolean;
 }
 
 export interface CupEvent extends CupEventConfig {
@@ -179,6 +191,18 @@ export interface CupEvent extends CupEventConfig {
   lobbyClosedAt?: Date;
   /** Word Trip: when each person joined the lobby. */
   lobbyJoinedAt?: Record<string, Date>;
+  /** Teams: requests not yet answered, asker → asked (one open request each way at a time). */
+  teamAsks?: Record<string, { to: string; at: Date }>;
+  /** Teams: pairs agreed in the lobby, [asker, accepter]. */
+  teamPairs?: [string, string][];
+  /** Teams, from the draw: each captain's partner (a captain alone has none: their partner never came). */
+  partners?: Record<string, string>;
+  /** Teams, from the draw: every player's own name (an entrant's `name` is the team's, "Rhea & Arjun"). */
+  memberNames?: Record<string, string>;
+  /** Teams: the odd one out at the draw, who steps in for a no-show. */
+  reserveId?: string;
+  /** Speed round 1: the winners of round 1 fastest first, fixed when round 1 closes. */
+  speedRank?: string[];
   qual?: CupQual;
   /** Word Trip: the game's version pinned when play began (kept in cup_wt_games), so a republished catalog can't change it mid-event. */
   wtGameVersion?: string;
@@ -228,7 +252,7 @@ export interface CupScore {
 }
 
 /** How a match was decided. Knights adds `finished` (a right board first), `resigned` and `cap` (more right at the cap); a tie after the last replay is `replays`. */
-export type CupDecision = 'played' | 'solo' | 'absent' | 'replays' | 'finished' | 'resigned' | 'cap';
+export type CupDecision = 'played' | 'solo' | 'absent' | 'replays' | 'finished' | 'resigned' | 'cap' | 'pool';
 
 /** A knights match's result: who won, how, and each player's knights in the right place. */
 export interface CupKnightsResult {
@@ -279,6 +303,18 @@ export interface CupMatch {
   result?: Record<string, number> | CupKnightsResult;
   /** HR voided it (the match was replayed). */
   voids?: { by: string; at: Date }[];
+  /** Pool: the table this match is played at, and how the game went (for the round-1 speed order and the TV). */
+  pool?: {
+    code: string;
+    /** Break to the deciding shot, in ms (no-show and walkover wins have none: they count as slowest). */
+    ms?: number;
+    shots?: number;
+    /** 'eight' | 'foul' | 'away' | 'cap' | 'noshow' | 'walkover'. */
+    reason?: string;
+    /** Each side's own balls still on the table at the end, by captain. */
+    left?: Record<string, number>;
+    capAt?: Date;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
