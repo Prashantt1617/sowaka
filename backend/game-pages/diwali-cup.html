@@ -976,8 +976,12 @@ function openPool() {
 if ($pool) { $pool.hidden = false; return; }
 if (poolLoading) return;
 poolLoading = true;
-api('/pool-page' + (eventId ? '?event=' + encodeURIComponent(eventId) : '')).then(function (j) {
+var kept = store('cup-pool-page');
+api('/pool-page?v=' + encodeURIComponent((kept && kept.v) || '') + (eventId ? '&event=' + encodeURIComponent(eventId) : '')).then(function (j) {
 poolLoading = false;
+// The page kept on this phone when it is the same version (~215 KB not fetched again); a new one is kept for next time.
+if (j.same && kept && kept.html) j.html = kept.html;
+else if (j.html) { try { store('cup-pool-page', { v: j.version, html: j.html }); } catch (e) {} }
 if (!j.html) throw new Error('The table didn\'t load. Try again.');
 $pool = document.createElement('div'); $pool.className = 'poolwrap';
 poolFrame = document.createElement('iframe'); poolFrame.title = 'Your pool table'; poolFrame.setAttribute('allow', 'autoplay');

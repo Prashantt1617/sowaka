@@ -362,7 +362,7 @@ a{color:inherit}
   // —— the views —————————————————————————————————————————————————————————————
   function subtitle(s, phase) {
     var ev = s.event, Q = qualifierOf(s), t = now();
-    var people = ev.entrantCount ? fmt(ev.entrantCount) + ' players' : '';
+    var people = ev.entrantCount ? fmt(ev.entrantCount) + (ev.teams && ev.phase !== 'scheduled' && ev.phase !== 'lobby' ? ' teams' : ' players') : '';
     var bits = [];
     if (phase === 'lobby') {
       if (people) bits.push(people.replace('players', 'joined'));
