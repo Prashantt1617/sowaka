@@ -40,6 +40,11 @@ export interface PoolPlayer {
    * out of the rotation and out of the room. Never true in a lobby.
    */
   left: boolean;
+  /**
+   * A tournament table only: not there when it started. The seat stays in the rotation, but its turns are skipped
+   * (the other side plays on) until they arrive, and they get no line on the board (owner, 3 Dec 2026).
+   */
+  absent?: boolean;
 }
 
 export interface PoolInvitee {
@@ -154,6 +159,8 @@ export interface PoolRoom {
     capMs: number;
     startedAt?: number;
     label?: string;
+    /** The table's look for its round: classic, emerald, teal, crimson or royal (the final). */
+    theme?: string;
     /** Each side's team name, side 0 first ("Rhea & Arjun"). */
     teams?: [string, string];
     /** How it ended, for the tournament: the winning side (null: nobody came), why, and the game's length and shots. */
@@ -177,6 +184,8 @@ export interface PoolView {
     online: boolean;
     /** Out of the game but still holding the seat (a table for four, mid-game). */
     left: boolean;
+    /** A tournament table: not here, so their turns are skipped. */
+    absent?: boolean;
     team: PoolSide;
     group: 'solid' | 'stripe' | null;
     /** The side's: its group's balls off the table. */
@@ -197,7 +206,7 @@ export interface PoolView {
   onEight: boolean;
   shotClock: { endsAt: number } | null;
   /** A tournament table: the match's name, the two teams (side 0 first), when it starts at the latest and when it is capped, and how it ended. */
-  cup?: { label: string | null; teams: [string, string] | null; startBy: number; capAt: number | null; outcome: { winner: PoolSide | null; reason: string; left: [number, number] | null } | null };
+  cup?: { label: string | null; theme: string | null; teams: [string, string] | null; startBy: number; capAt: number | null; outcome: { winner: PoolSide | null; reason: string; left: [number, number] | null } | null };
   /** Until when the last shot replays; the next shot is taken after it. */
   replayUntil: number;
   lastShot: PoolLastShot | null;

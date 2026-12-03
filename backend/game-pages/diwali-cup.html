@@ -868,9 +868,33 @@ function viewBefore() {
 var e = ev(), me = S.me;
 var n = e.entrantCount || S.entrants || 0;
 return '<div class="count"><small>Lobby opens in</small><b>' + cd(ms(e.lobbyAt)) + '</b><span>Round 1 at ' + clock(e.startAt) + ' · ' + plural(n, 'player') + '</span></div>' + teamCard() +
-'<section class="card" aria-label="How it works"><p class="lbl">How it works</p><ol class="rules">' +
+(isPool() ? poolHowCard() : '<section class="card" aria-label="How it works"><p class="lbl">How it works</p><ol class="rules">' +
 rulesList() +
-'</ol></section>';
+'</ol></section>');
+}
+
+/* "How it works" as Word Trip's: the yellow card, one step at a time, Back / Next (owner, 3 Dec 2026). */
+function poolHowCard() {
+var e = ev(), cap = Math.round((e.poolCapSec || 600) / 60), w = e.startWindowSec || 40;
+var o = [
+['Pick a teammate', 'Ask a colleague before ' + clock(e.startAt) + '. No teammate? You\'re paired at random when the lobby closes.'],
+['Join the lobby', 'Both of you join the lobby. Only teams in the lobby are drawn.'],
+['2 v 2, one table', 'Each match is one game of 8-ball. Teammates take turns. Clear your balls, then sink the 8.'],
+['Be there in ' + w + ' seconds', 'Your table opens by itself. If your teammate isn\'t there, their turns are skipped until they arrive.'],
+[cap + ' minutes a game', '20 seconds a shot. When time is up, the team with fewer of its own balls left wins.' + (e.poolFinalUncapped ? ' The final has no time limit.' : '')],
+['Round 1 is a race', 'Everyone plays. The fastest winners go straight on; the slowest play one extra match.'],
+['Bets', 'The last ' + (e.topN || 4) + ' teams play on stage.' + (e.wallet ? ' You get ' + num(e.wallet) + ' points to bet.' : '')]
+];
+var st = Math.max(0, Math.min(o.length - 1, ui.howStep || 0)), it = o[st];
+var dots = o.map(function (d, c) { return '<i style="width:' + (c === st ? 18 : 7) + 'px;height:7px;border-radius:4px;background:' + (c === st ? '#15122B' : 'rgba(21,18,43,.3)') + ';display:inline-block"></i>'; }).join('');
+var b = 'border:0;border-radius:12px;padding:10px 16px;font:800 15px/1 Figtree,system-ui;cursor:pointer';
+return '<section aria-label="How it works" style="display:flex;flex-direction:column;background:#FFD23F;color:#15122B;border:0;border-radius:18px;gap:10px;box-shadow:0 6px 0 #C99A12;padding:18px;margin:14px 0">' +
+'<div style="display:flex;justify-content:space-between;align-items:center"><b style="font:800 20px/1.1 \'Baloo 2\',system-ui;color:#15122B">📣 How it works</b><span style="font-weight:800;font-size:13px;opacity:.7">' + (st + 1) + ' of ' + o.length + '</span></div>' +
+'<b style="font-size:17px;color:#15122B">' + esc(it[0]) + '</b><span style="color:#15122B;font-size:16px;font-weight:600;line-height:1.4;min-height:44px">' + esc(it[1]) + '</span>' +
+'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="display:flex;gap:5px">' + dots + '</span><span style="display:flex;gap:8px">' +
+(st > 0 ? '<button type="button" data-act="wthowstep" data-v="-1" style="' + b + ';background:rgba(21,18,43,.12);color:#15122B">Back</button>' : '') +
+(st < o.length - 1 ? '<button type="button" data-act="wthowstep" data-v="1" style="' + b + ';background:#15122B;color:#FFD23F">Next</button>' : '<button type="button" data-act="wthowstep" data-v="0" style="' + b + ';background:#15122B;color:#FFD23F">From the start</button>') +
+'</span></div></section>';
 }
 
 function poolRules() {
@@ -879,7 +903,7 @@ var cap = Math.round((e.poolCapSec || 600) / 60);
 return li(1, 'Pick a teammate before ' + clock(e.startAt) + ', or join the lobby alone and you\'ll be paired at random when it closes.') +
 li(2, 'Every match is 2 v 2: one game of 8-ball at one table. Teammates take turns shooting.') +
 li(3, 'Everyone plays round 1. The fastest winners go straight on; the slowest winners play one extra match.') +
-li(4, 'Be at your table within ' + (e.startWindowSec || 40) + ' seconds. If your teammate isn\'t there, you play both turns.') +
+li(4, 'Be at your table within ' + (e.startWindowSec || 40) + ' seconds. If your teammate isn\'t there, their turns are skipped and the other team plays on until they arrive. If neither of you comes, the other team goes through.') +
 li(5, '20 seconds a shot, ' + cap + ' minutes a game. When time is up, the team with fewer of its own balls left wins.' + (e.poolFinalUncapped ? ' The final has no time limit.' : '')) +
 li(6, 'The last ' + (e.topN || 4) + ' teams play one at a time on stage' + (e.wallet ? '. Everyone gets ' + num(e.wallet) + ' points to bet on them.' : ', and everyone can bet on them.'));
 }
@@ -1016,7 +1040,7 @@ var card = !me.entered
 : '<section class="card gold" aria-label="Join the lobby"><p class="lbl">The lobby is open</p><p style="font-weight:700">Only people in the lobby get a match.</p>' +
 '<button type="button" class="btn" data-act="lobby"' + (ui.busy === 'lobby' ? ' disabled' : '') + '>' + (ui.busy === 'lobby' ? 'JOINING…' : 'JOIN THE LOBBY') + '</button>' + err + '</section>';
 return '<div class="count"><small>Lobby closes in</small><b>' + cd(ms(e.startAt)) + '</b><span>' + plural(n, 'player') + ' in the lobby' + (isPool() && (e.teamPairs || []).length ? ' · ' + plural(e.teamPairs.length, 'team') + ' made' : '') + '</span></div>' + card + teamCard() +
-'<section class="card" aria-label="How it works"><p class="lbl">How it works</p><ol class="rules">' + rulesList() + '</ol></section>';
+(isPool() ? poolHowCard() : '<section class="card" aria-label="How it works"><p class="lbl">How it works</p><ol class="rules">' + rulesList() + '</ol></section>');
 }
 
 function viewLobby() {
@@ -1312,7 +1336,7 @@ var byes = (r.byes || []).map(function (id) { var p = findPerson(id); return '<s
 var tools = big ? '<div class="seg" role="group" aria-label="Show"><button type="button" data-act="all" data-v="0" class="' + (!ui.all ? 'on' : '') + '" aria-pressed="' + !ui.all + '">' + (mineIdx >= 0 ? 'Your section' : 'First 12') + '</button><button type="button" data-act="all" data-v="1" class="' + (ui.all ? 'on' : '') + '" aria-pressed="' + ui.all + '">All ' + ms_.length + '</button></div>' +
 '<label class="sr" for="bq">Find a player</label><input id="bq" class="search" type="search" placeholder="Find a player" autocomplete="off" data-in="q" value="' + esc(ui.q) + '">' : '';
 return '<div class="chips" role="group" aria-label="Rounds">' + chips + '</div>' +
-'<div class="row"><h2 class="sp">' + esc(r.label) + '</h2><span class="mut t13" style="font-weight:700">' + plural(ms_.length, 'match', 'matches') + ' · ' + plural(players, 'player') + '</span></div>' +
+'<div class="row"><h2 class="sp">' + esc(r.label) + '</h2><span class="mut t13" style="font-weight:700">' + plural(ms_.length, 'match', 'matches') + ' · ' + plural(players, isPool() ? 'team' : 'player') + '</span></div>' +
 (r.kind === 'sequential' ? '<p class="note">On stage, one at a time, with a 1-minute betting lobby before each.</p>' : '') +
 (passesDue ? '<section class="card" aria-label="Free passes"><p class="lbl">' + plural(passesDue, 'free pass', 'free passes') + '</p><p class="note">The ' + passesDue + ' top scorers still in skip this round.</p></section>' : '') +
 (byes ? '<section class="card" aria-label="Free passes"><p class="lbl">' + plural(r.byes.length, 'free pass', 'free passes') + ' · top scorers skip this round</p><div class="passes">' + byes + '</div></section>' : '') +
@@ -1372,33 +1396,41 @@ var shown = ui.watchAll ? sorted : sorted.slice(0, 20);
 return out + '<div class="row"><h2 class="sp">Live now</h2><span class="mut t13" style="font-weight:700">' + plural(lm.length, 'match', 'matches') + ' · closest first</span></div>' +
 '<div class="mini">' + shown.map(liveRow).join('') + '</div>' + (shown.length < sorted.length ? '<button type="button" class="btn2" data-act="watchall">Show all ' + sorted.length + '</button>' : '');
 }
-/* A live Pool table drawn as SVG (the TV and the phone watching): wood, cloth, brass pockets and the balls at rest. */
+/* A live Pool table drawn as SVG (the TV and the phone watching): its round's table, the balls at rest as a real set looks. */
 function poolSvg(t, cls) {
-  var COL = { 1: '#f2b40c', 2: '#1f4fbf', 3: '#cc2a1f', 4: '#5e2c8c', 5: '#ea6a17', 6: '#14794b', 7: '#7d2215', 8: '#111111' };
-  var R = 1.125 / 39, rl = 0.085;
+  var COL = { 1: '#f6bf12', 2: '#1d3fae', 3: '#d6281f', 4: '#47227f', 5: '#f26f17', 6: '#0f7d47', 7: '#7c1c13', 8: '#0c0c0c' };
+  var TH = {
+    classic: { w: ['#6a200c', '#380d03'], f: ['#1f7d48', '#0b3d21'], m: '#d9a648', p: '#2a130a' },
+    emerald: { w: ['#45291a', '#1a0d06'], f: ['#2ea24a', '#0d5523'], m: '#e0ad55', p: '#3a1b0c' },
+    teal: { w: ['#f1ead8', '#bfb396'], f: ['#2e8f92', '#0e4a50'], m: '#d9a648', p: '#61140f' },
+    crimson: { w: ['#2c2c31', '#050507'], f: ['#c42a2f', '#5c0a0f'], m: '#cfd0d8', p: '#18181b' },
+    royal: { w: ['#1d1d26', '#040406'], f: ['#2858bd', '#0a2156'], m: '#e6b85c', p: '#2b2208' }
+  };
+  var T = TH[t.theme] || TH.classic, id = 'p' + (t.theme || 'classic');
+  var R = 1.125 / 39, rl = 0.085, IV = '#f7f3e8';
   var pk = [[0, 0, 0.058], [1, -0.012, 0.054], [2, 0, 0.058], [0, 1, 0.058], [1, 1.012, 0.054], [2, 1, 0.058]];
   var f = function (v) { return Math.round(v * 10000) / 10000; };
   var dia = '';
   [0.25, 0.5, 0.75, 1.25, 1.5, 1.75].forEach(function (x) { [-rl * 0.55, 1 + rl * 0.55].forEach(function (y) { dia += '<rect x="' + f(x - 0.008) + '" y="' + f(y - 0.008) + '" width=".016" height=".016" transform="rotate(45 ' + f(x) + ' ' + f(y) + ')" fill="#efe6d4"/>'; }); });
   [0.25, 0.5, 0.75].forEach(function (y) { [-rl * 0.55, 2 + rl * 0.55].forEach(function (x) { dia += '<rect x="' + f(x - 0.008) + '" y="' + f(y - 0.008) + '" width=".016" height=".016" transform="rotate(45 ' + f(x) + ' ' + f(y) + ')" fill="#efe6d4"/>'; }); });
-  var pockets = pk.map(function (p) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + f(p[2] * 1.2) + '" fill="#1d0e06" stroke="#c99a46" stroke-width=".008"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '" fill="#020101"/>'; }).join('');
+  var pockets = pk.map(function (p) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + f(p[2] * 1.2) + '" fill="' + T.p + '" stroke="' + T.m + '" stroke-width=".008"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '" fill="#020101"/>'; }).join('');
   var balls = (t.balls || []).map(function (b) {
-    var n = b[0], x = f(b[1]), y = f(b[2]), c = COL[n > 8 ? n - 8 : n] || '#f3efe4', s = n > 8;
+    var n = b[0], x = f(b[1]), y = f(b[2]), c = COL[n > 8 ? n - 8 : n] || IV, s = n > 8;
     var g = '<g transform="translate(' + x + ' ' + y + ')"><ellipse cx="' + f(R * 0.3) + '" cy="' + f(R * 0.42) + '" rx="' + f(R * 1.1) + '" ry="' + f(R * 0.85) + '" fill="rgba(0,0,0,.35)"/>' +
-      '<circle r="' + f(R) + '" fill="' + (n === 0 || s ? '#f3efe4' : c) + '"/>';
-    if (s) g += '<rect x="' + f(-R) + '" y="' + f(-R * 0.52) + '" width="' + f(2 * R) + '" height="' + f(R * 1.04) + '" fill="' + c + '" clip-path="url(#pclip)"/>';
-    if (n > 0) g += '<circle r="' + f(R * 0.45) + '" fill="#fbf7ee"/><text y="' + f(R * 0.2) + '" text-anchor="middle" font-size="' + f(R * 0.58) + '" font-weight="800" font-family="system-ui,sans-serif" fill="#17130f">' + n + '</text>';
-    g += '<circle r="' + f(R) + '" fill="url(#pshade)"/><ellipse cx="' + f(-R * 0.36) + '" cy="' + f(-R * 0.44) + '" rx="' + f(R * 0.24) + '" ry="' + f(R * 0.14) + '" transform="rotate(-37 ' + f(-R * 0.36) + ' ' + f(-R * 0.44) + ')" fill="rgba(255,255,255,.9)"/></g>';
+      '<circle r="' + f(R) + '" fill="' + (n === 0 ? IV : c) + '"/>';
+    if (s) g += '<g clip-path="url(#' + id + 'clip)"><circle cy="' + f(-R * 1.58) + '" r="' + f(R * 1.1) + '" fill="' + IV + '"/><circle cy="' + f(R * 1.58) + '" r="' + f(R * 1.1) + '" fill="' + IV + '"/></g>';
+    if (n > 0) g += '<circle r="' + f(R * 0.47) + '" fill="' + IV + '"/><text y="' + f(R * 0.22) + '" text-anchor="middle" font-size="' + f(R * (n > 9 ? 0.56 : 0.66)) + '" font-weight="800" font-family="system-ui,sans-serif" fill="#15110d">' + n + '</text>';
+    g += '<circle r="' + f(R) + '" fill="url(#' + id + 'shade)"/><ellipse cx="' + f(-R * 0.38) + '" cy="' + f(-R * 0.46) + '" rx="' + f(R * 0.26) + '" ry="' + f(R * 0.15) + '" transform="rotate(-37 ' + f(-R * 0.38) + ' ' + f(-R * 0.46) + ')" fill="rgba(255,255,255,.92)"/></g>';
     return g;
   }).join('');
   return '<svg class="' + (cls || '') + '" viewBox="' + f(-rl) + ' ' + f(-rl) + ' ' + f(2 + 2 * rl) + ' ' + f(1 + 2 * rl) + '" role="img" aria-label="The table"><defs>' +
-    '<linearGradient id="pwood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a200c"/><stop offset=".5" stop-color="#4c1405"/><stop offset="1" stop-color="#380d03"/></linearGradient>' +
-    '<radialGradient id="pfelt" cx=".5" cy=".46" r=".7"><stop offset="0" stop-color="#1f7d48"/><stop offset=".65" stop-color="#155a33"/><stop offset="1" stop-color="#0b3d21"/></radialGradient>' +
-    '<radialGradient id="pshade" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".85" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>' +
-    '<clipPath id="pclip"><circle r="' + f(R) + '"/></clipPath></defs>' +
-    '<rect x="' + f(-rl) + '" y="' + f(-rl) + '" width="' + f(2 + 2 * rl) + '" height="' + f(1 + 2 * rl) + '" rx="' + f(rl * 0.55) + '" fill="url(#pwood)"/>' +
-    '<rect x="' + f(-rl * 0.24) + '" y="' + f(-rl * 0.24) + '" width="' + f(2 + rl * 0.48) + '" height="' + f(1 + rl * 0.48) + '" rx=".02" fill="none" stroke="#d9a648" stroke-width=".005"/>' +
-    '<rect x="0" y="0" width="2" height="1" fill="url(#pfelt)"/>' + dia + pockets + balls + '</svg>';
+    '<linearGradient id="' + id + 'wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + T.w[0] + '"/><stop offset="1" stop-color="' + T.w[1] + '"/></linearGradient>' +
+    '<radialGradient id="' + id + 'felt" cx=".5" cy=".46" r=".7"><stop offset="0" stop-color="' + T.f[0] + '"/><stop offset="1" stop-color="' + T.f[1] + '"/></radialGradient>' +
+    '<radialGradient id="' + id + 'shade" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".85" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>' +
+    '<clipPath id="' + id + 'clip"><circle r="' + f(R) + '"/></clipPath></defs>' +
+    '<rect x="' + f(-rl) + '" y="' + f(-rl) + '" width="' + f(2 + 2 * rl) + '" height="' + f(1 + 2 * rl) + '" rx="' + f(rl * 0.55) + '" fill="url(#' + id + 'wood)"/>' +
+    '<rect x="' + f(-rl * 0.24) + '" y="' + f(-rl * 0.24) + '" width="' + f(2 + rl * 0.48) + '" height="' + f(1 + rl * 0.48) + '" rx=".02" fill="none" stroke="' + T.m + '" stroke-width=".005"/>' +
+    '<rect x="0" y="0" width="2" height="1" fill="url(#' + id + 'felt)"/>' + dia + pockets + balls + '</svg>';
 }
 
 /* Watching a Pool match: its table as it stands after each shot, both teams, whose shot, balls left. */
@@ -1530,7 +1562,7 @@ return '<section class="count" aria-label="Champion" style="gap:6px"><small>Cham
 semis.map(function (s) { return '<div class="pp"><em style="color:#6FD3F2">3rd</em>' + av(s, 'xs', '', '#6FD3F2') + '<b>' + youOr(s) + '</b><span>Semi-finalist</span></div>'; }).join('') + '</div>' +
 (mine ? '<section class="betc" aria-label="Your result" style="border-width:2px"><div class="sp"><p class="lbl">Your run</p><b style="font-family:inherit;font-size:15px;font-weight:800;color:var(--tx)">' + (mine.reached === 'Champion' ? 'Champion!' : 'Reached ' + esc(mine.reached)) + ' · place ' + mine.place + ' of ' + num(st.length) + '</b></div>' + (myTip ? '<b style="color:' + (myTip.won < 0 ? 'var(--co)' : 'var(--gr)') + ';font-size:20px">' + signed(myTip.won) + ' pts</b>' : '') + '</section>' : '') +
 (tip ? '<div class="card" style="flex-direction:row;align-items:center"><div class="sp"><p class="lbl" style="color:var(--cy)">Top tipster</p><b>' + (tip.userId === u ? 'You' : esc(tip.name)) + ' · ' + tip.right + ' of ' + tip.of + ' right</b></div><b class="hd" style="color:var(--gr);font-size:20px">' + signed(tip.won) + '</b></div>' : '') +
-'<div class="row"><p class="lbl sp">Final standings</p><p class="lbl">' + plural(st.length, 'player') + '</p></div>' +
+'<div class="row"><p class="lbl sp">Final standings</p><p class="lbl">' + plural(st.length, isPool() ? 'team' : 'player') + '</p></div>' +
 '<label class="sr" for="sq">Find a player</label><input id="sq" class="search" type="search" placeholder="Find a player" autocomplete="off" data-in="q" value="' + esc(ui.q) + '">' +
 '<div class="list">' + list.map(function (x) { return '<div class="lr' + (x.userId === u ? ' me' : '') + '" data-k="s' + esc(x.userId) + '"><span class="n">' + x.place + '</span>' + av(x, 'xs') + '<div class="tx"><b>' + youOr(x) + '</b>' + (seeded() ? '<span>' + seedWord(x) + '</span>' : '') + '</div><span class="mut t12" style="font-weight:700">' + esc(x.reached) + '</span></div>'; }).join('') + '</div>' +
 (!q && !ui.standAll && st.length > 24 ? '<button type="button" class="btn2" data-act="standall">Show all ' + num(st.length) + '</button>' : '');

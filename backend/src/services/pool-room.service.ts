@@ -432,6 +432,7 @@ export async function joinRoom(seat: Seat, rawCode: unknown, options: { rejoin?:
     if (mine) {
       mine.online = true;
       mine.offlineAt = null;
+      if (mine.absent) mine.absent = false;
       mine.name = seat.name;
       mine.photoUrl = seat.photoUrl;
       return { result: true, effects: [], write: true };
@@ -677,6 +678,8 @@ export async function onConnected(seat: Seat): Promise<string | null> {
       if (!mine) return null;
       mine.online = true;
       mine.offlineAt = null;
+      // A tournament table: here after all, so their turns are no longer skipped.
+      if (mine.absent) mine.absent = false;
       mine.name = seat.name;
       mine.photoUrl = seat.photoUrl;
       return { result: true, effects: [], write: true };
