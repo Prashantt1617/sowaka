@@ -1024,6 +1024,15 @@ $pool.appendChild(poolFrame); document.body.appendChild($pool);
 }).catch(function (err) { poolLoading = false; toast(err.message || 'The table didn\'t load. Try again.', true); });
 }
 function closePool() { if ($pool) $pool.hidden = true; poll(); }
+/* The app's one back button (owner, 3 Dec 2026): a step back inside the tournament (the table, a match being watched, the
+   teammate list, another tab), and out to the app only from the tournament's home. The app asks this first. */
+window.sowakaBack = function () {
+if ($pool && !$pool.hidden) { closePool(); return true; }
+if (ui.duel) { ui.duel = null; render(); return true; }
+if (ui.teamPick) { ui.teamPick = false; render(); return true; }
+if (ui.tab && ui.tab !== 'me') { ui.tab = 'me'; render(); return true; }
+return false;
+};
 document.addEventListener('pointerdown', function () { if (poolFrame && poolFrame.contentWindow) { try { poolFrame.contentWindow.postMessage({ type: 'pool-cup-cmd', act: 'audio' }, '*'); } catch (er) {} } }, { capture: true, passive: true });
 var poolCmdNext = null;
 function poolCmd(act) {
