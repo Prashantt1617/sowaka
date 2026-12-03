@@ -745,7 +745,7 @@ export function advance(room: PoolRoom, now: number): Effect[] | null {
             ? `with fewer balls left (${winner === 0 ? a : b} v ${winner === 0 ? b : a})`
             : sunkBy(room, 0) !== sunkBy(room, 1)
               ? `level on balls left, with more balls sunk`
-              : `level on balls left: the better seed goes through`;
+              : `level on balls left and on balls sunk`;
         effects.push(...settle(room, winner, 'cap', `Time! ${sideNames(room, winner)} ${winVerb(room, winner)} ${how}`, now));
         changed = true;
         break;
