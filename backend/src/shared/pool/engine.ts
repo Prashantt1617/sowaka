@@ -212,8 +212,10 @@ export function placementOk(balls: Ball[], x: number, y: number, kitchen: boolea
  * hand (behind the head string after a break foul). The 8 on the break is
  * spotted; otherwise the 8 decides the game: in any pocket once the shooter's
  * group is cleared it wins, early or with a foul it loses (no called pocket,
- * as in the pool games people know). A ball potted on the break already
- * gives the breaker its group.
+ * as in the pool games people know). A ball potted on the break keeps the
+ * breaker at the table but decides nothing: the table stays open, as on a real
+ * table, and the first ball potted after the break gives the shooter its group
+ * (owner, 3 Dec 2026).
  */
 export function resolve(st: RuleState, after: Ball[], events: ShotEvent[]): RuleOutcome {
   const i = st.turn, opp = (1 - i) as 0 | 1;
@@ -247,7 +249,10 @@ export function resolve(st: RuleState, after: Ball[], events: ShotEvent[]): Rule
   }
   const groups: [Group, Group] = [st.groups[0], st.groups[1]];
   let open = st.open;
-  if (!foul && open && pot.length) { // the first ball potted (on the break too) gives the shooter its group
+  if (!foul && open && pot.length && st.breakShot) { // potted on the break: the breaker shoots again, the table stays open
+    const still = 'Potted on the break: the table is still open';
+    message = message ? `${message}. ${still}` : still;
+  } else if (!foul && open && pot.length) { // the first ball potted after the break gives the shooter its group
     const firstPot = pot[0];
     groups[i] = groupOf(firstPot); groups[opp] = groups[i] === 'solid' ? 'stripe' : 'solid'; open = false;
     const took = `${groups[i] === 'solid' ? 'Solids' : 'Stripes'} to the shooter`;

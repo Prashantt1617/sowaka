@@ -412,8 +412,8 @@ a{color:inherit}
       '<div class="lb-steps">' +
       (isPoolEv(ev)
         ? '<div class="lb-step"><b>1 · Teams of 2</b><span>Pick a teammate or get paired at random. Teammates take turns at one table.</span></div>' +
-          '<div class="lb-step"><b>2 · Round 1 race</b><span>Everyone plays. The fastest winners go straight on; the slowest play one extra match.</span></div>' +
-          '<div class="lb-step"><b>3 · Bets</b><span>The last ' + fmt(ev.topN || 4) + ' teams play on stage. Bet on them.</span></div>'
+          '<div class="lb-step"><b>2 · Win round 1 fast</b><span>The next round needs 8, 16 or 32 teams. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.</span></div>' +
+          '<div class="lb-step"><b>3 · Bets</b><span>The last ' + fmt(ev.topN || 8) + ' teams play on stage. Bet on them.</span></div>'
         : '<div class="lb-step"><b>1 · Qualifier</b><span>Two Word Trip runs, different letters for everyone. Your best run counts.</span></div>' +
           '<div class="lb-step"><b>2 · Knockouts</b><span>The top players go through to 1v1 rounds: the same letters for both.</span></div>' +
           '<div class="lb-step"><b>3 · Bets</b><span>Bet on the last rounds, from the quarter-finals.</span></div>') +

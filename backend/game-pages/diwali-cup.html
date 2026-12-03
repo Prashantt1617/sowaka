@@ -898,8 +898,8 @@ var o = [
 ['2 v 2, one table', 'Each match is one game of 8-ball. Teammates take turns. Clear your balls, then sink the 8.'],
 ['Be there in ' + w + ' seconds', 'Your table opens by itself. If your teammate isn\'t there, their turns are skipped until they arrive.'],
 [cap + ' minutes a game', '20 seconds a shot. When time is up, the team with fewer of its own balls left wins.' + (e.poolFinalUncapped ? ' The final has no time limit.' : '')],
-['Round 1 is a race', 'Everyone plays. The fastest winners go straight on; the slowest play one extra match.'],
-['Bets', 'The last ' + (e.topN || 4) + ' teams play on stage.' + (e.wallet ? ' You get ' + num(e.wallet) + ' points to bet.' : '')]
+['Win round 1 fast', 'The next round needs 8, 16 or 32 teams. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.'],
+['Bets', 'The last ' + (e.topN || 8) + ' teams play on stage.' + (e.wallet ? ' You get ' + num(e.wallet) + ' points to bet.' : '')]
 ];
 var st = Math.max(0, Math.min(o.length - 1, ui.howStep || 0)), it = o[st];
 var dots = o.map(function (d, c) { return '<i style="width:' + (c === st ? 18 : 7) + 'px;height:7px;border-radius:4px;background:' + (c === st ? '#15122B' : 'rgba(21,18,43,.3)') + ';display:inline-block"></i>'; }).join('');
@@ -918,10 +918,10 @@ var e = ev(), li = function (n, t) { return '<li><b class="n">' + n + '</b><span
 var cap = Math.round((e.poolCapSec || 600) / 60);
 return li(1, 'Pick a teammate before ' + clock(e.startAt) + ', or join the lobby alone and you\'ll be paired at random when it closes.') +
 li(2, 'Every match is 2 v 2: one game of 8-ball at one table. Teammates take turns shooting.') +
-li(3, 'Everyone plays round 1. The fastest winners go straight on; the slowest winners play one extra match.') +
+li(3, 'Everyone plays round 1. The next round needs 8, 16 or 32 teams. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.') +
 li(4, 'Be at your table within ' + (e.startWindowSec || 40) + ' seconds. If your teammate isn\'t there, their turns are skipped and the other team plays on until they arrive. If neither of you comes, the other team goes through.') +
 li(5, '20 seconds a shot, ' + cap + ' minutes a game. When time is up, the team with fewer of its own balls left wins.' + (e.poolFinalUncapped ? ' The final has no time limit.' : '')) +
-li(6, 'The last ' + (e.topN || 4) + ' teams play one at a time on stage' + (e.wallet ? '. Everyone gets ' + num(e.wallet) + ' points to bet on them.' : ', and everyone can bet on them.'));
+li(6, 'The last ' + (e.topN || 8) + ' teams play one at a time on stage' + (e.wallet ? '. Everyone gets ' + num(e.wallet) + ' points to bet on them.' : ', and everyone can bet on them.'));
 }
 
 function rulesList() {
@@ -1242,6 +1242,10 @@ function viewFreePass() {
 var e = ev(), me = S.me, fp = me.freePass;
 var prev = roundOf(fp.round - 1);
 var nm = me.match && me.match.round > fp.round ? me.match : null;
+var here = roundOf(fp.round), after = roundOf(fp.round + 1);
+if (isPool() && here && here.short === 'PO') return '<section class="ticket" aria-label="Straight through"><small>STRAIGHT THROUGH</small><b>YOU SKIP THE PLAY-OFF</b>' +
+'<span>You were one of the fastest winners in round 1, so you go straight to ' + esc(after ? 'the ' + after.label.toLowerCase() : 'the next round') + '. The play-off is one extra match for the slowest winners; your next match starts when it ends.</span></section>' +
+nextMatchCard(nm || upcoming(fp.round + 1));
 return '<section class="ticket" aria-label="Free pass"><small>FREE PASS · ROUND ' + fp.round + '</small><b>YOU SKIP ROUND ' + fp.round + '</b>' +
 (seeded() ? '<span>' + (prev ? 'You won ' + esc(prev.label.toLowerCase()) + ', and as' : 'As') + ' a top seed you go straight to round ' + (fp.round + 1) + '.</span></section>' :
 '<span>' + (prev ? 'You won ' + esc(prev.label.toLowerCase()) + '. ' : '') + 'This round has an odd number of players, so one skips it, picked at random: you. You go straight to round ' + (fp.round + 1) + '.</span></section>') +
@@ -1259,10 +1263,30 @@ return '<section class="card" aria-label="Live now"><div class="row"><p class="l
 }
 function closeness(m) { var a = scoreOf(m, m.a && m.a.userId) || 0, b = scoreOf(m, m.b && m.b.userId) || 0; return Math.abs(a - b) - (a + b) / 50; }
 
+/* Pool: a team that has won and waits is told why (owner, 3 Dec 2026). In round 1's race: the other tables are
+   still playing, and what happens when they end; in any other round: the round is still on. */
+function mmss(t) { var s = Math.max(0, Math.round(t / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+function poolWhyWaiting(last) {
+var e = ev(), r = roundOf(e.round);
+if (!isPool() || !last || !r || last.r.n !== e.round || last.m.winnerId !== meId()) return '';
+var on = r.matches.filter(function (m) { return m.status !== 'done'; }).length;
+var mine = S.me.match && S.me.match.id === last.m.id && S.me.match.pool && S.me.match.pool.ms ? S.me.match.pool.ms : 0;
+var race = e.speedRound1 && e.round === 1 && (e.rounds || []).length > 1;
+if (!race && !on) return '';
+var txt = race ? (on ? 'Round 1 is still on at ' + plural(on, 'table') + '. ' : 'Round 1 is over. ') +
+'The next round needs 8, 16 or 32 teams. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.' +
+(mine ? ' You won in ' + mmss(mine) + '.' : ' A win without a full game counts as slowest.')
+: 'This round is still on at ' + plural(on, 'table') + '. Your next match starts when the last one ends.';
+return '<section class="card" aria-label="Why you\'re waiting"><p class="lbl">Why you\'re waiting</p><p style="font-weight:700">' + txt + '</p></section>';
+}
+
 function viewWaiting() {
 var me = S.me, last = myLastDone();
 var nm = me.match && me.match.status !== 'done' ? me.match : null;
-return resultCard(last, !!(last && last.r.n === ev().round)) + nextMatchCard(nm || upcoming(ev().round + 1)) + (isTopN() || isPool() ? '' : liveNowMini(3));
+var why = poolWhyWaiting(last), e0 = ev();
+// while round 1's race is undecided nobody's next match is known (straight on, or the play-off): the reason card says so
+var racing = why && e0.speedRound1 && e0.round === 1;
+return resultCard(last, !!(last && last.r.n === ev().round)) + why + (racing ? '' : nextMatchCard(nm || upcoming(ev().round + 1))) + (isTopN() || isPool() ? '' : liveNowMini(3));
 }
 
 function viewOut() {
