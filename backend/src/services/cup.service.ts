@@ -972,6 +972,10 @@ async function poolTableView(rt: Runtime, match: CupMatch) {
     balls: st ? st.balls.filter((b) => b.on).map((b) => [b.n, Math.round(b.x * 1000) / 1000, Math.round(b.y * 1000) / 1000]) : [],
     left: st ? ownLeft(room) : [7, 7],
     shotSeq: room.shotSeq,
+    // The last shot as it was struck: a page that watches swings the cue to it and rolls the balls with the shared engine.
+    shot: room.lastShot ? { seq: room.lastShot.seq, by: room.lastShot.by, aim: room.lastShot.aim, power: room.lastShot.power, spin: room.lastShot.spin, from: room.lastShot.from } : null,
+    inHand: !!st && room.status === 'playing' && st.inHand,
+    shotEndsAt: room.status === 'playing' && room.shotEndsAt > 0 ? room.shotEndsAt : null,
     startBy: room.cup?.startBy,
     capAt: room.cup && room.cup.capMs > 0 && room.cup.startedAt ? room.cup.startedAt + room.cup.capMs : null,
     message: room.message,
