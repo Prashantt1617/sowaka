@@ -407,12 +407,16 @@ a{color:inherit}
       : '<div class="ctv-empty" style="margin:auto">' + (before ? 'Faces show here as people join the lobby.' : 'Open the tournament in the app to join the lobby.') + '</div>';
     return '<div class="lb">' +
       '<section class="ctv-panel lb-main"><div class="lb-kick">' + (before ? 'COMING UP' : 'LOBBY OPEN') + '</div>' +
-      '<div class="lb-clock"><small>' + (before ? 'THE LOBBY OPENS IN' : 'THE QUALIFIER STARTS IN') + '</small>' + (isFinite(target) ? clock(target - t) : '–') + '</div>' +
+      '<div class="lb-clock"><small>' + (before ? 'THE LOBBY OPENS IN' : isPoolEv(ev) ? 'ROUND 1 STARTS IN' : 'THE QUALIFIER STARTS IN') + '</small>' + (isFinite(target) ? clock(target - t) : '–') + '</div>' +
       '<div class="lb-count">' + fmt(count) + '<span>' + (before ? (count === 1 ? 'player' : 'players') : 'joined') + '</span></div>' +
       '<div class="lb-steps">' +
-      '<div class="lb-step"><b>1 · Qualifier</b><span>Two Word Trip runs, different letters for everyone. Your best run counts.</span></div>' +
-      '<div class="lb-step"><b>2 · Knockouts</b><span>The top players go through to 1v1 rounds: the same letters for both.</span></div>' +
-      '<div class="lb-step"><b>3 · Bets</b><span>Bet on the last rounds, from the quarter-finals.</span></div>' +
+      (isPoolEv(ev)
+        ? '<div class="lb-step"><b>1 · Teams of 2</b><span>Pick a teammate or get paired at random. Teammates take turns at one table.</span></div>' +
+          '<div class="lb-step"><b>2 · Round 1 race</b><span>Everyone plays. The fastest winners go straight on; the slowest play one extra match.</span></div>' +
+          '<div class="lb-step"><b>3 · Bets</b><span>The last ' + fmt(ev.topN || 4) + ' teams play on stage. Bet on them.</span></div>'
+        : '<div class="lb-step"><b>1 · Qualifier</b><span>Two Word Trip runs, different letters for everyone. Your best run counts.</span></div>' +
+          '<div class="lb-step"><b>2 · Knockouts</b><span>The top players go through to 1v1 rounds: the same letters for both.</span></div>' +
+          '<div class="lb-step"><b>3 · Bets</b><span>Bet on the last rounds, from the quarter-finals.</span></div>') +
       '</div></section>' +
       '<section class="ctv-panel lb-wall"><h2 class="ctv-h">Who’s in</h2>' + wall + '</section></div>';
   }
@@ -606,7 +610,7 @@ a{color:inherit}
     if (m.a && m.b && decided && m.winnerId) {
       var w = m.winnerId === m.a.userId ? m.a : m.b;
       lead = first(w.name) + (r.short === 'F' ? ' wins the tournament' : ' goes through') + (m.decidedBy === 'solo' ? ' (the other player did not show)' : m.decidedBy === 'absent' ? ' (neither played: the better rank goes through)' : '');
-    } else if (m.status === 'betting') lead = 'Bets close, then both play the same letters';
+    } else if (m.status === 'betting') lead = isPoolEv(state && state.event) ? 'Bets close, then both teams go to the table' : 'Bets close, then both play the same letters';
     return '<section class="ctv-panel ctv-stage"><div class="ctv-stagehead"><div style="display:flex;flex-direction:column;gap:10px">' + pill(m.status) + '<span class="ctv-stl">' + esc(matchName(m, r)) + (m.attempt ? ' · replay ' + m.attempt : '') + '</span></div>' +
       (tm ? '<div class="ctv-timer"><small>' + tm[0] + '</small>' + esc(tm[1]) + '</div>' : '') + '</div>' + rows + (lead ? '<span class="ctv-lead">' + esc(lead) + '</span>' : '') + bets + '</section>';
   }

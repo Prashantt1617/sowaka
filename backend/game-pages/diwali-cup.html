@@ -868,9 +868,33 @@ function viewBefore() {
 var e = ev(), me = S.me;
 var n = e.entrantCount || S.entrants || 0;
 return '<div class="count"><small>Lobby opens in</small><b>' + cd(ms(e.lobbyAt)) + '</b><span>Round 1 at ' + clock(e.startAt) + ' · ' + plural(n, 'player') + '</span></div>' + teamCard() +
-'<section class="card" aria-label="How it works"><p class="lbl">How it works</p><ol class="rules">' +
+(isPool() ? poolHowCard() : '<section class="card" aria-label="How it works"><p class="lbl">How it works</p><ol class="rules">' +
 rulesList() +
-'</ol></section>';
+'</ol></section>');
+}
+
+/* "How it works" as Word Trip's: the yellow card, one step at a time, Back / Next (owner, 3 Dec 2026). */
+function poolHowCard() {
+var e = ev(), cap = Math.round((e.poolCapSec || 600) / 60), w = e.startWindowSec || 40;
+var o = [
+['Pick a teammate', 'Ask a colleague before ' + clock(e.startAt) + '. No teammate? You\'re paired at random when the lobby closes.'],
+['Join the lobby', 'Both of you join the lobby. Only teams in the lobby are drawn.'],
+['2 v 2, one table', 'Each match is one game of 8-ball. Teammates take turns. Clear your balls, then sink the 8.'],
+['Be there in ' + w + ' seconds', 'Your table opens by itself. If your teammate isn\'t there, their turns are skipped until they arrive.'],
+[cap + ' minutes a game', '20 seconds a shot. When time is up, the team with fewer of its own balls left wins.' + (e.poolFinalUncapped ? ' The final has no time limit.' : '')],
+['Round 1 is a race', 'Everyone plays. The fastest winners go straight on; the slowest play one extra match.'],
+['Bets', 'The last ' + (e.topN || 4) + ' teams play on stage.' + (e.wallet ? ' You get ' + num(e.wallet) + ' points to bet.' : '')]
+];
+var st = Math.max(0, Math.min(o.length - 1, ui.howStep || 0)), it = o[st];
+var dots = o.map(function (d, c) { return '<i style="width:' + (c === st ? 18 : 7) + 'px;height:7px;border-radius:4px;background:' + (c === st ? '#15122B' : 'rgba(21,18,43,.3)') + ';display:inline-block"></i>'; }).join('');
+var b = 'border:0;border-radius:12px;padding:10px 16px;font:800 15px/1 Figtree,system-ui;cursor:pointer';
+return '<section aria-label="How it works" style="display:flex;flex-direction:column;background:#FFD23F;color:#15122B;border:0;border-radius:18px;gap:10px;box-shadow:0 6px 0 #C99A12;padding:18px;margin:14px 0">' +
+'<div style="display:flex;justify-content:space-between;align-items:center"><b style="font:800 20px/1.1 \'Baloo 2\',system-ui;color:#15122B">📣 How it works</b><span style="font-weight:800;font-size:13px;opacity:.7">' + (st + 1) + ' of ' + o.length + '</span></div>' +
+'<b style="font-size:17px;color:#15122B">' + esc(it[0]) + '</b><span style="color:#15122B;font-size:16px;font-weight:600;line-height:1.4;min-height:44px">' + esc(it[1]) + '</span>' +
+'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="display:flex;gap:5px">' + dots + '</span><span style="display:flex;gap:8px">' +
+(st > 0 ? '<button type="button" data-act="wthowstep" data-v="-1" style="' + b + ';background:rgba(21,18,43,.12);color:#15122B">Back</button>' : '') +
+(st < o.length - 1 ? '<button type="button" data-act="wthowstep" data-v="1" style="' + b + ';background:#15122B;color:#FFD23F">Next</button>' : '<button type="button" data-act="wthowstep" data-v="0" style="' + b + ';background:#15122B;color:#FFD23F">From the start</button>') +
+'</span></div></section>';
 }
 
 function poolRules() {
@@ -1016,7 +1040,7 @@ var card = !me.entered
 : '<section class="card gold" aria-label="Join the lobby"><p class="lbl">The lobby is open</p><p style="font-weight:700">Only people in the lobby get a match.</p>' +
 '<button type="button" class="btn" data-act="lobby"' + (ui.busy === 'lobby' ? ' disabled' : '') + '>' + (ui.busy === 'lobby' ? 'JOINING…' : 'JOIN THE LOBBY') + '</button>' + err + '</section>';
 return '<div class="count"><small>Lobby closes in</small><b>' + cd(ms(e.startAt)) + '</b><span>' + plural(n, 'player') + ' in the lobby' + (isPool() && (e.teamPairs || []).length ? ' · ' + plural(e.teamPairs.length, 'team') + ' made' : '') + '</span></div>' + card + teamCard() +
-'<section class="card" aria-label="How it works"><p class="lbl">How it works</p><ol class="rules">' + rulesList() + '</ol></section>';
+(isPool() ? poolHowCard() : '<section class="card" aria-label="How it works"><p class="lbl">How it works</p><ol class="rules">' + rulesList() + '</ol></section>');
 }
 
 function viewLobby() {
