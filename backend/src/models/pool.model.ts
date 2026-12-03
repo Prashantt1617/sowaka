@@ -79,7 +79,7 @@ export interface PoolLastShot {
   at: number;
 }
 
-export type PoolResultReason = 'eight' | 'foul' | 'left' | 'away';
+export type PoolResultReason = 'eight' | 'foul' | 'left' | 'away' | 'cap' | 'noshow';
 
 export interface PoolResult {
   /** The side that won. */
@@ -142,6 +142,23 @@ export interface PoolRoom {
   final: PoolFinalLine[] | null;
   finishedAt: number | null;
   version: number;
+  /**
+   * A tournament match's table (Dec 2026): made by the tournament with its four seats already taken (side 0 the better
+   * seed's team), it starts itself when everyone is in or at `startBy` (anyone not there gives up their seat; a side
+   * with nobody loses), plays to a cap, and reports its result to the tournament; never listed, joined or rematched.
+   */
+  cup?: {
+    eventId: string;
+    matchId: string;
+    startBy: number;
+    capMs: number;
+    startedAt?: number;
+    label?: string;
+    /** Each side's team name, side 0 first ("Rhea & Arjun"). */
+    teams?: [string, string];
+    /** How it ended, for the tournament: the winning side (null: nobody came), why, and the game's length and shots. */
+    outcome?: { winner: PoolSide | null; reason: string; ms?: number; shots?: number; left?: [number, number] };
+  };
 }
 
 /** What one player is sent: their own view of the room (`docs/pool-rooms.md`, "Room view"). */
@@ -179,6 +196,8 @@ export interface PoolView {
   /** The shooter's group is cleared: the 8 is next, in any pocket. */
   onEight: boolean;
   shotClock: { endsAt: number } | null;
+  /** A tournament table: the match's name, the two teams (side 0 first), when it starts at the latest and when it is capped, and how it ended. */
+  cup?: { label: string | null; teams: [string, string] | null; startBy: number; capAt: number | null; outcome: { winner: PoolSide | null; reason: string; left: [number, number] | null } | null };
   /** Until when the last shot replays; the next shot is taken after it. */
   replayUntil: number;
   lastShot: PoolLastShot | null;

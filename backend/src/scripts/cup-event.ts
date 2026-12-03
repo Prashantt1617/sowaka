@@ -102,7 +102,7 @@ const NUMBER_FLAGS: Record<string, [keyof CupEventConfig, number, number]> = {
 };
 
 /** The games a tournament can be played in: each has its round in the tournament page. */
-const CUP_GAMES = ['odd-one-out', 'trails', 'knights', 'word-trip'];
+const CUP_GAMES = ['odd-one-out', 'trails', 'knights', 'word-trip', 'pool'];
 
 /**
  * The Knights Tournament's own rules (Men's Day): 5-minute boards, a 30 s
@@ -142,6 +142,30 @@ const WORD_TRIP_DEFAULTS: Partial<CupEventConfig> = {
   qualifier: true,
 };
 
+/**
+ * The Pool Tournament's own rules (Fri 4 Dec 2026, the owner): 2 v 2 in every round, teams picked in the lobby (the
+ * rest paired at random), each match one game of 8-ball at a four-seat Pool Table: a 40 s start window (a missing
+ * teammate's partner plays both turns), 20 s shots, a 10-minute cap (fewer of your own balls left wins), the final
+ * uncapped; round 1 everyone plays and the slowest winners play off; bets on the semi-finals and the final, one at a
+ * time, from 1,000 points of their own; drawn from the lobby. Flags given on `create` still win.
+ */
+const POOL_DEFAULTS: Partial<CupEventConfig> = {
+  roundSec: 600,
+  startWindowSec: 40,
+  soloStartSec: 40,
+  countdownSec: 0,
+  bettingSec: 90,
+  topN: 4,
+  walletStart: 1000,
+  lobbyDraw: true,
+  maxReplays: 0,
+  minPlaySec: 0,
+  teams: true,
+  poolCapSec: 600,
+  poolFinalUncapped: true,
+  speedRound1: true,
+};
+
 /** The fields the flags set. */
 function fieldsFrom(flags: Flags): Partial<CupEvent> {
   const set: Partial<CupEvent> & Record<string, unknown> = {};
@@ -163,6 +187,10 @@ function fieldsFrom(flags: Flags): Partial<CupEvent> {
   if (flags['push-at-lobby']) set.pushAtLobby = flags['push-at-lobby'] === 'true';
   if (flags['lobby-draw']) set.lobbyDraw = flags['lobby-draw'] === 'true';
   if (flags.qualifier) set.qualifier = flags.qualifier === 'true';
+  if (flags.teams) set.teams = flags.teams === 'true';
+  if (flags['speed-round1']) set.speedRound1 = flags['speed-round1'] === 'true';
+  if (flags['final-uncapped']) set.poolFinalUncapped = flags['final-uncapped'] === 'true';
+  if (flags['pool-cap'] !== undefined) set.poolCapSec = int(flags['pool-cap'], 'pool-cap', 0, 3600);
   if (flags.game) {
     if (!CUP_GAMES.includes(flags.game)) throw new Error(`--game is one of ${CUP_GAMES.join(', ')}`);
     set.gameKey = flags.game;
@@ -282,7 +310,7 @@ async function main() {
       const game = await gameCatalog().findOne({ key: fields.gameKey ?? DEFAULT_CUP_CONFIG.gameKey }, { projection: { _id: 0, scoring: 1 } });
       const event: CupEvent = {
         ...DEFAULT_CUP_CONFIG,
-        ...(fields.gameKey === 'knights' ? KNIGHTS_DEFAULTS : fields.gameKey === 'word-trip' ? WORD_TRIP_DEFAULTS : {}),
+        ...(fields.gameKey === 'knights' ? KNIGHTS_DEFAULTS : fields.gameKey === 'word-trip' ? WORD_TRIP_DEFAULTS : fields.gameKey === 'pool' ? POOL_DEFAULTS : {}),
         ...(game?.scoring?.max ? { maxScore: game.scoring.max } : {}),
         id: flags.id,
         org: flags.org,
@@ -311,7 +339,7 @@ async function main() {
     case 'update': {
       const event = await requireEvent(flags.id);
       const fields = fieldsFrom(flags);
-      const structural = ['excludeUserIds', 'includeUserIds', 'seeding', 'topN', 'lobbyAt', 'lobbyDraw', 'gameKey', 'walletStart', 'qualifier'] as const;
+      const structural = ['excludeUserIds', 'includeUserIds', 'seeding', 'topN', 'lobbyAt', 'lobbyDraw', 'gameKey', 'walletStart', 'qualifier', 'teams', 'speedRound1'] as const;
       if (event.phase !== 'scheduled' && structural.some((f) => f in fields)) {
         throw new Error(`The draw is made: ${structural.join(', ')} can no longer change (reset first, in a test)`);
       }

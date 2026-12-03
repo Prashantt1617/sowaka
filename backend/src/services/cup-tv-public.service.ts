@@ -235,6 +235,8 @@ const NAME_KEYS = new Set(['name', 'firstName', 'displayName']);
 const THUMB = /^\/cup\/api\/thumb\/([^/]+)\/([^/]+)\/([kd][A-Za-z0-9_-]{1,20})\/([A-Za-z0-9_-]+)\.webp$/;
 
 export const firstNameOf = (name: unknown) => (typeof name === 'string' ? name.trim().split(/\s+/)[0] ?? '' : '');
+/** A 2 v 2 team's name ("Rhea & Arjun"): made of first names already, so shown whole. */
+const isTeamName = (name: unknown) => typeof name === 'string' && /^[^\s&]+ & [^\s&]+$/.test(name.trim());
 
 interface Face {
   userId: string;
@@ -317,7 +319,7 @@ export function publicTvPayload(raw: Record<string, unknown>, eventId: string, p
     for (const [k, v] of Object.entries(o)) {
       if (DROP.has(k) || k === 'photoUrl' || k === 'photos') continue;
       const key = str(k);
-      if ((isPerson || person) && NAME_KEYS.has(k)) out[key] = firstNameOf(v);
+      if ((isPerson || person) && NAME_KEYS.has(k)) out[key] = isTeamName(v) ? String(v).trim() : firstNameOf(v);
       else out[key] = walk(v, false);
     }
     return out;
@@ -338,7 +340,7 @@ export function publicTvPayload(raw: Record<string, unknown>, eventId: string, p
   // Last: no full name anywhere (a name in a sentence, say). The first name stays.
   for (const full of names.values()) {
     const first = firstNameOf(full);
-    if (full && full.trim() !== first && body.includes(full.trim())) {
+    if (full && !isTeamName(full) && full.trim() !== first && body.includes(full.trim())) {
       logger.warn('Cup TV: a full name was in the public state; cut to the first name');
       body = body.split(full.trim()).join(first);
     }

@@ -6,6 +6,10 @@ import {
   joinHandler,
   liveHandler,
   lobbyHandler,
+  poolPageHandler,
+  teamAskHandler,
+  teamAnswerHandler,
+  teamCancelHandler,
   photoHandler,
   resignHandler,
   soloHandler,
@@ -31,6 +35,10 @@ cupRouter.get('/api/wordtrip-game', wordTripGameHandler);
 cupRouter.get('/api/photo/:eventId/:userId', photoHandler);
 cupRouter.get('/api/thumb/:eventId/:userId/:v/:sig', thumbHandler);
 cupRouter.post('/api/lobby', lobbyHandler);
+cupRouter.get('/api/pool-page', poolPageHandler);
+cupRouter.post('/api/team/ask', teamAskHandler);
+cupRouter.post('/api/team/answer', teamAnswerHandler);
+cupRouter.post('/api/team/cancel', teamCancelHandler);
 cupRouter.post('/api/matches/:id/join', joinHandler);
 cupRouter.post('/api/matches/:id/solo', soloHandler);
 cupRouter.post('/api/matches/:id/live', liveHandler);
