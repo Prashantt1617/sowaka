@@ -1201,6 +1201,8 @@ function cupTick(){ if(!CUP)return; const r=LIVE.room, bar=$('#cupBar'); if(!bar
   if(bar.innerHTML!==html)bar.innerHTML=html; bar.hidden=false;
   document.querySelectorAll('[data-cupcd]').forEach(el=>{ el.textContent=cupClock(+el.getAttribute('data-cupcd')); }); }
 if(CUP)setInterval(cupTick,500);
+/* The tournament page's "?" on its timer: this game's own How to play, over whatever is showing. */
+if(CUP)window.addEventListener('message',e=>{ const d=e.data; if(!d||d.type!=='pool-cup-cmd')return; if(d.act==='howto')howto(0); });
 /* ---------- the invite picker: Sowaka.colleagues(q) hands over at most 50 a time, so each name typed is searched on the server ---------- */
 async function openPicker(){ LIVE.picker={q:'',list:[],loading:true,sent:[],ask:0,error:null,searched:''}; pickerSheet(); await loadColleagues(''); }
 async function loadColleagues(q){ const pk=LIVE.picker, b=window.Sowaka; if(!pk)return; const ask=++pk.ask;

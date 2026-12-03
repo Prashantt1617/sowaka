@@ -288,6 +288,12 @@ html.kn{--bg:#060B26;--p1:#0B1440;--p2:#122057;--p3:#16266A;--line:#24408F;--y:#
 .pvside small{color:var(--mu);font-weight:600}
 .pvside span{font-weight:800}
 .pvsvg{width:100%;height:auto;display:block;margin:6px 0}
+.count.q{position:relative}
+.cdq{position:absolute;top:4px;right:4px;width:38px;height:38px;border-radius:50%;border:2px solid var(--y);background:rgba(255,210,63,.08);color:var(--y);font:800 19px/1 Figtree,system-ui;cursor:pointer}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:12px 8px;margin-top:10px}
+.lgrid .lp{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.lgrid .lp span{font-size:12px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lgrid .lp small{font-size:10px;color:var(--mu);font-weight:700}
 </style>
 </head>
 <body>
@@ -867,6 +873,7 @@ return null;
 function viewBefore() {
 var e = ev(), me = S.me;
 var n = e.entrantCount || S.entrants || 0;
+if (isPool()) return poolCount('Lobby opens in', e.lobbyAt, 'Round 1 at ' + clock(e.startAt) + ' · ' + plural(n, 'player')) + poolHowCard() + teamCard();
 return '<div class="count"><small>Lobby opens in</small><b>' + cd(ms(e.lobbyAt)) + '</b><span>Round 1 at ' + clock(e.startAt) + ' · ' + plural(n, 'player') + '</span></div>' + teamCard() +
 (isPool() ? poolHowCard() : '<section class="card" aria-label="How it works"><p class="lbl">How it works</p><ol class="rules">' +
 rulesList() +
@@ -964,8 +971,10 @@ function teamPicker() {
 var e = ev(), me = S.me, taken = {};
 (e.teamPairs || []).forEach(function (pair) { taken[pair[0]] = 1; taken[pair[1]] = 1; });
 var q = String(ui.tq || '').trim().toLowerCase();
-var people = (ui.people || []).filter(function (p) { return p.userId !== me.userId && !taken[p.userId] && (!q || String(p.name || '').toLowerCase().indexOf(q) >= 0); });
-var rows = ui.people == null ? '<p class="note">Loading colleagues…</p>' : people.length ? people.slice(0, 40).map(function (p) {
+// In an open lobby: the players in it (owner, 3 Dec 2026); before it: everyone in the tournament.
+var pool_ = e.lobbyOpen ? (e.lobbyPeople || []) : (ui.people || []);
+var people = pool_.filter(function (p) { return p.userId !== me.userId && !taken[p.userId] && (!q || String(p.name || '').toLowerCase().indexOf(q) >= 0); });
+var rows = !e.lobbyOpen && ui.people == null ? '<p class="note">Loading colleagues…</p>' : people.length ? people.slice(0, 40).map(function (p) {
 return '<div class="trow">' + av(p, 's') + '<span><b>' + esc(p.name) + '</b></span><button type="button" class="btn sm" data-act="team-ask" data-v="' + esc(p.userId) + '"' + (ui.busy === 'team' ? ' disabled' : '') + '>ASK</button></div>';
 }).join('') + (people.length > 40 ? '<p class="note">Type a name to find more.</p>' : '') : '<p class="note">Nobody free by that name.</p>';
 return '<div class="tpick"><input data-in="tq" type="search" placeholder="Search a colleague" value="' + esc(ui.tq || '') + '" autocomplete="off" aria-label="Search a colleague"><div class="list">' + rows + '</div>' +
@@ -1010,10 +1019,16 @@ if (!j.html) throw new Error('The table didn\'t load. Try again.');
 $pool = document.createElement('div'); $pool.className = 'poolwrap';
 poolFrame = document.createElement('iframe'); poolFrame.title = 'Your pool table'; poolFrame.setAttribute('allow', 'autoplay');
 poolFrame.srcdoc = poolSrc(j.html);
+poolFrame.addEventListener('load', function () { if (poolCmdNext) { var a = poolCmdNext; poolCmdNext = null; setTimeout(function () { poolCmd(a); }, 300); } });
 $pool.appendChild(poolFrame); document.body.appendChild($pool);
 }).catch(function (err) { poolLoading = false; toast(err.message || 'The table didn\'t load. Try again.', true); });
 }
 function closePool() { if ($pool) $pool.hidden = true; poll(); }
+var poolCmdNext = null;
+function poolCmd(act) {
+if (poolFrame && poolFrame.contentWindow && !poolLoading) { try { poolFrame.contentWindow.postMessage({ type: 'pool-cup-cmd', act: act }, '*'); } catch (er) {} }
+else poolCmdNext = act;
+}
 window.addEventListener('message', function (e) {
 var d = e.data;
 if (!d || d.type !== 'pool-cup' || !poolFrame || e.source !== poolFrame.contentWindow) return;
@@ -1021,8 +1036,20 @@ if (d.act === 'back') closePool();
 if (d.act === 'over') poll();
 });
 /* The table opens by itself, once per match, as soon as it is set. */
+var lobbyTry = 0;
+function autoLobby() {
+var e = S.event, me = S.me;
+if (!e || !e.lobbyOpen || !me.entered || me.inLobby || ui.busy === 'lobby' || Date.now() - lobbyTry < 8000) return;
+lobbyTry = Date.now(); ui.busy = 'lobby';
+api('/lobby' + (eventId ? '?event=' + encodeURIComponent(eventId) : ''), { method: 'POST', body: {} }).then(function (j) {
+ui.busy = ''; ui.err = ''; S.me.inLobby = true;
+if (j.lobbyCount != null) S.event.entrantCount = j.lobbyCount;
+render(); poll();
+}).catch(function (er) { ui.busy = ''; ui.err = er.message; render(); });
+}
 function syncPool() {
 if (!isPool() || !S || !S.me) return;
+autoLobby();
 var m = S.me.match;
 if (!m || m.status !== 'live' || !m.pool || !m.pool.code || !S.me.alive) return;
 if (poolFor === m.id) return;
@@ -1030,7 +1057,34 @@ poolFor = m.id;
 openPool();
 }
 
+/* The countdown with Word Trip's "?": this game's own How to play (owner, 3 Dec 2026). */
+function poolCount(label, at, sub) {
+return '<div class="count q"><button type="button" class="cdq" data-act="poolhow" aria-label="How to play Pool">?</button><small>' + label + '</small><b>' + cd(ms(at)) + '</b><span>' + sub + '</span></div>';
+}
+
+/* Everyone in the lobby, newest first (up to 30), each with their face; a teammate pair marked. */
+function poolLobbyPeople() {
+var e = ev(), ppl = e.lobbyPeople || [], n = e.entrantCount || 0;
+if (!n) return '<section class="card" aria-label="Who\'s in the lobby"><p class="lbl">Who\'s in the lobby</p><p class="note">Faces show here as people join.</p></section>';
+var mate = {};
+(e.teamPairs || []).forEach(function (pr) { mate[pr[0]] = pr[1]; mate[pr[1]] = pr[0]; });
+var cells = ppl.map(function (p) {
+return '<div class="lp" data-k="' + esc(p.userId) + '">' + av(p, 's') + '<span>' + esc(first(p.name)) + '</span>' + (mate[p.userId] ? '<small>in a team</small>' : '') + '</div>';
+}).join('');
+return '<section class="card" aria-label="Who\'s in the lobby"><div class="row"><p class="lbl sp">Who\'s in the lobby</p><span class="tagg">' + plural(n, 'player') + '</span></div><div class="lgrid">' + cells + '</div>' +
+(n > ppl.length ? '<p class="note" style="text-align:center">and ' + num(n - ppl.length) + ' more</p>' : '') + '</section>';
+}
+
+function viewLobbyOpenPool() {
+var e = ev(), me = S.me, n = e.entrantCount || 0, err = ui.err ? '<p class="why" role="alert">' + esc(ui.err) + '</p>' : '';
+var status = !me.entered ? '<p class="note" style="text-align:center">You\'re not in this tournament, but you can watch every match.</p>'
+: me.inLobby ? '' : '<p class="note" style="text-align:center">Joining the lobby…</p>' + err;
+return poolCount('Lobby closes in', e.startAt, plural(n, 'player') + ' in the lobby' + (me.inLobby ? ' · you\'re in' : '')) + status +
+poolHowCard() + teamCard() + poolLobbyPeople();
+}
+
 function viewLobbyOpen() {
+if (isPool()) return viewLobbyOpenPool();
 var e = ev(), me = S.me, n = e.entrantCount || 0;
 var err = ui.err ? '<p class="why" role="alert">' + esc(ui.err) + '</p>' : '';
 var card = !me.entered
@@ -1946,6 +2000,7 @@ render(); poll();
 },
 solo: function () { unlock(); matchAction('solo'); },
 'pool-open': function () { unlock(); openPool(); },
+poolhow: function () { unlock(); openPool(); poolCmd('howto'); },
 'team-pick': function () {
 ui.teamPick = true; ui.teamErr = ''; render();
 if (ui.people == null) api('/entrants' + (eventId ? '?event=' + encodeURIComponent(eventId) : '')).then(function (j) { ui.people = j.entrants || []; render(); })
