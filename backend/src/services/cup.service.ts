@@ -3273,7 +3273,7 @@ export async function stateFor(viewer: CupViewer, askedId: unknown, since: unkno
     rt.rev += 1;
   }
   // Word Trip: everyone's face address in one map, only when the page doesn't hold this version of it (`pv`).
-  const sendPhotos = isWordTripEvent(rt.event) && String(photosHeld ?? '') !== String(rt.photosRev ?? 0);
+  const sendPhotos = (isWordTripEvent(rt.event) || isPoolEvent(rt.event)) && String(photosHeld ?? '') !== String(rt.photosRev ?? 0);
   // Pool: a phone watching a table gets it on every poll (a shot moves the balls, not the tournament).
   const watchingTable = typeof watching === 'string' && !!watching && isPoolEvent(rt.event);
   if (since !== undefined && String(since) === String(rt.rev) && !sendPhotos && !watchingTable) {
@@ -3319,9 +3319,13 @@ export async function stateFor(viewer: CupViewer, askedId: unknown, since: unkno
 export async function entrantsFor(viewer: CupViewer, askedId?: unknown) {
   const rt = await runtimeFor(viewer, askedId);
   if (!rt) throw new CupError(404, 'The tournament is not on');
-  if (rt.event.phase === 'scheduled') {
+  // Before the draw (a lobby still open too): everyone who could be in it; in a lobby, each marked whether they are in it.
+  if (rt.event.phase === 'scheduled' || (rt.event.phase === 'lobby' && !rt.event.drawnAt)) {
     const roster = await rosterPreview(rt.event);
-    return { entrants: roster.map((row) => ({ userId: row.userId, name: row.name, photoUrl: photoOf(rt, row.userId), best: row.best, seed: null })) };
+    const inLobby = new Set(rt.event.lobbyJoined ?? []);
+    return {
+      entrants: roster.map((row) => ({ userId: row.userId, name: row.name, photoUrl: photoOf(rt, row.userId), best: row.best, seed: null, ...(rt.event.phase === 'lobby' ? { inLobby: inLobby.has(row.userId) } : {}) })),
+    };
   }
   return { entrants: rt.event.entrants.map((e) => ({ userId: e.userId, name: e.name, photoUrl: photoOf(rt, e.userId), best: e.best, seed: e.seed, boardRank: e.boardRank })) };
 }
