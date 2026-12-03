@@ -844,6 +844,15 @@ function teamLobbyOf(event: CupEvent, userId: string, names: Map<string, string>
   };
 }
 
+/** Each round its own table (owner, 3 Dec 2026): round 1 the classic one; from the end, the final royal, the semi-finals crimson, the quarter-finals teal; any other round emerald. */
+function tableThemeFor(event: CupEvent, round: number): string {
+  const fromEnd = event.rounds.length - round;
+  if (fromEnd === 0) return 'royal';
+  if (fromEnd === 1) return 'crimson';
+  if (fromEnd === 2) return 'teal';
+  return round === 1 ? 'classic' : 'emerald';
+}
+
 /** A photo address the Pool table (in its own frame) can load: this server's, made absolute. */
 const absolute = (event: CupEvent, url: string | null): string | null => (url && url.startsWith('/') ? `${event.linkBase.replace(/\/+$/, '')}${url}` : url);
 
@@ -873,7 +882,7 @@ async function advancePool(rt: Runtime, match: CupMatch, now: Date): Promise<voi
       const room = await createCupTable({
         org: event.org,
         seats: [seat(a), seat(b), partnerSeat(a), partnerSeat(b)],
-        cup: { eventId: event.id, matchId: match.id, startBy: Math.max(deadline, now.getTime() + 15_000), capMs, label: match.label, teams: [teamName(a), teamName(b)] },
+        cup: { eventId: event.id, matchId: match.id, startBy: Math.max(deadline, now.getTime() + 15_000), capMs, label: match.label, theme: tableThemeFor(event, match.round), teams: [teamName(a), teamName(b)] },
         // The better seed's team breaks in round 1; after that a coin toss.
         breaker: match.round === 1 ? 0 : (randomInt(2) as 0 | 1),
       });
@@ -927,6 +936,7 @@ async function poolTableView(rt: Runtime, match: CupMatch) {
   return {
     matchId: match.id,
     label: match.label,
+    theme: room.cup?.theme ?? 'classic',
     status: room.status,
     teams: [team(match.players[0]), team(match.players[1])],
     players: room.players.map((p, i) => ({ userId: p.userId, name: p.name, side: i % 2, here: p.online && !p.left, left: p.left })),

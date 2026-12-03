@@ -176,6 +176,7 @@ export function viewFor(room: PoolRoom, userId: string, now: number): PoolView {
       photoUrl: p.photoUrl,
       online: p.online,
       left: p.left,
+      ...(p.absent ? { absent: true } : {}),
       team: sideOf(i),
       group: st ? st.groups[sideOf(i)] ?? null : null,
       pottedCount: sidePotted(room, sideOf(i)),
@@ -201,6 +202,7 @@ export function viewFor(room: PoolRoom, userId: string, now: number): PoolView {
       ? {
           cup: {
             label: room.cup.label ?? null,
+            theme: room.cup.theme ?? null,
             teams: room.cup.teams ?? null,
             startBy: room.cup.startBy,
             capAt: room.cup.capMs > 0 ? (room.cup.startedAt ?? room.cup.startBy) + room.cup.capMs : null,
@@ -338,6 +340,7 @@ export function startGame(room: PoolRoom, now: number, gameId: string): Effect[]
   room.rotation = [0, 1];
   room.rotation[room.breaker] = nextSeat(room, room.breaker, room.shooter);
   room.rotation[other] = nextSeat(room, other, -1);
+  skipAbsent(room);
   room.pottedBy = {};
   room.shotSeq = 0;
   room.lastShot = null;
@@ -346,7 +349,7 @@ export function startGame(room: PoolRoom, now: number, gameId: string): Effect[]
   room.finishedAt = null;
   room.replayUntil = 0;
   room.shotEndsAt = now + shotMs(room);
-  room.message = `${firstName(nameAt(room, room.shooter))} breaks`;
+  room.message = withSkip(`${firstName(nameAt(room, room.shooter))} breaks`);
   room.invited = [];
   room.invitesSent = 0;
   room.status = 'playing';
@@ -357,6 +360,36 @@ export function startGame(room: PoolRoom, now: number, gameId: string): Effect[]
 function passInning(room: PoolRoom, side: PoolSide): void {
   room.shooter = room.rotation[side];
   room.rotation[side] = nextSeat(room, side, room.shooter);
+  skipAbsent(room);
+}
+
+/**
+ * A tournament table: the seat whose turn it is was never there, so the turn is skipped and goes to the other side,
+ * which plays on from where the cue ball lies (ball in hand only on the break or after the cue ball went down).
+ * Each side has someone there (else the table was a no-show), so this ends within a turn or two.
+ */
+let skipNote: string | null = null;
+/** The referee's word, with a skipped turn said after it. */
+function withSkip(message: string | null): string | null {
+  const note = skipNote;
+  skipNote = null;
+  return note ? (message ? `${message}. ${note}` : note) : message;
+}
+function skipAbsent(room: PoolRoom): void {
+  const st = room.state;
+  for (let k = 0; st && k < 4 && room.players[room.shooter]?.absent; k += 1) {
+    const gone = room.shooter;
+    const other = (1 - sideOf(gone)) as PoolSide;
+    st.turn = other;
+    const cue = st.balls.find((b) => b.n === 0);
+    if (!st.breakShot && cue && cue.on) {
+      st.inHand = false;
+      st.kitchen = false;
+    }
+    skipNote = `${firstName(nameAt(room, gone))} isn't here: turn skipped`;
+    room.shooter = room.rotation[other];
+    room.rotation[other] = nextSeat(room, other, room.shooter);
+  }
 }
 
 /**
@@ -370,18 +403,18 @@ function passInning(room: PoolRoom, side: PoolSide): void {
 export function finish(room: PoolRoom, winner: PoolSide, reason: PoolResultReason, now: number): Effect[] {
   room.final = room.players.map((p, i) => {
     const potted = pottedBySeat(room, i);
-    const won = !p.left && sideOf(i) === winner;
-    return { userId: p.userId, name: p.name, potted, won, score: p.left ? 0 : potted * POOL.ballScore + (won ? POOL.winScore : 0) };
+    const won = !p.left && !p.absent && sideOf(i) === winner;
+    return { userId: p.userId, name: p.name, potted, won, score: p.left || p.absent ? 0 : potted * POOL.ballScore + (won ? POOL.winScore : 0) };
   });
   room.players.forEach((p, i) => {
-    if (!p.left && sideOf(i) === winner) p.wins += 1;
+    if (!p.left && !p.absent && sideOf(i) === winner) p.wins += 1;
   });
   room.result = { winner, reason };
   room.breaker = (1 - winner) as PoolSide;
   room.status = 'over';
   room.shotEndsAt = 0;
   room.finishedAt = now;
-  const effects: Effect[] = [{ type: 'finished', gameId: room.gameId ?? '', lines: room.final.filter((_line, i) => !room.players[i].left) }];
+  const effects: Effect[] = [{ type: 'finished', gameId: room.gameId ?? '', lines: room.final.filter((_line, i) => !room.players[i].left && !room.players[i].absent) }];
   if (room.cup) {
     room.cup.outcome = { winner, reason, ms: now - (room.cup.startedAt ?? now), shots: room.shotSeq, left: ownLeft(room) };
     effects.push({ type: 'cup' });
@@ -497,6 +530,7 @@ export function applyShot(room: PoolRoom, userId: string, shot: Shot, now: numbe
     return effects;
   }
   if (out.next.turn !== st.turn) passInning(room, out.next.turn);
+  room.message = withSkip(room.message);
   room.shotEndsAt = room.replayUntil + shotMs(room);
   return effects;
 }
@@ -512,7 +546,8 @@ function timeOut(room: PoolRoom, now: number): Effect[] {
   passInning(room, opp);
   room.replayUntil = 0;
   room.shotEndsAt = now + shotMs(room);
-  room.message = `${firstName(nameAt(room, i))} ran out of time: ball in hand to ${firstName(nameAt(room, room.shooter))}`;
+  const handed = room.state?.inHand ? `ball in hand to ${firstName(nameAt(room, room.shooter))}` : `${firstName(nameAt(room, room.shooter))} to play`;
+  room.message = withSkip(`${firstName(nameAt(room, i))} ran out of time: ${handed}`);
   return [{ type: 'feed', item: { kind: 'timeout', userId: room.players[i]?.userId, name: nameAt(room, i) } }];
 }
 
@@ -653,8 +688,9 @@ export function advance(room: PoolRoom, now: number): Effect[] | null {
         const holding = seated(room);
         const allIn = holding.length > 0 && holding.every((p) => p.online);
         if (!allIn && now < room.cup.startBy) break;
-        if (!allIn) for (const p of room.players) if (!p.left && !p.online) p.left = true;
-        const has = (side: PoolSide) => seatsOf(room, side).length > 0;
+        // Missing players keep their seats, marked absent: their turns are skipped (owner, 3 Dec 2026).
+        if (!allIn) for (const p of room.players) if (!p.left && !p.online) p.absent = true;
+        const has = (side: PoolSide) => seatsOf(room, side).some((i) => !room.players[i].absent);
         if (has(0) && has(1)) {
           effects.push(...startGame(room, now, `cup-${room.cup.matchId}-${now}`));
           room.cup.startedAt = now;
@@ -683,7 +719,7 @@ export function advance(room: PoolRoom, now: number): Effect[] | null {
       // someone here: with both sides gone the game is abandoned, nobody wins
       // and nothing is paid. One offline player of a pair simply times out.
       const goneMs = room.cup ? CUP_POOL.goneMs : POOL.playerGoneMs;
-      const away = (p: PoolPlayer) => !p.online && p.offlineAt !== null && now - p.offlineAt >= goneMs;
+      const away = (p: PoolPlayer) => !p.online && (!!p.absent || (p.offlineAt !== null && now - p.offlineAt >= goneMs));
       const sideAway = (side: PoolSide) => seatsOf(room, side).every((s) => away(room.players[s]));
       const sideHere = (side: PoolSide) => seatsOf(room, side).some((s) => room.players[s].online);
       if (sideAway(0) && sideAway(1)) {
