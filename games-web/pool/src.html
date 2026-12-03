@@ -220,8 +220,6 @@ canvas#table{position:absolute;inset:0;width:100%;height:100%;display:block}
 /* a tournament table (the Pool Tournament's page plays its matches here): the match, the teams and the clock along the top */
 .cupbar{display:flex;align-items:center;gap:10px;margin:0 16px 8px;padding:8px 12px;border-radius:12px;background:rgba(215,243,106,.1);border:1px solid rgba(215,243,106,.35);color:var(--ink);font-size:13px;font-weight:700}
 .cupbar .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cupsound{display:block;margin:0 auto 8px;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(215,243,106,.55);background:rgba(215,243,106,.14);color:#d7f36a;font:800 14px/1 Figtree,system-ui;cursor:pointer}
-.cupsound[hidden]{display:none}
 .cupbar .clk{font-variant-numeric:tabular-nums;color:#d7f36a;white-space:nowrap}
 .cupbar .clk.low{color:#ff8f7a}
 .cupteams{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:6px 0 4px}
@@ -355,7 +353,6 @@ html.ingame body{background:radial-gradient(130% 62% at 50% 46%,#1b4636 0%,#0f2a
     <button class="chip" id="soundBtn" aria-label="Sound">🔊</button>
   </header>
   <div id="cupBar" class="cupbar" hidden role="status"></div>
-  <button type="button" id="cupSound" class="cupsound" hidden>🔊 Tap for sound</button>
   <section id="main">
     <div id="board">
       <div id="stage">
@@ -566,7 +563,12 @@ const SFX={
   tick:()=>tone(1200,.04,{gain:.05,type:'triangle'}),
   pop:()=>tone(440,.08,{gain:.08,to:880}),
 };
-['pointerdown','touchend','keydown'].forEach(ev=>document.addEventListener(ev,()=>{ if(soundOn)ctx(); },{capture:true,passive:true}));
+/* Sound starts with the person's first touch, whatever kind the phone counts as theirs (a press, a release, a tap, a key):
+   the audio is asked to run and one silent sample is played inside that touch, which is what switches sound on in an iOS
+   web view (a tournament table sits in a frame there, and asking alone was not enough). Stops trying once it runs. */
+let soundAwake=false;
+function wakeSound(){ if(!soundOn||soundAwake)return; const a=ctx(); if(!a)return; try{ const s=a.createBufferSource(); s.buffer=a.createBuffer(1,1,22050); s.connect(a.destination); s.start(0); }catch(e){} if(a.state==='running')soundAwake=true; }
+['pointerdown','pointerup','touchstart','touchend','mousedown','mouseup','click','keydown'].forEach(ev=>document.addEventListener(ev,wakeSound,{capture:true,passive:true}));
 /* ============================== table model (the shared engine's) ============================== */
 const L=E.L, Wd=E.W, R=E.R, CORNER=E.CORNER, SIDE=E.SIDE, MOUTH=E.MOUTH, POCKETS=E.POCKETS, FOOT=E.FOOT, HEAD_X=E.HEAD_X, VMAX=E.VMAX, DT=E.DT, MAX_STEPS=E.MAX_STEPS;
 const isStripe=E.isStripe, groupOf=E.groupOf;
@@ -1265,11 +1267,11 @@ function renderWaiting(){ const r=LIVE.room; if(!r)return; if(r.cup){ cupWaiting
 function cupWaiting(r){ screen='waiting'; G.mode='menu'; $('#menu').hidden=true; $('#leaveBtn').hidden=true; renderHud();
   const me=r.you, teams=r.cup.teams||['Side A','Side B'], mine=Math.max(0,r.players.findIndex(p=>p.userId===me))%2;
   const seat=i=>{ const p=r.players[i]; if(!p)return ''; const here=p.online!==false&&!p.left; return `<div class="seat">${face(p,'lg'+(here?'':' off'))}<b>${p.userId===me?'You':esc(first(p.name))}</b><span>${p.left?'Left':p.absent?'Not here':here?'Here':'On the way'}</span></div>`; };
-  const col=s=>`<div class="sidecol"><div class="sidelbl">${s===mine?'Your team':'Opponents'} · ${esc(teams[s]||'')}</div>${seat(s)}${seat(s+2)}</div>`;
+  const col=s=>`<div class="sidecol"><div class="sidelbl">${s===mine?'You and your partner':'Opponents'} · ${esc(teams[s]||'')}</div>${seat(s)}${seat(s+2)}</div>`;
   pane(`<div class="ptop"><button class="chip" data-act="cup-back" aria-label="Back to the tournament">‹</button><div class="ttl"><b>${esc(r.cup.label||'Your match')}</b><span>Tournament table · 2 v 2</span></div>${offlinePill()}</div>
     <div class="card2" style="text-align:center"><p style="margin:0">Starts when all four are here, or in</p><div class="bigcode" data-cupcd="${+r.cup.startBy}">${cupClock(+r.cup.startBy)}</div>
       <div class="sides">${col(mine)}${col(1-mine)}</div></div>
-    <p class="hint" style="margin:0 0 10px">Anyone not here by then has their turns skipped (the other team plays on) until they arrive. ${esc(teams[(r.shooter|0)%2])} break first. 20 seconds a shot${r.cup.capAt?`, ${Math.max(1,Math.round((+r.cup.capAt-+r.cup.startBy)/60000))} minutes a game: then fewer of your own balls left wins`:', no time limit in this one'}.</p>
+    <p class="hint" style="margin:0 0 10px">Anyone not here by then has their turns skipped (their opponents play on) until they arrive. ${esc(teams[(r.shooter|0)%2])} break first. 20 seconds a shot${r.cup.capAt?`, ${Math.max(1,Math.round((+r.cup.capAt-+r.cup.startBy)/60000))} minutes a game: then fewer of your own balls left wins`:', no time limit in this one'}.</p>
     <button class="btn" data-act="cup-back">Back to the tournament</button>`); }
 function cupClock(at){ const s=Math.max(0,Math.ceil((at-serverNow())/1000)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; }
 /* The match bar and the countdowns, every half second while a tournament table is up. */
@@ -1287,10 +1289,8 @@ function cupTick(){ if(!CUP)return; const r=LIVE.room, bar=$('#cupBar'); if(!bar
 if(CUP){ document.documentElement.classList.add('cup'); const hd=document.querySelector('header.top'); hd.insertBefore($('#cupBar'),hd.querySelector('.spacer')); }
 if(CUP)setInterval(cupTick,500);
 /* The tournament page's "?" on its timer: this game's own How to play, over whatever is showing. */
-if(CUP)window.addEventListener('message',e=>{ const d=e.data; if(!d||d.type!=='pool-cup-cmd')return; if(d.act==='howto')howto(0); if(d.act==='audio'&&soundOn)ctx(); });
-/* A tournament table opens by itself, with no tap on it yet, so a phone keeps it silent: until its sound runs, a button says so (one tap). */
-if(CUP){ const sb=$('#cupSound'); sb.addEventListener('click',()=>{ soundOn=true; save('sound',true); ctx(); SFX.pop(); $('#soundBtn').textContent='🔊'; sb.hidden=true; });
-  setInterval(()=>{ sb.hidden=!soundOn||audioLive()||!LIVE.room; },700); }
+if(CUP)window.addEventListener('message',e=>{ const d=e.data; if(!d||d.type!=='pool-cup-cmd')return; if(d.act==='howto')howto(0); if(d.act==='audio')wakeSound(); });
+/* A tournament table opens by itself, with no tap on it yet: its sound starts with the player's first touch on it (wakeSound), with nothing to tap for it (owner, 3 Dec 2026: no "Tap for sound" button). */
 /* ---------- the invite picker: Sowaka.colleagues(q) hands over at most 50 a time, so each name typed is searched on the server ---------- */
 async function openPicker(){ LIVE.picker={q:'',list:[],loading:true,sent:[],ask:0,error:null,searched:''}; pickerSheet(); await loadColleagues(''); }
 async function loadColleagues(q){ const pk=LIVE.picker, b=window.Sowaka; if(!pk)return; const ask=++pk.ask;
@@ -1321,11 +1321,11 @@ const REASON={eight:(win,us,them)=>win?`${us} potted the 8`:`${them} potted the 
   cap:(win,us,them)=>win?`Time! ${us} had fewer balls left`:`Time! ${them} had fewer balls left`,
   noshow:(win,us,them)=>win?`${them} never came to the table`:`${us} never came to the table`};
 function onlineResult(){ const r=LIVE.room; if(!r||r.status!=='over'||!r.result)return; const me=G.me, my=sideOf(me), win=(r.result.winner|0)===my, size=G.size;
-  if(r.cup){ const teams=r.cup.teams||['Side A','Side B'], ours=teams[my]||'Your team', theirs=teams[1-my]||'The other team';
+  if(r.cup){ const teams=r.cup.teams||['Side A','Side B'], ours=teams[my]||'You and your partner', theirs=teams[1-my]||'Your opponents';
     // At the cap the table's own word says how it was decided (fewer left, or level and the tie-break).
-    const why=r.result.reason==='cap'&&r.message?String(r.message).replace(/\.$/,''):REASON[r.result.reason]?REASON[r.result.reason](win,'Your team',theirs):'';
+    const why=r.result.reason==='cap'&&r.message?String(r.message).replace(/\.$/,''):REASON[r.result.reason]?REASON[r.result.reason](win,'You and your partner',theirs):'';
     try{ window.parent.postMessage({type:'pool-cup',act:'over',win},'*'); }catch(e){}
-    sheet(`<div class="result"><h2>${win?'Your team wins!':esc(theirs)+' win'}</h2><div class="stars">${win?'★★★':'☆☆☆'}</div><p>${esc(ours)} v ${esc(theirs)}</p><p>${esc(why)}.</p><p>${win?'You go through. Your next match shows in the tournament.':'That is the end of the road this time. Stay and watch the rest.'}</p>
+    sheet(`<div class="result"><h2>${win?'You and your partner win!':esc(theirs)+' win'}</h2><div class="stars">${win?'★★★':'☆☆☆'}</div><p>${esc(ours)} v ${esc(theirs)}</p><p>${esc(why)}.</p><p>${win?'You go through. Your next match shows in the tournament.':'Well played. You can watch the rest of the tournament.'}</p>
       <button class="btn primary" data-act="cup-back">Back to the tournament</button></div>`,{stay:true}); return; }
   const them=sideName(1-my)||'Your colleague', us=size===4?'Your side':'You', gone=r.players.filter(p=>!p.left).length<size;
   const why=REASON[r.result.reason]?REASON[r.result.reason](win,us,them):String(r.result.reason||'');

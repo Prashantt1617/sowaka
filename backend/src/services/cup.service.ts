@@ -747,8 +747,8 @@ async function teamsOpen(viewer: CupViewer, askedId: unknown): Promise<Runtime> 
   const rt = await runtimeFor(viewer, askedId);
   if (!rt) throw new CupError(404, 'The tournament is not on');
   const event = rt.event;
-  if (!event.teams) throw new CupError(409, 'This tournament has no teams');
-  if (event.drawnAt || event.lobbyClosedAt || (event.phase !== 'scheduled' && event.phase !== 'lobby')) throw new CupError(409, 'Teams are fixed now');
+  if (!event.teams) throw new CupError(409, 'This tournament has no partnerships');
+  if (event.drawnAt || event.lobbyClosedAt || (event.phase !== 'scheduled' && event.phase !== 'lobby')) throw new CupError(409, 'Partnerships are fixed now');
   const roster = await rosterPreview(event);
   if (!roster.some((row) => row.userId === viewer.userId)) throw new CupError(403, "You're not in this tournament");
   return rt;
@@ -765,9 +765,9 @@ export async function askTeammate(viewer: CupViewer, askedId: unknown, rawTo: un
   const roster = await rosterPreview(event);
   const them = roster.find((row) => row.userId === to);
   if (!them) throw new CupError(404, "They're not in this tournament");
-  if (sameManager(roster.find((row) => row.userId === viewer.userId), them)) throw new CupError(409, `You and ${firstNameOf(them.name)} have the same manager. Pick someone from another team.`);
-  if (pairOf(event, viewer.userId)) throw new CupError(409, 'You already have a teammate');
-  if (pairOf(event, to)) throw new CupError(409, 'They already have a teammate');
+  if (sameManager(roster.find((row) => row.userId === viewer.userId), them)) throw new CupError(409, `You and ${firstNameOf(them.name)} have the same manager. Pick someone who reports to a different manager.`);
+  if (pairOf(event, viewer.userId)) throw new CupError(409, 'You already have a partner');
+  if (pairOf(event, to)) throw new CupError(409, 'They already have a partner');
   // They asked me already: this is a yes.
   if (event.teamAsks?.[to]?.to === viewer.userId) return answerTeammate(viewer, askedId, to, true);
   const now = new Date();
@@ -776,10 +776,10 @@ export async function askTeammate(viewer: CupViewer, askedId: unknown, rawTo: un
     { $set: { [`teamAsks.${viewer.userId}`]: { to, at: now }, updatedAt: now }, $inc: { version: 1 } },
     { returnDocument: 'after', projection: { _id: 0 } },
   );
-  if (!after) throw new CupError(409, 'Teams are fixed now');
+  if (!after) throw new CupError(409, 'Partnerships are fixed now');
   rt.event = after;
   rt.rev += 1;
-  void pushCup(after, [to], 'cup_team_ask', `${firstNameOf(viewer.name)} wants you as a teammate`, `${after.name}: open it to say yes.`);
+  void pushCup(after, [to], 'cup_team_ask', `${firstNameOf(viewer.name)} wants you as a partner`, `${after.name}: open it to say yes.`);
   return { serverNow: new Date(), asked: to };
 }
 
@@ -802,9 +802,9 @@ export async function answerTeammate(viewer: CupViewer, askedId: unknown, rawFro
     }
     return { serverNow: new Date(), declined: from };
   }
-  if (pairOf(event, from) || pairOf(event, viewer.userId)) throw new CupError(409, 'One of you already has a teammate');
+  if (pairOf(event, from) || pairOf(event, viewer.userId)) throw new CupError(409, 'One of you already has a partner');
   const people = await rosterPreview(event);
-  if (sameManager(people.find((row) => row.userId === from), people.find((row) => row.userId === viewer.userId))) throw new CupError(409, 'You two have the same manager. Pick someone from another team.');
+  if (sameManager(people.find((row) => row.userId === from), people.find((row) => row.userId === viewer.userId))) throw new CupError(409, 'You two have the same manager. Pick someone who reports to a different manager.');
   const clear: Record<string, ''> = {};
   for (const [asker, ask] of Object.entries(event.teamAsks ?? {})) {
     if (asker === from || asker === viewer.userId || ask.to === from || ask.to === viewer.userId) clear[`teamAsks.${asker}`] = '';
@@ -823,7 +823,7 @@ export async function answerTeammate(viewer: CupViewer, askedId: unknown, rawFro
   if (!after) throw new CupError(409, 'That ask has gone');
   rt.event = after;
   rt.rev += 1;
-  void pushCup(after, [from], 'cup_team_yes', `${firstNameOf(viewer.name)} is your teammate`, `${after.name}: you're a team. Join the lobby when it opens.`);
+  void pushCup(after, [from], 'cup_team_yes', `${firstNameOf(viewer.name)} is your partner`, `${after.name}: you're partners. Join the lobby when it opens.`);
   return { serverNow: new Date(), partner: from };
 }
 
@@ -841,12 +841,12 @@ export async function cancelTeammate(viewer: CupViewer, askedId: unknown) {
     returnDocument: 'after',
     projection: { _id: 0 },
   });
-  if (!after) throw new CupError(409, 'Teams are fixed now');
+  if (!after) throw new CupError(409, 'Partnerships are fixed now');
   rt.event = after;
   rt.rev += 1;
   if (pair) {
     const other = pair[0] === viewer.userId ? pair[1] : pair[0];
-    void pushCup(after, [other], 'cup_team_split', `${firstNameOf(viewer.name)} left your team`, `${after.name}: pick another teammate, or you'll be paired at random.`);
+    void pushCup(after, [other], 'cup_team_split', `${firstNameOf(viewer.name)} left your partnership`, `${after.name}: pick another partner, or you'll be paired at random.`);
   }
   return { serverNow: new Date() };
 }
@@ -904,7 +904,7 @@ async function advancePool(rt: Runtime, match: CupMatch, now: Date): Promise<voi
       return partner ? seat(partner) : { userId: `none-${captain}`, name: 'No partner', photoUrl: null, gone: true };
     };
     const deadline = match.deadlineAt ? new Date(match.deadlineAt).getTime() : now.getTime() + event.startWindowSec * 1000;
-    const teamName = (captain: string) => event.entrants.find((e) => e.userId === captain)?.name ?? 'Team';
+    const teamName = (captain: string) => event.entrants.find((e) => e.userId === captain)?.name ?? 'Partners';
     try {
       const room = await createCupTable({
         org: event.org,
@@ -959,7 +959,7 @@ async function poolTableView(rt: Runtime, match: CupMatch) {
   const room = await peekRoom(rt.event.org, match.pool.code);
   if (!room) return null;
   const st = room.state;
-  const team = (captain: string) => rt.event.entrants.find((e) => e.userId === captain)?.name ?? 'Team';
+  const team = (captain: string) => rt.event.entrants.find((e) => e.userId === captain)?.name ?? 'Partners';
   return {
     matchId: match.id,
     label: match.label,

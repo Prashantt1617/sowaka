@@ -780,7 +780,7 @@ function viewMe() {
 var e = ev(), me = S.me;
 if (isWordTrip()) { var wt = viewMeWordTrip(); if (wt != null) return wt; }
 if (e.phase === 'done') return viewFinal();
-if (!me.entered && me.reserve) return '<section class="card gold" aria-label="Reserve"><p class="lbl">You\'re the reserve</p><p style="font-weight:700">There was an odd number in the lobby, so you weren\'t drawn into a team. Stay here and follow every match.</p></section>' + viewSpectator();
+if (!me.entered && me.reserve) return '<section class="card gold" aria-label="Reserve"><p class="lbl">You\'re the reserve</p><p style="font-weight:700">There was an odd number in the lobby, so you weren\'t drawn into a partnership. Stay here and follow every match.</p></section>' + viewSpectator();
 if (!me.entered) return viewSpectator();
 if (e.phase === 'scheduled') return viewBefore();
 if (e.phase === 'lobby') return viewLobby();
@@ -893,13 +893,13 @@ rulesList() +
 function poolHowCard() {
 var e = ev(), cap = Math.round((e.poolCapSec || 600) / 60), w = e.startWindowSec || 40;
 var o = [
-['Pick a teammate', 'Ask a colleague before ' + clock(e.startAt) + ', but not someone who reports to your manager. No teammate? You\'re paired at random when the lobby closes.'],
-['Join the lobby', 'Both of you join the lobby. Only teams in the lobby are drawn.'],
-['2 v 2, one table', 'Each match is one game of 8-ball. Teammates take turns. Clear your balls, then sink the 8.'],
-['Be there in ' + w + ' seconds', 'Your table opens by itself. If your teammate isn\'t there, their turns are skipped until they arrive.'],
-[cap + ' minutes a game', '20 seconds a shot. When time is up, the team with fewer of its own balls left wins.' + (e.poolFinalUncapped ? ' The final has no time limit.' : '')],
-['Win round 1 fast', 'The next round needs 8, 16 or 32 teams. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.'],
-['Bets', 'The last ' + (e.topN || 8) + ' teams play on stage.' + (e.wallet ? ' You get ' + num(e.wallet) + ' points to bet.' : '')]
+['Pick a partner', 'Ask a colleague before ' + clock(e.startAt) + ', but not someone who reports to your manager. No partner? You\'re paired at random when the lobby closes.'],
+['Join the lobby', 'Both of you join the lobby. Only partnerships in the lobby are drawn.'],
+['2 v 2, one table', 'Each match is one game of 8-ball. Partners take turns. Clear your balls, then sink the 8.'],
+['Be there in ' + w + ' seconds', 'Your table opens by itself. If your partner isn\'t there, their turns are skipped until they arrive.'],
+[cap + ' minutes a game', '20 seconds a shot. When time is up, the partnership with fewer of its own balls left wins.' + (e.poolFinalUncapped ? ' The final has no time limit.' : '')],
+['Win round 1 fast', 'The next round needs 8, 16 or 32 partnerships. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.'],
+['Bets', 'The last ' + (e.topN || 8) + ' partnerships play on stage.' + (e.wallet ? ' You get ' + num(e.wallet) + ' points to bet.' : '')]
 ];
 var st = Math.max(0, Math.min(o.length - 1, ui.howStep || 0)), it = o[st];
 var dots = o.map(function (d, c) { return '<i style="width:' + (c === st ? 18 : 7) + 'px;height:7px;border-radius:4px;background:' + (c === st ? '#15122B' : 'rgba(21,18,43,.3)') + ';display:inline-block"></i>'; }).join('');
@@ -916,12 +916,12 @@ return '<section aria-label="How it works" style="display:flex;flex-direction:co
 function poolRules() {
 var e = ev(), li = function (n, t) { return '<li><b class="n">' + n + '</b><span>' + t + '</span></li>'; };
 var cap = Math.round((e.poolCapSec || 600) / 60);
-return li(1, 'Pick a teammate before ' + clock(e.startAt) + ' (not someone who reports to your manager), or join the lobby alone and you\'ll be paired at random when it closes.') +
-li(2, 'Every match is 2 v 2: one game of 8-ball at one table. Teammates take turns shooting.') +
-li(3, 'Everyone plays round 1. The next round needs 8, 16 or 32 teams. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.') +
-li(4, 'Be at your table within ' + (e.startWindowSec || 40) + ' seconds. If your teammate isn\'t there, their turns are skipped and the other team plays on until they arrive. If neither of you comes, the other team goes through.') +
-li(5, '20 seconds a shot, ' + cap + ' minutes a game. When time is up, the team with fewer of its own balls left wins.' + (e.poolFinalUncapped ? ' The final has no time limit.' : '')) +
-li(6, 'The last ' + (e.topN || 8) + ' teams play one at a time on stage' + (e.wallet ? '. Everyone gets ' + num(e.wallet) + ' points to bet on them.' : ', and everyone can bet on them.'));
+return li(1, 'Pick a partner before ' + clock(e.startAt) + ' (not someone who reports to your manager), or join the lobby alone and you\'ll be paired at random when it closes.') +
+li(2, 'Every match is 2 v 2: one game of 8-ball at one table. Partners take turns shooting.') +
+li(3, 'Everyone plays round 1. The next round needs 8, 16 or 32 partnerships. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.') +
+li(4, 'Be at your table within ' + (e.startWindowSec || 40) + ' seconds. If your partner isn\'t there, their turns are skipped and your opponents play on until they arrive. If neither of you comes, your opponents go through.') +
+li(5, '20 seconds a shot, ' + cap + ' minutes a game. When time is up, the partnership with fewer of its own balls left wins.' + (e.poolFinalUncapped ? ' The final has no time limit.' : '')) +
+li(6, 'The last ' + (e.topN || 8) + ' partnerships play one at a time on stage' + (e.wallet ? '. Everyone gets ' + num(e.wallet) + ' points to bet on them.' : ', and everyone can bet on them.'));
 }
 
 function rulesList() {
@@ -962,18 +962,18 @@ if (!isPool() || !me.entered || !t || me.team.captainId) return '';
 var err = ui.teamErr ? '<p class="why" role="alert">' + esc(ui.teamErr) + '</p>' : '';
 var busy = ui.busy === 'team';
 var asks = (t.askedBy || []).map(function (p) {
-return '<div class="trow">' + av(p, 's') + '<span><b>' + esc(p.name) + '</b><br><small>wants you as a teammate</small></span>' +
+return '<div class="trow">' + av(p, 's') + '<span><b>' + esc(p.name) + '</b><br><small>wants you as a partner</small></span>' +
 '<button type="button" class="btn sm" data-act="team-yes" data-v="' + esc(p.userId) + '"' + (busy ? ' disabled' : '') + '>YES</button>' +
 '<button type="button" class="btn sm ghost" data-act="team-no" data-v="' + esc(p.userId) + '"' + (busy ? ' disabled' : '') + '>NO</button></div>';
 }).join('');
 var body;
 if (t.partner) body = '<div class="trow">' + av(me, 's') + av(t.partner, 's') + '<span><b>You &amp; ' + esc(first(t.partner.name)) + '</b><br><small>You play every round together. Both of you join the lobby.</small></span></div>' +
-'<button type="button" class="link" data-act="team-cancel"' + (busy ? ' disabled' : '') + '>Leave this team</button>';
+'<button type="button" class="link" data-act="team-cancel"' + (busy ? ' disabled' : '') + '>Leave this partnership</button>';
 else if (t.asked) body = '<div class="trow">' + av(t.asked, 's') + '<span>Waiting for <b>' + esc(t.asked.name) + '</b> to say yes</span></div>' +
 '<button type="button" class="link" data-act="team-cancel"' + (busy ? ' disabled' : '') + '>Take it back</button>';
-else body = '<p style="font-weight:700;margin:0 0 10px">Pick a teammate, or you\'ll be paired at random when the lobby closes.</p>' +
-(ui.teamPick ? '' : '<button type="button" class="btn" data-act="team-pick">PICK A TEAMMATE</button>');
-return '<section class="card" aria-label="Your team"><p class="lbl">Your team · 2 v 2</p>' + asks + body + (ui.teamPick && !t.partner ? teamPicker() : '') + err + '</section>';
+else body = '<p style="font-weight:700;margin:0 0 10px">Pick a partner, or you\'ll be paired at random when the lobby closes.</p>' +
+(ui.teamPick ? '' : '<button type="button" class="btn" data-act="team-pick">PICK A PARTNER</button>');
+return '<section class="card" aria-label="Your partner"><p class="lbl">Your partner · 2 v 2</p>' + asks + body + (ui.teamPick && !t.partner ? teamPicker() : '') + err + '</section>';
 }
 
 function teamPicker() {
@@ -1001,7 +1001,7 @@ var mine = [me].concat(t.partner ? [t.partner] : []);
 var opp = m.opponentPlayers && m.opponentPlayers.length ? m.opponentPlayers : (m.opponent ? [m.opponent] : []);
 var faces = function (list) { return '<div class="faces">' + list.map(function (p) { return av(p, 's'); }).join('') + '</div>'; };
 var head = '<div class="row"><p class="lbl sp">Your match<br>' + esc(m.label || roundName(m.round)) + '</p><span class="tagg">2 V 2</span></div>';
-var vs = '<div class="pvs"><div>' + faces(mine) + '<b>' + esc(t.name || 'Your team') + '</b></div><span class="v">V</span><div>' + faces(opp) + '<b>' + esc(m.opponent ? m.opponent.name : 'To be decided') + '</b></div></div>';
+var vs = '<div class="pvs"><div>' + faces(mine) + '<b>' + esc(t.name || 'You and your partner') + '</b></div><span class="v">V</span><div>' + faces(opp) + '<b>' + esc(m.opponent ? m.opponent.name : 'To be decided') + '</b></div></div>';
 var body;
 if (m.status === 'scheduled' || m.status === 'betting') body = m.bettingEndsAt ? '<div class="count"><small>You\'re on stage. Your table opens in</small><b>' + cd(ms(m.bettingEndsAt)) + '</b></div>' : '<p class="note" style="text-align:center">Your match opens soon. Stay on this screen.</p>';
 else if (m.status === 'open' || (m.status === 'live' && !(m.pool && m.pool.code))) body = '<p class="note" style="text-align:center">Setting up your table…</p>';
@@ -1092,7 +1092,7 @@ if (!n) return '<section class="card" aria-label="Who\'s in the lobby"><p class=
 var mate = {};
 (e.teamPairs || []).forEach(function (pr) { mate[pr[0]] = pr[1]; mate[pr[1]] = pr[0]; });
 var cells = ppl.map(function (p) {
-return '<div class="lp" data-k="' + esc(p.userId) + '">' + av(p, 's') + '<span>' + esc(first(p.name)) + '</span>' + (mate[p.userId] ? '<small>in a team</small>' : '') + '</div>';
+return '<div class="lp" data-k="' + esc(p.userId) + '">' + av(p, 's') + '<span>' + esc(first(p.name)) + '</span>' + (mate[p.userId] ? '<small>has a partner</small>' : '') + '</div>';
 }).join('');
 return '<section class="card" aria-label="Who\'s in the lobby"><div class="row"><p class="lbl sp">Who\'s in the lobby</p><span class="tagg">' + plural(n, 'player') + '</span></div><div class="lgrid">' + cells + '</div>' +
 (n > ppl.length ? '<p class="note" style="text-align:center">and ' + num(n - ppl.length) + ' more</p>' : '') + '</section>';
@@ -1116,14 +1116,14 @@ var card = !me.entered
 ? '<section class="card gold" aria-label="In the lobby"><p class="lbl">You\'re in the lobby</p><p style="font-weight:700">Your opponent is drawn at random when the lobby closes at ' + clock(e.startAt) + '. Stay on this screen.</p></section>'
 : '<section class="card gold" aria-label="Join the lobby"><p class="lbl">The lobby is open</p><p style="font-weight:700">Only people in the lobby get a match.</p>' +
 '<button type="button" class="btn" data-act="lobby"' + (ui.busy === 'lobby' ? ' disabled' : '') + '>' + (ui.busy === 'lobby' ? 'JOINING…' : 'JOIN THE LOBBY') + '</button>' + err + '</section>';
-return '<div class="count"><small>Lobby closes in</small><b>' + cd(ms(e.startAt)) + '</b><span>' + plural(n, 'player') + ' in the lobby' + (isPool() && (e.teamPairs || []).length ? ' · ' + plural(e.teamPairs.length, 'team') + ' made' : '') + '</span></div>' + card + teamCard() +
+return '<div class="count"><small>Lobby closes in</small><b>' + cd(ms(e.startAt)) + '</b><span>' + plural(n, 'player') + ' in the lobby' + (isPool() && (e.teamPairs || []).length ? ' · ' + plural(e.teamPairs.length, 'partnership') + ' made' : '') + '</span></div>' + card + teamCard() +
 (isPool() ? poolHowCard() : '<section class="card" aria-label="How it works"><p class="lbl">How it works</p><ol class="rules">' + rulesList() + '</ol></section>');
 }
 
 function viewLobby() {
 var e = ev(), me = S.me, m = me.match;
 if (e.lobbyOpen) return viewLobbyOpen();
-if (isPool()) return '<div class="count"><small>Round 1 starts in</small><b>' + cd(ms(e.startAt)) + '</b><span>' + plural(e.entrantCount || 0, 'team') + ' · 2 v 2</span></div>' +
+if (isPool()) return '<div class="count"><small>Round 1 starts in</small><b>' + cd(ms(e.startAt)) + '</b><span>' + plural(e.entrantCount || 0, 'partnership') + ' · 2 v 2</span></div>' +
 (m ? viewMyMatchPool(m) : me.freePass ? viewFreePass() : '') + pathSteps();
 var n = e.entrantCount || S.entrants || 0;
 var r1 = roundOf(1);
@@ -1193,7 +1193,7 @@ var won = m.winnerId === u;
 if (isPool() && !won) big = false; // Pool: a lost match is a line, not a "knocked out" banner (owner, 3 Dec 2026)
 if (isKnights()) return knightsResult(m, r, opp, won, mine, theirs, big);
 var pool = isPool();
-var how = pool ? (m.decidedBy === 'solo' ? (won ? 'The other team didn\'t come to the table.' : 'Your team didn\'t come to the table.') : m.decidedBy === 'absent' ? 'Neither team came to the table.' :
+var how = pool ? (m.decidedBy === 'solo' ? (won ? 'Your opponents didn\'t come to the table.' : 'You and your partner didn\'t come to the table.') : m.decidedBy === 'absent' ? 'Neither partnership came to the table.' :
 m.result && mine === theirs ? 'Level on balls left when the time ran out, so it went to the tie-break.' : '') : m.decidedBy === 'solo' ? (won ? esc(first(opp.name)) + ' didn\'t show, so your score stood against 0.' : 'You didn\'t make it to the start, so ' + esc(first(opp.name)) + '\'s score stood.') :
 m.decidedBy === 'absent' ? (seeded() ? 'Neither of you started, so the better seed went through.' : 'Neither of you started, so one of you went through by the draw.') :
 mine === theirs ? (seeded() ? 'Level after the replays, so the better seed went through.' : 'Level after the replays, so one of you went through by the draw.') : '';
@@ -1278,7 +1278,7 @@ var mine = S.me.match && S.me.match.id === last.m.id && S.me.match.pool && S.me.
 var race = e.speedRound1 && e.round === 1 && (e.rounds || []).length > 1;
 if (!race && !on) return '';
 var txt = race ? (on ? 'Round 1 is still on at ' + plural(on, 'table') + '. ' : 'Round 1 is over. ') +
-'The next round needs 8, 16 or 32 teams. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.' +
+'The next round needs 8, 16 or 32 partnerships. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.' +
 (mine ? ' You won in ' + mmss(mine) + '.' : ' A win without a full game counts as slowest.')
 : 'This round is still on at ' + plural(on, 'table') + '. Your next match starts when the last one ends.';
 return '<section class="card" aria-label="Why you\'re waiting"><p class="lbl">Why you\'re waiting</p><p style="font-weight:700">' + txt + '</p></section>';
@@ -1441,7 +1441,7 @@ var byes = (r.byes || []).map(function (id) { var p = findPerson(id); return '<s
 var tools = big ? '<div class="seg" role="group" aria-label="Show"><button type="button" data-act="all" data-v="0" class="' + (!ui.all ? 'on' : '') + '" aria-pressed="' + !ui.all + '">' + (mineIdx >= 0 ? 'Your section' : 'First 12') + '</button><button type="button" data-act="all" data-v="1" class="' + (ui.all ? 'on' : '') + '" aria-pressed="' + ui.all + '">All ' + ms_.length + '</button></div>' +
 '<label class="sr" for="bq">Find a player</label><input id="bq" class="search" type="search" placeholder="Find a player" autocomplete="off" data-in="q" value="' + esc(ui.q) + '">' : '';
 return '<div class="chips" role="group" aria-label="Rounds">' + chips + '</div>' +
-'<div class="row"><h2 class="sp">' + esc(r.label) + '</h2><span class="mut t13" style="font-weight:700">' + plural(ms_.length, 'match', 'matches') + ' · ' + plural(players, isPool() ? 'team' : 'player') + '</span></div>' +
+'<div class="row"><h2 class="sp">' + esc(r.label) + '</h2><span class="mut t13" style="font-weight:700">' + plural(ms_.length, 'match', 'matches') + ' · ' + plural(players, isPool() ? 'partnership' : 'player') + '</span></div>' +
 (r.kind === 'sequential' ? '<p class="note">On stage, one at a time, with a 1-minute betting lobby before each.</p>' : '') +
 (passesDue ? '<section class="card" aria-label="Free passes"><p class="lbl">' + plural(passesDue, 'free pass', 'free passes') + '</p><p class="note">The ' + passesDue + ' top scorers still in skip this round.</p></section>' : '') +
 (byes ? '<section class="card" aria-label="Free passes"><p class="lbl">' + plural(r.byes.length, 'free pass', 'free passes') + ' · top scorers skip this round</p><div class="passes">' + byes + '</div></section>' : '') +
@@ -1667,7 +1667,7 @@ return '<section class="count" aria-label="Champion" style="gap:6px"><small>Cham
 semis.map(function (s) { return '<div class="pp"><em style="color:#6FD3F2">3rd</em>' + av(s, 'xs', '', '#6FD3F2') + '<b>' + youOr(s) + '</b><span>Semi-finalist</span></div>'; }).join('') + '</div>' +
 (mine ? '<section class="betc" aria-label="Your result" style="border-width:2px"><div class="sp"><p class="lbl">Your run</p><b style="font-family:inherit;font-size:15px;font-weight:800;color:var(--tx)">' + (mine.reached === 'Champion' ? 'Champion!' : 'Reached ' + esc(mine.reached)) + ' · place ' + mine.place + ' of ' + num(st.length) + '</b></div>' + (myTip ? '<b style="color:' + (myTip.won < 0 ? 'var(--co)' : 'var(--gr)') + ';font-size:20px">' + signed(myTip.won) + ' pts</b>' : '') + '</section>' : '') +
 (tip ? '<div class="card" style="flex-direction:row;align-items:center"><div class="sp"><p class="lbl" style="color:var(--cy)">Top tipster</p><b>' + (tip.userId === u ? 'You' : esc(tip.name)) + ' · ' + tip.right + ' of ' + tip.of + ' right</b></div><b class="hd" style="color:var(--gr);font-size:20px">' + signed(tip.won) + '</b></div>' : '') +
-'<div class="row"><p class="lbl sp">Final standings</p><p class="lbl">' + plural(st.length, isPool() ? 'team' : 'player') + '</p></div>' +
+'<div class="row"><p class="lbl sp">Final standings</p><p class="lbl">' + plural(st.length, isPool() ? 'partnership' : 'player') + '</p></div>' +
 '<label class="sr" for="sq">Find a player</label><input id="sq" class="search" type="search" placeholder="Find a player" autocomplete="off" data-in="q" value="' + esc(ui.q) + '">' +
 '<div class="list">' + list.map(function (x) { return '<div class="lr' + (x.userId === u ? ' me' : '') + '" data-k="s' + esc(x.userId) + '"><span class="n">' + x.place + '</span>' + av(x, 'xs') + '<div class="tx"><b>' + youOr(x) + '</b>' + (seeded() ? '<span>' + seedWord(x) + '</span>' : '') + '</div><span class="mut t12" style="font-weight:700">' + esc(x.reached) + '</span></div>'; }).join('') + '</div>' +
 (!q && !ui.standAll && st.length > 24 ? '<button type="button" class="btn2" data-act="standall">Show all ' + num(st.length) + '</button>' : '');
@@ -2059,7 +2059,7 @@ if (ui.people == null) api('/entrants' + (eventId ? '?event=' + encodeURICompone
 },
 'team-close': function () { ui.teamPick = false; render(); },
 'team-ask': function (v) { teamCall('/team/ask', { userId: v }, function () { ui.teamPick = false; toast('Asked. They get a notification.'); }); },
-'team-yes': function (v) { teamCall('/team/answer', { from: v, accept: true }, function () { toast('You have a teammate!'); }); },
+'team-yes': function (v) { teamCall('/team/answer', { from: v, accept: true }, function () { toast('You have a partner!'); }); },
 'team-no': function (v) { teamCall('/team/answer', { from: v, accept: false }); },
 'team-cancel': function () { teamCall('/team/cancel', {}); },
 reopen: function () { $play.hidden = false; },
