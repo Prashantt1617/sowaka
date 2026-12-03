@@ -40,7 +40,7 @@ import {
   cupMatches,
   loadEvent,
   stateFor,
-  wordTripTvOf,
+  wordTripTvOf, poolTablesOf,
   touchCup,
   viewerFromTicket,
   voidMatchResult,
@@ -622,6 +622,9 @@ export async function tvStateFor(viewer: CupViewer, eventId?: string) {
   const id = (state.event as { id?: string } | null)?.id;
   const words = id ? wordTripTvOf(id) : undefined;
   if (words) state.wordTrip = words;
+  // Pool: every live table, balls and all (the TV's featured table is picked from these).
+  const tables = id ? await poolTablesOf(id) : undefined;
+  if (tables) state.poolTables = tables;
   return state;
 }
 

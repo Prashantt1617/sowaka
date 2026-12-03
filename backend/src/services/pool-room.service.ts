@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Filter } from 'mongodb';
 import { users } from '../config/db';
-import { PoolFinalLine, PoolPlayer, PoolRoom, PoolSize, PoolView } from '../models/pool.model';
+import { PoolFinalLine, PoolPlayer, PoolRoom, PoolSide, PoolSize, PoolView } from '../models/pool.model';
 import type { User } from '../models/user.model';
 import type { Shot } from '../shared/pool/engine';
 import { recordServerScore } from './game-catalog.service';
@@ -144,6 +144,12 @@ const deps: PoolDeps = {
 
 let emitter: PoolEmitter | null = null;
 
+/** Who hears that a tournament table is decided (the tournament, set when it starts; none in the checks). */
+let cupReporter: ((room: PoolRoom) => Promise<void>) | null = null;
+export function setPoolCupReporter(fn: ((room: PoolRoom) => Promise<void>) | null): void {
+  cupReporter = fn;
+}
+
 /** For checks: a clock, a die, a notifier of their own. Partial; the rest stays. */
 export function configurePool(overrides: Partial<PoolDeps>): void {
   Object.assign(deps, overrides);
@@ -217,6 +223,9 @@ async function applyEffects(room: PoolRoom, effects: Effect[]): Promise<{ delete
         break;
       case 'finished':
         recordScores(room, effect.gameId, effect.lines);
+        break;
+      case 'cup':
+        if (cupReporter) void cupReporter(room).catch((error) => logger.error('Pool cup report failed', { org: room.org, code: room.code }, error));
         break;
       case 'delete': {
         deleted = true;
@@ -468,6 +477,8 @@ export async function quickJoin(seat: Seat, options: { size?: unknown } = {}): P
 export async function leaveRoom(seat: Seat): Promise<void> {
   const room = await roomOf(seat);
   if (!room) return;
+  // A tournament table keeps its four seats until it starts: walking out of it then is not leaving (you are simply not there).
+  if (room.cup && room.status === 'lobby') throw new PoolError(409, 'Your tournament match is about to start at this table.');
   emitter?.seat(seat.userId, seat.org, room.code, false);
   lastSent.delete(seat.userId);
   await clearSeatIf(seat.org, seat.userId, room.code);
@@ -551,6 +562,7 @@ const notOver = (room: PoolRoom) => new PoolError(409, room.status === 'playing'
 
 export async function againRoom(seat: Seat): Promise<void> {
   const room = await requireRoom(seat);
+  if (room.cup) throw new PoolError(409, 'This was a tournament match: back to the tournament for your next one.');
   if (room.status !== 'over') throw notOver(room);
   const changed = await change(seat.org, room.code, (r) => {
     if (r.status !== 'over') throw notOver(r);
@@ -728,4 +740,37 @@ export async function tickPool(): Promise<void> {
 /** For checks: the room as stored. */
 export async function peekRoom(org: string, code: string): Promise<PoolRoom | null> {
   return readRoom(org, code);
+}
+
+/**
+ * A tournament match's table (Dec 2026): four seats already taken, in seat order (0 and 2 are side 0, the better
+ * seed's team; 1 and 3 side 1), nobody online yet. Each player's seat points at it, so their Pool page (the
+ * tournament's own copy) opens on it; it starts itself (`advance`). A seat whose player is known not to be coming
+ * (`gone`) is given up from the start.
+ */
+export async function createCupTable(input: {
+  org: string;
+  seats: { userId: string; name: string; photoUrl: string | null; gone?: boolean }[];
+  cup: NonNullable<PoolRoom['cup']>;
+  breaker: PoolSide;
+}): Promise<PoolRoom> {
+  const now = deps.now();
+  const [host] = input.seats;
+  let room: PoolRoom | null = null;
+  for (let attempt = 0; attempt < 12 && !room; attempt += 1) {
+    const made = newRoom(makeCode(deps.random), input.org, { userId: host.userId, name: host.name, photoUrl: host.photoUrl }, false, 4, now);
+    made.players = input.seats.map((p) => ({ userId: p.userId, name: p.name, photoUrl: p.photoUrl, joinedAt: now, online: false, offlineAt: null, wins: 0, left: !!p.gone }));
+    made.cup = { ...input.cup };
+    made.breaker = input.breaker;
+    made.message = input.cup.label ?? null;
+    if (await createRoom(made)) room = made;
+  }
+  if (!room) throw new PoolError(503, 'Could not set up the table just now.');
+  for (const p of input.seats) {
+    await setSeat(input.org, p.userId, room.code);
+    emitter?.seat(p.userId, input.org, room.code, true);
+    lastSent.delete(p.userId);
+  }
+  pushRoom(room, input.seats.map((p) => p.userId));
+  return room;
 }

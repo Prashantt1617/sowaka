@@ -262,6 +262,31 @@ html.kn{--bg:#060B26;--p1:#0B1440;--p2:#122057;--p3:#16266A;--line:#24408F;--y:#
 @keyframes bob{50%{transform:translateY(-5px);opacity:.5}}
 @media (min-width:600px){.body{padding-top:20px}.count b{font-size:64px}}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Pool 2 v 2 (Dec 2026): the team card, the teammate picker, the two-team match card, the table over the page */
+.trow{display:flex;align-items:center;gap:10px;margin:8px 0}
+.trow span{flex:1;min-width:0;line-height:1.3}
+.trow small{color:var(--mu);font-weight:600}
+.trow .av+.av{margin-left:-14px}
+.btn.sm{min-height:40px;font-size:15px;width:auto;padding:4px 14px;box-shadow:0 3px 0 var(--yd);border-radius:12px}
+.btn.sm.ghost{background:transparent;color:var(--mu);box-shadow:none;border:1px solid var(--line)}
+.tpick{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.tpick input{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:inherit;padding:0 12px;font-size:16px}
+.tpick .list{max-height:320px;overflow:auto;margin-top:8px}
+.pvs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:10px 0 14px;text-align:center}
+.pvs b{display:block;margin-top:6px;font-size:15px;line-height:1.2}
+.pvs .faces{display:flex;justify-content:center}
+.pvs .faces .av+.av{margin-left:-12px}
+.pvs .v{font-family:var(--hd);color:var(--mu2)}
+.poolwrap{position:fixed;inset:0;z-index:60;background:#0b1510}
+.poolwrap[hidden]{display:none}
+.poolwrap iframe{width:100%;height:100%;border:0;display:block;background:#0b1510}
+.pvhead{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.pvside{padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.05);border:2px solid transparent;display:flex;flex-direction:column;gap:2px}
+.pvside.turn{border-color:var(--y)}
+.pvside small{color:var(--mu);font-weight:600}
+.pvside span{font-weight:800}
+.pvsvg{width:100%;height:auto;display:block;margin:6px 0}
 </style>
 </head>
 <body>
@@ -511,7 +536,7 @@ function cd(t) { return '<span data-cd="' + t + '">' + left(t) + '</span>'; }
 var TF = null;
 try { TF = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }); } catch (e) {}
 function clock(t) { var d = new Date(ms(t)); return TF ? TF.format(d).toUpperCase().replace(/\s+/g, ' ') : d.toTimeString().slice(0, 5); }
-function first(name) { return String(name || '').split(/\s+/)[0] || 'Colleague'; }
+function first(name) { var t = String(name || '').trim(); if (/^[^\s&]+ & [^\s&]+$/.test(t)) return t; return t.split(/\s+/)[0] || 'Colleague'; }
 function initials(name) { var p = String(name || '?').trim().split(/\s+/); return ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); }
 var PAL = ['#FF8A7A', '#6FD3F2', '#B79CFF', '#3DDC97', '#FFD66B', '#F5B82E', '#FF9EC7'];
 function color(id) { var h = 0; id = String(id || ''); for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return PAL[Math.abs(h) % PAL.length]; }
@@ -583,7 +608,7 @@ var q = [];
 if (eventId) q.push('event=' + encodeURIComponent(eventId));
 if (S && version != null) q.push('since=' + encodeURIComponent(version));
 if (photosV != null) q.push('pv=' + encodeURIComponent(photosV));
-if (ui.duel && isWordTrip()) q.push('watch=' + encodeURIComponent(ui.duel));
+if (ui.duel && (isWordTrip() || isPool())) q.push('watch=' + encodeURIComponent(ui.duel));
 api('/state' + (q.length ? '?' + q.join('&') : '')).then(function (j) {
 var t1 = Date.now(), sn = ms(j.serverNow);
 if (isFinite(sn)) {
@@ -623,7 +648,8 @@ if (j.event) (j.event.rounds || []).forEach(function (r) { (r.matches || []).for
 }
 
 function ev() { return S && S.event; }
-function meId() { return S && S.me && S.me.userId; }
+/* In 2 v 2, "my" match is my team's, entered under its captain. */
+function meId() { return S && S.me && ((S.me.team && S.me.team.captainId) || S.me.userId); }
 function allMatches() { var e = ev(); if (!e) return []; var out = []; (e.rounds || []).forEach(function (r) { (r.matches || []).forEach(function (m) { out.push(m); }); }); return out; }
 function roundOf(n) { var e = ev(); return e && (e.rounds || []).find(function (r) { return r.n === n; }); }
 function findMatch(id) { return allMatches().find(function (m) { return m.id === id; }); }
@@ -668,8 +694,9 @@ function seedWord(p) { return p && p.seed ? (isWordTrip() ? 'Rank #' : 'Seed ') 
 function seedLbl(p) { return seeded() && p && p.seed ? seedWord(p) : ''; }
 function isTrails() { var e = ev(); return !!(e && e.gameKey === 'trails'); }
 function isKnights() { var e = ev(); return !!(e && e.gameKey === 'knights'); }
+function isPool() { var e = ev(); return !!(e && e.gameKey === 'pool'); }
 function isWordTrip() { var e = ev(); return !!(e && e.gameKey === 'word-trip'); }
-function gameName() { return isWordTrip() ? 'Word Trip' : isKnights() ? 'Knights' : isTrails() ? 'Trails' : 'Odd One Out'; }
+function gameName() { return isPool() ? 'Pool' : isWordTrip() ? 'Word Trip' : isKnights() ? 'Knights' : isTrails() ? 'Trails' : 'Odd One Out'; }
 function roundPlay() { return isWordTrip() ? window.CupWordTrip : isKnights() ? window.CupKnights : isTrails() ? window.CupTrails : window.CupPlay; }
 function placedOf(m, uid) { return m && uid && m.placed && m.placed[uid] != null ? m.placed[uid] : null; }
 function youOr(p) { return p && p.userId === meId() ? 'You' : (p ? esc(p.name) : 'To be decided'); }
@@ -737,6 +764,7 @@ function viewMe() {
 var e = ev(), me = S.me;
 if (isWordTrip()) { var wt = viewMeWordTrip(); if (wt != null) return wt; }
 if (e.phase === 'done') return viewFinal();
+if (!me.entered && me.reserve) return '<section class="card gold" aria-label="Reserve"><p class="lbl">You\'re the reserve</p><p style="font-weight:700">There was an odd number in the lobby, so you weren\'t drawn into a team. Stay here and follow every match.</p></section>' + viewSpectator();
 if (!me.entered) return viewSpectator();
 if (e.phase === 'scheduled') return viewBefore();
 if (e.phase === 'lobby') return viewLobby();
@@ -838,13 +866,25 @@ return null;
 function viewBefore() {
 var e = ev(), me = S.me;
 var n = e.entrantCount || S.entrants || 0;
-return '<div class="count"><small>Lobby opens in</small><b>' + cd(ms(e.lobbyAt)) + '</b><span>Round 1 at ' + clock(e.startAt) + ' · ' + plural(n, 'player') + '</span></div>' +
+return '<div class="count"><small>Lobby opens in</small><b>' + cd(ms(e.lobbyAt)) + '</b><span>Round 1 at ' + clock(e.startAt) + ' · ' + plural(n, 'player') + '</span></div>' + teamCard() +
 '<section class="card" aria-label="How it works"><p class="lbl">How it works</p><ol class="rules">' +
 rulesList() +
 '</ol></section>';
 }
 
+function poolRules() {
+var e = ev(), li = function (n, t) { return '<li><b class="n">' + n + '</b><span>' + t + '</span></li>'; };
+var cap = Math.round((e.poolCapSec || 600) / 60);
+return li(1, 'Pick a teammate before ' + clock(e.startAt) + ', or join the lobby alone and you\'ll be paired at random when it closes.') +
+li(2, 'Every match is 2 v 2: one game of 8-ball at one table. Teammates take turns shooting.') +
+li(3, 'Everyone plays round 1. The fastest winners go straight on; the slowest winners play one extra match.') +
+li(4, 'Be at your table within ' + (e.startWindowSec || 40) + ' seconds. If your teammate isn\'t there, you play both turns.') +
+li(5, '20 seconds a shot, ' + cap + ' minutes a game. When time is up, the team with fewer of its own balls left wins.' + (e.poolFinalUncapped ? ' The final has no time limit.' : '')) +
+li(6, 'The last ' + (e.topN || 4) + ' teams play one at a time on stage' + (e.wallet ? '. Everyone gets ' + num(e.wallet) + ' points to bet on them.' : ', and everyone can bet on them.'));
+}
+
 function rulesList() {
+if (isPool()) return poolRules();
 var e = ev(), top = e.topN || 8, secs = e.roundSec || 45, w = e.startWindowSec || 180;
 var wait = w >= 60 ? Math.round(w / 60) + ' minute' + (Math.round(w / 60) === 1 ? '' : 's') : w + ' seconds';
 var li = function (n, t) { return '<li><b class="n">' + n + '</b><span>' + t + '</span></li>'; };
@@ -875,6 +915,92 @@ steps += '<span class="st ' + cls + '">' + esc(r.short) + '</span>';
 return '<section class="card" aria-label="Your path to the final"><p class="lbl">Your path to the final</p><div class="steps">' + steps + '</div></section>';
 }
 
+function teamCard() {
+var e = ev(), me = S.me, t = me && me.team;
+if (!isPool() || !me.entered || !t || me.team.captainId) return '';
+var err = ui.teamErr ? '<p class="why" role="alert">' + esc(ui.teamErr) + '</p>' : '';
+var busy = ui.busy === 'team';
+var asks = (t.askedBy || []).map(function (p) {
+return '<div class="trow">' + av(p, 's') + '<span><b>' + esc(p.name) + '</b><br><small>wants you as a teammate</small></span>' +
+'<button type="button" class="btn sm" data-act="team-yes" data-v="' + esc(p.userId) + '"' + (busy ? ' disabled' : '') + '>YES</button>' +
+'<button type="button" class="btn sm ghost" data-act="team-no" data-v="' + esc(p.userId) + '"' + (busy ? ' disabled' : '') + '>NO</button></div>';
+}).join('');
+var body;
+if (t.partner) body = '<div class="trow">' + av(me, 's') + av(t.partner, 's') + '<span><b>You &amp; ' + esc(first(t.partner.name)) + '</b><br><small>You play every round together. Both of you join the lobby.</small></span></div>' +
+'<button type="button" class="link" data-act="team-cancel"' + (busy ? ' disabled' : '') + '>Leave this team</button>';
+else if (t.asked) body = '<div class="trow">' + av(t.asked, 's') + '<span>Waiting for <b>' + esc(t.asked.name) + '</b> to say yes</span></div>' +
+'<button type="button" class="link" data-act="team-cancel"' + (busy ? ' disabled' : '') + '>Take it back</button>';
+else body = '<p style="font-weight:700;margin:0 0 10px">Pick a teammate, or you\'ll be paired at random when the lobby closes.</p>' +
+(ui.teamPick ? '' : '<button type="button" class="btn" data-act="team-pick">PICK A TEAMMATE</button>');
+return '<section class="card" aria-label="Your team"><p class="lbl">Your team · 2 v 2</p>' + asks + body + (ui.teamPick && !t.partner ? teamPicker() : '') + err + '</section>';
+}
+
+function teamPicker() {
+var e = ev(), me = S.me, taken = {};
+(e.teamPairs || []).forEach(function (pair) { taken[pair[0]] = 1; taken[pair[1]] = 1; });
+var q = String(ui.tq || '').trim().toLowerCase();
+var people = (ui.people || []).filter(function (p) { return p.userId !== me.userId && !taken[p.userId] && (!q || String(p.name || '').toLowerCase().indexOf(q) >= 0); });
+var rows = ui.people == null ? '<p class="note">Loading colleagues…</p>' : people.length ? people.slice(0, 40).map(function (p) {
+return '<div class="trow">' + av(p, 's') + '<span><b>' + esc(p.name) + '</b></span><button type="button" class="btn sm" data-act="team-ask" data-v="' + esc(p.userId) + '"' + (ui.busy === 'team' ? ' disabled' : '') + '>ASK</button></div>';
+}).join('') + (people.length > 40 ? '<p class="note">Type a name to find more.</p>' : '') : '<p class="note">Nobody free by that name.</p>';
+return '<div class="tpick"><input data-in="tq" type="search" placeholder="Search a colleague" value="' + esc(ui.tq || '') + '" autocomplete="off" aria-label="Search a colleague"><div class="list">' + rows + '</div>' +
+'<button type="button" class="link" data-act="team-close">Close</button></div>';
+}
+
+/* Your 2 v 2 match: both teams, then the way to the table (it opens by itself when the table is set). */
+function viewMyMatchPool(m) {
+var e = ev(), me = S.me, t = me.team || {};
+var mine = [me].concat(t.partner ? [t.partner] : []);
+var opp = m.opponentPlayers && m.opponentPlayers.length ? m.opponentPlayers : (m.opponent ? [m.opponent] : []);
+var faces = function (list) { return '<div class="faces">' + list.map(function (p) { return av(p, 's'); }).join('') + '</div>'; };
+var head = '<div class="row"><p class="lbl sp">Your match<br>' + esc(m.label || roundName(m.round)) + '</p><span class="tagg">2 V 2</span></div>';
+var vs = '<div class="pvs"><div>' + faces(mine) + '<b>' + esc(t.name || 'Your team') + '</b></div><span class="v">V</span><div>' + faces(opp) + '<b>' + esc(m.opponent ? m.opponent.name : 'To be decided') + '</b></div></div>';
+var body;
+if (m.status === 'scheduled' || m.status === 'betting') body = m.bettingEndsAt ? '<div class="count"><small>You\'re on stage. Your table opens in</small><b>' + cd(ms(m.bettingEndsAt)) + '</b></div>' : '<p class="note" style="text-align:center">Your match opens soon. Stay on this screen.</p>';
+else if (m.status === 'open' || (m.status === 'live' && !(m.pool && m.pool.code))) body = '<p class="note" style="text-align:center">Setting up your table…</p>';
+else if (m.status === 'live') body = '<button type="button" class="btn" data-act="pool-open">GO TO YOUR TABLE</button><p class="note" style="text-align:center">It starts when all four are there, or ' + (e.startWindowSec || 40) + ' seconds after it opens.</p>';
+else body = '';
+return '<section class="card gold" aria-label="Your match">' + head + vs + body + '</section>';
+}
+
+/* The Pool table over the page: the game's own page in a frame of its own, signed in with this page's ticket. */
+var $pool = null, poolFrame = null, poolPage = null, poolFor = null, poolLoading = false;
+function poolSrc(html) {
+var cfg = JSON.stringify({ ticket: String(C.ticket), origin: location.origin, cup: true }).replace(/</g, '\\u003c');
+var inject = '<script>window.__POOL=' + cfg + '<\/script>';
+html = html.replace(/<meta[^>]+http-equiv=["']?content-security-policy["']?[^>]*>/ig, '');
+return html.indexOf('<!--POOL-TICKET-->') >= 0 ? html.replace('<!--POOL-TICKET-->', function () { return inject; }) : html.replace(/<head[^>]*>/i, function (h) { return h + inject; });
+}
+function openPool() {
+if ($pool) { $pool.hidden = false; return; }
+if (poolLoading) return;
+poolLoading = true;
+api('/pool-page' + (eventId ? '?event=' + encodeURIComponent(eventId) : '')).then(function (j) {
+poolLoading = false;
+if (!j.html) throw new Error('The table didn\'t load. Try again.');
+$pool = document.createElement('div'); $pool.className = 'poolwrap';
+poolFrame = document.createElement('iframe'); poolFrame.title = 'Your pool table'; poolFrame.setAttribute('allow', 'autoplay');
+poolFrame.srcdoc = poolSrc(j.html);
+$pool.appendChild(poolFrame); document.body.appendChild($pool);
+}).catch(function (err) { poolLoading = false; toast(err.message || 'The table didn\'t load. Try again.', true); });
+}
+function closePool() { if ($pool) $pool.hidden = true; poll(); }
+window.addEventListener('message', function (e) {
+var d = e.data;
+if (!d || d.type !== 'pool-cup' || !poolFrame || e.source !== poolFrame.contentWindow) return;
+if (d.act === 'back') closePool();
+if (d.act === 'over') poll();
+});
+/* The table opens by itself, once per match, as soon as it is set. */
+function syncPool() {
+if (!isPool() || !S || !S.me) return;
+var m = S.me.match;
+if (!m || m.status !== 'live' || !m.pool || !m.pool.code || !S.me.alive) return;
+if (poolFor === m.id) return;
+poolFor = m.id;
+openPool();
+}
+
 function viewLobbyOpen() {
 var e = ev(), me = S.me, n = e.entrantCount || 0;
 var err = ui.err ? '<p class="why" role="alert">' + esc(ui.err) + '</p>' : '';
@@ -884,13 +1010,15 @@ var card = !me.entered
 ? '<section class="card gold" aria-label="In the lobby"><p class="lbl">You\'re in the lobby</p><p style="font-weight:700">Your opponent is drawn at random when the lobby closes at ' + clock(e.startAt) + '. Stay on this screen.</p></section>'
 : '<section class="card gold" aria-label="Join the lobby"><p class="lbl">The lobby is open</p><p style="font-weight:700">Only people in the lobby get a match.</p>' +
 '<button type="button" class="btn" data-act="lobby"' + (ui.busy === 'lobby' ? ' disabled' : '') + '>' + (ui.busy === 'lobby' ? 'JOINING…' : 'JOIN THE LOBBY') + '</button>' + err + '</section>';
-return '<div class="count"><small>Lobby closes in</small><b>' + cd(ms(e.startAt)) + '</b><span>' + plural(n, 'player') + ' in the lobby</span></div>' + card +
+return '<div class="count"><small>Lobby closes in</small><b>' + cd(ms(e.startAt)) + '</b><span>' + plural(n, 'player') + ' in the lobby' + (isPool() && (e.teamPairs || []).length ? ' · ' + plural(e.teamPairs.length, 'team') + ' made' : '') + '</span></div>' + card + teamCard() +
 '<section class="card" aria-label="How it works"><p class="lbl">How it works</p><ol class="rules">' + rulesList() + '</ol></section>';
 }
 
 function viewLobby() {
 var e = ev(), me = S.me, m = me.match;
 if (e.lobbyOpen) return viewLobbyOpen();
+if (isPool()) return '<div class="count"><small>Round 1 starts in</small><b>' + cd(ms(e.startAt)) + '</b><span>' + plural(e.entrantCount || 0, 'team') + ' · 2 v 2</span></div>' +
+(m ? viewMyMatchPool(m) : me.freePass ? viewFreePass() : '') + pathSteps();
 var n = e.entrantCount || S.entrants || 0;
 var r1 = roundOf(1);
 var meP = { userId: me.userId, name: me.name, seed: me.seed, best: me.best, photoUrl: me.photoUrl };
@@ -904,6 +1032,7 @@ pathSteps();
 }
 
 function viewMyMatch(m) {
+if (isPool()) return viewMyMatchPool(m);
 var e = ev(), me = S.me, key = m.id + ':' + (m.attempt || 0);
 var meP = { userId: me.userId, name: me.name, seed: me.seed, best: me.best, photoUrl: me.photoUrl };
 var opp = m.opponent, on = opp ? first(opp.name) : 'Your opponent';
@@ -1238,9 +1367,53 @@ var shown = ui.watchAll ? sorted : sorted.slice(0, 20);
 return out + '<div class="row"><h2 class="sp">Live now</h2><span class="mut t13" style="font-weight:700">' + plural(lm.length, 'match', 'matches') + ' · closest first</span></div>' +
 '<div class="mini">' + shown.map(liveRow).join('') + '</div>' + (shown.length < sorted.length ? '<button type="button" class="btn2" data-act="watchall">Show all ' + sorted.length + '</button>' : '');
 }
+/* A live Pool table drawn as SVG (the TV and the phone watching): wood, cloth, brass pockets and the balls at rest. */
+function poolSvg(t, cls) {
+  var COL = { 1: '#f2b40c', 2: '#1f4fbf', 3: '#cc2a1f', 4: '#5e2c8c', 5: '#ea6a17', 6: '#14794b', 7: '#7d2215', 8: '#111111' };
+  var R = 1.125 / 39, rl = 0.085;
+  var pk = [[0, 0, 0.058], [1, -0.012, 0.054], [2, 0, 0.058], [0, 1, 0.058], [1, 1.012, 0.054], [2, 1, 0.058]];
+  var f = function (v) { return Math.round(v * 10000) / 10000; };
+  var dia = '';
+  [0.25, 0.5, 0.75, 1.25, 1.5, 1.75].forEach(function (x) { [-rl * 0.55, 1 + rl * 0.55].forEach(function (y) { dia += '<rect x="' + f(x - 0.008) + '" y="' + f(y - 0.008) + '" width=".016" height=".016" transform="rotate(45 ' + f(x) + ' ' + f(y) + ')" fill="#efe6d4"/>'; }); });
+  [0.25, 0.5, 0.75].forEach(function (y) { [-rl * 0.55, 2 + rl * 0.55].forEach(function (x) { dia += '<rect x="' + f(x - 0.008) + '" y="' + f(y - 0.008) + '" width=".016" height=".016" transform="rotate(45 ' + f(x) + ' ' + f(y) + ')" fill="#efe6d4"/>'; }); });
+  var pockets = pk.map(function (p) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + f(p[2] * 1.2) + '" fill="#1d0e06" stroke="#c99a46" stroke-width=".008"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '" fill="#020101"/>'; }).join('');
+  var balls = (t.balls || []).map(function (b) {
+    var n = b[0], x = f(b[1]), y = f(b[2]), c = COL[n > 8 ? n - 8 : n] || '#f3efe4', s = n > 8;
+    var g = '<g transform="translate(' + x + ' ' + y + ')"><ellipse cx="' + f(R * 0.3) + '" cy="' + f(R * 0.42) + '" rx="' + f(R * 1.1) + '" ry="' + f(R * 0.85) + '" fill="rgba(0,0,0,.35)"/>' +
+      '<circle r="' + f(R) + '" fill="' + (n === 0 || s ? '#f3efe4' : c) + '"/>';
+    if (s) g += '<rect x="' + f(-R) + '" y="' + f(-R * 0.52) + '" width="' + f(2 * R) + '" height="' + f(R * 1.04) + '" fill="' + c + '" clip-path="url(#pclip)"/>';
+    if (n > 0) g += '<circle r="' + f(R * 0.45) + '" fill="#fbf7ee"/><text y="' + f(R * 0.2) + '" text-anchor="middle" font-size="' + f(R * 0.58) + '" font-weight="800" font-family="system-ui,sans-serif" fill="#17130f">' + n + '</text>';
+    g += '<circle r="' + f(R) + '" fill="url(#pshade)"/><ellipse cx="' + f(-R * 0.36) + '" cy="' + f(-R * 0.44) + '" rx="' + f(R * 0.24) + '" ry="' + f(R * 0.14) + '" transform="rotate(-37 ' + f(-R * 0.36) + ' ' + f(-R * 0.44) + ')" fill="rgba(255,255,255,.9)"/></g>';
+    return g;
+  }).join('');
+  return '<svg class="' + (cls || '') + '" viewBox="' + f(-rl) + ' ' + f(-rl) + ' ' + f(2 + 2 * rl) + ' ' + f(1 + 2 * rl) + '" role="img" aria-label="The table"><defs>' +
+    '<linearGradient id="pwood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a200c"/><stop offset=".5" stop-color="#4c1405"/><stop offset="1" stop-color="#380d03"/></linearGradient>' +
+    '<radialGradient id="pfelt" cx=".5" cy=".46" r=".7"><stop offset="0" stop-color="#1f7d48"/><stop offset=".65" stop-color="#155a33"/><stop offset="1" stop-color="#0b3d21"/></radialGradient>' +
+    '<radialGradient id="pshade" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".85" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>' +
+    '<clipPath id="pclip"><circle r="' + f(R) + '"/></clipPath></defs>' +
+    '<rect x="' + f(-rl) + '" y="' + f(-rl) + '" width="' + f(2 + 2 * rl) + '" height="' + f(1 + 2 * rl) + '" rx="' + f(rl * 0.55) + '" fill="url(#pwood)"/>' +
+    '<rect x="' + f(-rl * 0.24) + '" y="' + f(-rl * 0.24) + '" width="' + f(2 + rl * 0.48) + '" height="' + f(1 + rl * 0.48) + '" rx=".02" fill="none" stroke="#d9a648" stroke-width=".005"/>' +
+    '<rect x="0" y="0" width="2" height="1" fill="url(#pfelt)"/>' + dia + pockets + balls + '</svg>';
+}
+
+/* Watching a Pool match: its table as it stands after each shot, both teams, whose shot, balls left. */
+function viewDuelPool(m) {
+var t = S.watchTable && S.watchTable.matchId === m.id ? S.watchTable : null;
+var sh = t && t.shooter >= 0 ? t.players[t.shooter] : null;
+var team = function (i) {
+var p = i ? m.b : m.a, ppl = t ? t.players.filter(function (x) { return x.side === i; }) : [];
+return '<div class="pvside' + (sh && sh.side === i ? ' turn' : '') + '"><b>' + esc(p ? p.name : '') + '</b><small>' + ppl.map(function (x) { return esc(first(x.name)) + (x.left ? ' (out)' : ''); }).join(' · ') + '</small><span>' + (t ? num(t.left[i]) + ' left' : '') + '</span></div>';
+};
+var clk = t && t.status === 'playing' && t.capAt ? '<p class="note" style="text-align:center">Time left <b data-cd="' + t.capAt + '">' + left(t.capAt) + '</b></p>' : '';
+return '<div class="duel" role="dialog" aria-modal="true" aria-label="Watching ' + esc(m.label || '') + '"><div class="in"><div class="row"><p class="lbl sp">Watching<br>' + esc(m.label || '') + '</p><button type="button" class="link" data-act="duel-close">Close</button></div>' +
+'<div class="pvhead">' + team(0) + team(1) + '</div>' + (t ? poolSvg(t, 'pvsvg') : '<p class="note" style="text-align:center">' + (m.status === 'done' ? 'This match is over.' : 'Loading the table…') + '</p>') + clk +
+(t && t.message ? '<p class="note" style="text-align:center">' + esc(t.message) + '</p>' : '') + '</div></div>';
+}
+
 function viewDuel(id) {
 var m = findMatch(id);
 if (!m || !m.a || !m.b) { ui.duel = null; return ''; }
+if (isPool()) return viewDuelPool(m);
 if (isWordTrip() && wtViews()) return viewDuelWordTrip(m);
 var sa = scoreOf(m, m.a.userId) || 0, sb = scoreOf(m, m.b.userId) || 0, sc = Math.max(2000, sa, sb) * 1.1;
 var bet = myBet(m.id);
@@ -1456,6 +1629,7 @@ render();
 }
 
 function syncPlay() {
+if (isPool()) { syncPool(); return; }
 if (!S || !S.me) return;
 if (isWordTrip()) return syncWordTrip();
 if (!S.me.match) return;
@@ -1734,6 +1908,17 @@ render(); poll();
 }).catch(function (e) { ui.busy = ''; ui.err = e.message; render(); });
 },
 solo: function () { unlock(); matchAction('solo'); },
+'pool-open': function () { unlock(); openPool(); },
+'team-pick': function () {
+ui.teamPick = true; ui.teamErr = ''; render();
+if (ui.people == null) api('/entrants' + (eventId ? '?event=' + encodeURIComponent(eventId) : '')).then(function (j) { ui.people = j.entrants || []; render(); })
+.catch(function (e) { ui.people = []; ui.teamErr = e.message; render(); });
+},
+'team-close': function () { ui.teamPick = false; render(); },
+'team-ask': function (v) { teamCall('/team/ask', { userId: v }, function () { ui.teamPick = false; toast('Asked. They get a notification.'); }); },
+'team-yes': function (v) { teamCall('/team/answer', { from: v, accept: true }, function () { toast('You have a teammate!'); }); },
+'team-no': function (v) { teamCall('/team/answer', { from: v, accept: false }); },
+'team-cancel': function () { teamCall('/team/cancel', {}); },
 reopen: function () { $play.hidden = false; },
 pick: function (v) { ui.pick = v; ui.betErr = ''; render(); },
 add: function (v) { ui.stake = Math.min((S.me.balance || 0), ui.stake + Number(v)); render(); },
@@ -1781,10 +1966,18 @@ if (!el || el.disabled) return;
 var f = ACT[el.getAttribute('data-act')];
 if (f) f(el.getAttribute('data-v'), el);
 });
+function teamCall(path, body, done) {
+if (ui.busy) return;
+ui.busy = 'team'; ui.teamErr = ''; render();
+api(path + (eventId ? '?event=' + encodeURIComponent(eventId) : ''), { method: 'POST', body: body }).then(function () {
+ui.busy = ''; if (done) done(); version = null; render(); poll();
+}).catch(function (e) { ui.busy = ''; ui.teamErr = e.message; render(); });
+}
 var qT = 0;
 $app.addEventListener('input', function (ev_) {
 var el = ev_.target;
 if (el.getAttribute('data-in') === 'q') { ui.q = el.value; clearTimeout(qT); qT = setTimeout(render, 120); }
+if (el.getAttribute('data-in') === 'tq') { ui.tq = el.value; clearTimeout(qT); qT = setTimeout(render, 120); }
 });
 document.addEventListener('keydown', function (ev_) { if (ev_.key === 'Escape' && ui.duel) { ui.duel = null; render(); } });
 
