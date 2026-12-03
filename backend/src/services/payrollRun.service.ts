@@ -874,7 +874,7 @@ export async function estimatePayslip(org: string, period: string, range: Period
  * What HR has typed for this person on the period's run that is not out yet (paid days, overtime, income tax,
  * one-time amounts such as Bonus or Arrears, HR's LOP days), so the app's figure is the run's figure. Without
  * this, everything HR entered on a draft was missing from the app until the run was submitted, and read as undone
- * (3 Dec 2026, Convrse: Varun's hand-entered September arrears).
+ * (3 Dec 2026, reported by HR).
  */
 async function enteredOnOpenRun(org: string, period: string, userId: string) {
   const entered = { lopDays: {} as Record<string, number>, overtimePaise: {} as Record<string, number>, incomeTaxPaise: {} as Record<string, number>, componentAmounts: {} as Amounts, hrLopDays: {} as Record<string, number> };
