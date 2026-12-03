@@ -1,4 +1,5 @@
 import { sendNewJoinerNotifications } from './notification.service';
+import { carryKpisForwardForAll } from './kpi.service';
 import { sendLeaveNextWeek, sendPendingRequestReminders } from './request-notifications.service';
 import { sendOpenTicketReminders } from './support.service';
 import { runFeedbackCycleMessages } from './feedback-cycle-scheduler.service';
@@ -37,6 +38,8 @@ export async function runHourlyJobs(now = new Date()): Promise<void> {
   const { hour, weekday } = istParts(now);
   // Exits: access ends the day after the last working day. Every hour, so a missed one catches up.
   await run('closeDueExits', () => closeDueExits(now));
+  // A new review month starts with last month's KPIs (once per company and month).
+  await run('carryKpisForwardForAll', () => carryKpisForwardForAll(now));
   // Pre-boarding portal: offer expiry, login/quiet/letter nudges, the Day-1 pass mail (idempotent).
   await run('runPortalJobs', () => runPortalJobs(now));
   // Offboarding: exit interview opens, settlement due, gratuity due (once each; access itself is closeDueExits').

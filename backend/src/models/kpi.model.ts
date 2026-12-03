@@ -106,7 +106,10 @@ export interface KpiAssignment {
   _id?: ObjectId;
   org: string;
   userId: string;
-  /** Review cycle, `YYYY-MM`. Assignments do not carry over between cycles. */
+  /**
+   * Review cycle, `YYYY-MM`. Each month has its own record, so a change for one month leaves the
+   * others alone; a new month starts as a copy of the last one (carryKpisForward, 3 Dec 2026).
+   */
   period: string;
   /** Ordered, and the order the manager sees. */
   parameterIds: string[];
@@ -119,6 +122,8 @@ export interface KpiAssignment {
    */
   weights?: Record<string, number>;
   templateId?: string;
+  /** Copied from this earlier month by carryKpisForward rather than assigned by hand. */
+  carriedFrom?: string;
   assignedByUserId: string;
   createdAt: Date;
   updatedAt: Date;
