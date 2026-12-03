@@ -3,7 +3,7 @@
  * the page's ticket, hosting, joining by code and by quick join, a third
  * player refused, invites (a colleague, a card, a push; another company
  * refused), the host starting, a legal break the engine rules (a pot on it
- * gives the breaker its group), a shot out of turn, ball-in-hand placement,
+ * keeps the breaker shooting, the table still open), a shot out of turn, ball-in-hand placement,
  * the shot clock fouling through the tick, a game played to the 8 (any
  * pocket; scores recorded, points paid once), a rematch the loser breaks, a
  * reconnect, a forfeit by absence, and the last one out deleting the room.
@@ -228,7 +228,7 @@ async function main() {
     const broke = brk.ok ? (brk.data as PoolView) : null;
     const last = broke?.lastShot ?? null;
     check('a legal break: lastShot with its events, the balls at rest, from the cue ball\'s spot', !!last && last.seq === 1 && last.by === 0 && last.events.length > 0 && last.balls.length === 16 && last.from.x === 0.4 && last.steps > 0);
-    check('four balls reached a cushion and the 13 dropped: no foul, stripes to the breaker, who shoots again', !!broke && !!last && last.events.filter((e) => e.t === 'cushion').length >= 4 && last.events.some((e) => e.t === 'pocket' && e.n === 13) && broke.turn === 0 && broke.shooter === 0 && !broke.open8 && broke.players[0].group === 'stripe' && broke.players[1].group === 'solid' && broke.players[0].pottedCount === 1 && !broke.inHand && broke.message === 'Stripes to the shooter');
+    check('four balls reached a cushion and the 13 dropped: no foul, the table still open, the breaker shoots again', !!broke && !!last && last.events.filter((e) => e.t === 'cushion').length >= 4 && last.events.some((e) => e.t === 'pocket' && e.n === 13) && broke.turn === 0 && broke.shooter === 0 && broke.open8 && broke.players[0].group === null && broke.players[1].group === null && broke.players[0].pottedCount === 0 && !broke.inHand && broke.message === 'Potted on the break: the table is still open');
     check('B is sent the same shot to replay', !!last && B.room?.lastShot?.seq === 1 && B.room.lastShot.events.length === last.events.length && B.room.turn === 0);
     check('the next clock starts after the replay', !!broke && broke.replayUntil > clock.now && broke.shotClock?.endsAt === broke.replayUntil + POOL.shotSecs * 1000);
     const rolling = await request(A, 'pool:shot', { aim: 0, power: 0.5, spin: { top: 0, side: 0 } });
@@ -409,7 +409,7 @@ async function main() {
     await request(H, 'pool:place', { x: 0.4, y: 0.5 });
     const brk4 = await request(H, 'pool:shot', BREAK);
     const b4 = brk4.ok ? (brk4.data as PoolView) : null;
-    check('a pot on the break keeps the table: the same shooter, stripes to side 0 (both partners)', !!b4 && b4.shooter === 0 && b4.turn === 0 && b4.lastShot?.by === 0 && b4.players[0].group === 'stripe' && b4.players[2].group === 'stripe' && b4.players[1].group === 'solid' && b4.players[0].pottedCount === 1 && b4.players[2].pottedCount === 1);
+    check('a pot on the break keeps the table: the same shooter, nobody has a group yet', !!b4 && b4.shooter === 0 && b4.turn === 0 && b4.lastShot?.by === 0 && b4.players[0].group === null && b4.players[2].group === null && b4.players[1].group === null && b4.players[0].pottedCount === 0 && b4.players[2].pottedCount === 0);
     /**
      * The table set by hand, keeping which balls are down: the cue ball and
      * `target` lined up along the middle (a straight shot to the far cushion
@@ -496,7 +496,7 @@ async function main() {
     check('and is out of the room', helloQ.ok && helloQ.data.room === null);
     await request(P, 'pool:place', { x: 0.4, y: 0.5 });
     const brkB = await request(P, 'pool:shot', BREAK);
-    check('B breaks and pots: stripes to side 1, B shoots on', brkB.ok && brkB.data.shooter === 1 && brkB.data.players[1].group === 'stripe' && brkB.data.players[3].group === 'stripe');
+    check('B breaks and pots: the table still open, B shoots on', brkB.ok && brkB.data.shooter === 1 && brkB.data.open8 && brkB.data.players[1].group === null && brkB.data.players[3].group === null);
     const groupsB: [Group, Group] = ['solid', 'stripe'];
     await settled();
     await lineUp(9, groupsB);

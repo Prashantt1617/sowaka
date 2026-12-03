@@ -43,14 +43,6 @@ input{-webkit-user-select:text;user-select:text}
 .talk.me{border-color:#e5484d}
 .chip{width:34px;height:34px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;flex:none}
 .spacer{flex:1}
-/* the GAMES logo as on the Games tab */
-.swg-slot{flex:1 1 0;min-width:0;align-self:stretch;display:flex;align-items:center;justify-content:flex-end;padding:0 2px;overflow:hidden;container-type:inline-size}
-.swg{--swg-h:22px;--u:calc(var(--swg-h) / 28.577);display:flex;align-items:center;flex:none;pointer-events:none}
-@supports (width:1cqw){.swg-slot .swg{--swg-h:clamp(16px,calc(100cqw / 5),24px)}}
-@container (max-width:79px){.swg{display:none}}
-.swg-logo{height:calc(28*var(--u));padding:0 calc(10*var(--u)) 0 calc(6*var(--u));border-radius:calc(8*var(--u));background:#B23500;display:flex;align-items:center;color:#fff;font:800 calc(13*var(--u))/1 var(--display);letter-spacing:.02em}
-.swg-box{width:calc(70.214*var(--u));height:calc(28.577*var(--u));margin-left:calc(-8*var(--u));display:flex;align-items:center;justify-content:center;flex:none}
-.swg-games{height:calc(25*var(--u));padding:0 calc(10*var(--u));border-radius:calc(7*var(--u));background:#FFCC2E;box-shadow:0 calc(2*var(--u)) 0 #160D2C;transform:rotate(-3deg);display:flex;align-items:center;font:800 calc(13*var(--u))/1 var(--display);color:#160D2C;white-space:nowrap}
 /* play area: the board (table + power bar column) and the dock */
 #main{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;margin-top:6px}
 #board{flex:1;min-height:0;display:flex}
@@ -225,6 +217,67 @@ canvas#table{position:absolute;inset:0;width:100%;height:100%;display:block}
 .hw-dots button{width:40px;height:40px;display:grid;place-items:center}
 .hw-dots button span{width:8px;height:8px;border-radius:999px;background:rgba(255,255,255,.2);transition:width .2s}
 .hw-dots button[aria-current="step"] span{width:24px;background:var(--brass)}
+/* a tournament table (the Pool Tournament's page plays its matches here): the match, the teams and the clock along the top */
+.cupbar{display:flex;align-items:center;gap:10px;margin:0 16px 8px;padding:8px 12px;border-radius:12px;background:rgba(215,243,106,.1);border:1px solid rgba(215,243,106,.35);color:var(--ink);font-size:13px;font-weight:700}
+.cupbar .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cupsound{display:block;margin:0 auto 8px;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(215,243,106,.55);background:rgba(215,243,106,.14);color:#d7f36a;font:800 14px/1 Figtree,system-ui;cursor:pointer}
+.cupsound[hidden]{display:none}
+.cupbar .clk{font-variant-numeric:tabular-nums;color:#d7f36a;white-space:nowrap}
+.cupbar .clk.low{color:#ff8f7a}
+.cupteams{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:6px 0 4px}
+.cupteams b{font-size:15px}
+.cupteams .vs{color:var(--muted);font-size:12px;font-weight:800}
+/* A bigger table (owner, 3 Dec 2026): every control sits in one column beside the table (spin on top, the power bar,
+   fine aim, the shot clock), so no row under the table takes its height; the table's messages have their own strip
+   under it (nothing is drawn over the cloth); slimmer page margins. */
+#app{padding-left:max(4px,env(safe-area-inset-left,0px));padding-right:max(4px,env(safe-area-inset-right,0px))}
+#dock{display:none!important}
+.rail{display:none;flex:none;width:48px;margin-left:2px;flex-direction:column;align-items:center;gap:8px;padding:2px 0 6px}
+#board.play .rail{display:flex}
+.rail .pbar{display:block;flex:1;min-height:110px;width:46px;margin:0}
+.rail .spin{width:46px;height:46px;flex:none;position:relative}
+.rail .fine{flex-direction:column;gap:6px;flex:none}
+.rail .fine button{width:42px;height:38px;border-radius:14px}
+.rail .micbig{width:42px;height:42px}
+.rail .clock{margin:0;padding:6px 2px;font-size:12px;min-width:44px;text-align:center}
+.msg{top:auto;bottom:5px}
+.wait{bottom:6px}
+.toasts{bottom:6px}
+/* a tournament table: the title row and the match bar are one slim row (back · match and clock · ? · sound) */
+html.cup header.top h1,html.cup header.top .spacer{display:none}
+html.cup header.top{gap:6px}
+html.cup header.top .cupbar{flex:1;min-width:0;margin:0;padding:7px 10px}
+/* The look (owner, 3 Dec 2026: "the overall graphics as well"): a lit room behind the table, raised glossy panels and
+   buttons, a rack of balls on each side's card (names above, the rack and the count under them), a power gauge. */
+html.ingame body{background:radial-gradient(130% 62% at 50% 46%,#1b4636 0%,#0f2a20 40%,#07130e 78%,#040a07 100%)}
+.chip,.fine button,.micbig{background:linear-gradient(180deg,#2a5341 0%,#153226 55%,#0e2219 100%);border:1px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 2px 0 #050d09,0 5px 10px rgba(0,0,0,.35)}
+.side{flex-direction:column;align-items:stretch;gap:5px;padding:6px 7px 5px;background:linear-gradient(180deg,#234a3a 0%,#122a20 60%,#0c1d16 100%);border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 3px 10px rgba(0,0,0,.45)}
+.side.them{flex-direction:column;text-align:right}
+.side.on{border-color:#f0cb6c;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 0 0 1.5px #e5b850,0 0 14px rgba(229,184,80,.5)}
+.side .r1{display:flex;align-items:center;gap:7px;min-width:0}
+.side .r2{display:flex;align-items:center;gap:5px;min-width:0}
+.side.them .r1,.side.them .r2{flex-direction:row-reverse}
+.side .av{background-color:#1c3a2d;border:2px solid #8fa79a;box-shadow:0 2px 5px rgba(0,0,0,.5)}
+.side .av.shoot{border-color:#f0cb6c}
+.side .nm{flex:1;min-width:0}
+.side .grp{margin:0;flex:none;flex-wrap:nowrap;gap:2px;padding:2px 3px;min-height:0;border-radius:999px;background:rgba(0,0,0,.42);box-shadow:inset 0 1px 3px rgba(0,0,0,.7),0 1px 0 rgba(255,255,255,.08)}
+.side .grp i{width:11px;height:11px;border:0;background:var(--c);position:relative;box-shadow:inset -2px -2px 3px rgba(0,0,0,.45)}
+.side .grp i::after{content:'';position:absolute;left:2px;top:1.5px;width:4px;height:3px;border-radius:50%;background:rgba(255,255,255,.8)}
+.side .grp i.s{background:linear-gradient(#f7f3e8 0 24%,var(--c) 24% 76%,#f7f3e8 76%)}
+.side .grp i.done{opacity:1;background:#07100c;box-shadow:inset 0 1px 2px #000,0 0 0 1px rgba(255,255,255,.07)}
+.side .grp i.done::after{display:none}
+.side .lbl{margin:0;flex:1;min-width:0}
+@media (orientation:landscape){.side,.side.them{flex-direction:row;align-items:center;gap:10px;padding:4px 8px}.side.them{flex-direction:row-reverse}.side .r1{flex:1}.side .r2{flex:none}.side .lbl{flex:none}}
+.pbar .cue{width:36px;border-radius:13px;background:linear-gradient(90deg,#0b1410 0%,#1d3328 50%,#0b1410 100%);border:1.5px solid #caa24c;box-shadow:inset 0 2px 6px rgba(0,0,0,.85),0 0 0 1px rgba(0,0,0,.55),0 4px 10px rgba(0,0,0,.4)}
+.pbar .wrap{inset:6px 7px;clip-path:none;border-radius:7px;overflow:hidden;background:linear-gradient(180deg,rgba(255,227,106,.3) 0%,rgba(255,181,46,.28) 35%,rgba(242,112,31,.28) 68%,rgba(212,42,30,.34) 100%),#0a110d}
+.pbar .wrap::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(180deg,rgba(0,0,0,0) 0 9.5%,rgba(0,0,0,.34) 9.5% 10%);pointer-events:none}
+.pbar .fill{background:linear-gradient(180deg,#fff1a0 0%,#ffcf3f 22%,#ff9a26 52%,#f0551f 78%,#cf2018 100%)}
+.pbar .knob{border-radius:11px;background:linear-gradient(180deg,#fff0bd 0%,#edc25b 38%,#c4943a 72%,#96691f 100%);border:1px solid #6e4b12;box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 3px 8px rgba(0,0,0,.6)}
+.pbar.armed .knob{background:linear-gradient(180deg,#fff 0%,#ffe9a8 60%,#e5b850 100%)}
+.spin{background:radial-gradient(circle at 36% 30%,#fff 0%,#f6f2e6 42%,#d2cdbd 78%,#aaa493 100%);border:2px solid #e5b850;box-shadow:inset 0 -5px 10px rgba(0,0,0,.28),0 0 0 1px rgba(0,0,0,.5),0 5px 12px rgba(0,0,0,.5)}
+.spin .dot{box-shadow:0 1px 3px rgba(0,0,0,.5)}
+.clock,.wait{background:linear-gradient(180deg,#234a3a 0%,#0f241b 100%);border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 3px 8px rgba(0,0,0,.4)}
+.cupbar{background:linear-gradient(180deg,rgba(215,243,106,.2) 0%,rgba(215,243,106,.07) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 3px 8px rgba(0,0,0,.35)}
 /* the drawn parts: a little table, balls, a cue, a power bar, a spin ball, avatars, pockets */
 .hw-table{position:absolute;left:50%;top:50%;width:270px;height:150px;margin:-75px 0 0 -135px;border-radius:14px;background:#4a2714;box-shadow:0 10px 24px rgba(0,0,0,.5),inset 0 0 0 1px rgba(229,184,80,.4)}
 .hw-felt{position:absolute;inset:11px;border-radius:6px;background:radial-gradient(circle at 50% 50%,#2a8d5f,#15593a)}
@@ -295,11 +348,14 @@ canvas#table{position:absolute;inset:0;width:100%;height:100%;display:block}
 <main id="app">
   <header class="top">
     <button class="chip" id="leaveBtn" aria-label="Leave the table" hidden>‹</button>
+    <button class="chip" id="cupBack" data-act="cup-back" aria-label="Back to the tournament" hidden>‹</button>
     <h1>POOL TABLE</h1>
-    <div class="swg-slot"><span class="swg" role="img" aria-label="Sowaka Games"><span class="swg-logo">sowaka</span><span class="swg-box"><span class="swg-games">GAMES</span></span></span></div>
+    <span class="spacer"></span>
     <button class="chip" id="howtoBtn" aria-label="How to play">?</button>
     <button class="chip" id="soundBtn" aria-label="Sound">🔊</button>
   </header>
+  <div id="cupBar" class="cupbar" hidden role="status"></div>
+  <button type="button" id="cupSound" class="cupsound" hidden>🔊 Tap for sound</button>
   <section id="main">
     <div id="board">
       <div id="stage">
@@ -309,14 +365,15 @@ canvas#table{position:absolute;inset:0;width:100%;height:100%;display:block}
         <div class="talk" id="talkPill" hidden></div>
         <div class="wait" id="wait" hidden></div>
       </div>
-      <div class="pbar off" id="power" aria-label="Power: pull down and let go"><div class="cue"><div class="wrap"><div class="fill" id="pfill"></div></div><div class="knob" id="pknob">PULL</div></div></div>
-    </div>
-    <div id="dock" hidden>
-      <div class="spin off" id="spin" aria-label="Spin"><div class="dot" id="spindot"></div></div>
-      <div class="fine off" id="fine"><button id="fineL" aria-label="Aim a little left">‹</button><button id="fineR" aria-label="Aim a little right">›</button></div>
+      <div class="rail" id="rail">
+        <div class="spin off" id="spin" aria-label="Spin"><div class="dot" id="spindot"></div></div>
+        <div class="pbar off" id="power" aria-label="Power: pull down and let go"><div class="cue"><div class="wrap"><div class="fill" id="pfill"></div></div><div class="knob" id="pknob">PULL</div></div></div>
+        <div class="fine off" id="fine"><button id="fineL" aria-label="Aim a little left">‹</button><button id="fineR" aria-label="Aim a little right">›</button></div>
       <button class="micbig mic" id="micBtn" aria-label="Hold to talk" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg></button>
-      <div class="clock" id="clock" hidden>30</div>
+        <div class="clock" id="clock" hidden>30</div>
+      </div>
     </div>
+    <div id="dock" hidden></div>
     <div class="toasts" id="toasts"></div>
     <div class="menu" id="menu"></div>
     <div class="pane" id="pane" hidden></div>
@@ -440,6 +497,10 @@ catch(e){ S.startRoomCode=startOwn; }
 <script>
 (()=>{
 'use strict';
+/* A tournament's own copy (the Pool Tournament page writes this page into a frame with a ticket and cup:true): no home, no
+   rooms or invites, no rematch; the table the tournament set comes by itself, and the way out is back to the tournament. */
+const CUP=!!(window.__POOL&&window.__POOL.cup);
+function cupBack(){ try{ window.parent.postMessage({type:'pool-cup',act:'back'},'*'); }catch(e){} }
 /* ============================== basics ============================== */
 const E=window.PoolEngine;
 if(!E||typeof E.simulateShot!=='function')throw new Error('Pool Table: the shared engine is missing. Build the page with games-web/pool/build.py');
@@ -509,9 +570,9 @@ const SFX={
 /* ============================== table model (the shared engine's) ============================== */
 const L=E.L, Wd=E.W, R=E.R, CORNER=E.CORNER, SIDE=E.SIDE, MOUTH=E.MOUTH, POCKETS=E.POCKETS, FOOT=E.FOOT, HEAD_X=E.HEAD_X, VMAX=E.VMAX, DT=E.DT, MAX_STEPS=E.MAX_STEPS;
 const isStripe=E.isStripe, groupOf=E.groupOf;
-const SKINS={ felt:{green:{a:'#2a8d5f',b:'#15593a',name:'Classic green',need:0},blue:{a:'#2f6fb5',b:'#163d6b',name:'Tournament blue',need:1},red:{a:'#b63a3a',b:'#6b1b1b',name:'Club red',need:3},plum:{a:'#7a3fa8',b:'#3f1f5c',name:'Night plum',need:5},gold:{a:'#b58d2a',b:'#5e4410',name:'Sowaka gold',need:8}},
+const SKINS={ felt:{green:{a:'#1f7d48',b:'#0b3d21',name:'Classic green',need:0},blue:{a:'#2f6fb5',b:'#163d6b',name:'Tournament blue',need:1},red:{a:'#b63a3a',b:'#6b1b1b',name:'Club red',need:3},plum:{a:'#7a3fa8',b:'#3f1f5c',name:'Night plum',need:5},gold:{a:'#b58d2a',b:'#5e4410',name:'Sowaka gold',need:8}},
   cue:{classic:{tip:'#e9d3a7',shaft:'#c89a5b',butt:'#3a2414',name:'Maple',need:0},ebony:{tip:'#e9d3a7',shaft:'#2a2a2a',butt:'#0d0d0d',name:'Ebony',need:2},crimson:{tip:'#f1dbb0',shaft:'#d14b3b',butt:'#4a1410',name:'Crimson',need:4},neon:{tip:'#ffffff',shaft:'#3f8bff',butt:'#101a3a',name:'Neon',need:6},gold:{tip:'#fff4d6',shaft:'#e5b850',butt:'#5e4410',name:'Gold',need:10}} };
-const COLORS={1:'#f6c530',2:'#2a63d6',3:'#d6392f',4:'#7a3fb8',5:'#f07a1f',6:'#1f8f5a',7:'#8d2f22',8:'#141414',9:'#f6c530',10:'#2a63d6',11:'#d6392f',12:'#7a3fb8',13:'#f07a1f',14:'#1f8f5a',15:'#8d2f22'};
+const COLORS={1:'#f6bf12',2:'#1d3fae',3:'#d6281f',4:'#47227f',5:'#f26f17',6:'#0f7d47',7:'#7c1c13',8:'#0c0c0c',9:'#f6bf12',10:'#1d3fae',11:'#d6281f',12:'#47227f',13:'#f26f17',14:'#0f7d47',15:'#7c1c13'};
 /* The page's balls are the engine's (n, x, y, vx, vy, on) plus what the drawing needs: the roll (rx, ry, ra) and the drop into a pocket (sink, px, py). */
 function dress(balls){ return balls.map(b=>({n:b.n,x:+b.x,y:+b.y,vx:0,vy:0,on:b.on!==false,sink:0,px:0,py:0,rx:Math.random()*6.28,ry:(Math.random()-.5)*1.2,ra:0})); }
 function rack(){ return dress(E.rack()); }
@@ -685,11 +746,11 @@ let VW=0,VH=0,DPR=1,vert=true,scale=1,ox=0,oy=0,RAIL=0;
 /* The table fills the stage (the canvas) below the side cards. The power bar and the dock have their own strips outside the
    canvas, so nothing drawn here (the cue in particular) can run under a control. */
 function layout(){ const st=$('#stage').getBoundingClientRect(); VW=st.width; VH=st.height; DPR=Math.min(2,window.devicePixelRatio||1); cv.width=VW*DPR|0; cv.height=VH*DPR|0;
-  const land=VW>VH, play=G.mode!=='menu'; const hud=play?(land?58:78):8, bottom=play?10:8, left=6, right=6;
+  const land=VW>VH, play=G.mode!=='menu'; const hud=play?(land?58:73):8, bottom=play?36:8, left=play?2:6, right=play?2:6;
   vert=VH-hud-bottom>VW-left-right;
   const availW=VW-left-right, availH=VH-hud-bottom;
   const tw=vert?Wd:L, th=vert?L:Wd; // table outer in world units incl. rails
-  RAIL=0.06; const s=Math.min(availW/(tw+2*RAIL),availH/(th+2*RAIL)); scale=s;
+  RAIL=0.085; const s=Math.min(availW/(tw+2*RAIL),availH/(th+2*RAIL)); scale=s;
   ox=left+(availW-(tw+2*RAIL)*s)/2+RAIL*s; oy=hud+(availH-(th+2*RAIL)*s)/2+RAIL*s; }
 function w2s(x,y){ return vert?{x:ox+y*scale,y:oy+(L-x)*scale}:{x:ox+x*scale,y:oy+y*scale}; }
 function s2w(sx,sy){ return vert?{x:L-(sy-oy)/scale,y:(sx-ox)/scale}:{x:(sx-ox)/scale,y:(sy-oy)/scale}; }
@@ -697,35 +758,31 @@ function wdir2s(dx,dy){ return vert?{x:dy,y:-dx}:{x:dx,y:dy}; }
 function draw(now){ const c=g2; c.setTransform(DPR,0,0,DPR,0,0); c.clearRect(0,0,VW,VH);
   if(G.mode==='menu'&&!G.balls.length)G.balls=rack();
   const playing=G.mode==='play';
-  // rails
+  // the table itself (wood, felt, cushions, pockets) is drawn once per layout and reused every frame
   const p0=w2s(0,0), p1=w2s(L,Wd); const x0=Math.min(p0.x,p1.x), y0=Math.min(p0.y,p1.y), x1=Math.max(p0.x,p1.x), y1=Math.max(p0.y,p1.y); const rl=RAIL*scale;
-  c.save(); c.shadowColor='rgba(0,0,0,.6)'; c.shadowBlur=24; c.shadowOffsetY=10; rr(c,x0-rl,y0-rl,x1-x0+2*rl,y1-y0+2*rl,rl*0.9); const wood=c.createLinearGradient(x0,y0-rl,x1,y1+rl); wood.addColorStop(0,'#5a3118'); wood.addColorStop(.5,'#3b1e0c'); wood.addColorStop(1,'#56301a'); c.fillStyle=wood; c.fill(); c.restore();
-  c.save(); rr(c,x0-rl*0.55,y0-rl*0.55,x1-x0+1.1*rl,y1-y0+1.1*rl,rl*0.5); c.strokeStyle='rgba(229,184,80,.55)'; c.lineWidth=1.5; c.stroke(); c.restore();
-  // diamonds
-  c.fillStyle='rgba(245,236,214,.85)'; for(let i=1;i<8;i++){ const t=i/8; const a=w2s(L*t,-RAIL*0.5), b=w2s(L*t,Wd+RAIL*0.5); if(i!==4){ dia(c,a.x,a.y,3.2); dia(c,b.x,b.y,3.2); } } for(let i=1;i<4;i++){ const t=i/4; const a=w2s(-RAIL*0.5,Wd*t), b=w2s(L+RAIL*0.5,Wd*t); dia(c,a.x,a.y,3.2); dia(c,b.x,b.y,3.2); }
-  // felt with a cloth texture and a vignette, then the cushions with their jaws
-  const fk=SKINS.felt[G.skin.felt]||SKINS.felt.green; const felt=c.createRadialGradient((x0+x1)/2,(y0+y1)/2,10,(x0+x1)/2,(y0+y1)/2,Math.max(x1-x0,y1-y0)*0.78); felt.addColorStop(0,fk.a); felt.addColorStop(1,fk.b); c.fillStyle=felt; c.fillRect(x0,y0,x1-x0,y1-y0);
-  if(cloth){ c.save(); c.globalAlpha=0.18; c.fillStyle=cloth; c.fillRect(x0,y0,x1-x0,y1-y0); c.restore(); }
-  drawCushions(c,fk,x0,y0,x1,y1,rl);
+  const fk=SKINS.felt[G.skin.felt]||SKINS.felt.green;
+  c.drawImage(tableLayer(fk,x0,y0,x1,y1,rl),0,0,VW,VH);
   // head string and spots
-  c.strokeStyle='rgba(255,255,255,.14)'; c.lineWidth=1; const h0=w2s(HEAD_X,0), h1=w2s(HEAD_X,Wd); c.beginPath(); c.moveTo(h0.x,h0.y); c.lineTo(h1.x,h1.y); c.stroke();
-  const fs=w2s(FOOT.x,FOOT.y); c.fillStyle='rgba(255,255,255,.25)'; c.beginPath(); c.arc(fs.x,fs.y,2.5,0,7); c.fill();
+  c.strokeStyle='rgba(255,255,255,.12)'; c.lineWidth=1; const h0=w2s(HEAD_X,0), h1=w2s(HEAD_X,Wd); c.beginPath(); c.moveTo(h0.x,h0.y); c.lineTo(h1.x,h1.y); c.stroke();
+  const fs=w2s(FOOT.x,FOOT.y); c.fillStyle='rgba(255,255,255,.22)'; c.beginPath(); c.arc(fs.x,fs.y,2.5,0,7); c.fill();
   // kitchen highlight when placing behind the line
   if(G.inHand&&G.kitchen&&canAct()){ const k0=w2s(0,0), k1=w2s(HEAD_X,Wd); c.fillStyle='rgba(229,184,80,.08)'; c.fillRect(Math.min(k0.x,k1.x),Math.min(k0.y,k1.y),Math.abs(k1.x-k0.x),Math.abs(k1.y-k0.y)); }
-  // pockets: a leather ring on the rail, a dark hole; every pocket glows softly while the shooter is on the 8 (any pocket wins)
+  // every pocket glows softly while the shooter is on the 8 (any pocket wins)
   const eightNow=playing&&onEight(G.turn);
-  for(const p of POCKETS){ const s=w2s(p.x,p.y); const pr=(p.side?SIDE:CORNER)*scale*1.05;
-    if(eightNow){ const k=0.5+0.5*Math.sin(now/400); c.save(); c.shadowColor='rgba(229,184,80,.9)'; c.shadowBlur=14+10*k; c.beginPath(); c.arc(s.x,s.y,pr*1.22,0,7); c.strokeStyle=`rgba(229,184,80,${0.45+0.4*k})`; c.lineWidth=3; c.stroke(); c.restore(); }
-    c.beginPath(); c.arc(s.x,s.y,pr*1.18,0,7); c.fillStyle='#1a0e07'; c.fill(); c.beginPath(); c.arc(s.x,s.y,pr*1.18,0,7); c.strokeStyle=eightNow?'rgba(229,184,80,.8)':'rgba(229,184,80,.35)'; c.lineWidth=2; c.stroke(); const grad=c.createRadialGradient(s.x,s.y,pr*0.2,s.x,s.y,pr); grad.addColorStop(0,'#000'); grad.addColorStop(.75,'#0a0806'); grad.addColorStop(1,'rgba(20,10,4,0)'); c.fillStyle=grad; c.beginPath(); c.arc(s.x,s.y,pr,0,7); c.fill(); }
+  if(eightNow){ const k=0.5+0.5*Math.sin(now/400); for(const p of POCKETS){ const s=w2s(p.x,p.y); const pr=(p.side?SIDE:CORNER)*scale;
+    c.save(); c.shadowColor='rgba(229,184,80,.9)'; c.shadowBlur=14+10*k; c.beginPath(); c.arc(s.x,s.y,pr*1.24,0,7); c.strokeStyle=`rgba(240,200,110,${0.5+0.4*k})`; c.lineWidth=3; c.stroke(); c.restore(); } }
   // guideline (ghost-ball geometry): the cue ball's path to the ghost ball at contact, the object ball's direction, the cue ball's deflection along the tangent
   const cue=G.balls.find(b=>b.n===0);
   const aiming=playing&&cue&&cue.on&&!G.shooting&&!G.motion&&(G.online?G.shooter===G.me&&!G.replaying:!G.inHand);
   if(aiming){ const dx=Math.cos(G.aim), dy=Math.sin(G.aim); const tr=trace(G.balls,cue,dx,dy); const a=w2s(cue.x,cue.y), b=w2s(tr.x,tr.y);
-    c.save(); c.setLineDash([6,6]); c.strokeStyle='rgba(255,255,255,.8)'; c.lineWidth=1.5; c.beginPath(); c.moveTo(a.x,a.y); c.lineTo(b.x,b.y); c.stroke(); c.setLineDash([]);
-    c.fillStyle='rgba(255,255,255,.22)'; c.beginPath(); c.arc(b.x,b.y,R*scale,0,7); c.fill(); c.strokeStyle='rgba(255,255,255,.9)'; c.lineWidth=1.5; c.beginPath(); c.arc(b.x,b.y,R*scale,0,7); c.stroke();
-    if(tr.ball){ const bl=w2s(tr.ball.x,tr.ball.y); const d=wdir2s(tr.nx,tr.ny); const full=dx*tr.nx+dy*tr.ny; const len=R*scale*(3+5*Math.max(0,full)); c.strokeStyle='rgba(255,255,255,.9)'; c.lineWidth=2.5; c.lineCap='round'; c.beginPath(); c.moveTo(bl.x,bl.y); c.lineTo(bl.x+d.x*len,bl.y+d.y*len); c.stroke();
+    // solid white lines with a thin dark edge (they read on any cloth): cue ball to the ghost ball, the object ball's way, the cue ball's way after
+    c.save(); c.lineCap='round'; const r0=R*scale;
+    const ln=(ax,ay,bx,by,w,al)=>{ c.strokeStyle=`rgba(0,0,0,${al*0.3})`; c.lineWidth=w+2.2; c.beginPath(); c.moveTo(ax,ay); c.lineTo(bx,by); c.stroke(); c.strokeStyle=`rgba(255,255,255,${al})`; c.lineWidth=w; c.beginPath(); c.moveTo(ax,ay); c.lineTo(bx,by); c.stroke(); };
+    const gd=Math.hypot(b.x-a.x,b.y-a.y)||1, ux=(b.x-a.x)/gd, uy=(b.y-a.y)/gd; if(gd>r0*2.3)ln(a.x+ux*r0*1.25,a.y+uy*r0*1.25,b.x-ux*r0,b.y-uy*r0,1.8,.95);
+    c.fillStyle='rgba(255,255,255,.14)'; c.beginPath(); c.arc(b.x,b.y,r0,0,7); c.fill(); c.strokeStyle='rgba(0,0,0,.3)'; c.lineWidth=3.8; c.beginPath(); c.arc(b.x,b.y,r0,0,7); c.stroke(); c.strokeStyle='rgba(255,255,255,.95)'; c.lineWidth=1.8; c.beginPath(); c.arc(b.x,b.y,r0,0,7); c.stroke();
+    if(tr.ball){ const bl=w2s(tr.ball.x,tr.ball.y); const d=wdir2s(tr.nx,tr.ny); const full=dx*tr.nx+dy*tr.ny; const len=r0*(3+5*Math.max(0,full)); ln(bl.x+d.x*r0*1.12,bl.y+d.y*r0*1.12,bl.x+d.x*(r0*1.12+len),bl.y+d.y*(r0*1.12+len),2.2,.95);
       // the cue ball's own deflection, along the tangent (the stub shrinks as the hit gets fuller)
-      const tx=-tr.ny, ty=tr.nx; const dot=dx*tx+dy*ty; const sgn=dot<0?-1:1; const cd=wdir2s(tx*sgn,ty*sgn); const clen=R*scale*(1.5+5*Math.abs(dot)); c.strokeStyle='rgba(255,255,255,.5)'; c.lineWidth=1.5; c.beginPath(); c.moveTo(b.x,b.y); c.lineTo(b.x+cd.x*clen,b.y+cd.y*clen); c.stroke(); }
+      const tx=-tr.ny, ty=tr.nx; const dot=dx*tx+dy*ty; const sgn=dot<0?-1:1; const cd=wdir2s(tx*sgn,ty*sgn); const clen=r0*(1.5+5*Math.abs(dot)); ln(b.x+cd.x*r0,b.y+cd.y*r0,b.x+cd.x*(r0+clen),b.y+cd.y*(r0+clen),1.6,.6); }
     c.restore(); }
   // balls
   for(const b of G.balls){ if(!b.on&&b.sink<=0)continue; let s=w2s(b.x,b.y), r=R*scale; if(!b.on){ b.sink=Math.max(0,b.sink-0.08); const ps=w2s(b.px,b.py); s={x:ps.x+(s.x-ps.x)*b.sink,y:ps.y+(s.y-ps.y)*b.sink}; r*=0.2+0.8*b.sink; if(b.sink<=0)continue; }
@@ -738,68 +795,194 @@ function draw(now){ const c=g2; c.setTransform(DPR,0,0,DPR,0,0); c.clearRect(0,0
   // ball in hand hint
   if(playing&&G.inHand&&cue&&cue.on&&canAct()){ const s=w2s(cue.x,cue.y); c.strokeStyle='rgba(229,184,80,.9)'; c.lineWidth=2; c.setLineDash([4,4]); c.beginPath(); c.arc(s.x,s.y,R*scale*1.8+2*Math.sin(now/160),0,7); c.stroke(); c.setLineDash([]); }
 }
-let cloth=null; (function(){ try{ const o=document.createElement('canvas'); o.width=o.height=96; const oc=o.getContext('2d'); const id=oc.createImageData(96,96); for(let i=0;i<id.data.length;i+=4){ const v=128+(Math.random()*2-1)*40; id.data[i]=id.data[i+1]=id.data[i+2]=v; id.data[i+3]=255; } oc.putImageData(id,0,0); cloth=g2.createPattern(o,'repeat'); }catch(e){} })();
+let cloth=null, clothSrc=null; (function(){ try{ const o=document.createElement('canvas'); clothSrc=o; o.width=o.height=96; const oc=o.getContext('2d'); const id=oc.createImageData(96,96); for(let i=0;i<id.data.length;i+=4){ const v=128+(Math.random()*2-1)*40; id.data[i]=id.data[i+1]=id.data[i+2]=v; id.data[i+3]=255; } oc.putImageData(id,0,0); cloth=g2.createPattern(o,'repeat'); }catch(e){} })();
+/* The table as the launch GIF draws it: polished mahogany rails with grain and a gold trim, pearl diamonds, deep emerald
+   cloth lit from above, dark cushions with a bright nose, and pockets set into the wood with a brass rim. Static, so it is
+   painted once per layout (and felt colour) into its own canvas; a frame only copies it. */
+
+/* The tables a tournament plays on, one per round (owner, 3 Dec 2026: "different rounds, different tables"). Each sets
+   the rail (grained wood, painted ivory or lacquer), the trim's metal, the cloth (with a woven damask on it), the
+   ornaments along the rails and the pockets' lining. 'classic' is the everyday table (its cloth from the skin). */
+const GOLD=['#f2cf7a','#b9832e','#e6bd62'], SILVER=['#f4f4f6','#9a9aa6','#dedee6'];
+const TABLES={
+  classic:{rail:'wood',wood:['#6a200c','#4c1405','#5d1a08','#380d03'],trim:GOLD,felt:null,damask:.045,orn:null,pocket:'#2a130a'},
+  emerald:{rail:'wood',wood:['#45291a','#2a170c','#3a2212','#1a0d06'],trim:GOLD,felt:{a:'#2ea24a',b:'#0d5523'},damask:.09,orn:'#e0ad55',pocket:'#3a1b0c'},
+  teal:{rail:'paint',wood:['#f1ead8','#d8cfb6','#ece4cf','#bfb396'],trim:GOLD,felt:{a:'#2e8f92',b:'#0e4a50'},damask:.1,orn:'#2a8c8e',pocket:'#61140f'},
+  crimson:{rail:'lacquer',wood:['#2c2c31','#121215','#202025','#050507'],trim:SILVER,felt:{a:'#c42a2f',b:'#5c0a0f'},damask:.08,orn:'#cfd0d8',pocket:'#18181b'},
+  royal:{rail:'lacquer',wood:['#1d1d26','#0b0b11','#17171f','#040406'],trim:GOLD,felt:{a:'#2858bd',b:'#0a2156'},damask:.09,orn:'#e6b85c',pocket:'#2b2208'},
+};
+/* A tournament table's look, by the round it is in; anything else plays on the classic table. */
+function tableTheme(){ if(window.__poolTheme&&TABLES[window.__poolTheme])return window.__poolTheme; const r=CUP&&LIVE.room&&LIVE.room.cup; const k=r&&r.theme; return TABLES[k]?k:'classic'; }
+/* A woven damask, white, drawn once: laid over the cloth faintly. */
+let damaskTile=null;
+function damask(){ if(damaskTile)return damaskTile; const o=document.createElement('canvas'); o.width=o.height=72; const c=o.getContext('2d'); c.strokeStyle='#fff'; c.fillStyle='#fff'; c.lineWidth=1.6; c.lineCap='round';
+  const flourish=(x,y,s)=>{ c.save(); c.translate(x,y); c.scale(s,s); for(let k=0;k<4;k++){ c.rotate(Math.PI/2); c.beginPath(); c.moveTo(0,-2); c.bezierCurveTo(5,-6,9,-4,8,-11); c.bezierCurveTo(7,-15,2,-14,3,-10); c.stroke(); c.beginPath(); c.moveTo(0,-2); c.bezierCurveTo(-5,-6,-9,-4,-8,-11); c.stroke(); } c.beginPath(); c.arc(0,0,2.2,0,7); c.fill(); c.restore(); };
+  flourish(36,36,1.25); flourish(0,0,0.8); flourish(72,0,0.8); flourish(0,72,0.8); flourish(72,72,0.8);
+  return damaskTile=o; }
+/* A scroll on the rail: two mirrored curls round a pearl. */
+function scroll(c,x,y,sz,col,vertical){ c.save(); c.translate(x,y); if(vertical)c.rotate(Math.PI/2); c.strokeStyle=col; c.fillStyle=col; c.lineWidth=Math.max(1,sz*0.12); c.lineCap='round';
+  for(const m of [1,-1]){ c.save(); c.scale(m,1); c.beginPath(); c.moveTo(sz*0.18,0); c.bezierCurveTo(sz*0.5,-sz*0.45,sz*1.05,-sz*0.35,sz*1.1,0); c.bezierCurveTo(sz*1.12,sz*0.28,sz*0.78,sz*0.34,sz*0.72,sz*0.08); c.stroke();
+    c.beginPath(); c.moveTo(sz*0.18,0); c.bezierCurveTo(sz*0.45,sz*0.32,sz*0.9,sz*0.42,sz*1.45,sz*0.12); c.stroke(); c.restore(); }
+  c.beginPath(); c.arc(0,0,sz*0.16,0,7); c.fill(); c.restore(); }
+let tableImg=null, tableKey='';
+function tableLayer(fk,x0,y0,x1,y1,rl){
+  const tk=tableTheme(), T=TABLES[tk]; if(T.felt)fk=T.felt;
+  const key=[cv.width,cv.height,x0|0,y0|0,x1|0,y1|0,rl.toFixed(2),fk.a,tk].join('|'); if(tableImg&&tableKey===key)return tableImg;
+  const o=tableImg||document.createElement('canvas'); o.width=cv.width; o.height=cv.height; const c=o.getContext('2d'); c.setTransform(DPR,0,0,DPR,0,0); c.clearRect(0,0,VW,VH);
+  const W=x1-x0, H=y1-y0, cx=(x0+x1)/2, cy=(y0+y1)/2, rad=rl*0.55;
+  // the table's shadow on the floor, then the rail body
+  c.save(); c.shadowColor='rgba(0,0,0,.7)'; c.shadowBlur=34; c.shadowOffsetY=16; rr(c,x0-rl,y0-rl,W+2*rl,H+2*rl,rad); c.fillStyle=T.wood[3]; c.fill(); c.restore();
+  c.save(); rr(c,x0-rl,y0-rl,W+2*rl,H+2*rl,rad); c.clip();
+  const wood=c.createLinearGradient(x0-rl,y0-rl,x1+rl,y1+rl); T.wood.forEach((w,k)=>wood.addColorStop([0,.3,.62,1][k],w)); c.fillStyle=wood; c.fillRect(x0-rl,y0-rl,W+2*rl,H+2*rl);
+  if(T.rail==='wood'){ grain(c,x0-rl,y0-rl,W+2*rl,rl,true,11); grain(c,x0-rl,y1,W+2*rl,rl,true,23); grain(c,x0-rl,y0,rl,H,false,37); grain(c,x1,y0,rl,H,false,51); }
+  // polish: the lamp's sheen across the top-left rails (lacquer shines hardest), darker towards the far corner
+  const gl=c.createLinearGradient(x0-rl,y0-rl,x1+rl,y1+rl); const sheen=T.rail==='lacquer'?.34:T.rail==='paint'?.18:.2;
+  gl.addColorStop(0,`rgba(255,235,210,${sheen})`); gl.addColorStop(.35,'rgba(255,235,210,.03)'); gl.addColorStop(1,'rgba(0,0,0,.2)'); c.fillStyle=gl; c.fillRect(x0-rl,y0-rl,W+2*rl,H+2*rl);
+  const edge=(ax,ay,bx,by)=>{ c.beginPath(); c.moveTo(ax,ay); c.lineTo(bx,by); c.stroke(); };
+  c.strokeStyle=T.rail==='lacquer'?'rgba(255,255,255,.28)':'rgba(255,210,170,.12)'; c.lineWidth=Math.max(1,rl*0.05); edge(x0-rl*0.7,y0-rl*0.62,x1+rl*0.7,y0-rl*0.62); edge(x0-rl*0.62,y0-rl*0.7,x0-rl*0.62,y1+rl*0.7);
+  // ornaments along the rails, between the diamonds
+  if(T.orn){ const sz=rl*0.26; for(let i=1;i<7;i++){ if(i===3||i===4)continue; const t=(i+0.5)/8; const a=w2s(L*t,-RAIL*0.55), b=w2s(L*t,Wd+RAIL*0.55); const v=vert; scroll(c,a.x,a.y,sz,T.orn,v); scroll(c,b.x,b.y,sz,T.orn,v); }
+    for(let i=1;i<3;i++){ const t=(i+0.5)/4; const a=w2s(-RAIL*0.55,Wd*t), b=w2s(L+RAIL*0.55,Wd*t); scroll(c,a.x,a.y,sz,T.orn,!vert); scroll(c,b.x,b.y,sz,T.orn,!vert); } }
+  c.restore();
+  c.save(); rr(c,x0-rl+0.5,y0-rl+0.5,W+2*rl-1,H+2*rl-1,rad); c.strokeStyle='rgba(255,190,150,.25)'; c.lineWidth=1; c.stroke(); c.restore();
+  // the trim where the rail meets the cloth
+  c.save(); rr(c,x0-rl*0.2,y0-rl*0.2,W+rl*0.4,H+rl*0.4,rl*0.22); c.strokeStyle='rgba(20,6,0,.6)'; c.lineWidth=Math.max(2,rl*0.12); c.stroke();
+  const metal=c.createLinearGradient(x0,y0,x1,y1); metal.addColorStop(0,T.trim[0]); metal.addColorStop(.5,T.trim[1]); metal.addColorStop(1,T.trim[2]); rr(c,x0-rl*0.24,y0-rl*0.24,W+rl*0.48,H+rl*0.48,rl*0.24); c.strokeStyle=metal; c.lineWidth=Math.max(1,rl*0.05); c.stroke(); c.restore();
+  // pearl diamonds, in the middle of each rail
+  const pearl=(x,y,r)=>{ const g=c.createRadialGradient(x-r*0.3,y-r*0.3,0,x,y,r*1.2); g.addColorStop(0,'#ffffff'); g.addColorStop(.6,'#efe6d4'); g.addColorStop(1,'#bfae90'); c.fillStyle=g; dia(c,x,y,r); };
+  const dr=Math.max(2.6,rl*0.16);
+  for(let i=1;i<8;i++){ if(i===4)continue; const t=i/8; const a=w2s(L*t,-RAIL*0.55), b=w2s(L*t,Wd+RAIL*0.55); pearl(a.x,a.y,dr); pearl(b.x,b.y,dr); }
+  for(let i=1;i<4;i++){ const t=i/4; const a=w2s(-RAIL*0.55,Wd*t), b=w2s(L+RAIL*0.55,Wd*t); pearl(a.x,a.y,dr); pearl(b.x,b.y,dr); }
+  // the cloth: lit from above, a fine weave, a woven damask on the tournament tables, darker edges
+  c.save(); c.beginPath(); c.rect(x0,y0,W,H); c.clip();
+  c.fillStyle=fk.b; c.fillRect(x0,y0,W,H);
+  const felt=c.createRadialGradient(cx,cy-H*0.06,10,cx,cy,Math.max(W,H)*0.7); felt.addColorStop(0,fk.a); felt.addColorStop(.6,mixHex(fk.a,fk.b,0.45)); felt.addColorStop(1,fk.b); c.fillStyle=felt; c.fillRect(x0,y0,W,H);
+  if(T.damask){ const pat=c.createPattern(damask(),'repeat'); if(pat){ c.globalAlpha=T.damask; c.fillStyle=pat; c.fillRect(x0,y0,W,H); c.globalAlpha=1; } }
+  if(clothSrc){ const pat=c.createPattern(clothSrc,'repeat'); if(pat){ c.globalAlpha=0.16; c.fillStyle=pat; c.fillRect(x0,y0,W,H); c.globalAlpha=1; } }
+  const lamp=c.createRadialGradient(cx,cy,0,cx,cy,Math.min(W,H)*0.75); lamp.addColorStop(0,'rgba(255,255,230,.16)'); lamp.addColorStop(1,'rgba(255,255,230,0)'); c.fillStyle=lamp; c.fillRect(x0,y0,W,H);
+  const vig=c.createRadialGradient(cx,cy,Math.min(W,H)*0.35,cx,cy,Math.max(W,H)*0.62); vig.addColorStop(0,'rgba(0,0,0,0)'); vig.addColorStop(1,'rgba(0,0,0,.38)'); c.fillStyle=vig; c.fillRect(x0,y0,W,H);
+  c.restore();
+  // the rails' shadow on the cloth: a soft dark band inside every cushion (the lamp hangs over the middle)
+  { const sh=rl*1.05; const band=(gx0,gy0,gx1,gy1,x,y,w,h)=>{ const g=c.createLinearGradient(gx0,gy0,gx1,gy1); g.addColorStop(0,'rgba(0,0,0,.55)'); g.addColorStop(.4,'rgba(0,0,0,.2)'); g.addColorStop(1,'rgba(0,0,0,0)'); c.fillStyle=g; c.fillRect(x,y,w,h); };
+    band(x0,0,x0+sh,0,x0,y0,sh,H); band(x1,0,x1-sh,0,x1-sh,y0,sh,H); band(0,y0,0,y0+sh,x0,y0,W,sh); band(0,y1,0,y1-sh,x0,y1-sh,W,sh); }
+  drawCushions(c,fk,x0,y0,x1,y1,rl);
+  // a metal casting round every pocket, on the rail only (never on the cloth), with two screws
+  c.save(); rr(c,x0-rl,y0-rl,W+2*rl,H+2*rl,rad); c.clip(); c.beginPath(); c.rect(x0-rl-2,y0-rl-2,W+2*rl+4,H+2*rl+4); c.rect(x0,y0,W,H); c.clip('evenodd');
+  for(const p of POCKETS){ const s=w2s(p.x,p.y); const pr=(p.side?SIDE:CORNER)*scale, pc=pr*(p.side?1.62:1.78);
+    const mg=c.createLinearGradient(s.x-pc,s.y-pc,s.x+pc,s.y+pc); mg.addColorStop(0,T.trim[0]); mg.addColorStop(.38,T.trim[2]); mg.addColorStop(.62,T.trim[1]); mg.addColorStop(1,T.trim[2]);
+    c.save(); c.shadowColor='rgba(0,0,0,.6)'; c.shadowBlur=rl*0.35; c.beginPath(); c.arc(s.x,s.y,pc,0,7); c.fillStyle=mg; c.fill(); c.restore();
+    c.beginPath(); c.arc(s.x,s.y,pc-0.5,0,7); c.strokeStyle='rgba(0,0,0,.5)'; c.lineWidth=1; c.stroke();
+    c.beginPath(); c.arc(s.x,s.y,pc-Math.max(1.6,rl*0.1),0,7); c.strokeStyle='rgba(255,255,255,.4)'; c.lineWidth=Math.max(0.8,rl*0.045); c.stroke();
+    const screw=(x,y)=>{ const r=Math.max(1.4,rl*0.085); c.beginPath(); c.arc(x,y,r,0,7); c.fillStyle='rgba(0,0,0,.5)'; c.fill(); c.beginPath(); c.arc(x-r*0.15,y-r*0.2,r*0.72,0,7); c.fillStyle=T.trim[0]; c.fill(); c.beginPath(); c.moveTo(x-r*0.5,y+r*0.35); c.lineTo(x+r*0.4,y-r*0.5); c.strokeStyle='rgba(0,0,0,.55)'; c.lineWidth=Math.max(0.6,r*0.32); c.stroke(); };
+    const railX=s.x<cx?x0-rl*0.55:x1+rl*0.55, railY=s.y<cy?y0-rl*0.55:y1+rl*0.55, k=pc*0.8;
+    if(!p.side){ screw(s.x+(s.x<cx?k:-k),railY); screw(railX,s.y+(s.y<cy?k:-k)); }
+    else if(H>W){ screw(railX,s.y-k); screw(railX,s.y+k); } else { screw(s.x-k,railY); screw(s.x+k,railY); } }
+  c.restore();
+  // pockets: set into the rail, the theme's lining, a metal rim, and a hole that falls away into the dark
+  for(const p of POCKETS){ const s=w2s(p.x,p.y); const pr=(p.side?SIDE:CORNER)*scale;
+    const lin=c.createRadialGradient(s.x,s.y,pr*0.6,s.x,s.y,pr*1.24); lin.addColorStop(0,'#0c0503'); lin.addColorStop(1,T.pocket); c.fillStyle=lin; c.beginPath(); c.arc(s.x,s.y,pr*1.24,0,7); c.fill();
+    const rim=c.createLinearGradient(s.x-pr,s.y-pr,s.x+pr,s.y+pr); rim.addColorStop(0,T.trim[0]); rim.addColorStop(.5,T.trim[1]); rim.addColorStop(1,T.trim[2]);
+    c.beginPath(); c.arc(s.x,s.y,pr*1.2,0,7); c.strokeStyle=rim; c.lineWidth=Math.max(1.5,pr*0.1); c.stroke();
+    const hole=c.createRadialGradient(s.x+pr*0.18,s.y+pr*0.22,pr*0.1,s.x,s.y,pr*1.02); hole.addColorStop(0,'#000'); hole.addColorStop(.7,'#030201'); hole.addColorStop(1,'#1d0f07'); c.fillStyle=hole; c.beginPath(); c.arc(s.x,s.y,pr,0,7); c.fill();
+    c.beginPath(); c.arc(s.x,s.y,pr*0.96,Math.PI*0.95,Math.PI*1.75); c.strokeStyle='rgba(255,210,150,.16)'; c.lineWidth=Math.max(1,pr*0.06); c.stroke(); }
+  tableKey=key; tableImg=o; return o; }
+/* Wood grain along a rail: thin wavy streaks, some darker and a few lighter, from a fixed seed so the table looks the same every time. */
+function grain(c,x,y,w,h,along,seed){ let sd=seed*9301+49297; const rnd=()=>((sd=(sd*16807)%2147483647)/2147483647);
+  const len=along?w:h, th=along?h:w, n=Math.max(12,(th*1.4)|0);
+  for(let i=0;i<n;i++){ const off=rnd()*th, amp=0.4+rnd()*2.4, fr=0.006+rnd()*0.02, ph=rnd()*6.3; c.beginPath();
+    for(let t=0;t<=len+6;t+=6){ const d=off+Math.sin(t*fr+ph)*amp+Math.sin(t*fr*2.7+ph*1.3)*amp*0.35; const px=along?x+t:x+d, py=along?y+d:y+t; t?c.lineTo(px,py):c.moveTo(px,py); }
+    c.strokeStyle=rnd()<0.68?`rgba(20,3,0,${0.12+rnd()*0.2})`:`rgba(255,150,100,${0.025+rnd()*0.045})`; c.lineWidth=0.5+rnd()*1.4; c.stroke(); } }
+function mixHex(a,b,t){ const p=(h)=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]; const A=p(a), B=p(b); return `rgb(${A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')})`; }
 /* the cushions: a lighter band along each rail, cut away at the pockets with angled jaws, as on a real table */
-function drawCushions(c,fk,x0,y0,x1,y1,rl){ const t=rl*0.42; const m=MOUTH*scale*0.95, mj=t*1.1; const light='rgba(255,255,255,.14)', dark='rgba(0,0,0,.28)';
+function drawCushions(c,fk,x0,y0,x1,y1,rl){ const t=rl*0.34; const m=MOUTH*scale*0.95, mj=t*1.1; const light='rgba(255,255,255,.10)', dark='rgba(0,0,0,.42)';
   const W=x1-x0, H=y1-y0; const midx=(x0+x1)/2, midy=(y0+y1)/2; const vertical=H>W;
   const strip=(ax,ay,bx,by,nx,ny)=>{ // a cushion between two pocket mouths with jaws: a trapezoid, lighter on the felt side
     c.beginPath(); c.moveTo(ax,ay); c.lineTo(bx,by); c.lineTo(bx-nx*t-( (bx-ax)?Math.sign(bx-ax)*mj:0),by-ny*t-((by-ay)?Math.sign(by-ay)*mj:0)); c.lineTo(ax-nx*t+((bx-ax)?Math.sign(bx-ax)*mj:0),ay-ny*t+((by-ay)?Math.sign(by-ay)*mj:0)); c.closePath();
-    const g=c.createLinearGradient(ax,ay,ax-nx*t,ay-ny*t); g.addColorStop(0,dark); g.addColorStop(.5,fk.a); g.addColorStop(1,light); c.fillStyle=fk.a; c.fill(); c.fillStyle=g; c.fill(); };
+    const g=c.createLinearGradient(ax,ay,ax-nx*t,ay-ny*t); g.addColorStop(0,'rgba(0,0,0,.5)'); g.addColorStop(.32,'rgba(0,0,0,.14)'); g.addColorStop(.74,'rgba(255,255,255,.12)'); g.addColorStop(.9,'rgba(255,255,255,.3)'); g.addColorStop(1,'rgba(0,0,0,.3)'); c.fillStyle=mixHex(fk.a,fk.b,0.5); c.fill(); c.fillStyle=g; c.fill(); c.strokeStyle='rgba(0,0,0,.32)'; c.lineWidth=0.8; c.stroke(); };
   // long rails are split at the side pocket; short rails are one piece. nx,ny point from the rail into the felt (negated: towards the rail)
   if(vertical){ strip(x0,y0+m,x0,midy-m*0.8,-1,0); strip(x0,midy+m*0.8,x0,y1-m,-1,0); strip(x1,y0+m,x1,midy-m*0.8,1,0); strip(x1,midy+m*0.8,x1,y1-m,1,0); strip(x0+m,y0,x1-m,y0,0,-1); strip(x0+m,y1,x1-m,y1,0,1); }
   else { strip(x0+m,y0,midx-m*0.8,y0,0,-1); strip(midx+m*0.8,y0,x1-m,y0,0,-1); strip(x0+m,y1,midx-m*0.8,y1,0,1); strip(midx+m*0.8,y1,x1-m,y1,0,1); strip(x0,y0+m,x0,y1-m,-1,0); strip(x1,y0+m,x1,y1-m,1,0); } }
+/* The cue (its woods from the skin): a pale shaft, an ivory ferrule and a blue tip; the butt's wood running up the shaft
+   in three long points, each edged with a pale veneer; pearl diamonds on the butt; rings; a linen wrap; a rubber bumper. */
 function drawCue(c,wx,wy,aim,pullW,alpha,now){ const a=w2s(wx,wy); const d=wdir2s(Math.cos(aim),Math.sin(aim)); const pull=pullW*scale; const len=Math.min(VW,VH)*0.7; const wdt=Math.max(6,R*scale*0.46);
   const ck=SKINS.cue[G.skin.cue]||SKINS.cue.classic; const tipx=a.x-d.x*pull, tipy=a.y-d.y*pull; const px=-d.y, py=d.x; // across the cue
-  const seg=(t0,t1,w0,w1,fill)=>{ const x0=tipx-d.x*len*t0, y0=tipy-d.y*len*t0, x1=tipx-d.x*len*t1, y1=tipy-d.y*len*t1; c.beginPath(); c.moveTo(x0+px*w0/2,y0+py*w0/2); c.lineTo(x1+px*w1/2,y1+py*w1/2); c.lineTo(x1-px*w1/2,y1-py*w1/2); c.lineTo(x0-px*w0/2,y0-py*w0/2); c.closePath(); c.fillStyle=fill; c.fill(); };
+  const pt=(t,o)=>[tipx-d.x*len*t+px*o,tipy-d.y*len*t+py*o];
+  const poly=(pts,fill)=>{ c.beginPath(); pts.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1])); c.closePath(); if(fill){ c.fillStyle=fill; c.fill(); } };
+  const quad=(t0,t1,w0,w1)=>[pt(t0,w0/2),pt(t1,w1/2),pt(t1,-w1/2),pt(t0,-w0/2)];
+  const seg=(t0,t1,w0,w1,fill)=>poly(quad(t0,t1,w0,w1),fill);
+  const gold='#e5b850', pearl='#f3ead6';
   c.save(); c.globalAlpha=alpha; c.shadowColor='rgba(0,0,0,.55)'; c.shadowBlur=10; c.shadowOffsetX=3; c.shadowOffsetY=5;
-  seg(0.02,0.62,wdt*0.62,wdt*0.9,ck.shaft); c.shadowColor='transparent';
-  const sh=c.createLinearGradient(tipx+px*wdt,tipy+py*wdt,tipx-px*wdt,tipy-py*wdt); sh.addColorStop(0,'rgba(255,255,255,.45)'); sh.addColorStop(.45,'rgba(255,255,255,0)'); sh.addColorStop(1,'rgba(0,0,0,.35)');
-  seg(0.02,0.62,wdt*0.62,wdt*0.9,sh);
+  seg(0.02,1,wdt*0.62,wdt*1.04,ck.shaft); c.shadowColor='transparent';
+  // the points, cut to the shaft
+  c.save(); poly(quad(0.02,0.62,wdt*0.62,wdt*0.9)); c.clip(); const wb=wdt*0.9;
+  for(const o of [-0.5,0,0.5]){ const ap=o?0.47:0.4, hw=wb*0.2, oa=o*wb*0.86;
+    poly([pt(0.625,o*wb-hw*1.4),pt(ap-0.014,oa),pt(0.625,o*wb+hw*1.4)],pearl); poly([pt(0.625,o*wb-hw),pt(ap,oa),pt(0.625,o*wb+hw)],ck.butt); }
+  c.restore();
   seg(0,0.02,wdt*0.6,wdt*0.62,'#f4ecdc'); seg(-0.012,0,wdt*0.56,wdt*0.6,'#3f8bff'); // ferrule and tip
-  seg(0.62,0.64,wdt*0.92,wdt*0.95,'#e5b850'); seg(0.64,0.8,wdt*0.95,wdt,ck.butt); seg(0.8,0.81,wdt,wdt,'#e5b850'); seg(0.81,1,wdt,wdt*1.04,'#1a1109'); seg(0.99,1,wdt*1.04,wdt*1.04,'#e5b850');
-  seg(0.64,0.8,wdt*0.95,wdt,sh); seg(0.81,1,wdt,wdt*1.04,sh);
+  // the joint, the butt with its diamonds, the rings
+  seg(0.62,0.628,wdt*0.9,wdt*0.92,gold); seg(0.628,0.636,wdt*0.92,wdt*0.93,'#15100a'); seg(0.636,0.644,wdt*0.93,wdt*0.95,gold);
+  seg(0.644,0.8,wdt*0.95,wdt,ck.butt);
+  for(const t of [0.688,0.756]){ const hs=wdt*0.26; poly([pt(t-0.017,0),pt(t,hs),pt(t+0.017,0),pt(t,-hs)],pearl); }
+  seg(0.8,0.807,wdt,wdt,gold); seg(0.807,0.813,wdt,wdt,'#15100a'); seg(0.813,0.82,wdt,wdt,gold);
+  // the wrap: dark linen, its weave as fine crossing threads
+  seg(0.82,0.955,wdt,wdt*1.03,'#1c140c');
+  c.save(); poly(quad(0.82,0.955,wdt,wdt*1.03)); c.clip(); c.beginPath(); for(let t=0.80;t<0.97;t+=0.0085){ const p0=pt(t,-wdt*0.6), p1=pt(t+0.012,wdt*0.6), p2=pt(t,wdt*0.6), p3=pt(t+0.012,-wdt*0.6); c.moveTo(p0[0],p0[1]); c.lineTo(p1[0],p1[1]); c.moveTo(p2[0],p2[1]); c.lineTo(p3[0],p3[1]); }
+  c.strokeStyle='rgba(235,215,170,.22)'; c.lineWidth=Math.max(0.5,wdt*0.07); c.stroke(); c.restore();
+  seg(0.955,0.963,wdt*1.03,wdt*1.03,gold); seg(0.963,0.992,wdt*1.03,wdt*1.04,ck.butt); seg(0.992,1.006,wdt*1.0,wdt*0.92,'#0d0a07');
+  // the lamp along the whole length: bright on one side, dark on the other
+  const sh=c.createLinearGradient(tipx+px*wdt*0.52,tipy+py*wdt*0.52,tipx-px*wdt*0.52,tipy-py*wdt*0.52); sh.addColorStop(0,'rgba(0,0,0,.4)'); sh.addColorStop(.3,'rgba(0,0,0,0)'); sh.addColorStop(.62,'rgba(255,255,255,.38)'); sh.addColorStop(.8,'rgba(255,255,255,.05)'); sh.addColorStop(1,'rgba(0,0,0,.3)');
+  seg(0.02,0.992,wdt*0.62,wdt*1.04,sh);
   c.restore(); }
 function rr(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
 function dia(c,x,y,r){ c.beginPath(); c.moveTo(x,y-r); c.lineTo(x+r,y); c.lineTo(x,y+r); c.lineTo(x-r,y); c.closePath(); c.fill(); }
-function ball(c,x,y,r,n,b){ const col=n===0?'#f4f0e4':COLORS[n]; const base=isStripe(n)?'#f4f0e4':col;
-  // shadow on the cloth
-  c.save(); c.beginPath(); c.ellipse(x+r*0.22,y+r*0.42,r*1.05,r*0.8,0,0,7); c.fillStyle='rgba(0,0,0,.33)'; c.filter='blur(2px)'; c.fill(); c.restore();
+/* A ball as a real set looks from above (owner's reference, 3 Dec 2026): a solid all colour with a round white number
+   disc; a stripe ivory with one wide colour band across it, its edges curved like a sphere's; the number always upright
+   and readable. Rolling moves the band and the disc a little along the way it travels, so a moving ball turns. */
+const IVORY='#f7f3e8';
+function ball(c,x,y,r,n,b){ const col=n===0?IVORY:COLORS[n], stripe=isStripe(n);
+  // on the cloth: a soft shadow cast away from the lamp
+  const sx=x+r*0.3, sy=y+r*0.42; const sg=c.createRadialGradient(sx,sy,r*0.15,sx,sy,r*1.3); sg.addColorStop(0,'rgba(0,0,0,.5)'); sg.addColorStop(.55,'rgba(0,0,0,.2)'); sg.addColorStop(1,'rgba(0,0,0,0)'); c.fillStyle=sg; c.beginPath(); c.arc(sx,sy,r*1.3,0,7); c.fill();
+  const ra=b?b.ra:0, rx=b?b.rx:0;
+  const sd=wdir2s(Math.cos(ra),Math.sin(ra)), dir=Math.atan2(sd.y,sd.x);
+  const roll=Math.sin(rx%(Math.PI*2))*0.32; // −0.32…0.32 of a radius, along the travel
   c.save(); c.beginPath(); c.arc(x,y,r,0,7); c.clip();
-  c.fillStyle=base; c.fillRect(x-r,y-r,2*r,2*r);
-  // the roll: a point on the sphere turns through rx along the direction of travel ra; the stripe is a band around that axis, the number sits on it
-  const rx=b?b.rx:0, ra=b?b.ra:0, ry=b?b.ry:0;
-  const sd=wdir2s(Math.cos(ra),Math.sin(ra)); // screen direction of travel
-  const ang=rx%(Math.PI*2);
-  if(isStripe(n)){ // a band perpendicular to the roll axis: its visible width breathes with the angle
-    const w=r*0.95*Math.abs(Math.cos(ang*0.5+ry)); c.save(); c.translate(x,y); c.rotate(Math.atan2(sd.y,sd.x)); c.fillStyle=col; c.beginPath(); c.ellipse(0,0,r*1.02,Math.max(r*0.12,w),0,0,7); c.fill(); c.restore(); }
-  if(n>0){ // the number badge orbits with the roll; on the far side it is hidden
-    const t=ang+ry*0.7; const vis=Math.cos(t); if(vis>0.08){ const ox=sd.x*Math.sin(t)*r*0.55, oy=sd.y*Math.sin(t)*r*0.55; const br=r*0.42*Math.max(0.35,vis);
-      c.save(); c.translate(x+ox,y+oy); c.rotate(Math.atan2(sd.y,sd.x)); c.scale(Math.max(0.35,vis),1); c.rotate(-Math.atan2(sd.y,sd.x));
-      c.beginPath(); c.arc(0,0,r*0.42,0,7); c.fillStyle='#faf6ec'; c.fill(); c.fillStyle='#17130f'; c.font=`800 ${Math.max(7,r*0.6)}px Figtree, system-ui`; c.textAlign='center'; c.textBaseline='middle'; c.fillText(String(n),0,r*0.03); c.restore(); } }
-  // shading: a soft terminator and a crisp highlight
-  const sh=c.createRadialGradient(x-r*0.3,y-r*0.35,r*0.1,x,y,r*1.05); sh.addColorStop(0,'rgba(255,255,255,.55)'); sh.addColorStop(.35,'rgba(255,255,255,.06)'); sh.addColorStop(.8,'rgba(0,0,0,.18)'); sh.addColorStop(1,'rgba(0,0,0,.55)'); c.fillStyle=sh; c.fillRect(x-r,y-r,2*r,2*r);
-  c.beginPath(); c.ellipse(x-r*0.38,y-r*0.42,r*0.22,r*0.14,-0.6,0,7); c.fillStyle='rgba(255,255,255,.85)'; c.fill();
+  c.fillStyle=stripe?col:col; c.fillRect(x-r,y-r,2*r,2*r);
+  if(stripe){ // ivory caps above and below a wide band: big circles cut by the ball give the band its curved edges
+    c.save(); c.translate(x,y); c.rotate(dir+Math.PI/2); c.translate(roll*r*0.6,0); c.fillStyle=IVORY;
+    c.beginPath(); c.arc(0,-r*1.58,r*1.1,0,7); c.fill(); c.beginPath(); c.arc(0,r*1.58,r*1.1,0,7); c.fill(); c.restore(); }
+  if(n>0){ // the number disc, upright, nudged along the travel
+    const dx=x+sd.x*roll*r, dy=y+sd.y*roll*r, dr=r*0.47;
+    c.beginPath(); c.arc(dx,dy,dr,0,7); c.fillStyle=IVORY; c.fill(); c.lineWidth=Math.max(0.6,r*0.05); c.strokeStyle='rgba(0,0,0,.18)'; c.stroke();
+    c.fillStyle='#15110d'; c.font=`800 ${Math.max(7,r*(n>9?0.56:0.66))}px Figtree, system-ui`; c.textAlign='center'; c.textBaseline='middle'; c.fillText(String(n),dx,dy+r*0.04); }
+  // light: the lamp's side brighter, a dark terminator and rim, a little green bounce from the cloth
+  const li=c.createRadialGradient(x-r*0.4,y-r*0.45,0,x-r*0.2,y-r*0.2,r*1.15); li.addColorStop(0,'rgba(255,255,255,.5)'); li.addColorStop(.4,'rgba(255,255,255,.08)'); li.addColorStop(1,'rgba(255,255,255,0)'); c.fillStyle=li; c.fillRect(x-r,y-r,2*r,2*r);
+  const dk=c.createRadialGradient(x-r*0.3,y-r*0.35,r*0.4,x,y,r*1.02); dk.addColorStop(0,'rgba(0,0,0,0)'); dk.addColorStop(.72,'rgba(0,0,0,.1)'); dk.addColorStop(.93,'rgba(0,0,0,.4)'); dk.addColorStop(1,'rgba(0,0,0,.6)'); c.fillStyle=dk; c.fillRect(x-r,y-r,2*r,2*r);
+  const bx=x+r*0.52, by=y+r*0.6; const bo=c.createRadialGradient(bx,by,0,bx,by,r*0.6); bo.addColorStop(0,'rgba(150,230,180,.18)'); bo.addColorStop(1,'rgba(150,230,180,0)'); c.fillStyle=bo; c.fillRect(x-r,y-r,2*r,2*r);
+  // the lamp's reflection: a crisp highlight and a soft window beside it
+  c.beginPath(); c.ellipse(x-r*0.38,y-r*0.46,r*0.26,r*0.15,-0.65,0,7); c.fillStyle='rgba(255,255,255,.94)'; c.fill();
+  c.beginPath(); c.ellipse(x-r*0.05,y-r*0.66,r*0.12,r*0.06,-0.2,0,7); c.fillStyle='rgba(255,255,255,.45)'; c.fill();
   c.restore(); }
 /* ============================== HUD ============================== */
 function faceStyle(p){ return p&&p.photo?` style="background-image:url('${esc(p.photo)}')"`:''; }
-const ballIcon=(n,on)=>`<i class="${isStripe(n)?'s':''} ${on?'':'done'}" style="--c:${COLORS[n]};background:${isStripe(n)?'':COLORS[n]}"></i>`;
+const ballIcon=(n,on)=>`<i class="${isStripe(n)?'s':''}${on?'':' done'}" style="--c:${COLORS[n]}"></i>`;
 /* The chrome around the table: in a game the power bar column and the dock exist (the table makes room for them); on the home
    screen and in the panes they are gone and the table is the hero. */
 let chromePlay=null;
-function setChrome(play){ if(chromePlay===play)return; chromePlay=play; $('#board').classList.toggle('play',play); $('#dock').hidden=!play; layout(); spinDot(); }
+function setChrome(play){ if(chromePlay===play)return; chromePlay=play; $('#board').classList.toggle('play',play); document.documentElement.classList.toggle('ingame',play); $('#dock').hidden=!play; layout(); spinDot(); }
 function renderHud(){ const h=$('#hud'); const playing=G.mode==='play', inGame=G.mode==='play'||G.mode==='over';
   setChrome(inGame);
   if(G.mode==='menu'){ h.innerHTML=''; $('#power').classList.add('off'); $('#spin').classList.add('off'); $('#fine').classList.add('off'); $('#clock').hidden=true; $('#wait').hidden=true; return; }
   const my=mySide();
   h.innerHTML=[my,1-my].map(s=>{ const seats=seatsOf(s); const g=G.groups[s]; const them=s!==my;
-    const dots=g?[1,2,3,4,5,6,7].map(k=>{ const n=g==='solid'?k:k+8; return ballIcon(n,!!(G.balls.find(b=>b.n===n)||{}).on); }).join('')+(onEight(s)?`<i style="background:#141414"></i>`:''):'';
+    // the rack: seven sockets, this side's balls still on the table sitting in them; on the 8, the 8 alone; an open table, empty
+    const dots=g&&onEight(s)?`<i style="--c:#141414"></i>`:g?[1,2,3,4,5,6,7].map(k=>{ const n=g==='solid'?k:k+8; return ballIcon(n,!!(G.balls.find(b=>b.n===n)||{}).on); }).join(''):'<i class="done"></i>'.repeat(7);
     const clockOn=G.turn===s&&playing&&!G.practice&&(G.online?!!G.clockEnds:true);
     const avs=seats.map(i=>{ const p=G.players[i]; const shoot=G.shooter===i&&playing;
       const ring=shoot&&clockOn?`<svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="19" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="3"/><circle id="ring${i}" cx="21" cy="21" r="19" fill="none" stroke="${G.clock<8?'#ff8b7a':'#e5b850'}" stroke-width="3" stroke-dasharray="119.4" stroke-dashoffset="${119.4*(1-clamp(G.clock,0,30)/30)}"/></svg>`:'';
       return `<div class="av ${shoot?'shoot':''} ${G.online&&p.online===false?'away':''}"${faceStyle(p)}>${ring}${p.photo?'':esc(initials(p.name))}</div>`; }).join('');
     const names=seats.map(i=>{ const p=G.players[i]; const me=G.online&&i===G.me; const tag=p.house&&!G.practice?' · house':me?' · you':p.left?' · left':''; return `<span class="${G.shooter===i&&playing?'now':''}">${esc(p.name)}${tag}</span>`; }).join(' & ');
-    const lbl=G.practice&&s===1?'solo':G.online&&seats.length&&seats.every(i=>G.players[i].online===false)?'away':g?(onEight(s)?'on the 8':`${remaining(g)} left`):'open table';
-    return `<div class="side ${G.turn===s&&playing?'on':''} ${them?'them':''}"><div class="avs">${avs||'<div class="av">?</div>'}</div><div class="who"><div class="nm">${names||'Open seat'}</div><div class="grp">${dots}</div><div class="lbl">${lbl}</div></div></div>`; }).join('');
+    const lbl=G.practice&&s===1?'solo':G.online&&seats.length&&seats.every(i=>G.players[i].online===false)?'away':g?(onEight(s)?'on the 8':`${remaining(g)} left`):'open';
+    return `<div class="side ${G.turn===s&&playing?'on':''} ${them?'them':''}"><div class="r1"><div class="avs">${avs||'<div class="av">?</div>'}</div><div class="nm">${names||'Open seat'}</div></div><div class="r2"><div class="grp">${dots}</div><div class="lbl">${lbl}</div></div></div>`; }).join('');
   const mine=playing&&localTurn()&&!G.shooting&&!G.motion&&!G.replaying&&!(G.online&&LIVE.own);
   const controls=mine&&(G.online||!G.inHand); // on a live table the cue ball may be moved and shot from where it lies; at home a ball in hand is placed first
   $('#power').classList.toggle('off',!controls); $('#spin').classList.toggle('off',!controls); $('#fine').classList.toggle('off',!controls);
@@ -852,6 +1035,7 @@ sp.addEventListener('pointermove',e=>{ if(sdrag===e.pointerId)setSpin(e); });
 let lastSpinTap=0; const endSpin=e=>{ if(sdrag!==e.pointerId)return; sdrag=null; const now=performance.now(); if(now-lastSpinTap<320){ G.spin={top:0,side:0}; spinDot(); SFX.tick(); } lastSpinTap=now; };
 sp.addEventListener('pointerup',endSpin); sp.addEventListener('pointercancel',e=>{ if(sdrag===e.pointerId)sdrag=null; });
 window.addEventListener('resize',()=>{ layout(); spinDot(); setPower(G.power); });
+if(typeof ResizeObserver==='function'){ let rsz=0; new ResizeObserver(()=>{ cancelAnimationFrame(rsz); rsz=requestAnimationFrame(()=>{ layout(); spinDot(); setPower(G.power); }); }).observe($('#stage')); }
 document.addEventListener('gesturestart',e=>e.preventDefault());
 /* ============================== loop ============================== */
 let last=performance.now();
@@ -969,7 +1153,10 @@ function onRoomState(room){
     LIVE.pending=room; startReplay(ls); return; }
   if(!(LIVE.own&&seq===LIVE.seq&&room.status==='playing'&&shooterOf(room)===G.me))LIVE.own=null; // a presence push while our verdict is pending keeps us waiting
   LIVE.seq=seq; applyRoom(room); }
-function applyRoom(room){ const prev=LIVE.room; LIVE.room=room; if(room.serverNow)LIVE.offset=room.serverNow-Date.now();
+function applyRoom(room){ const prev=LIVE.room; if(CUP&&prev&&prev.code!==room.code){ $('#sheetHost').innerHTML=''; LIVE.resultKey=''; }
+  // A tournament table that does not count me in yet (my socket was already open when it was made): say I'm here.
+  if(CUP&&room.status==='lobby'&&LIVE.api&&LIVE.cupHere!==room.code){ const mine=(room.players||[]).find(p=>p.userId===room.you); if(mine&&mine.online===false&&!mine.left){ LIVE.cupHere=room.code; Promise.resolve().then(()=>LIVE.api.join(room.code)).catch(()=>{ LIVE.cupHere=null; }); } }
+  LIVE.room=room; if(room.serverNow)LIVE.offset=room.serverNow-Date.now();
   LIVE.invites=LIVE.invites.filter(i=>i.code!==room.code);
   if(room.status==='lobby'){ LIVE.againSent=false; LIVE.resultKey=''; const lk=`lobby:${room.gameNo}:${room.message||''}`; if(room.message&&lk!==LIVE.msgKey){ LIVE.msgKey=lk; show(room.message,true); } if(G.online||G.mode!=='menu'){ G.online=false; G.motion=null; G.shooting=false; G.replaying=false; G.mode='menu'; G.result=null; G.balls=rack(); $('#sheetHost').innerHTML=''; $('#leaveBtn').hidden=true; renderHud(); } renderWaiting(); return; }
   const fresh=!G.online||screen!=='play'||!prev||prev.code!==room.code||prev.gameNo!==room.gameNo||prev.status==='lobby';
@@ -978,7 +1165,7 @@ function chime(room){ const k=`${room.code}:${room.gameNo}:${room.lastShot?room.
 function enterOnline(room){ voiceSwitch(); Object.assign(G,{online:true,hotseat:false,practice:false,mode:'play',result:null,fouls:[0,0],started:Date.now(),shotAnim:null,motion:null,crackNext:false,crackAt:0,chalked:false,shooting:false,replaying:false,aim:0,power:0,spin:{top:0,side:0},lastFoul:null});
   LIVE.againSent=false; LIVE.feedQ=[];
   G.balls=dress(room.balls&&room.balls.length?room.balls:E.rack());
-  $('#menu').hidden=true; $('#sheetHost').innerHTML=''; pane(null); screen='play'; $('#leaveBtn').hidden=false; LIVE.leaveAsk=false; spinDot(); layout();
+  $('#menu').hidden=true; $('#sheetHost').innerHTML=''; pane(null); screen='play'; $('#leaveBtn').hidden=CUP; LIVE.leaveAsk=false; spinDot(); layout();
   syncTable(room);
   if(room.breakShot&&!room.lastShot&&audioLive())SFX.rack();
   if(room.status==='playing'){ const me=G.me; if(G.shooter===me)chime(room); show(G.shooter===me?(room.breakShot?'You break. Pull the power bar and let go':'Your turn'):room.breakShot?`${G.players[G.shooter].name} breaks`:shooterLine()); } }
@@ -1054,7 +1241,7 @@ function renderLobby(){ screen='lobby'; const now=serverNow(); const inv=LIVE.in
       <div class="codebox"><span>Have a code?</span><input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="4 digits" value="${esc(LIVE.codeInput)}" autocomplete="off"><button class="btn" data-act="code">Join</button></div></div>
     <div class="card2"><h3>Open tables</h3>${LIVE.rooms.length?`<div class="tables">${LIVE.rooms.map(roomCard).join('')}</div>`:'<div class="empty">No open tables right now. Start one and invite a colleague, or tap Quick game.</div>'}</div>`); }
 /* ---------- screens: the waiting room ---------- */
-function renderWaiting(){ const r=LIVE.room; if(!r)return; voiceSwitch();
+function renderWaiting(){ const r=LIVE.room; if(!r)return; if(r.cup){ cupWaiting(r); return; } voiceSwitch();
   // Not redrawn under a finger holding its mic: the release must reach the button it pressed. Drawn when it lets go.
   if(typeof VOICE!=='undefined'&&(VOICE.holding||VOICE.pending)&&document.querySelector('[data-mic]')){ VOICE.redraw=true; return; } screen='waiting'; G.mode='menu'; $('#menu').hidden=true; $('#leaveBtn').hidden=true; renderHud();
   const me=r.you, host=r.hostId===me, size=sizeOfRoom(r), hostP=r.players.find(p=>p.userId===r.hostId)||r.players[0]||{name:'A colleague'}, ready=r.players.filter(p=>p.online!==false).length, full=r.players.length>=size;
@@ -1074,6 +1261,36 @@ function renderWaiting(){ const r=LIVE.room; if(!r)return; voiceSwitch();
     <p class="hint" style="margin:0 0 10px">${size===4?'Seats 1 & 3 play seats 2 & 4; each side takes innings in turn. ':''}The first at the table breaks, then the loser. 30 seconds a shot.</p>
     ${host?`<button class="btn primary" data-act="start" ${!full||ready<size||LIVE.offline?'disabled':''}>${startLbl}</button>`:`<button class="btn" disabled>Waiting for ${esc(first(hostP.name))} to start</button>`}
     <button class="btn" data-act="leave" style="margin-top:8px">Leave the table</button>`); }
+/* A tournament table before it starts: the two teams, who is here, and when it starts at the latest. */
+function cupWaiting(r){ screen='waiting'; G.mode='menu'; $('#menu').hidden=true; $('#leaveBtn').hidden=true; renderHud();
+  const me=r.you, teams=r.cup.teams||['Side A','Side B'], mine=Math.max(0,r.players.findIndex(p=>p.userId===me))%2;
+  const seat=i=>{ const p=r.players[i]; if(!p)return ''; const here=p.online!==false&&!p.left; return `<div class="seat">${face(p,'lg'+(here?'':' off'))}<b>${p.userId===me?'You':esc(first(p.name))}</b><span>${p.left?'Left':p.absent?'Not here':here?'Here':'On the way'}</span></div>`; };
+  const col=s=>`<div class="sidecol"><div class="sidelbl">${s===mine?'Your team':'Opponents'} · ${esc(teams[s]||'')}</div>${seat(s)}${seat(s+2)}</div>`;
+  pane(`<div class="ptop"><button class="chip" data-act="cup-back" aria-label="Back to the tournament">‹</button><div class="ttl"><b>${esc(r.cup.label||'Your match')}</b><span>Tournament table · 2 v 2</span></div>${offlinePill()}</div>
+    <div class="card2" style="text-align:center"><p style="margin:0">Starts when all four are here, or in</p><div class="bigcode" data-cupcd="${+r.cup.startBy}">${cupClock(+r.cup.startBy)}</div>
+      <div class="sides">${col(mine)}${col(1-mine)}</div></div>
+    <p class="hint" style="margin:0 0 10px">Anyone not here by then has their turns skipped (the other team plays on) until they arrive. ${esc(teams[(r.shooter|0)%2])} break first. 20 seconds a shot${r.cup.capAt?`, ${Math.max(1,Math.round((+r.cup.capAt-+r.cup.startBy)/60000))} minutes a game: then fewer of your own balls left wins`:', no time limit in this one'}.</p>
+    <button class="btn" data-act="cup-back">Back to the tournament</button>`); }
+function cupClock(at){ const s=Math.max(0,Math.ceil((at-serverNow())/1000)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; }
+/* The match bar and the countdowns, every half second while a tournament table is up. */
+function cupTick(){ if(!CUP)return; const r=LIVE.room, bar=$('#cupBar'); if(!bar)return;
+  if(!r||!r.cup){ bar.hidden=true; return; }
+  const teams=r.cup.teams||['',''], my=Math.max(0,r.players.findIndex(p=>p.userId===r.you))%2;
+  let clk='';
+  if(r.status==='lobby')clk=`Starts in ${cupClock(+r.cup.startBy)}`;
+  else if(r.status==='playing'&&r.cup.capAt){ const left=+r.cup.capAt-serverNow(); clk=`<span class="clk${left<60000?' low':''}">⏱ ${cupClock(+r.cup.capAt)}</span>`; }
+  else if(r.status==='playing')clk='<span class="clk">No time limit</span>';
+  else if(r.status==='over')clk='Finished';
+  const html=`<span class="t">${esc(r.cup.label||'')}${r.cup.label?' · ':''}${esc(teams[my]||'')} v ${esc(teams[1-my]||'')}</span>${clk}`;
+  if(bar.innerHTML!==html)bar.innerHTML=html; bar.hidden=false;
+  document.querySelectorAll('[data-cupcd]').forEach(el=>{ el.textContent=cupClock(+el.getAttribute('data-cupcd')); }); }
+if(CUP){ document.documentElement.classList.add('cup'); const hd=document.querySelector('header.top'); hd.insertBefore($('#cupBar'),hd.querySelector('.spacer')); }
+if(CUP)setInterval(cupTick,500);
+/* The tournament page's "?" on its timer: this game's own How to play, over whatever is showing. */
+if(CUP)window.addEventListener('message',e=>{ const d=e.data; if(!d||d.type!=='pool-cup-cmd')return; if(d.act==='howto')howto(0); if(d.act==='audio'&&soundOn)ctx(); });
+/* A tournament table opens by itself, with no tap on it yet, so a phone keeps it silent: until its sound runs, a button says so (one tap). */
+if(CUP){ const sb=$('#cupSound'); sb.addEventListener('click',()=>{ soundOn=true; save('sound',true); ctx(); SFX.pop(); $('#soundBtn').textContent='🔊'; sb.hidden=true; });
+  setInterval(()=>{ sb.hidden=!soundOn||audioLive()||!LIVE.room; },700); }
 /* ---------- the invite picker: Sowaka.colleagues(q) hands over at most 50 a time, so each name typed is searched on the server ---------- */
 async function openPicker(){ LIVE.picker={q:'',list:[],loading:true,sent:[],ask:0,error:null,searched:''}; pickerSheet(); await loadColleagues(''); }
 async function loadColleagues(q){ const pk=LIVE.picker, b=window.Sowaka; if(!pk)return; const ask=++pk.ask;
@@ -1100,8 +1317,16 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target&&e.target.
 /* ---------- the result of a live game ---------- */
 const REASON={eight:(win,us,them)=>win?`${us} potted the 8`:`${them} potted the 8`,
   foul:(win,us,them)=>win?`${them} lost the 8: too early, or with a scratch`:`${us} lost the 8: too early, or with a scratch`,
-  left:(win,us,them)=>win?`${them} left the table`:`${us} left the table`,away:(win,us,them)=>win?`${them} went offline`:`${us} were offline too long`};
+  left:(win,us,them)=>win?`${them} left the table`:`${us} left the table`,away:(win,us,them)=>win?`${them} went offline`:`${us} were offline too long`,
+  cap:(win,us,them)=>win?`Time! ${us} had fewer balls left`:`Time! ${them} had fewer balls left`,
+  noshow:(win,us,them)=>win?`${them} never came to the table`:`${us} never came to the table`};
 function onlineResult(){ const r=LIVE.room; if(!r||r.status!=='over'||!r.result)return; const me=G.me, my=sideOf(me), win=(r.result.winner|0)===my, size=G.size;
+  if(r.cup){ const teams=r.cup.teams||['Side A','Side B'], ours=teams[my]||'Your team', theirs=teams[1-my]||'The other team';
+    // At the cap the table's own word says how it was decided (fewer left, or level and the tie-break).
+    const why=r.result.reason==='cap'&&r.message?String(r.message).replace(/\.$/,''):REASON[r.result.reason]?REASON[r.result.reason](win,'Your team',theirs):'';
+    try{ window.parent.postMessage({type:'pool-cup',act:'over',win},'*'); }catch(e){}
+    sheet(`<div class="result"><h2>${win?'Your team wins!':esc(theirs)+' win'}</h2><div class="stars">${win?'★★★':'☆☆☆'}</div><p>${esc(ours)} v ${esc(theirs)}</p><p>${esc(why)}.</p><p>${win?'You go through. Your next match shows in the tournament.':'That is the end of the road this time. Stay and watch the rest.'}</p>
+      <button class="btn primary" data-act="cup-back">Back to the tournament</button></div>`,{stay:true}); return; }
   const them=sideName(1-my)||'Your colleague', us=size===4?'Your side':'You', gone=r.players.filter(p=>!p.left).length<size;
   const why=REASON[r.result.reason]?REASON[r.result.reason](win,us,them):String(r.result.reason||'');
   const fin=Array.isArray(r.final)?r.final.find(f=>f&&f.userId===r.you):null;
@@ -1134,7 +1359,7 @@ const IC={
   skins:'<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3" fill="#2a8d5f" stroke="#4a2714" stroke-width="2"/><path d="M5 17L19 7" stroke="#e5b850" stroke-width="2.4" stroke-linecap="round"/><circle cx="4.5" cy="7.5" r="1.4" fill="#120a04"/><circle cx="19.5" cy="7.5" r="1.4" fill="#120a04"/><circle cx="4.5" cy="16.5" r="1.4" fill="#120a04"/><circle cx="19.5" cy="16.5" r="1.4" fill="#120a04"/></svg>',
   people:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.3c3 .2 5.5 2.4 5.5 5.7"/></svg>',
 };
-function menu(){ G.mode='menu'; G.online=false; G.motion=null; G.shooting=false; G.replaying=false; screen='menu'; G.balls=rack(); renderHud(); pane(null); $('#leaveBtn').hidden=true; const best=Board.best(); const now=serverNow(); const inv=LIVE.invites.filter(i=>!i.expiresAt||+i.expiresAt>now).length;
+function menu(){ if(CUP)return cupIdle(); G.mode='menu'; G.online=false; G.motion=null; G.shooting=false; G.replaying=false; screen='menu'; G.balls=rack(); renderHud(); pane(null); $('#leaveBtn').hidden=true; const best=Board.best(); const now=serverNow(); const inv=LIVE.invites.filter(i=>!i.expiresAt||+i.expiresAt>now).length;
   const unlocked=Object.values(SKINS.felt).filter(s=>G.wins>=s.need).length+Object.values(SKINS.cue).filter(s=>G.wins>=s.need).length, total=Object.keys(SKINS.felt).length+Object.keys(SKINS.cue).length;
   $('#menu').hidden=false; $('#menu').innerHTML=`<div class="home">
     <div class="chips"><span class="chipi">Best <b>${best==null?'—':best}</b></span><span class="chipi">Wins <b>${G.wins}</b></span><button class="chipi act" data-act="board">Leaderboard ›</button><button class="chipi act" data-act="howto">How to play</button></div>
@@ -1146,6 +1371,9 @@ function menu(){ G.mode='menu'; G.online=false; G.motion=null; G.shooting=false;
       <button class="mode" data-act="practice"><div class="ic">${IC.target}</div><b>Practice</b><span>Clear the table solo</span></button>
       <button class="mode" data-act="skins"><div class="ic">${IC.skins}</div><b>Skins</b><span>${unlocked}/${total} unlocked · win to earn more</span></button>
     </div></div>`; }
+/* A tournament copy with no table yet: it comes by itself when the match opens. */
+function cupIdle(){ G.mode='menu'; G.online=false; G.motion=null; G.shooting=false; G.replaying=false; screen='menu'; G.balls=rack(); renderHud(); $('#menu').hidden=true; $('#leaveBtn').hidden=true; $('#cupBack').hidden=false;
+  pane(`<div class="card2" style="text-align:center;margin-top:24px"><p style="margin:0 0 6px;font-weight:700">Getting your table ready…</p><p class="hint" style="margin:0 0 14px">It opens here by itself when your match starts.</p><button class="btn" data-act="cup-back">Back to the tournament</button></div>`); }
 /* Pass & play: 2 or 4 on this phone (4 = two sides of two: seats 1 & 3 against 2 & 4), names typed once and remembered. */
 function passSheet(){ const size=LIVE.passSize===4?4:2; const names=LIVE.passNames||(LIVE.passNames=load('passNames',[]));
   const input=i=>`<div><label for="pn${i}">${size===4?`Seat ${i+1} · Side ${i%2?'B':'A'}`:`Player ${i+1}`}</label><input id="pn${i}" maxlength="14" placeholder="Player ${i+1}" value="${esc(names[i]||'')}" autocomplete="off"></div>`;
@@ -1173,7 +1401,7 @@ function hwScenes(){ return [
   {cap:'Drag anywhere to aim', art:hwTable(`<div class="hw-pivot" style="left:80px;top:75px"><div class="hw-aim" style="position:absolute;left:0;top:0"><div class="hw-line" style="width:150px"></div><div class="hw-ghost" style="left:150px;top:0"></div><div class="hw-cue" style="left:-182px"></div></div></div>${hwBall(0,80,75)}${hwBall(3,218,52)}${hwBall(11,196,112)}`)+`<div class="hw-touch arc" style="left:50%;top:190px"></div>`},
   {cap:'Pull the bar, let go to shoot', art:hwTable(`${hwBall(0,70,75,'hw-roll')}${hwBall(1,206,55)}${hwBall(12,190,118)}<div class="hw-cue flip hw-strike" style="left:-116px;top:75px;transform-origin:100% 50%"></div>`).replace('class="hw-table"','class="hw-table" style="margin-left:-160px"')+`<div class="hw-bar"><div class="hw-barfill on"></div><div class="hw-knob">PULL</div></div>`},
   {cap:'Tap the white ball for spin', art:`<div class="hw-spin"><div class="hw-sdot"></div></div><div class="hw-touch spin" style="left:50%;top:50%;margin-top:-15px;opacity:.6"></div><div class="hw-tag" style="bottom:16px">top: follow · bottom: draw · sides: side spin</div>`},
-  {cap:'Your first pot picks your group', art:hwTable(`${hwBall(0,60,80)}${hwBall(2,214,42,'hw-pot','--dx:42px;--dy:-30px')}${hwBall(9,160,100)}${hwBall(14,110,50)}`,false)
+  {cap:'Your first pot after the break picks your group', art:hwTable(`${hwBall(0,60,80)}${hwBall(2,214,42,'hw-pot','--dx:42px;--dy:-30px')}${hwBall(9,160,100)}${hwBall(14,110,50)}`,false)
     +`${hwAv('AS',22,14,'#3d5a80',true)}${hwAv('PR',172,14,'#7a4a6e',false)}<div class="hw-grp hw-late" style="left:72px;top:28px;--d:1.6s">${[1,2,3,4,5,6,7].map(n=>`<i style="--c:${COLORS[n]}"></i>`).join('')}</div><div class="hw-grp hw-late" style="left:222px;top:28px;--d:1.9s">${[9,10,11,12,13,14,15].map(n=>`<i class="s" style="--c:${COLORS[n]}"></i>`).join('')}</div><div class="hw-tag late" style="bottom:14px;--d:1.7s">Solids to you · stripes to them</div>`},
   {cap:'Clear them, then sink the 8 — any pocket', art:hwTable(`${hwBall(0,70,90)}${hwBall(8,196,72,'hw-pot','--dx:62px;--dy:-60px')}`,true)+`<div class="hw-tag late" style="bottom:14px;--d:1.8s">Early, or with a scratch, and you lose</div>`},
   {cap:'Fouls give ball in hand', art:hwTable(`${hwBall(0,82,70,'hw-cueball pot','--dx:-70px;--dy:-58px')}${hwBall(5,170,60)}${hwBall(13,220,100)}<div class="hw-touch hw-hand" style="left:96px;top:110px;--dx:-40px;--dy:-12px"></div><div class="hw-ball hw-late" style="--c:#f4f0e4;left:56px;top:98px;--d:1.6s"></div>`)+`<div class="hw-tag bad late" style="top:12px;--d:.2s">Scratch · wrong ball first · no cushion</div><div class="hw-tag late" style="bottom:14px;--d:2.6s">Your opponent places the cue ball</div>`},
@@ -1192,7 +1420,7 @@ function howto(i){ const sc=hwScenes(); HW.i=((i==null?HW.i:i)+sc.length)%sc.len
 document.addEventListener('pointerdown',e=>{ const st=e.target.closest&&e.target.closest('#hwStage'); HW.x0=st?e.clientX:null; },{passive:true});
 document.addEventListener('pointerup',e=>{ if(HW.x0==null)return; const dx=e.clientX-HW.x0; HW.x0=null; if(Math.abs(dx)>40)howto(HW.i+(dx<0?1:-1)); },{passive:true});
 async function boardSheet(){ const b=bridge(); let rows=null; if(b&&b.leaderboard){ try{ rows=await b.leaderboard(); save('board',rows); }catch(e){} } if(!rows)rows=load('board',null);
-  if(rows&&rows.entries){ sheet(`<h2>Leaderboard</h2><p>${esc(rows.company||'Your company')}</p><ol class="board">${rows.entries.slice(0,10).map(e=>`<li class="${e.me?'me':''}"><b>#${e.rank}</b><span>${esc(e.name)}</span><b style="width:auto;color:inherit">${e.score}</b></li>`).join('')||'<li>No scores yet</li>'}</ol><button class="btn" data-act="close" style="margin-top:12px">Close</button>`); }
+  if(rows&&rows.entries){ sheet(`<h2>Leaderboard</h2><p>${esc(rows.company||'Your company')}</p><ol class="board">${rows.entries.slice(0,300).map(e=>`<li class="${e.me?'me':''}"><b>#${e.rank}</b><span>${esc(e.name)}</span><b style="width:auto;color:inherit">${e.score}</b></li>`).join('')||'<li>No scores yet</li>'}</ol><button class="btn" data-act="close" style="margin-top:12px">Close</button>`); }
   else { const l=load('local',[]); sheet(`<h2>Your best on this device</h2><ol class="board">${l.map((e,i)=>`<li><b>#${i+1}</b><span>${new Date(e.at).toLocaleDateString()}</span><b style="width:auto;color:inherit">${e.score}</b></li>`).join('')||'<li>No games yet</li>'}</ol><button class="btn" data-act="close" style="margin-top:12px">Close</button>`); } }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-act],[data-diff],[data-skin],[data-join],[data-inv],[data-open],[data-size],[data-pass],[data-how]'); if(!b)return; if(b.classList.contains('sheet')&&e.target!==b)return;
   if(b.dataset.skin){ const [kind,k]=b.dataset.skin.split(':'); if(G.wins<SKINS[kind][k].need)return; G.skin[kind]=k; save('skin',G.skin); SFX.tick(); buzz('light'); skinsSheet(); return; }
@@ -1225,7 +1453,8 @@ document.addEventListener('click',e=>{ const b=e.target.closest('[data-act],[dat
     case 'pickclose': LIVE.picker=null; $('#sheetHost').innerHTML=''; break;
     case 'start': act(async()=>{ const v=roomOf(await LIVE.api.start()); if(v)onRoomState(v); }); break;
     case 'rematch': LIVE.againSent=true; onlineResult(); act(async()=>{ try{ const v=roomOf(await LIVE.api.again()); if(v)onRoomState(v); }catch(err){ LIVE.againSent=false; onlineResult(); throw err; } }); break;
-    case 'leave': if(LIVE.room&&LIVE.room.status==='playing'&&G.online){ leaveAskSheet(); break; } leaveRoom(); break;
+    case 'cup-back': cupBack(); break;
+    case 'leave': if(CUP){ cupBack(); break; } if(LIVE.room&&LIVE.room.status==='playing'&&G.online){ leaveAskSheet(); break; } leaveRoom(); break;
     case 'leave-now': leaveRoom(); break;
     case 'fatal-ok': $('#sheetHost').innerHTML=''; LIVE.room=null; LIVE.api=null; LIVE.on=false; menu(); break; } });
 document.addEventListener('keydown',e=>{ if(e.target&&e.target.closest&&!e.target.closest('button,input')&&e.target.closest('.mode[role=button]')&&(e.key==='Enter'||e.key===' ')){ /* the card itself, not a control inside it */ e.preventDefault(); e.target.closest('.mode').click(); } });
@@ -1316,9 +1545,10 @@ function demoLive(mode){
 G.diff=load('diff','medium'); G.skin=Object.assign({felt:'green',cue:'classic'},load('skin',{})); G.wins=load('wins',0)||0; $('#soundBtn').textContent=soundOn?'🔊':'🔇';
 layout(); spinDot(); menu();
 const demoMode=!window.__POOL&&!roomApi()?new URLSearchParams(location.search).get('demo'):null;
-if(demoMode)demoLive(demoMode); else { bootLive(); if(!load('seenHowTo',false)){ save('seenHowTo',true); setTimeout(()=>howto(0),400); } }
+if(CUP){ $('#cupBack').hidden=false; $('#howtoBtn').hidden=false; }
+if(demoMode)demoLive(demoMode); else { bootLive(); if(!CUP&&!load('seenHowTo',false)){ save('seenHowTo',true); setTimeout(()=>howto(0),400); } }
 requestAnimationFrame(loop);
-window.__pool={G,LIVE,E,SFX,newGame,beginShot,houseTurn,planShot,rack,launch,onRoomState,applyRoom,startReplay,menu,howto,passTo,resolveLocal,screen:()=>screen};
+window.__pool={G,LIVE,E,SFX,renderHud,newGame,beginShot,houseTurn,planShot,rack,launch,onRoomState,applyRoom,startReplay,menu,howto,passTo,resolveLocal,screen:()=>screen};
 })();
 </script>
 </body>

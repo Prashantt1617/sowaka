@@ -145,9 +145,10 @@ const WORD_TRIP_DEFAULTS: Partial<CupEventConfig> = {
 /**
  * The Pool Tournament's own rules (Fri 4 Dec 2026, the owner): 2 v 2 in every round, teams picked in the lobby (the
  * rest paired at random), each match one game of 8-ball at a four-seat Pool Table: a 40 s start window (a missing
- * teammate's partner plays both turns), 20 s shots, a 10-minute cap (fewer of your own balls left wins), the final
- * uncapped; round 1 everyone plays and the slowest winners play off; bets on the semi-finals and the final, one at a
- * time, from 1,000 points of their own; drawn from the lobby. Flags given on `create` still win.
+ * teammate's turns are skipped), 20 s shots, a 10-minute cap (fewer of your own balls left wins), the final
+ * uncapped; round 1 everyone plays and the slowest winners play off; bets from the last 8 (quarter-finals, semi-finals
+ * and the final, one at a time; the owner, 3 Dec 2026), from 1,000 points of their own; drawn from the lobby. Flags
+ * given on `create` still win.
  */
 const POOL_DEFAULTS: Partial<CupEventConfig> = {
   roundSec: 600,
@@ -155,7 +156,7 @@ const POOL_DEFAULTS: Partial<CupEventConfig> = {
   soloStartSec: 40,
   countdownSec: 0,
   bettingSec: 90,
-  topN: 4,
+  topN: 8,
   walletStart: 1000,
   lobbyDraw: true,
   maxReplays: 0,
