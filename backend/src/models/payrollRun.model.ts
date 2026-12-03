@@ -44,6 +44,10 @@ export interface PayrollRun {
   decidedByUserId?: string;
   decidedAt?: Date;
   paidAt?: Date;
+  /** Held while a save works the payslips out: one save at a time per run (payrollRun.service withRunLock). */
+  recalculating?: { token: string; at: Date };
+  /** Moves on with every save; a whole-run catch-up worked out from an older version is not written. */
+  inputsVersion?: number;
   createdAt: Date;
   updatedAt: Date;
 }

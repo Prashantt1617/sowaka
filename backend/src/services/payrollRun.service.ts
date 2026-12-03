@@ -1,5 +1,6 @@
-import { ObjectId } from 'mongodb';
+import { ClientSession, ObjectId } from 'mongodb';
 import {
+  getDb,
   payHeads,
   payrollRuns,
   payslips,
@@ -10,6 +11,7 @@ import {
   employeePaymentDetails,
 } from '../config/db';
 import { requestViewer } from '../middleware/request-viewer';
+import { logger } from '../utils/logger';
 import {
   Payslip,
   PayslipInputs,
@@ -141,17 +143,49 @@ export async function recomputeRun(
     componentAmounts?: Record<string, Record<string, number | null> | null>;
     /** HR's own loss-of-pay days per person (a deduction of that many days' pay; the calendar is not touched). null clears. */
     hrLopDays?: Record<string, number | null>;
+    /** People to work out again with nothing typed changed (their calendar days were just changed). */
+    people?: string[];
   },
 ) {
   const org = await requireAdminOrg(adminUserId);
-  const run = await findOwnedRun(org, runIdInput);
-  if (run.status !== 'draft') {
+  const found = await findOwnedRun(org, runIdInput);
+  if (found.status !== 'draft') {
     throw new PayrollRunError(409, 'Only draft runs can be recomputed');
   }
-  const range = await payrollPeriodRange(org, run.period);
-  const runIdHex = run._id.toHexString();
-  // What HR typed earlier on this run stays unless this call changes it
-  // (a null clears it back to attendance / none).
+  // One save at a time per run (3 Dec 2026, reported by HR): two saves working at once each started from
+  // the payslips as they were, and the one that finished last wrote over the other's changes.
+  const done = await withRunLock(found._id, async () => {
+    const run = await findOwnedRun(org, runIdInput);
+    if (run.status !== 'draft') throw new PayrollRunError(409, 'Only draft runs can be recomputed');
+    const range = await payrollPeriodRange(org, run.period);
+    const runIdHex = run._id.toHexString();
+    const entered = await enteredOf(org, runIdHex, input);
+    // Only the people this save is about are worked out again (a save took ~30 s when it redid every
+    // payslip of a 237-person run for one changed figure); the rest catch up just after, unwaited.
+    // A save about nobody in particular (Recalculate) redoes the whole run while HR waits.
+    const only = peopleIn(input);
+    const partial = !!only && only.length <= PARTIAL_MAX;
+    if (partial) {
+      const fresh: Payslip[] = [];
+      for (const userId of only!) {
+        fresh.push(...(await buildRunPayslips(adminUserId, org, runIdHex, run.period, range, entered, { userId, forRun: true })));
+      }
+      await inTransaction(async (session) => {
+        await payslips().deleteMany({ org, runId: runIdHex, userId: { $in: only! } }, { session });
+        if (fresh.length) await payslips().insertMany(fresh, { session });
+      });
+    } else {
+      await swapAll(org, runIdHex, await buildRunPayslips(adminUserId, org, runIdHex, run.period, range, entered));
+    }
+    // Every save moves the run's version on: a catch-up worked out from an older version is thrown away.
+    return { view: runView(await patchTotals(run._id, org, runIdHex, range, { bump: true })), partial, runIdHex };
+  });
+  if (done.partial) void catchUpRun(adminUserId, org, done.runIdHex);
+  return done.view;
+}
+
+/** What HR has typed on the run, with this save's changes (a null clears one back to attendance / none). */
+async function enteredOf(org: string, runIdHex: string, input: Parameters<typeof recomputeRun>[2]) {
   const earlier = await payslips().find({ org, runId: runIdHex }, { projection: { userId: 1, inputs: 1, deductions: 1 } }).toArray();
   const previous = new Map(earlier.map((slip) => [slip.userId, slip]));
   const merge = (given: Record<string, number | null> | undefined, keep: (slip: Payslip) => number | undefined) => {
@@ -166,7 +200,7 @@ export async function recomputeRun(
     }
     return out;
   };
-  const slips = await buildRunPayslips(adminUserId, org, runIdHex, run.period, range, {
+  return {
     lopDays: merge(input.lopDays, (s) => (s.inputs.lopEnteredByHr ? s.inputs.lopDays : undefined)),
     overtimePaise: merge(input.overtimePaise, (s) => (s.inputs.overtimeEnteredByHr ? s.inputs.overtimePaise : undefined)),
     incomeTaxPaise: merge(input.incomeTaxPaise, (s) =>
@@ -174,10 +208,133 @@ export async function recomputeRun(
     ),
     componentAmounts: mergeAmounts(previous, input.componentAmounts),
     hrLopDays: merge(input.hrLopDays, (s) => s.inputs.hrLopDays),
+  };
+}
+
+/** Every payslip of the run replaced in one go: nobody reads a run with its payslips half gone. */
+async function swapAll(org: string, runIdHex: string, slips: Payslip[]) {
+  await inTransaction(async (session) => {
+    await payslips().deleteMany({ org, runId: runIdHex }, { session });
+    await payslips().insertMany(slips, { session });
   });
-  await payslips().deleteMany({ org, runId: runIdHex });
-  await payslips().insertMany(slips);
-  return runView(await patchRun(run._id, { employeeCount: slips.length, totals: sumTotals(slips), ...periodDates(range) }));
+}
+
+/** The run's head count and totals from its payslips as they now are (a save moves its version on). */
+async function patchTotals(runId: ObjectId, org: string, runIdHex: string, range: PeriodRange, opts: { bump: boolean }) {
+  const all = await payslips()
+    .find({ org, runId: runIdHex }, { projection: { grossPaise: 1, employeeDeductionsPaise: 1, netPaise: 1, reimbursementsPaise: 1, employerCostPaise: 1, held: 1, netPayablePaise: 1 } })
+    .toArray();
+  const updated = await payrollRuns().findOneAndUpdate(
+    { _id: runId },
+    { $set: { employeeCount: all.length, totals: sumTotals(all as Payslip[]), ...periodDates(range), updatedAt: new Date() }, ...(opts.bump ? { $inc: { inputsVersion: 1 } } : {}) } as never,
+    { returnDocument: 'after' },
+  );
+  if (!updated) throw new PayrollRunError(404, 'Payroll run not found');
+  return updated as StoredRun;
+}
+
+/**
+ * After a save that worked out only its own people, the whole run is worked out again behind it, so
+ * anything else that changed since (a salary, a new joiner, a pay head, attendance) lands as it did when
+ * every save redid the run, without HR waiting for it. It works without the lock and writes only if no
+ * save came in meanwhile (the run's version); a save that did means it starts again from that one.
+ */
+const catchUps = new Map<string, { again: boolean; running: Promise<void> }>();
+
+function catchUpRun(adminUserId: string, org: string, runIdHex: string): Promise<void> {
+  const current = catchUps.get(runIdHex);
+  if (current) {
+    current.again = true;
+    return current.running;
+  }
+  const entry = { again: false, running: Promise.resolve() };
+  entry.running = (async () => {
+    try {
+      for (let tries = 0; tries < 6; tries++) {
+        entry.again = false;
+        const written = await catchUpOnce(adminUserId, org, runIdHex);
+        if (written && !entry.again) return;
+      }
+    } catch (error) {
+      logger.warn('Payroll run catch-up failed', { org, runId: runIdHex, reason: error instanceof Error ? error.message : String(error) });
+    } finally {
+      catchUps.delete(runIdHex);
+    }
+  })();
+  catchUps.set(runIdHex, entry);
+  return entry.running;
+}
+
+/** One pass: true when it wrote (or there is nothing to do), false when a save came in while it worked. */
+async function catchUpOnce(adminUserId: string, org: string, runIdHex: string): Promise<boolean> {
+  const runId = new ObjectId(runIdHex);
+  const run = await payrollRuns().findOne({ _id: runId, org });
+  if (!run || run.status !== 'draft') return true;
+  const version = (run as StoredRun).inputsVersion ?? 0;
+  const range = await payrollPeriodRange(org, run.period);
+  const slips = await buildRunPayslips(adminUserId, org, runIdHex, run.period, range, await enteredOf(org, runIdHex, {}));
+  return withRunLock(runId, async () => {
+    const now = await payrollRuns().findOne({ _id: runId, org });
+    if (!now || now.status !== 'draft') return true;
+    if (((now as StoredRun).inputsVersion ?? 0) !== version) return false;
+    await swapAll(org, runIdHex, slips);
+    await patchTotals(runId, org, runIdHex, range, { bump: false });
+    return true;
+  });
+}
+
+/** For checks: resolves once the run's catch-up (if one is going) has finished. */
+export function runSettled(runIdHex: string): Promise<void> {
+  return catchUps.get(runIdHex)?.running ?? Promise.resolve();
+}
+
+/** More people than this in one save: the whole run is worked out again instead (one pass beats many). */
+const PARTIAL_MAX = 25;
+
+/** Everyone a save names (whatever it typed for them, cleared included), or null when it names nobody. */
+function peopleIn(input: { lopDays?: object; overtimePaise?: object; incomeTaxPaise?: object; componentAmounts?: object | null; hrLopDays?: object; people?: unknown }): string[] | null {
+  const ids = new Set<string>();
+  for (const map of [input.lopDays, input.overtimePaise, input.incomeTaxPaise, input.componentAmounts, input.hrLopDays]) {
+    if (map && typeof map === 'object') for (const id of Object.keys(map)) ids.add(id);
+  }
+  if (Array.isArray(input.people)) for (const id of input.people) if (typeof id === 'string' && id) ids.add(id);
+  return ids.size ? [...ids] : null;
+}
+
+/** How long a held lock counts before it is taken as left behind (a process stopped mid-save). */
+const RUN_LOCK_STALE_MS = 3 * 60_000;
+/** How long a save waits for the one before it. */
+const RUN_LOCK_WAIT_MS = 90_000;
+
+/** Runs `work` while holding this run's save lock; a second save waits for the first to finish. */
+async function withRunLock<T>(runId: ObjectId, work: () => Promise<T>): Promise<T> {
+  const token = new ObjectId().toHexString();
+  const giveUpAt = Date.now() + RUN_LOCK_WAIT_MS;
+  for (;;) {
+    const now = new Date();
+    const got = await payrollRuns().findOneAndUpdate(
+      { _id: runId, $or: [{ recalculating: { $exists: false } }, { 'recalculating.at': { $lt: new Date(now.getTime() - RUN_LOCK_STALE_MS) } }] } as never,
+      { $set: { recalculating: { token, at: now } } } as never,
+    );
+    if (got) break;
+    if (Date.now() > giveUpAt) throw new PayrollRunError(409, 'Another save on this run is still going. Try again in a minute.');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  try {
+    return await work();
+  } finally {
+    await payrollRuns().updateOne({ _id: runId, 'recalculating.token': token } as never, { $unset: { recalculating: '' } } as never);
+  }
+}
+
+/** Runs `work` as one transaction (retried by the driver on a transient error or a write conflict). */
+async function inTransaction(work: (session: ClientSession) => Promise<void>): Promise<void> {
+  const session = getDb().client.startSession();
+  try {
+    await session.withTransaction(() => work(session));
+  } finally {
+    await session.endSession();
+  }
 }
 
 /**
@@ -227,7 +384,7 @@ async function buildRunPayslips(
   // Graded on the roster as it is now: a joining date just changed moves which
   // days are before joining, and payroll counts those itself below.
   // (An estimate reads the setup as it is cached: it runs on every app home.)
-  if (readsAttendance && !scope) invalidateAttendanceSetup(org);
+  if (readsAttendance && (!scope || scope.forRun)) invalidateAttendanceSetup(org);
   // An estimate counts its one person's days alone (graded as the run's report grades them), not
   // the whole company's pay period: the same counts for them, from their own rows.
   let attendance = readsAttendance
@@ -254,7 +411,7 @@ async function buildRunPayslips(
   const billCats = await billCategories(org);
   // Claims on another run (not rejected) are that run's: never paid twice.
   // (An estimate stands in for this period's run, so that run's own claims stay its to pay.)
-  const otherRuns = await payrollRuns().find({ org, status: { $ne: 'rejected' }, ...(scope ? { period: { $ne: period } } : {}) } as never, { projection: { _id: 1 } }).toArray();
+  const otherRuns = await payrollRuns().find({ org, status: { $ne: 'rejected' }, ...(scope && !scope.forRun ? { period: { $ne: period } } : {}) } as never, { projection: { _id: 1 } }).toArray();
   const otherRunIds = otherRuns.map((r) => r._id.toHexString()).filter((id) => id !== runIdHex);
   // An estimate's one person: only their own payslips can hold their claims (a claim is one person's).
   const reservedClaimIds = new Set(
@@ -280,9 +437,9 @@ async function buildRunPayslips(
 
   // People whose final settlement already paid this period from its own working (no payslip
   // existed when it was approved): the run leaves them out, so the month is not paid twice.
-  const settledHere = scope
+  const settledHere = scope && !scope.forRun
     ? new Set<string>()
-    : new Set((await exitSettlements().find({ org, status: { $in: ['approved', 'paid'] }, lines: { $elemMatch: { period, estimated: true } } }, { projection: { _id: 0, userId: 1 } }).toArray()).map((r) => r.userId));
+    : new Set((await exitSettlements().find({ org, status: { $in: ['approved', 'paid'] }, lines: { $elemMatch: { period, estimated: true } }, ...(scope ? { userId: scope.userId } : {}) }, { projection: { _id: 0, userId: 1 } }).toArray()).map((r) => r.userId));
 
   // ——— Salary revisions: each day is paid on the salary in force that day (salary-revisions).
   const revisions = await revisionInputs(org, period, range, structures, otherRunIds);
@@ -855,6 +1012,8 @@ export interface EstimateScope {
   today?: string;
   /** The month's income tax when the org has no TDS engine on (HR types it on the run). */
   incomeTaxWithoutEnginePaise?: number;
+  /** A saved run's payslip for this one person (a save that changed only them), not the app's estimate. */
+  forRun?: boolean;
 }
 
 /**
@@ -1138,6 +1297,12 @@ export async function myPayslipCalendar(userId: string, payslipId: string) {
  */
 export async function submitRun(adminUserId: string, runIdInput: string) {
   const org = await requireAdminOrg(adminUserId);
+  const found = await findOwnedRun(org, runIdInput);
+  // Not while a save is working the payslips out: it would write them into a submitted run.
+  return withRunLock(found._id, () => submitLocked(adminUserId, org, runIdInput));
+}
+
+async function submitLocked(adminUserId: string, org: string, runIdInput: string) {
   const run = await findOwnedRun(org, runIdInput);
   assertTransition(run.status, 'paid');
   // A claim on this run that was paid or changed since it was calculated would be paid twice.

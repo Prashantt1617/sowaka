@@ -55,6 +55,7 @@ export async function recomputeRunHandler(req: Request, res: Response, next: Nex
       incomeTaxPaise: body.incomeTaxPaise as Record<string, number | null> | undefined,
       componentAmounts: body.componentAmounts as Record<string, Record<string, number | null> | null> | undefined,
       hrLopDays: body.hrLopDays as Record<string, number | null> | undefined,
+      people: Array.isArray(body.people) ? body.people.filter((id): id is string => typeof id === 'string') : undefined,
     });
     res.status(200).json({ success: true, run });
   } catch (error) {
