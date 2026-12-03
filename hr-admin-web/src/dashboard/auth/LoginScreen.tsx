@@ -124,15 +124,19 @@ export function LoginScreen() {
   const splash = brand.splash;
   if (splash) {
     // The company's picture fills the page, dimmed and softened, behind a frosted-glass card: a clear rim around a
-    // smoked-glass panel, white type, pill fields (3 Dec 2026, from the owner's mock-up for Maxima).
+    // smoked-glass panel, white type, pill fields (3 Dec 2026, from the owner's mock-up for Maxima). The picture itself
+    // shows whole and sharp beside the card (above it on a phone), so their name is never under the glass.
     const resetEmail = () => { setStep('email'); setOtp(''); setError(''); };
     return (
       <div className="glass-login" style={{ background: splash.background }}>
         <style>{`
-          .glass-login{position:relative;min-height:100vh;width:100%;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:32px 16px;overflow:hidden;color:#fff}
-          .glass-login .g-bg{position:absolute;inset:-32px;background:center / cover no-repeat;filter:blur(4px) brightness(.55);transform:scale(1.03)}
-          .glass-login .g-shade{position:absolute;inset:0;background:radial-gradient(ellipse 70% 60% at 50% 45%,rgba(0,0,0,.1),rgba(0,0,0,.7)),linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,.5))}
-          .glass-login .g-shell{position:relative;width:100%;max-width:430px;box-sizing:border-box;padding:20px;border-radius:34px;background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 38%,rgba(255,255,255,.03) 70%,rgba(255,255,255,.1));border:1px solid rgba(255,255,255,.24);box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.4),inset 0 -1px 0 rgba(255,255,255,.08);backdrop-filter:blur(18px) saturate(1.1);-webkit-backdrop-filter:blur(18px) saturate(1.1)}
+          .glass-login{position:relative;min-height:100vh;width:100%;display:grid;grid-template-columns:minmax(0,1fr) 430px;column-gap:48px;align-items:center;box-sizing:border-box;padding:32px 64px 32px 32px;overflow:hidden;color:#fff}
+          .glass-login .g-art{position:relative;height:calc(100vh - 64px);display:flex;align-items:center;justify-content:center;min-width:0}
+          .glass-login .g-art img{display:block;width:100%;height:100%;object-fit:contain;mix-blend-mode:screen}
+          .glass-login .g-art .g-glow{position:absolute;inset:0;filter:blur(22px);opacity:.55}
+          .glass-login .g-bg{position:absolute;inset:-32px;background:center / cover no-repeat;filter:blur(28px) brightness(.4);transform:scale(1.1)}
+          .glass-login .g-shade{position:absolute;inset:0;background:radial-gradient(ellipse 60% 70% at 35% 45%,rgba(0,0,0,.05),rgba(0,0,0,.65)),linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,.5))}
+          .glass-login .g-shell{position:relative;width:100%;max-width:430px;justify-self:end;box-sizing:border-box;padding:20px;border-radius:34px;background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 38%,rgba(255,255,255,.03) 70%,rgba(255,255,255,.1));border:1px solid rgba(255,255,255,.24);box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.4),inset 0 -1px 0 rgba(255,255,255,.08);backdrop-filter:blur(18px) saturate(1.1);-webkit-backdrop-filter:blur(18px) saturate(1.1)}
           .glass-login .g-panel{border-radius:22px;padding:22px 22px 26px;background:linear-gradient(180deg,rgba(30,30,32,.74),rgba(12,12,14,.8));border:1px solid rgba(255,255,255,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
           .glass-login .g-org{font-size:11px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;line-height:1.4}
           .glass-login .g-console{font-size:13px;color:rgba(255,255,255,.62);margin-top:4px}
@@ -150,10 +154,16 @@ export function LoginScreen() {
           .glass-login .g-or::before,.glass-login .g-or::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.16)}
           .glass-login .g-ghost{display:block;width:100%;height:50px;border-radius:999px;border:1px solid rgba(255,255,255,.24);background:rgba(0,0,0,.28);color:#fff;font-size:14px;font-weight:500;cursor:pointer}
           .glass-login .g-ghost:hover{background:rgba(255,255,255,.06)}
+          @media (max-width:999px){.glass-login{grid-template-columns:minmax(0,1fr);align-content:start;row-gap:8px;padding:16px 16px 32px}.glass-login .g-art{height:auto}.glass-login .g-art img{height:auto;max-height:38vh}.glass-login .g-art .g-glow{height:100%}.glass-login .g-shell{justify-self:center}}
           @media (max-width:480px){.glass-login .g-shell{padding:14px;border-radius:28px}.glass-login .g-panel{padding:20px 18px 22px}.glass-login h1{font-size:30px;margin-top:24px}}
         `}</style>
         <div className="g-bg" style={{ backgroundImage: `url(${splash.image})` }} aria-hidden />
         <div className="g-shade" aria-hidden />
+        <div className="g-art">
+          {/* White on black: screened, only the marks show; a blurred copy under them is their glow. */}
+          <img className="g-glow" src={splash.image} alt="" aria-hidden />
+          <img src={splash.image} alt={brand.name ?? ''} style={{ position: 'relative' }} />
+        </div>
         <div className="g-shell">
           <div className="g-panel">
             <div className="g-org">{brand.name}</div>
