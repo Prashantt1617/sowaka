@@ -1185,7 +1185,7 @@ function cupWaiting(r){ screen='waiting'; G.mode='menu'; $('#menu').hidden=true;
   pane(`<div class="ptop"><button class="chip" data-act="cup-back" aria-label="Back to the tournament">‹</button><div class="ttl"><b>${esc(r.cup.label||'Your match')}</b><span>Tournament table · 2 v 2</span></div>${offlinePill()}</div>
     <div class="card2" style="text-align:center"><p style="margin:0">Starts when all four are here, or in</p><div class="bigcode" data-cupcd="${+r.cup.startBy}">${cupClock(+r.cup.startBy)}</div>
       <div class="sides">${col(mine)}${col(1-mine)}</div></div>
-    <p class="hint" style="margin:0 0 10px">Anyone not here by then has their turns skipped (the other team plays on) until they arrive. ${esc(teams[(r.shooter|0)%2])} break first. 20 seconds a shot${r.cup.capAt?', 10 minutes a game: then fewer of your own balls left wins':', no time limit in this one'}.</p>
+    <p class="hint" style="margin:0 0 10px">Anyone not here by then has their turns skipped (the other team plays on) until they arrive. ${esc(teams[(r.shooter|0)%2])} break first. 20 seconds a shot${r.cup.capAt?`, ${Math.max(1,Math.round((+r.cup.capAt-+r.cup.startBy)/60000))} minutes a game: then fewer of your own balls left wins`:', no time limit in this one'}.</p>
     <button class="btn" data-act="cup-back">Back to the tournament</button>`); }
 function cupClock(at){ const s=Math.max(0,Math.ceil((at-serverNow())/1000)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; }
 /* The match bar and the countdowns, every half second while a tournament table is up. */
@@ -1232,7 +1232,8 @@ const REASON={eight:(win,us,them)=>win?`${us} potted the 8`:`${them} potted the 
   noshow:(win,us,them)=>win?`${them} never came to the table`:`${us} never came to the table`};
 function onlineResult(){ const r=LIVE.room; if(!r||r.status!=='over'||!r.result)return; const me=G.me, my=sideOf(me), win=(r.result.winner|0)===my, size=G.size;
   if(r.cup){ const teams=r.cup.teams||['Side A','Side B'], ours=teams[my]||'Your team', theirs=teams[1-my]||'The other team';
-    const why=REASON[r.result.reason]?REASON[r.result.reason](win,'Your team',theirs):'';
+    // At the cap the table's own word says how it was decided (fewer left, or level and the tie-break).
+    const why=r.result.reason==='cap'&&r.message?String(r.message).replace(/\.$/,''):REASON[r.result.reason]?REASON[r.result.reason](win,'Your team',theirs):'';
     try{ window.parent.postMessage({type:'pool-cup',act:'over',win},'*'); }catch(e){}
     sheet(`<div class="result"><h2>${win?'Your team wins!':esc(theirs)+' win'}</h2><div class="stars">${win?'★★★':'☆☆☆'}</div><p>${esc(ours)} v ${esc(theirs)}</p><p>${esc(why)}.</p><p>${win?'You go through. Your next match shows in the tournament.':'That is the end of the road this time. Stay and watch the rest.'}</p>
       <button class="btn primary" data-act="cup-back">Back to the tournament</button></div>`,{stay:true}); return; }

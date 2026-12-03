@@ -366,7 +366,7 @@ a{color:inherit}
     var bits = [];
     if (phase === 'lobby') {
       if (people) bits.push(people.replace('players', 'joined'));
-      bits.push(t < msOf(ev.lobbyAt) && !ev.lobbyOpen ? 'Lobby opens in ' + clock(msOf(ev.lobbyAt) - t) : 'Qualifier starts in ' + clock(msOf(ev.startAt) - t));
+      bits.push(t < msOf(ev.lobbyAt) && !ev.lobbyOpen ? 'Lobby opens in ' + clock(msOf(ev.lobbyAt) - t) : (ev.qualifier ? 'Qualifier starts in ' : 'Round 1 starts in ') + clock(msOf(ev.startAt) - t));
     } else if (phase === 'qualifier' || phase === 'qualifier_tiebreak') {
       if (Q) bits.push(fmt(Q.played) + ' played');
       bits.push(phase === 'qualifier' ? 'Qualifier' + (Q ? ' · attempt ' + Q.attempt + ' of 2' : '') : 'Qualifier · tie-break');
@@ -620,7 +620,7 @@ a{color:inherit}
           return '<div class="ctv-bcol"><h4>' + esc(r.short === 'F' ? 'FINAL' : roundName(r).toUpperCase()) + '</h4>' + r.matches.map(function (m) {
             return '<div class="ctv-bm' + (m.id && m.id === stageId ? ' on' : '') + '">' + [m.a, m.b].map(function (p) {
               var out = m.status === 'done' && p && m.winnerId && m.winnerId !== p.userId, win = m.status === 'done' && p && m.winnerId === p.userId;
-              return '<div class="ctv-bp' + (out ? ' out' : '') + (win ? ' win' : '') + '">' + rankEm(p) + '<span>' + (p ? esc(first(p.name)) : '—') + '</span>' + (p && ['pending', 'scheduled', 'betting', 'open'].indexOf(m.status) < 0 ? '<b>' + fmt(scoreOf(m, p)) + '</b>' : '') + '</div>';
+              return '<div class="ctv-bp' + (out ? ' out' : '') + (win ? ' win' : '') + '">' + rankEm(p) + '<span>' + (p ? esc(first(p.name)) : '—') + '</span>' + (p && !isPoolEv(state && state.event) && ['pending', 'scheduled', 'betting', 'open'].indexOf(m.status) < 0 ? '<b>' + fmt(scoreOf(m, p)) + '</b>' : '') + '</div>';
             }).join('') + '</div>';
           }).join('') + '</div>';
         }).join('') + '</div>'
@@ -778,10 +778,10 @@ a{color:inherit}
     var runner = fm && fm.winnerId ? (fm.a && fm.a.userId === fm.winnerId ? fm.b : fm.a) : standings.filter(function (r) { return r.place === 2; })[0];
     var champScore = fm && champ ? scoreOf(fm, champ) : undefined;
     var semis = standings.filter(function (r) { return r.place === 3; }).slice(0, 2);
-    var podium = [runner ? { p: runner, what: 'Runner-up' + (fm ? ' · ' + fmt(scoreOf(fm, runner)) : '') } : null].concat(semis.map(function (p) { return { p: p, what: 'Semi-finals' }; })).filter(Boolean);
+    var podium = [runner ? { p: runner, what: 'Runner-up' + (fm && !isPoolEv(ev) ? ' · ' + fmt(scoreOf(fm, runner)) : '') } : null].concat(semis.map(function (p) { return { p: p, what: 'Semi-finals' }; })).filter(Boolean);
     var stars = [[8, 14], [88, 10], [16, 78], [84, 72], [50, 6], [6, 46], [94, 42], [30, 90], [70, 88]].map(function (xy, i) { return '<span class="ch-star" style="left:' + xy[0] + '%;top:' + xy[1] + '%;animation-delay:' + (i * 0.27).toFixed(2) + 's">✦</span>'; }).join('');
     var main = champ
-      ? '<section class="ctv-panel ch-main">' + stars + '<div class="ch-kick">CHAMPION</div>' + face(champ, C.yellow, 'big') + '<div class="ch-name">' + esc(first(champ.name)) + '</div><div class="ch-line">wins the ' + esc(ev.name || 'tournament') + (champScore !== undefined ? ' · ' + fmt(champScore) + ' in the final' : '') + '</div>' +
+      ? '<section class="ctv-panel ch-main">' + stars + '<div class="ch-kick">CHAMPION</div>' + face(champ, C.yellow, 'big') + '<div class="ch-name">' + esc(first(champ.name)) + '</div><div class="ch-line">wins the ' + esc(ev.name || 'tournament') + (champScore !== undefined && !isPoolEv(ev) ? ' · ' + fmt(champScore) + ' in the final' : '') + '</div>' +
         (podium.length ? '<div class="ch-podium">' + podium.map(function (x) { return '<div class="ch-p">' + face(x.p) + '<span>' + esc(first(x.p.name)) + '<small>' + esc(x.what) + '</small></span></div>'; }).join('') + '</div>' : '') + '</section>'
       : '<section class="ctv-panel ch-main"><div class="ctv-big">The tournament is over</div><div class="ctv-empty">Thanks for playing.</div></section>';
     var seq = bracketRounds(ev).filter(function (r) { return r.kind === 'sequential'; });

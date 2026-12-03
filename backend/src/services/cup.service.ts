@@ -848,6 +848,7 @@ function teamLobbyOf(event: CupEvent, userId: string, names: Map<string, string>
 function tableThemeFor(event: CupEvent, round: number): string {
   const fromEnd = event.rounds.length - round;
   if (fromEnd === 0) return 'royal';
+  if (round === 1) return 'classic';
   if (fromEnd === 1) return 'crimson';
   if (fromEnd === 2) return 'teal';
   return round === 1 ? 'classic' : 'emerald';
