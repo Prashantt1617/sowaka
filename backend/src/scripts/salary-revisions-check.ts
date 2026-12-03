@@ -29,7 +29,8 @@ import type { SalaryTemplate } from '../models/salaryTemplate.model';
 import type { Payslip } from '../models/payrollRun.model';
 import type { SalaryRevision, SalaryStructure } from '../models/salaryStructure.model';
 import type { AttendanceRecord } from '../models/attendance.model';
-import { createRun, recomputeRun, submitRun } from '../services/payrollRun.service';
+import { createRun, estimatePayslip, recomputeRun, submitRun } from '../services/payrollRun.service';
+import { payrollPeriodRange } from '../services/payroll-inputs.service';
 import { upsertSalaryStructure } from '../services/salaryStructure.service';
 import { createShift, setDefaultShift } from '../services/shift.service';
 import { calculateSalaryStructure } from '../services/salary-calculator';
@@ -283,6 +284,16 @@ async function plainPayslip(org: string, period: string, s: SalaryStructure, emp
   await recomputeRun('hr', oct.run.id, { componentAmounts: { back: { SALARY_ARREARS: R(5_000) } } });
   back = await o('back');
   ok('HR can override it', earned(back).arrears === R(5_000) && back.inputs.arrears?.status === 'entered_by_hr' && back.inputs.arrears.workedOutPaise === R(12_500), back.inputs.arrears);
+  // The app's estimate for a month whose run is still a draft carries what HR typed on it (3 Dec 2026, reported by HR:
+  // hand-entered arrears were missing from the app and read as undone).
+  {
+    const range = await payrollPeriodRange(A, '2026-10');
+    const est = (await estimatePayslip(A, '2026-10', range, { userId: 'back', today: '2026-10-31' }))!;
+    ok('the app estimate shows the arrears HR typed on the draft', earned(est).arrears === R(5_000) && est.inputs.arrears?.status === 'entered_by_hr' && est.grossPaise === back.grossPaise, { ...earned(est), gross: est.grossPaise, run: back.grossPaise });
+    const st2 = await o('st2');
+    const est2 = (await estimatePayslip(A, '2026-10', range, { userId: 'st2', today: '2026-10-31' }))!;
+    ok('…and the paid days HR typed', est2.inputs.lopEnteredByHr === true && est2.inputs.lopDays === 2 && est2.netPaise === st2.netPaise, { est: [est2.inputs.lopDays, est2.netPaise], run: [st2.inputs.lopDays, st2.netPaise] });
+  }
   await recomputeRun('hr', oct.run.id, { componentAmounts: { back: { SALARY_ARREARS: 0 } } });
   back = await o('back');
   ok('…or not pay it (0)', earned(back).arrears === 0 && back.inputs.arrears?.paidPaise === 0, back.inputs.arrears);

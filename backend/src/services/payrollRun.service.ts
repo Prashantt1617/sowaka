@@ -866,8 +866,29 @@ export interface EstimateScope {
  * run's 409 (PayrollConfigError).
  */
 export async function estimatePayslip(org: string, period: string, range: PeriodRange, scope: EstimateScope): Promise<Payslip | null> {
-  const slips = await buildRunPayslips(scope.userId, org, '', period, range, { lopDays: {}, overtimePaise: {}, incomeTaxPaise: {} }, scope);
+  const slips = await buildRunPayslips(scope.userId, org, '', period, range, await enteredOnOpenRun(org, period, scope.userId), scope);
   return slips[0] ?? null;
+}
+
+/**
+ * What HR has typed for this person on the period's run that is not out yet (paid days, overtime, income tax,
+ * one-time amounts such as Bonus or Arrears, HR's LOP days), so the app's figure is the run's figure. Without
+ * this, everything HR entered on a draft was missing from the app until the run was submitted, and read as undone
+ * (3 Dec 2026, reported by HR).
+ */
+async function enteredOnOpenRun(org: string, period: string, userId: string) {
+  const entered = { lopDays: {} as Record<string, number>, overtimePaise: {} as Record<string, number>, incomeTaxPaise: {} as Record<string, number>, componentAmounts: {} as Amounts, hrLopDays: {} as Record<string, number> };
+  const run = await payrollRuns().findOne({ org, period, status: { $nin: ['rejected', ...RELEASED] } } as never, { projection: { _id: 1 } });
+  if (!run) return entered;
+  const slip = await payslips().findOne({ org, runId: run._id.toHexString(), userId }, { projection: { inputs: 1, deductions: 1 } });
+  const i = slip?.inputs;
+  if (!i) return entered;
+  if (i.lopEnteredByHr) entered.lopDays[userId] = i.lopDays;
+  if (i.overtimeEnteredByHr) entered.overtimePaise[userId] = i.overtimePaise ?? 0;
+  if (i.incomeTaxEnteredByHr) entered.incomeTaxPaise[userId] = i.incomeTaxPaise ?? slip.deductions.find((d) => d.key === 'income_tax')?.amountPaise ?? 0;
+  if (i.componentAmounts && Object.keys(i.componentAmounts).length) entered.componentAmounts[userId] = { ...i.componentAmounts };
+  if (i.hrLopDays !== undefined && i.hrLopDays !== null) entered.hrLopDays[userId] = i.hrLopDays;
+  return entered;
 }
 
 export async function listRuns(adminUserId: string) {
