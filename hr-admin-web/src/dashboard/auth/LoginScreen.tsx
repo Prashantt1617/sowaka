@@ -123,47 +123,81 @@ export function LoginScreen() {
   const backdrop = brand.backdrop;
   const splash = brand.splash;
   if (splash) {
-    // The company's picture whole, on its own colour, with the card in the space beside it (below it on a phone), so
-    // no part of the picture is under the card. The card wears the picture's colours: the page's tokens are set here.
-    const dark = splash.background.toLowerCase() === '#000000' || splash.background.toLowerCase() === '#000';
+    // The company's picture fills the page, dimmed and softened, behind a frosted-glass card: a clear rim around a
+    // smoked-glass panel, white type, pill fields (3 Dec 2026, from the owner's mock-up for Maxima).
+    const resetEmail = () => { setStep('email'); setOtp(''); setError(''); };
     return (
-      <div
-        className="splash-login"
-        style={{
-          background: splash.background,
-          ['--ink' as string]: dark ? '#ffffff' : undefined,
-          ['--ink-3' as string]: dark ? 'rgba(255,255,255,.62)' : undefined,
-          ['--line' as string]: dark ? 'rgba(255,255,255,.32)' : undefined,
-          ['--surface' as string]: splash.background,
-          ['--accent-grad' as string]: dark ? '#ffffff' : undefined,
-          ['--on-accent' as string]: dark ? '#000000' : undefined,
-          ['--bad' as string]: dark ? '#ff8f80' : undefined,
-          color: dark ? '#ffffff' : undefined,
-        }}
-      >
+      <div className="glass-login" style={{ background: splash.background }}>
         <style>{`
-          .splash-login{min-height:100vh;width:100%;display:grid;grid-template-columns:minmax(0,1fr) 420px;column-gap:56px;align-items:center;box-sizing:border-box;padding:0 56px 0 24px}
-          .splash-login .splash-art{height:100vh;display:flex;align-items:center;justify-content:center;min-width:0}
-          .splash-login .splash-art img{display:block;width:100%;height:100%;object-fit:contain}
-          .splash-login .splash-card{width:100%;box-sizing:border-box;padding:34px 32px;border:1px solid rgba(255,255,255,.85);border-radius:4px;background:${splash.background}}
-          .splash-login .splash-card button[type=submit]{box-shadow:none !important;border-radius:4px !important;font-weight:600 !important;letter-spacing:.02em}
-          .splash-login .splash-card input{border-radius:4px !important}
-          @media (max-width: 1099px){
-            .splash-login{grid-template-columns:minmax(0,1fr);align-content:start;padding:0 20px 32px}
-            .splash-login .splash-art{height:auto;padding-top:12px}
-            .splash-login .splash-art img{height:auto;max-height:46vh}
-            .splash-login .splash-card{max-width:440px;margin:8px auto 0}
-          }
+          .glass-login{position:relative;min-height:100vh;width:100%;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:32px 16px;overflow:hidden;color:#fff}
+          .glass-login .g-bg{position:absolute;inset:-32px;background:center / cover no-repeat;filter:blur(4px) brightness(.55);transform:scale(1.03)}
+          .glass-login .g-shade{position:absolute;inset:0;background:radial-gradient(ellipse 70% 60% at 50% 45%,rgba(0,0,0,.1),rgba(0,0,0,.7)),linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,.5))}
+          .glass-login .g-shell{position:relative;width:100%;max-width:430px;box-sizing:border-box;padding:20px;border-radius:34px;background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 38%,rgba(255,255,255,.03) 70%,rgba(255,255,255,.1));border:1px solid rgba(255,255,255,.24);box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.4),inset 0 -1px 0 rgba(255,255,255,.08);backdrop-filter:blur(18px) saturate(1.1);-webkit-backdrop-filter:blur(18px) saturate(1.1)}
+          .glass-login .g-panel{border-radius:22px;padding:22px 22px 26px;background:linear-gradient(180deg,rgba(30,30,32,.74),rgba(12,12,14,.8));border:1px solid rgba(255,255,255,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+          .glass-login .g-org{font-size:11px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;line-height:1.4}
+          .glass-login .g-console{font-size:13px;color:rgba(255,255,255,.62);margin-top:4px}
+          .glass-login h1{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.1;margin:30px 0 10px}
+          .glass-login .g-lead{font-size:14px;line-height:1.6;color:rgba(255,255,255,.78);margin:0}
+          .glass-login label{display:block;font-size:10.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.85);margin:26px 0 10px 18px}
+          .glass-login input{width:100%;box-sizing:border-box;height:54px;padding:0 20px;border-radius:999px;border:1px solid rgba(255,255,255,.17);background:rgba(0,0,0,.32);color:#fff;font-size:15px;outline:none;box-shadow:inset 0 1px 2px rgba(0,0,0,.4)}
+          .glass-login input::placeholder{color:rgba(255,255,255,.42)}
+          .glass-login input:focus{border-color:rgba(255,255,255,.5)}
+          .glass-login .g-otp{letter-spacing:8px;font-size:18px;font-weight:600;text-align:center}
+          .glass-login .g-err{font-size:13px;color:#ff9a8c;margin:12px 0 0 18px}
+          .glass-login .g-send{display:block;width:100%;height:54px;margin-top:24px;border:none;border-radius:999px;background:linear-gradient(180deg,#ffffff,#dcdfe5);color:#111;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.5),inset 0 1px 0 #fff}
+          .glass-login .g-send:disabled{opacity:.7;cursor:default}
+          .glass-login .g-or{display:flex;align-items:center;gap:14px;margin:26px 0 20px;font-size:10.5px;letter-spacing:.18em;color:rgba(255,255,255,.55)}
+          .glass-login .g-or::before,.glass-login .g-or::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.16)}
+          .glass-login .g-ghost{display:block;width:100%;height:50px;border-radius:999px;border:1px solid rgba(255,255,255,.24);background:rgba(0,0,0,.28);color:#fff;font-size:14px;font-weight:500;cursor:pointer}
+          .glass-login .g-ghost:hover{background:rgba(255,255,255,.06)}
+          @media (max-width:480px){.glass-login .g-shell{padding:14px;border-radius:28px}.glass-login .g-panel{padding:20px 18px 22px}.glass-login h1{font-size:30px;margin-top:24px}}
         `}</style>
-        <div className="splash-art">
-          <img src={splash.image} alt={brand.name ?? ''} />
-        </div>
-        <div className="splash-card">
-          <div style={{ marginBottom: 24 }}>
-            <div style={{ fontSize: 13, fontWeight: 500, letterSpacing: '.18em', textTransform: 'uppercase', lineHeight: 1.3 }}>{brand.name}</div>
-            <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--ink-3)', marginTop: 4 }}>HR Admin</div>
+        <div className="g-bg" style={{ backgroundImage: `url(${splash.image})` }} aria-hidden />
+        <div className="g-shade" aria-hidden />
+        <div className="g-shell">
+          <div className="g-panel">
+            <div className="g-org">{brand.name}</div>
+            <div className="g-console">HR Admin Console</div>
+            <h1>{step === 'email' ? 'Sign in' : 'Enter your code'}</h1>
+            <p className="g-lead">
+              {step === 'email'
+                ? 'We will email you a one-time sign-in code. No password to remember.'
+                : `We sent a 6-digit code to ${email}.`}
+            </p>
+            {step === 'email' ? (
+              <form onSubmit={submitEmail}>
+                <label htmlFor="g-email">Work email</label>
+                <input
+                  id="g-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={brand.emailHint ?? 'you@company.com'}
+                  autoComplete="email"
+                  autoFocus
+                />
+                {error && <div className="g-err">{error}</div>}
+                <button type="submit" className="g-send" disabled={busy}>{busy ? 'Sending…' : 'Send code'}</button>
+              </form>
+            ) : (
+              <form onSubmit={submitOtp}>
+                <label htmlFor="g-otp">Sign-in code</label>
+                <input
+                  id="g-otp"
+                  className="g-otp"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                />
+                {error && <div className="g-err">{error}</div>}
+                <button type="submit" className="g-send" disabled={busy}>{busy ? 'Verifying…' : 'Verify & sign in'}</button>
+                <div className="g-or">OR</div>
+                <button type="button" className="g-ghost" onClick={resetEmail}>Use a different email</button>
+              </form>
+            )}
           </div>
-          {forms}
         </div>
       </div>
     );
