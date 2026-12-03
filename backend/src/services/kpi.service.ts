@@ -1,9 +1,9 @@
 import { assertInTeam, scopedUserIds } from './manager-scope';
 import { ObjectId } from 'mongodb';
-import { feedbackRecords, kpiAssignments, kpiParameters, kpiTemplates, users } from '../config/db';
+import { feedbackRecords, getDb, kpiAssignments, kpiParameters, kpiTemplates, users } from '../config/db';
 import { requestViewer } from '../middleware/request-viewer';
 import { KpiAssignment, KpiParameter, KpiTemplate } from '../models/kpi.model';
-import { currentPeriodFor, nextPeriod } from './cycle';
+import { currentPeriodFor, nextPeriod, previousPeriod } from './cycle';
 import { logActivity } from './employee-activity.service';
 
 export class KpiError extends Error {
@@ -982,3 +982,85 @@ export async function assignedParametersFor(
       ...wordingFor(p, period),
     }));
 }
+
+// ------------------------------------------------------------ carrying forward
+
+/**
+ * A new month starts with last month's KPIs (3 Dec 2026, Convrse: "last month's kpi should carry
+ * forward ... they don't have to separately assign each month"). Everyone still with the company
+ * who has nothing for `period` gets a copy of their set from the month before: the same
+ * parameters, weights and template, marked `carriedFrom`. A copy, not a link, so editing or
+ * removing one person's KPIs for one month leaves the other months alone.
+ *
+ * Once per company and month (kpi_carry_runs): a set HR removes for this month afterwards stays
+ * removed. `from: 'latest'` copies each person's newest earlier set however old (the December 2026
+ * restore, where November had shown October's to people with no November set).
+ */
+export async function carryKpisForward(
+  org: string,
+  period: string,
+  options: { from?: 'previous' | 'latest'; force?: boolean; dryRun?: boolean } = {},
+): Promise<{ org: string; period: string; carried: number; kept: number; nothingToCarry: number; skipped?: 'done_already' }> {
+  const runs = getDb().collection<{ _id: string; org: string; period: string; carried: number; at: Date }>('kpi_carry_runs');
+  const runId = `${org}|${period}`;
+  if (!options.force && (await runs.findOne({ _id: runId }))) {
+    return { org, period, carried: 0, kept: 0, nothingToCarry: 0, skipped: 'done_already' };
+  }
+  const people = await users()
+    .find({ org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] } }, { projection: { _id: 0, userId: 1 } })
+    .toArray();
+  const ids = people.map((person) => person.userId);
+  const has = new Set(
+    (await kpiAssignments().find({ org, period, userId: { $in: ids } }, { projection: { _id: 0, userId: 1 } }).toArray()).map((row) => row.userId),
+  );
+  const earlier = await kpiAssignments()
+    .find(
+      { org, userId: { $in: ids.filter((id) => !has.has(id)) }, period: options.from === 'latest' ? { $lt: period } : previousPeriod(period) },
+    )
+    .sort({ period: -1 })
+    .toArray();
+  const source = new Map<string, KpiAssignment>();
+  for (const row of earlier) if (!source.has(row.userId)) source.set(row.userId, row);
+  const now = new Date();
+  const copies: KpiAssignment[] = [...source.values()].map((row) => ({
+    org,
+    userId: row.userId,
+    period,
+    parameterIds: [...row.parameterIds],
+    ...(row.weights ? { weights: { ...row.weights } } : {}),
+    ...(row.templateId ? { templateId: row.templateId } : {}),
+    carriedFrom: row.period,
+    assignedByUserId: row.assignedByUserId,
+    createdAt: now,
+    updatedAt: now,
+  }));
+  let carried = 0;
+  if (!options.dryRun && copies.length) {
+    try {
+      carried = (await kpiAssignments().insertMany(copies, { ordered: false })).insertedCount;
+    } catch (error) {
+      // Someone assigned one by hand in the same moment: theirs stands, the rest went in.
+      const inserted = (error as { insertedCount?: number; result?: { insertedCount?: number } });
+      carried = inserted.insertedCount ?? inserted.result?.insertedCount ?? 0;
+      if ((error as { code?: number }).code !== 11000 && !String((error as Error).message).includes('E11000')) throw error;
+    }
+  } else {
+    carried = copies.length;
+  }
+  if (!options.dryRun) {
+    await runs.updateOne({ _id: runId }, { $set: { org, period, carried, at: now } }, { upsert: true });
+  }
+  return { org, period, carried, kept: has.size, nothingToCarry: ids.length - has.size - copies.length };
+}
+
+/** Hourly: each company that had KPIs last month gets them carried into the month it is now in. */
+export async function carryKpisForwardForAll(now = new Date()): Promise<number> {
+  let carried = 0;
+  for (const org of await kpiAssignments().distinct('org')) {
+    const period = await currentPeriodFor(org, now);
+    const result = await carryKpisForward(org, period);
+    carried += result.carried;
+  }
+  return carried;
+}
+
