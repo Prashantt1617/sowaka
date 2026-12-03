@@ -226,7 +226,7 @@ a{color:inherit}
 @keyframes tw{50%{opacity:.1;transform:scale(.7)}}
 .gone{flex:1;display:grid;place-items:center;text-align:center}
 @media (prefers-reduced-motion:reduce){.wt-w,.lb-face,.ch-star,.ctv-pill i{animation:none}}
-.pt .pt-svg{width:100%;height:auto;display:block;margin:10px 0 6px;filter:drop-shadow(0 18px 30px rgba(0,0,0,.45))}
+.pt .pt-cv{width:100%;aspect-ratio:2.17/1.17;display:block;margin:10px 0 6px}
 .pt-head{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:start;margin-top:12px}
 .pt-side{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.04);border:2px solid transparent}
 .pt-side.turn{border-color:#F5B82E}
@@ -653,41 +653,163 @@ a{color:inherit}
 
   // —— Pool, 2 v 2 (Dec 2026): the tables live ——
   /* A live Pool table drawn as SVG (the TV and the phone watching): its round's table, the balls at rest as a real set looks. */
-  function poolSvg(t, cls) {
-    var COL = { 1: '#f6bf12', 2: '#1d3fae', 3: '#d6281f', 4: '#47227f', 5: '#f26f17', 6: '#0f7d47', 7: '#7c1c13', 8: '#0c0c0c' };
-    var TH = {
-      classic: { w: ['#6a200c', '#380d03'], f: ['#1f7d48', '#0b3d21'], m: '#d9a648', p: '#2a130a' },
-      emerald: { w: ['#45291a', '#1a0d06'], f: ['#2ea24a', '#0d5523'], m: '#e0ad55', p: '#3a1b0c' },
-      teal: { w: ['#f1ead8', '#bfb396'], f: ['#2e8f92', '#0e4a50'], m: '#d9a648', p: '#61140f' },
-      crimson: { w: ['#2c2c31', '#050507'], f: ['#c42a2f', '#5c0a0f'], m: '#cfd0d8', p: '#18181b' },
-      royal: { w: ['#1d1d26', '#040406'], f: ['#2858bd', '#0a2156'], m: '#e6b85c', p: '#2b2208' }
-    };
-    var T = TH[t.theme] || TH.classic, id = 'p' + (t.theme || 'classic');
-    var R = 1.125 / 39, rl = 0.085, IV = '#f7f3e8';
-    var pk = [[0, 0, 0.058], [1, -0.012, 0.054], [2, 0, 0.058], [0, 1, 0.058], [1, 1.012, 0.054], [2, 1, 0.058]];
-    var f = function (v) { return Math.round(v * 10000) / 10000; };
-    var dia = '';
-    [0.25, 0.5, 0.75, 1.25, 1.5, 1.75].forEach(function (x) { [-rl * 0.55, 1 + rl * 0.55].forEach(function (y) { dia += '<rect x="' + f(x - 0.008) + '" y="' + f(y - 0.008) + '" width=".016" height=".016" transform="rotate(45 ' + f(x) + ' ' + f(y) + ')" fill="#efe6d4"/>'; }); });
-    [0.25, 0.5, 0.75].forEach(function (y) { [-rl * 0.55, 2 + rl * 0.55].forEach(function (x) { dia += '<rect x="' + f(x - 0.008) + '" y="' + f(y - 0.008) + '" width=".016" height=".016" transform="rotate(45 ' + f(x) + ' ' + f(y) + ')" fill="#efe6d4"/>'; }); });
-    var pockets = pk.map(function (p) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + f(p[2] * 1.2) + '" fill="' + T.p + '" stroke="' + T.m + '" stroke-width=".008"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '" fill="#020101"/>'; }).join('');
-    var balls = (t.balls || []).map(function (b) {
-      var n = b[0], x = f(b[1]), y = f(b[2]), c = COL[n > 8 ? n - 8 : n] || IV, s = n > 8;
-      var g = '<g transform="translate(' + x + ' ' + y + ')"><ellipse cx="' + f(R * 0.3) + '" cy="' + f(R * 0.42) + '" rx="' + f(R * 1.1) + '" ry="' + f(R * 0.85) + '" fill="rgba(0,0,0,.35)"/>' +
-        '<circle r="' + f(R) + '" fill="' + (n === 0 ? IV : c) + '"/>';
-      if (s) g += '<g clip-path="url(#' + id + 'clip)"><circle cy="' + f(-R * 1.58) + '" r="' + f(R * 1.1) + '" fill="' + IV + '"/><circle cy="' + f(R * 1.58) + '" r="' + f(R * 1.1) + '" fill="' + IV + '"/></g>';
-      if (n > 0) g += '<circle r="' + f(R * 0.47) + '" fill="' + IV + '"/><text y="' + f(R * 0.22) + '" text-anchor="middle" font-size="' + f(R * (n > 9 ? 0.56 : 0.66)) + '" font-weight="800" font-family="system-ui,sans-serif" fill="#15110d">' + n + '</text>';
-      g += '<circle r="' + f(R) + '" fill="url(#' + id + 'shade)"/><ellipse cx="' + f(-R * 0.38) + '" cy="' + f(-R * 0.46) + '" rx="' + f(R * 0.26) + '" ry="' + f(R * 0.15) + '" transform="rotate(-37 ' + f(-R * 0.38) + ' ' + f(-R * 0.46) + ')" fill="rgba(255,255,255,.92)"/></g>';
-      return g;
-    }).join('');
-    return '<svg class="' + (cls || '') + '" viewBox="' + f(-rl) + ' ' + f(-rl) + ' ' + f(2 + 2 * rl) + ' ' + f(1 + 2 * rl) + '" role="img" aria-label="The table"><defs>' +
-      '<linearGradient id="' + id + 'wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + T.w[0] + '"/><stop offset="1" stop-color="' + T.w[1] + '"/></linearGradient>' +
-      '<radialGradient id="' + id + 'felt" cx=".5" cy=".46" r=".7"><stop offset="0" stop-color="' + T.f[0] + '"/><stop offset="1" stop-color="' + T.f[1] + '"/></radialGradient>' +
-      '<radialGradient id="' + id + 'shade" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".85" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>' +
-      '<clipPath id="' + id + 'clip"><circle r="' + f(R) + '"/></clipPath></defs>' +
-      '<rect x="' + f(-rl) + '" y="' + f(-rl) + '" width="' + f(2 + 2 * rl) + '" height="' + f(1 + 2 * rl) + '" rx="' + f(rl * 0.55) + '" fill="url(#' + id + 'wood)"/>' +
-      '<rect x="' + f(-rl * 0.24) + '" y="' + f(-rl * 0.24) + '" width="' + f(2 + rl * 0.48) + '" height="' + f(1 + rl * 0.48) + '" rx=".02" fill="none" stroke="' + T.m + '" stroke-width=".005"/>' +
-      '<rect x="0" y="0" width="2" height="1" fill="url(#' + id + 'felt)"/>' + dia + pockets + balls + '</svg>';
-  }
+/* POOL-ART:BEGIN — generated by games-web/pool/art.py from the game's own drawing code (games-web/pool/src.html); do not edit here */
+var PoolArt = (function () {
+'use strict';
+const L=2, Wd=1, R=1.125/39, CORNER=0.058, SIDE=0.054, MOUTH=0.074, HEAD_X=0.5, FOOT={x:1.5,y:0.5};
+const POCKETS=[{x:0,y:0},{x:1,y:-0.012},{x:2,y:0},{x:0,y:1},{x:1,y:1.012},{x:2,y:1}].map((p,i)=>Object.assign({},p,{side:i===1||i===4}));
+const isStripe=n=>n>8;
+let VW=0, VH=0, DPR=1, scale=1, ox=0, oy=0, vert=false, RAIL=0.085, cv=null, theme='classic';
+function tableTheme(){ return TABLES[theme]?theme:'classic'; }
+let clothSrc=null; try{ const o=document.createElement('canvas'); o.width=o.height=96; const oc=o.getContext('2d'); const id=oc.createImageData(96,96); for(let i=0;i<id.data.length;i+=4){ const v=128+(Math.random()*2-1)*40; id.data[i]=id.data[i+1]=id.data[i+2]=v; id.data[i+3]=255; } oc.putImageData(id,0,0); clothSrc=o; }catch(e){}
+const COLORS={1:'#f6bf12',2:'#1d3fae',3:'#d6281f',4:'#47227f',5:'#f26f17',6:'#0f7d47',7:'#7c1c13',8:'#0c0c0c',9:'#f6bf12',10:'#1d3fae',11:'#d6281f',12:'#47227f',13:'#f26f17',14:'#0f7d47',15:'#7c1c13'};
+const GOLD=['#f2cf7a','#b9832e','#e6bd62'], SILVER=['#f4f4f6','#9a9aa6','#dedee6'];
+const TABLES={
+  classic:{rail:'wood',wood:['#6a200c','#4c1405','#5d1a08','#380d03'],trim:GOLD,felt:null,damask:.045,orn:null,pocket:'#2a130a'},
+  emerald:{rail:'wood',wood:['#45291a','#2a170c','#3a2212','#1a0d06'],trim:GOLD,felt:{a:'#2ea24a',b:'#0d5523'},damask:.09,orn:'#e0ad55',pocket:'#3a1b0c'},
+  teal:{rail:'paint',wood:['#f1ead8','#d8cfb6','#ece4cf','#bfb396'],trim:GOLD,felt:{a:'#2e8f92',b:'#0e4a50'},damask:.1,orn:'#2a8c8e',pocket:'#61140f'},
+  crimson:{rail:'lacquer',wood:['#2c2c31','#121215','#202025','#050507'],trim:SILVER,felt:{a:'#c42a2f',b:'#5c0a0f'},damask:.08,orn:'#cfd0d8',pocket:'#18181b'},
+  royal:{rail:'lacquer',wood:['#1d1d26','#0b0b11','#17171f','#040406'],trim:GOLD,felt:{a:'#2858bd',b:'#0a2156'},damask:.09,orn:'#e6b85c',pocket:'#2b2208'},
+};
+let damaskTile=null;
+function damask(){ if(damaskTile)return damaskTile; const o=document.createElement('canvas'); o.width=o.height=72; const c=o.getContext('2d'); c.strokeStyle='#fff'; c.fillStyle='#fff'; c.lineWidth=1.6; c.lineCap='round';
+  const flourish=(x,y,s)=>{ c.save(); c.translate(x,y); c.scale(s,s); for(let k=0;k<4;k++){ c.rotate(Math.PI/2); c.beginPath(); c.moveTo(0,-2); c.bezierCurveTo(5,-6,9,-4,8,-11); c.bezierCurveTo(7,-15,2,-14,3,-10); c.stroke(); c.beginPath(); c.moveTo(0,-2); c.bezierCurveTo(-5,-6,-9,-4,-8,-11); c.stroke(); } c.beginPath(); c.arc(0,0,2.2,0,7); c.fill(); c.restore(); };
+  flourish(36,36,1.25); flourish(0,0,0.8); flourish(72,0,0.8); flourish(0,72,0.8); flourish(72,72,0.8);
+  return damaskTile=o; }
+function scroll(c,x,y,sz,col,vertical){ c.save(); c.translate(x,y); if(vertical)c.rotate(Math.PI/2); c.strokeStyle=col; c.fillStyle=col; c.lineWidth=Math.max(1,sz*0.12); c.lineCap='round';
+  for(const m of [1,-1]){ c.save(); c.scale(m,1); c.beginPath(); c.moveTo(sz*0.18,0); c.bezierCurveTo(sz*0.5,-sz*0.45,sz*1.05,-sz*0.35,sz*1.1,0); c.bezierCurveTo(sz*1.12,sz*0.28,sz*0.78,sz*0.34,sz*0.72,sz*0.08); c.stroke();
+    c.beginPath(); c.moveTo(sz*0.18,0); c.bezierCurveTo(sz*0.45,sz*0.32,sz*0.9,sz*0.42,sz*1.45,sz*0.12); c.stroke(); c.restore(); }
+  c.beginPath(); c.arc(0,0,sz*0.16,0,7); c.fill(); c.restore(); }
+let tableImg=null, tableKey='';
+function tableLayer(fk,x0,y0,x1,y1,rl){
+  const tk=tableTheme(), T=TABLES[tk]; if(T.felt)fk=T.felt;
+  const key=[cv.width,cv.height,x0|0,y0|0,x1|0,y1|0,rl.toFixed(2),fk.a,tk].join('|'); if(tableImg&&tableKey===key)return tableImg;
+  const o=tableImg||document.createElement('canvas'); o.width=cv.width; o.height=cv.height; const c=o.getContext('2d'); c.setTransform(DPR,0,0,DPR,0,0); c.clearRect(0,0,VW,VH);
+  const W=x1-x0, H=y1-y0, cx=(x0+x1)/2, cy=(y0+y1)/2, rad=rl*0.55;
+  // the table's shadow on the floor, then the rail body
+  c.save(); c.shadowColor='rgba(0,0,0,.7)'; c.shadowBlur=34; c.shadowOffsetY=16; rr(c,x0-rl,y0-rl,W+2*rl,H+2*rl,rad); c.fillStyle=T.wood[3]; c.fill(); c.restore();
+  c.save(); rr(c,x0-rl,y0-rl,W+2*rl,H+2*rl,rad); c.clip();
+  const wood=c.createLinearGradient(x0-rl,y0-rl,x1+rl,y1+rl); T.wood.forEach((w,k)=>wood.addColorStop([0,.3,.62,1][k],w)); c.fillStyle=wood; c.fillRect(x0-rl,y0-rl,W+2*rl,H+2*rl);
+  if(T.rail==='wood'){ grain(c,x0-rl,y0-rl,W+2*rl,rl,true,11); grain(c,x0-rl,y1,W+2*rl,rl,true,23); grain(c,x0-rl,y0,rl,H,false,37); grain(c,x1,y0,rl,H,false,51); }
+  // polish: the lamp's sheen across the top-left rails (lacquer shines hardest), darker towards the far corner
+  const gl=c.createLinearGradient(x0-rl,y0-rl,x1+rl,y1+rl); const sheen=T.rail==='lacquer'?.34:T.rail==='paint'?.18:.2;
+  gl.addColorStop(0,`rgba(255,235,210,${sheen})`); gl.addColorStop(.35,'rgba(255,235,210,.03)'); gl.addColorStop(1,'rgba(0,0,0,.2)'); c.fillStyle=gl; c.fillRect(x0-rl,y0-rl,W+2*rl,H+2*rl);
+  const edge=(ax,ay,bx,by)=>{ c.beginPath(); c.moveTo(ax,ay); c.lineTo(bx,by); c.stroke(); };
+  c.strokeStyle=T.rail==='lacquer'?'rgba(255,255,255,.28)':'rgba(255,210,170,.12)'; c.lineWidth=Math.max(1,rl*0.05); edge(x0-rl*0.7,y0-rl*0.62,x1+rl*0.7,y0-rl*0.62); edge(x0-rl*0.62,y0-rl*0.7,x0-rl*0.62,y1+rl*0.7);
+  // ornaments along the rails, between the diamonds
+  if(T.orn){ const sz=rl*0.26; for(let i=1;i<7;i++){ if(i===3||i===4)continue; const t=(i+0.5)/8; const a=w2s(L*t,-RAIL*0.55), b=w2s(L*t,Wd+RAIL*0.55); const v=vert; scroll(c,a.x,a.y,sz,T.orn,v); scroll(c,b.x,b.y,sz,T.orn,v); }
+    for(let i=1;i<3;i++){ const t=(i+0.5)/4; const a=w2s(-RAIL*0.55,Wd*t), b=w2s(L+RAIL*0.55,Wd*t); scroll(c,a.x,a.y,sz,T.orn,!vert); scroll(c,b.x,b.y,sz,T.orn,!vert); } }
+  c.restore();
+  c.save(); rr(c,x0-rl+0.5,y0-rl+0.5,W+2*rl-1,H+2*rl-1,rad); c.strokeStyle='rgba(255,190,150,.25)'; c.lineWidth=1; c.stroke(); c.restore();
+  // the trim where the rail meets the cloth
+  c.save(); rr(c,x0-rl*0.2,y0-rl*0.2,W+rl*0.4,H+rl*0.4,rl*0.22); c.strokeStyle='rgba(20,6,0,.6)'; c.lineWidth=Math.max(2,rl*0.12); c.stroke();
+  const metal=c.createLinearGradient(x0,y0,x1,y1); metal.addColorStop(0,T.trim[0]); metal.addColorStop(.5,T.trim[1]); metal.addColorStop(1,T.trim[2]); rr(c,x0-rl*0.24,y0-rl*0.24,W+rl*0.48,H+rl*0.48,rl*0.24); c.strokeStyle=metal; c.lineWidth=Math.max(1,rl*0.05); c.stroke(); c.restore();
+  // pearl diamonds, in the middle of each rail
+  const pearl=(x,y,r)=>{ const g=c.createRadialGradient(x-r*0.3,y-r*0.3,0,x,y,r*1.2); g.addColorStop(0,'#ffffff'); g.addColorStop(.6,'#efe6d4'); g.addColorStop(1,'#bfae90'); c.fillStyle=g; dia(c,x,y,r); };
+  const dr=Math.max(2.6,rl*0.16);
+  for(let i=1;i<8;i++){ if(i===4)continue; const t=i/8; const a=w2s(L*t,-RAIL*0.55), b=w2s(L*t,Wd+RAIL*0.55); pearl(a.x,a.y,dr); pearl(b.x,b.y,dr); }
+  for(let i=1;i<4;i++){ const t=i/4; const a=w2s(-RAIL*0.55,Wd*t), b=w2s(L+RAIL*0.55,Wd*t); pearl(a.x,a.y,dr); pearl(b.x,b.y,dr); }
+  // the cloth: lit from above, a fine weave, a woven damask on the tournament tables, darker edges
+  c.save(); c.beginPath(); c.rect(x0,y0,W,H); c.clip();
+  c.fillStyle=fk.b; c.fillRect(x0,y0,W,H);
+  const felt=c.createRadialGradient(cx,cy-H*0.06,10,cx,cy,Math.max(W,H)*0.7); felt.addColorStop(0,fk.a); felt.addColorStop(.6,mixHex(fk.a,fk.b,0.45)); felt.addColorStop(1,fk.b); c.fillStyle=felt; c.fillRect(x0,y0,W,H);
+  if(T.damask){ const pat=c.createPattern(damask(),'repeat'); if(pat){ c.globalAlpha=T.damask; c.fillStyle=pat; c.fillRect(x0,y0,W,H); c.globalAlpha=1; } }
+  if(clothSrc){ const pat=c.createPattern(clothSrc,'repeat'); if(pat){ c.globalAlpha=0.16; c.fillStyle=pat; c.fillRect(x0,y0,W,H); c.globalAlpha=1; } }
+  const lamp=c.createRadialGradient(cx,cy,0,cx,cy,Math.min(W,H)*0.75); lamp.addColorStop(0,'rgba(255,255,230,.16)'); lamp.addColorStop(1,'rgba(255,255,230,0)'); c.fillStyle=lamp; c.fillRect(x0,y0,W,H);
+  const vig=c.createRadialGradient(cx,cy,Math.min(W,H)*0.35,cx,cy,Math.max(W,H)*0.62); vig.addColorStop(0,'rgba(0,0,0,0)'); vig.addColorStop(1,'rgba(0,0,0,.38)'); c.fillStyle=vig; c.fillRect(x0,y0,W,H);
+  c.restore();
+  // the rails' shadow on the cloth: a soft dark band inside every cushion (the lamp hangs over the middle)
+  { const sh=rl*1.05; const band=(gx0,gy0,gx1,gy1,x,y,w,h)=>{ const g=c.createLinearGradient(gx0,gy0,gx1,gy1); g.addColorStop(0,'rgba(0,0,0,.55)'); g.addColorStop(.4,'rgba(0,0,0,.2)'); g.addColorStop(1,'rgba(0,0,0,0)'); c.fillStyle=g; c.fillRect(x,y,w,h); };
+    band(x0,0,x0+sh,0,x0,y0,sh,H); band(x1,0,x1-sh,0,x1-sh,y0,sh,H); band(0,y0,0,y0+sh,x0,y0,W,sh); band(0,y1,0,y1-sh,x0,y1-sh,W,sh); }
+  drawCushions(c,fk,x0,y0,x1,y1,rl);
+  // a metal casting round every pocket, on the rail only (never on the cloth), with two screws
+  c.save(); rr(c,x0-rl,y0-rl,W+2*rl,H+2*rl,rad); c.clip(); c.beginPath(); c.rect(x0-rl-2,y0-rl-2,W+2*rl+4,H+2*rl+4); c.rect(x0,y0,W,H); c.clip('evenodd');
+  for(const p of POCKETS){ const s=w2s(p.x,p.y); const pr=(p.side?SIDE:CORNER)*scale, pc=pr*(p.side?1.62:1.78);
+    const mg=c.createLinearGradient(s.x-pc,s.y-pc,s.x+pc,s.y+pc); mg.addColorStop(0,T.trim[0]); mg.addColorStop(.38,T.trim[2]); mg.addColorStop(.62,T.trim[1]); mg.addColorStop(1,T.trim[2]);
+    c.save(); c.shadowColor='rgba(0,0,0,.6)'; c.shadowBlur=rl*0.35; c.beginPath(); c.arc(s.x,s.y,pc,0,7); c.fillStyle=mg; c.fill(); c.restore();
+    c.beginPath(); c.arc(s.x,s.y,pc-0.5,0,7); c.strokeStyle='rgba(0,0,0,.5)'; c.lineWidth=1; c.stroke();
+    c.beginPath(); c.arc(s.x,s.y,pc-Math.max(1.6,rl*0.1),0,7); c.strokeStyle='rgba(255,255,255,.4)'; c.lineWidth=Math.max(0.8,rl*0.045); c.stroke();
+    const screw=(x,y)=>{ const r=Math.max(1.4,rl*0.085); c.beginPath(); c.arc(x,y,r,0,7); c.fillStyle='rgba(0,0,0,.5)'; c.fill(); c.beginPath(); c.arc(x-r*0.15,y-r*0.2,r*0.72,0,7); c.fillStyle=T.trim[0]; c.fill(); c.beginPath(); c.moveTo(x-r*0.5,y+r*0.35); c.lineTo(x+r*0.4,y-r*0.5); c.strokeStyle='rgba(0,0,0,.55)'; c.lineWidth=Math.max(0.6,r*0.32); c.stroke(); };
+    const railX=s.x<cx?x0-rl*0.55:x1+rl*0.55, railY=s.y<cy?y0-rl*0.55:y1+rl*0.55, k=pc*0.8;
+    if(!p.side){ screw(s.x+(s.x<cx?k:-k),railY); screw(railX,s.y+(s.y<cy?k:-k)); }
+    else if(H>W){ screw(railX,s.y-k); screw(railX,s.y+k); } else { screw(s.x-k,railY); screw(s.x+k,railY); } }
+  c.restore();
+  // pockets: set into the rail, the theme's lining, a metal rim, and a hole that falls away into the dark
+  for(const p of POCKETS){ const s=w2s(p.x,p.y); const pr=(p.side?SIDE:CORNER)*scale;
+    const lin=c.createRadialGradient(s.x,s.y,pr*0.6,s.x,s.y,pr*1.24); lin.addColorStop(0,'#0c0503'); lin.addColorStop(1,T.pocket); c.fillStyle=lin; c.beginPath(); c.arc(s.x,s.y,pr*1.24,0,7); c.fill();
+    const rim=c.createLinearGradient(s.x-pr,s.y-pr,s.x+pr,s.y+pr); rim.addColorStop(0,T.trim[0]); rim.addColorStop(.5,T.trim[1]); rim.addColorStop(1,T.trim[2]);
+    c.beginPath(); c.arc(s.x,s.y,pr*1.2,0,7); c.strokeStyle=rim; c.lineWidth=Math.max(1.5,pr*0.1); c.stroke();
+    const hole=c.createRadialGradient(s.x+pr*0.18,s.y+pr*0.22,pr*0.1,s.x,s.y,pr*1.02); hole.addColorStop(0,'#000'); hole.addColorStop(.7,'#030201'); hole.addColorStop(1,'#1d0f07'); c.fillStyle=hole; c.beginPath(); c.arc(s.x,s.y,pr,0,7); c.fill();
+    c.beginPath(); c.arc(s.x,s.y,pr*0.96,Math.PI*0.95,Math.PI*1.75); c.strokeStyle='rgba(255,210,150,.16)'; c.lineWidth=Math.max(1,pr*0.06); c.stroke(); }
+  tableKey=key; tableImg=o; return o; }
+function grain(c,x,y,w,h,along,seed){ let sd=seed*9301+49297; const rnd=()=>((sd=(sd*16807)%2147483647)/2147483647);
+  const len=along?w:h, th=along?h:w, n=Math.max(12,(th*1.4)|0);
+  for(let i=0;i<n;i++){ const off=rnd()*th, amp=0.4+rnd()*2.4, fr=0.006+rnd()*0.02, ph=rnd()*6.3; c.beginPath();
+    for(let t=0;t<=len+6;t+=6){ const d=off+Math.sin(t*fr+ph)*amp+Math.sin(t*fr*2.7+ph*1.3)*amp*0.35; const px=along?x+t:x+d, py=along?y+d:y+t; t?c.lineTo(px,py):c.moveTo(px,py); }
+    c.strokeStyle=rnd()<0.68?`rgba(20,3,0,${0.12+rnd()*0.2})`:`rgba(255,150,100,${0.025+rnd()*0.045})`; c.lineWidth=0.5+rnd()*1.4; c.stroke(); } }
+function mixHex(a,b,t){ const p=(h)=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]; const A=p(a), B=p(b); return `rgb(${A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')})`; }
+function drawCushions(c,fk,x0,y0,x1,y1,rl){ const t=rl*0.34; const m=MOUTH*scale*0.95, mj=t*1.1; const light='rgba(255,255,255,.10)', dark='rgba(0,0,0,.42)';
+  const W=x1-x0, H=y1-y0; const midx=(x0+x1)/2, midy=(y0+y1)/2; const vertical=H>W;
+  const strip=(ax,ay,bx,by,nx,ny)=>{ // a cushion between two pocket mouths with jaws: a trapezoid, lighter on the felt side
+    c.beginPath(); c.moveTo(ax,ay); c.lineTo(bx,by); c.lineTo(bx-nx*t-( (bx-ax)?Math.sign(bx-ax)*mj:0),by-ny*t-((by-ay)?Math.sign(by-ay)*mj:0)); c.lineTo(ax-nx*t+((bx-ax)?Math.sign(bx-ax)*mj:0),ay-ny*t+((by-ay)?Math.sign(by-ay)*mj:0)); c.closePath();
+    const g=c.createLinearGradient(ax,ay,ax-nx*t,ay-ny*t); g.addColorStop(0,'rgba(0,0,0,.5)'); g.addColorStop(.32,'rgba(0,0,0,.14)'); g.addColorStop(.74,'rgba(255,255,255,.12)'); g.addColorStop(.9,'rgba(255,255,255,.3)'); g.addColorStop(1,'rgba(0,0,0,.3)'); c.fillStyle=mixHex(fk.a,fk.b,0.5); c.fill(); c.fillStyle=g; c.fill(); c.strokeStyle='rgba(0,0,0,.32)'; c.lineWidth=0.8; c.stroke(); };
+  // long rails are split at the side pocket; short rails are one piece. nx,ny point from the rail into the felt (negated: towards the rail)
+  if(vertical){ strip(x0,y0+m,x0,midy-m*0.8,-1,0); strip(x0,midy+m*0.8,x0,y1-m,-1,0); strip(x1,y0+m,x1,midy-m*0.8,1,0); strip(x1,midy+m*0.8,x1,y1-m,1,0); strip(x0+m,y0,x1-m,y0,0,-1); strip(x0+m,y1,x1-m,y1,0,1); }
+  else { strip(x0+m,y0,midx-m*0.8,y0,0,-1); strip(midx+m*0.8,y0,x1-m,y0,0,-1); strip(x0+m,y1,midx-m*0.8,y1,0,1); strip(midx+m*0.8,y1,x1-m,y1,0,1); strip(x0,y0+m,x0,y1-m,-1,0); strip(x1,y0+m,x1,y1-m,1,0); } }
+function rr(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+function dia(c,x,y,r){ c.beginPath(); c.moveTo(x,y-r); c.lineTo(x+r,y); c.lineTo(x,y+r); c.lineTo(x-r,y); c.closePath(); c.fill(); }
+const IVORY='#f7f3e8';
+function ball(c,x,y,r,n,b){ const col=n===0?IVORY:COLORS[n], stripe=isStripe(n);
+  // on the cloth: a soft shadow cast away from the lamp
+  const sx=x+r*0.3, sy=y+r*0.42; const sg=c.createRadialGradient(sx,sy,r*0.15,sx,sy,r*1.3); sg.addColorStop(0,'rgba(0,0,0,.5)'); sg.addColorStop(.55,'rgba(0,0,0,.2)'); sg.addColorStop(1,'rgba(0,0,0,0)'); c.fillStyle=sg; c.beginPath(); c.arc(sx,sy,r*1.3,0,7); c.fill();
+  const ra=b?b.ra:0, rx=b?b.rx:0;
+  const sd=wdir2s(Math.cos(ra),Math.sin(ra)), dir=Math.atan2(sd.y,sd.x);
+  const roll=Math.sin(rx%(Math.PI*2))*0.32; // −0.32…0.32 of a radius, along the travel
+  c.save(); c.beginPath(); c.arc(x,y,r,0,7); c.clip();
+  c.fillStyle=stripe?col:col; c.fillRect(x-r,y-r,2*r,2*r);
+  if(stripe){ // ivory caps above and below a wide band: big circles cut by the ball give the band its curved edges
+    c.save(); c.translate(x,y); c.rotate(dir+Math.PI/2); c.translate(roll*r*0.6,0); c.fillStyle=IVORY;
+    c.beginPath(); c.arc(0,-r*1.58,r*1.1,0,7); c.fill(); c.beginPath(); c.arc(0,r*1.58,r*1.1,0,7); c.fill(); c.restore(); }
+  if(n>0){ // the number disc, upright, nudged along the travel
+    const dx=x+sd.x*roll*r, dy=y+sd.y*roll*r, dr=r*0.47;
+    c.beginPath(); c.arc(dx,dy,dr,0,7); c.fillStyle=IVORY; c.fill(); c.lineWidth=Math.max(0.6,r*0.05); c.strokeStyle='rgba(0,0,0,.18)'; c.stroke();
+    c.fillStyle='#15110d'; c.font=`800 ${r<10?r*(n>9?0.6:0.72):Math.max(7,r*(n>9?0.56:0.66))}px Figtree, system-ui`; c.textAlign='center'; c.textBaseline='middle'; c.fillText(String(n),dx,dy+r*0.04); }
+  // light: the lamp's side brighter, a dark terminator and rim, a little green bounce from the cloth
+  const li=c.createRadialGradient(x-r*0.4,y-r*0.45,0,x-r*0.2,y-r*0.2,r*1.15); li.addColorStop(0,'rgba(255,255,255,.5)'); li.addColorStop(.4,'rgba(255,255,255,.08)'); li.addColorStop(1,'rgba(255,255,255,0)'); c.fillStyle=li; c.fillRect(x-r,y-r,2*r,2*r);
+  const dk=c.createRadialGradient(x-r*0.3,y-r*0.35,r*0.4,x,y,r*1.02); dk.addColorStop(0,'rgba(0,0,0,0)'); dk.addColorStop(.72,'rgba(0,0,0,.1)'); dk.addColorStop(.93,'rgba(0,0,0,.4)'); dk.addColorStop(1,'rgba(0,0,0,.6)'); c.fillStyle=dk; c.fillRect(x-r,y-r,2*r,2*r);
+  const bx=x+r*0.52, by=y+r*0.6; const bo=c.createRadialGradient(bx,by,0,bx,by,r*0.6); bo.addColorStop(0,'rgba(150,230,180,.18)'); bo.addColorStop(1,'rgba(150,230,180,0)'); c.fillStyle=bo; c.fillRect(x-r,y-r,2*r,2*r);
+  // the lamp's reflection: a crisp highlight and a soft window beside it
+  c.beginPath(); c.ellipse(x-r*0.38,y-r*0.46,r*0.26,r*0.15,-0.65,0,7); c.fillStyle='rgba(255,255,255,.94)'; c.fill();
+  c.beginPath(); c.ellipse(x-r*0.05,y-r*0.66,r*0.12,r*0.06,-0.2,0,7); c.fillStyle='rgba(255,255,255,.45)'; c.fill();
+  c.restore(); }
+function w2s(x,y){ return vert?{x:ox+y*scale,y:oy+(L-x)*scale}:{x:ox+x*scale,y:oy+y*scale}; }
+function wdir2s(dx,dy){ return vert?{x:dy,y:-dx}:{x:dx,y:dy}; }
+/* One table on one canvas: `t` = { theme, balls: [[n, x, y], ...] } in the table's own units; upright when the canvas is taller than wide. */
+function paint(el,t){ const w=el.clientWidth, h=el.clientHeight; if(!w||!h||!t)return false;
+  DPR=Math.min(2,window.devicePixelRatio||1); VW=w; VH=h; if(el.width!==(w*DPR|0)||el.height!==(h*DPR|0)){ el.width=w*DPR|0; el.height=h*DPR|0; }
+  cv=el; theme=t.theme||'classic'; vert=h>w; const tw=vert?Wd:L, th=vert?L:Wd; scale=Math.min(w/(tw+2*RAIL),h/(th+2*RAIL));
+  ox=(w-(tw+2*RAIL)*scale)/2+RAIL*scale; oy=(h-(th+2*RAIL)*scale)/2+RAIL*scale;
+  tableImg=el._img||null; tableKey=el._key||'';
+  const c=el.getContext('2d'); c.setTransform(DPR,0,0,DPR,0,0); c.clearRect(0,0,w,h);
+  const p0=w2s(0,0), p1=w2s(L,Wd); const x0=Math.min(p0.x,p1.x), y0=Math.min(p0.y,p1.y), x1=Math.max(p0.x,p1.x), y1=Math.max(p0.y,p1.y);
+  c.drawImage(tableLayer({a:'#1f7d48',b:'#0b3d21'},x0,y0,x1,y1,RAIL*scale),0,0,w,h); el._img=tableImg; el._key=tableKey;
+  c.strokeStyle='rgba(255,255,255,.12)'; c.lineWidth=1; const h0=w2s(HEAD_X,0), h1=w2s(HEAD_X,Wd); c.beginPath(); c.moveTo(h0.x,h0.y); c.lineTo(h1.x,h1.y); c.stroke();
+  const fs=w2s(FOOT.x,FOOT.y); c.fillStyle='rgba(255,255,255,.22)'; c.beginPath(); c.arc(fs.x,fs.y,2.5,0,7); c.fill();
+  for(const b of (t.balls||[])){ const s=w2s(b[1],b[2]); ball(c,s.x,s.y,R*scale,b[0],null); }
+  return true; }
+/* The tables a page shows, by id; after the page has drawn itself, every <canvas data-pa="id"> is painted (again only when its table or size changed). */
+const reg={};
+function html(id,t,cls){ reg[id]=t; return '<canvas class="'+cls+'" data-pa="'+String(id).replace(/[^A-Za-z0-9_-]/g,'')+'" role="img" aria-label="The table"></canvas>'; }
+let again=0, tries=0;
+function sync(){ const els=document.querySelectorAll('canvas[data-pa]'); let waiting=false; for(let i=0;i<els.length;i++){ const el=els[i], t=reg[el.getAttribute('data-pa')]; if(!t)continue;
+  const sig=el.clientWidth+'x'+el.clientHeight+'|'+(t.theme||'')+'|'+JSON.stringify(t.balls||[]); // (the page's redraw strips the canvas of its size, which wipes it: a canvas whose pixels no longer fit is painted again)
+  const fits=el.width===((el.clientWidth*Math.min(2,window.devicePixelRatio||1))|0); if(el._sig===sig&&fits)continue; try{ if(paint(el,t))el._sig=sig; else waiting=true; }catch(e){ if(window.console)console.error(e); } }
+  // a canvas that has no size yet (its screen is still opening) is tried again shortly, a few times
+  clearTimeout(again); if(waiting&&tries<40){ tries+=1; again=setTimeout(sync,100); } else if(!waiting)tries=0; }
+window.addEventListener('resize',function(){ requestAnimationFrame(sync); });
+return { html: html, sync: sync, paint: paint };
+})();
+/* POOL-ART:END */
   function isPoolEv(ev) { return !!(ev && ev.gameKey === 'pool'); }
   function tableOf(s, id) { return (s.poolTables || []).filter(function (t) { return t.matchId === id; })[0] || null; }
   function poolHead(t) {
@@ -709,7 +831,7 @@ a{color:inherit}
     var tm = poolClock(t);
     var bets = split && m.a && m.b ? '<div class="ctv-split"><small>BETS ON THIS MATCH</small><div class="ctv-splitbar"><i style="width:' + ((split.a.stake + split.b.stake) > 0 ? (split.a.stake / (split.a.stake + split.b.stake)) * 100 : 50) + '%;background:' + C.a + '"></i><i style="flex:1;background:' + C.b + '"></i></div></div>' : '';
     return '<section class="ctv-panel ctv-stage pt"><div class="ctv-stagehead"><div style="display:flex;flex-direction:column;gap:10px">' + pill(m.status) + '<span class="ctv-stl">' + esc(matchName(m, r)) + '</span></div>' +
-      (tm ? '<div class="ctv-timer"><small>' + tm[0] + '</small>' + esc(tm[1]) + '</div>' : '') + '</div>' + poolHead(t) + poolSvg(t, 'pt-svg') + (t.message ? '<span class="ctv-lead">' + esc(t.message) + '</span>' : '') + bets + '</section>';
+      (tm ? '<div class="ctv-timer"><small>' + tm[0] + '</small>' + esc(tm[1]) + '</div>' : '') + '</div>' + poolHead(t) + PoolArt.html(t.matchId || 'stage', t, 'pt-cv') + (t.message ? '<span class="ctv-lead">' + esc(t.message) + '</span>' : '') + bets + '</section>';
   }
   var poolFeat = { id: null, at: 0 };
   function poolFeatured(tables) {
@@ -842,7 +964,7 @@ a{color:inherit}
     }
     for (i = bs.length; i < as.length; i++) a.removeChild(as[i]);
   }
-  function render() { try { morph(root, view()); } catch (e) { if (window.console) console.error(e); } }
+  function render() { try { morph(root, view()); PoolArt.sync(); } catch (e) { if (window.console) console.error(e); } }
 
   root.addEventListener('click', function (e) {
     var t = e.target && e.target.closest && e.target.closest('[data-act="full"]');
