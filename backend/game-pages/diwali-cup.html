@@ -893,7 +893,7 @@ rulesList() +
 function poolHowCard() {
 var e = ev(), cap = Math.round((e.poolCapSec || 600) / 60), w = e.startWindowSec || 40;
 var o = [
-['Pick a teammate', 'Ask a colleague before ' + clock(e.startAt) + '. No teammate? You\'re paired at random when the lobby closes.'],
+['Pick a teammate', 'Ask a colleague before ' + clock(e.startAt) + ', but not someone who reports to your manager. No teammate? You\'re paired at random when the lobby closes.'],
 ['Join the lobby', 'Both of you join the lobby. Only teams in the lobby are drawn.'],
 ['2 v 2, one table', 'Each match is one game of 8-ball. Teammates take turns. Clear your balls, then sink the 8.'],
 ['Be there in ' + w + ' seconds', 'Your table opens by itself. If your teammate isn\'t there, their turns are skipped until they arrive.'],
@@ -916,7 +916,7 @@ return '<section aria-label="How it works" style="display:flex;flex-direction:co
 function poolRules() {
 var e = ev(), li = function (n, t) { return '<li><b class="n">' + n + '</b><span>' + t + '</span></li>'; };
 var cap = Math.round((e.poolCapSec || 600) / 60);
-return li(1, 'Pick a teammate before ' + clock(e.startAt) + ', or join the lobby alone and you\'ll be paired at random when it closes.') +
+return li(1, 'Pick a teammate before ' + clock(e.startAt) + ' (not someone who reports to your manager), or join the lobby alone and you\'ll be paired at random when it closes.') +
 li(2, 'Every match is 2 v 2: one game of 8-ball at one table. Teammates take turns shooting.') +
 li(3, 'Everyone plays round 1. The next round needs 8, 16 or 32 teams. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.') +
 li(4, 'Be at your table within ' + (e.startWindowSec || 40) + ' seconds. If your teammate isn\'t there, their turns are skipped and the other team plays on until they arrive. If neither of you comes, the other team goes through.') +
@@ -982,11 +982,15 @@ var e = ev(), me = S.me, taken = {};
 var q = String(ui.tq || '').trim().toLowerCase();
 // In an open lobby: the players in it (owner, 3 Dec 2026); before it: everyone in the tournament.
 var pool_ = e.lobbyOpen ? (e.lobbyPeople || []) : (ui.people || []);
+var blocked = {};
+((me.team && me.team.blocked) || []).forEach(function (id) { blocked[id] = 1; });
 var people = pool_.filter(function (p) { return p.userId !== me.userId && !taken[p.userId] && (!q || String(p.name || '').toLowerCase().indexOf(q) >= 0); });
+people = people.filter(function (p) { return !blocked[p.userId]; }).concat(people.filter(function (p) { return blocked[p.userId]; }));
 var rows = !e.lobbyOpen && ui.people == null ? '<p class="note">Loading colleagues…</p>' : people.length ? people.slice(0, 40).map(function (p) {
+if (blocked[p.userId]) return '<div class="trow" style="opacity:.55">' + av(p, 's') + '<span><b>' + esc(p.name) + '</b><br><small style="font-weight:700">Same manager as you</small></span></div>';
 return '<div class="trow">' + av(p, 's') + '<span><b>' + esc(p.name) + '</b></span><button type="button" class="btn sm" data-act="team-ask" data-v="' + esc(p.userId) + '"' + (ui.busy === 'team' ? ' disabled' : '') + '>ASK</button></div>';
 }).join('') + (people.length > 40 ? '<p class="note">Type a name to find more.</p>' : '') : '<p class="note">Nobody free by that name.</p>';
-return '<div class="tpick"><input data-in="tq" type="search" placeholder="Search a colleague" value="' + esc(ui.tq || '') + '" autocomplete="off" aria-label="Search a colleague"><div class="list">' + rows + '</div>' +
+return '<div class="tpick"><input data-in="tq" type="search" placeholder="Search a colleague" value="' + esc(ui.tq || '') + '" autocomplete="off" aria-label="Search a colleague"><p class="note" style="margin:0">Pick someone who doesn\'t report to your manager.</p><div class="list">' + rows + '</div>' +
 '<button type="button" class="link" data-act="team-close">Close</button></div>';
 }
 

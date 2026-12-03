@@ -619,7 +619,15 @@ export interface RosterRow {
   userId: string;
   name: string;
   best: number | null;
+  /** Their manager's userId, when one is set (kept on the server: it decides who may team up, and is never sent). */
+  manager?: string;
 }
+
+/**
+ * Teams mix people from different managers (owner, 3 Dec 2026): two people who report to the same manager cannot
+ * pick each other. Someone with no manager set can pick, and be picked by, anyone.
+ */
+export const sameManager = (a?: { manager?: string }, b?: { manager?: string }): boolean => !!a?.manager && !!b?.manager && a.manager === b.manager;
 
 /**
  * Everyone the event would enter now: active at the company, not a
@@ -635,14 +643,14 @@ export async function rosterOf(event: Pick<CupEvent, 'org' | 'gameKey' | 'exclud
         isCounsellor: { $ne: true }, hiddenFromDirectory: { $ne: true },
         userId: event.includeUserIds.length ? { $in: event.includeUserIds, $nin: event.excludeUserIds } : { $nin: event.excludeUserIds },
       },
-      { projection: { _id: 0, userId: 1, name: 1 } },
+      { projection: { _id: 0, userId: 1, name: 1, managerUserId: 1 } },
     )
     .toArray();
   const scores = await gameScores()
     .find({ gameId: catalogScoreId(event.gameKey), org: event.org }, { projection: { _id: 0, userId: 1, score: 1 } })
     .toArray();
   const best = new Map(scores.map((row) => [row.userId, row.score]));
-  return people.map((p) => ({ userId: p.userId, name: p.name || 'Colleague', best: best.get(p.userId) ?? null }));
+  return people.map((p) => ({ userId: p.userId, name: p.name || 'Colleague', best: best.get(p.userId) ?? null, ...(p.managerUserId ? { manager: String(p.managerUserId) } : {}) }));
 }
 
 /** Each person's place on the company's whole board (ties share a place), from all its scores. */
@@ -698,7 +706,9 @@ const personName = (event: CupEvent, userId: string): string =>
  * The teams from the lobby: the pairs agreed there (both still in), then everyone else shuffled and paired; an odd
  * one out is the reserve. The team's captain is the one who asked (or the first drawn); the order is a lucky draw.
  */
-function drawTeams(people: { userId: string; name: string }[], pairs: [string, string][]) {
+export function drawTeams(people: { userId: string; name: string; manager?: string }[], pairs: [string, string][]) {
+  const byId = new Map(people.map((p) => [p.userId, p]));
+  const same = (a: string, b: string) => sameManager(byId.get(a), byId.get(b));
   const present = new Set(people.map((p) => p.userId));
   const used = new Set<string>();
   const teams: [string, string][] = [];
@@ -710,7 +720,16 @@ function drawTeams(people: { userId: string; name: string }[], pairs: [string, s
   }
   const solos = shuffle(people.filter((p) => !used.has(p.userId)).map((p) => p.userId), cryptoRng);
   const reserve = solos.length % 2 === 1 ? solos.pop() : undefined;
-  for (let i = 0; i + 1 < solos.length; i += 2) teams.push([solos[i], solos[i + 1]]);
+  // The rest, paired as drawn; then any pair under one manager trades a partner with another drawn pair when that
+  // leaves both pairs mixed (the pairs people agreed themselves are never touched).
+  const drawn: [string, string][] = [];
+  for (let i = 0; i + 1 < solos.length; i += 2) drawn.push([solos[i], solos[i + 1]]);
+  for (const pair of drawn) {
+    if (!same(pair[0], pair[1])) continue;
+    const other = drawn.find((o) => o !== pair && !same(pair[0], o[1]) && !same(o[0], pair[1]));
+    if (other) [pair[1], other[1]] = [other[1], pair[1]];
+  }
+  teams.push(...drawn);
   const names = Object.fromEntries(people.map((p) => [p.userId, p.name]));
   const order = shuffle(teams, cryptoRng);
   const entrants: CupEntrant[] = order.map(([captain, partner], i) => ({
@@ -744,7 +763,9 @@ export async function askTeammate(viewer: CupViewer, askedId: unknown, rawTo: un
   const to = String(rawTo ?? '');
   if (!to || to === viewer.userId) throw new CupError(400, 'Pick a colleague');
   const roster = await rosterPreview(event);
-  if (!roster.some((row) => row.userId === to)) throw new CupError(404, "They're not in this tournament");
+  const them = roster.find((row) => row.userId === to);
+  if (!them) throw new CupError(404, "They're not in this tournament");
+  if (sameManager(roster.find((row) => row.userId === viewer.userId), them)) throw new CupError(409, `You and ${firstNameOf(them.name)} have the same manager. Pick someone from another team.`);
   if (pairOf(event, viewer.userId)) throw new CupError(409, 'You already have a teammate');
   if (pairOf(event, to)) throw new CupError(409, 'They already have a teammate');
   // They asked me already: this is a yes.
@@ -782,6 +803,8 @@ export async function answerTeammate(viewer: CupViewer, askedId: unknown, rawFro
     return { serverNow: new Date(), declined: from };
   }
   if (pairOf(event, from) || pairOf(event, viewer.userId)) throw new CupError(409, 'One of you already has a teammate');
+  const people = await rosterPreview(event);
+  if (sameManager(people.find((row) => row.userId === from), people.find((row) => row.userId === viewer.userId))) throw new CupError(409, 'You two have the same manager. Pick someone from another team.');
   const clear: Record<string, ''> = {};
   for (const [asker, ask] of Object.entries(event.teamAsks ?? {})) {
     if (asker === from || asker === viewer.userId || ask.to === from || ask.to === viewer.userId) clear[`teamAsks.${asker}`] = '';
@@ -829,8 +852,10 @@ export async function cancelTeammate(viewer: CupViewer, askedId: unknown) {
 }
 
 /** The viewer's team status before the draw: their pair, their open ask, and who has asked them. */
-function teamLobbyOf(event: CupEvent, userId: string, names: Map<string, string>) {
+function teamLobbyOf(event: CupEvent, userId: string, names: Map<string, string>, roster: RosterRow[] = []) {
   if (!event.teams) return undefined;
+  const me = roster.find((row) => row.userId === userId);
+  const blocked = me?.manager ? roster.filter((row) => row.userId !== userId && sameManager(me, row)).map((row) => row.userId) : [];
   const pair = pairOf(event, userId);
   const partner = pair ? (pair[0] === userId ? pair[1] : pair[0]) : undefined;
   const mine = event.teamAsks?.[userId];
@@ -841,6 +866,7 @@ function teamLobbyOf(event: CupEvent, userId: string, names: Map<string, string>
     partner: partner ? { userId: partner, name: names.get(partner) ?? 'Colleague' } : undefined,
     asked: mine && !partner ? { userId: mine.to, name: names.get(mine.to) ?? 'Colleague' } : undefined,
     askedBy: partner ? [] : askedBy,
+    ...(blocked.length && !partner ? { blocked } : {}),
   };
 }
 
@@ -3211,7 +3237,7 @@ async function meOf(rt: Runtime, viewer: CupViewer) {
   if (event.phase === 'scheduled') {
     const roster = await rosterPreview(event);
     const mine = roster.find((row) => row.userId === viewer.userId);
-    const team = teamLobbyOf(event, viewer.userId, new Map(roster.map((row) => [row.userId, row.name])));
+    const team = teamLobbyOf(event, viewer.userId, new Map(roster.map((row) => [row.userId, row.name])), roster);
     return { ...base, entered: !!mine, alive: !!mine, best: mine?.best ?? null, ...(team ? { team } : {}), balance: await balanceOf(viewer, event) };
   }
   if (event.lobbyDraw && event.phase === 'lobby' && !event.drawnAt) {
@@ -3219,7 +3245,7 @@ async function meOf(rt: Runtime, viewer: CupViewer) {
     const mine = roster.find((row) => row.userId === viewer.userId);
     const inLobby = (event.lobbyJoined ?? []).includes(viewer.userId);
     const qual = qualMe(rt, viewer.userId, rt.shared?.qual ?? qualifierView(rt));
-    const team = teamLobbyOf(event, viewer.userId, new Map(roster.map((row) => [row.userId, row.name])));
+    const team = teamLobbyOf(event, viewer.userId, new Map(roster.map((row) => [row.userId, row.name])), roster);
     return { ...base, entered: !!mine, alive: !!mine, inLobby, best: mine?.best ?? null, ...(qual ? { qual } : {}), ...(team ? { team } : {}), balance: await balanceOf(viewer, event) };
   }
   // 2 v 2: a partner sees their team's place in it, under the captain.
