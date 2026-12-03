@@ -768,6 +768,14 @@ if (ms(m.startAt) > now()) return '<span class="timer"><small>Starts in</small>'
 return '<span class="timer"><small>Left</small>' + cd(end) + '</span>';
 }
 
+/* Pool: the rounds are on the first page too (owner, 3 Dec 2026): the round tabs and that round's matches, under the
+   viewer's own card, as Matches shows them. And nobody is told their run is over: a team that is out sees its last
+   result and the rounds, nothing else. */
+function poolRounds() {
+var e = ev();
+return isPool() && e.phase === 'running' && (e.rounds || []).length ? viewBracket() : '';
+}
+
 function viewMe() {
 var e = ev(), me = S.me;
 if (isWordTrip()) { var wt = viewMeWordTrip(); if (wt != null) return wt; }
@@ -788,12 +796,12 @@ out += viewMyMatch(m);
 var settled = stage && lastSettled();
 if (settled) out += viewBetResult(settled);
 }
-else if (showStage) return viewStage() + (me.alive ? viewWaiting() : outStrip());
+else if (showStage) return viewStage() + (me.alive ? viewWaiting() : outStrip()) + poolRounds();
 else if (me.alive && me.freePass && me.freePass.round === e.round) out += viewFreePass();
 else if (!me.alive) out += viewOut();
 else out += viewWaiting();
 if (showStage) out += viewStage();
-return out;
+return out + poolRounds();
 }
 
 var WT = null;
@@ -1178,14 +1186,17 @@ var m = last.m, r = last.r, u = meId();
 var opp = m.a && m.a.userId === u ? m.b : m.a;
 var mine = scoreOf(m, u) || 0, theirs = scoreOf(m, opp && opp.userId) || 0;
 var won = m.winnerId === u;
+if (isPool() && !won) big = false; // Pool: a lost match is a line, not a "knocked out" banner (owner, 3 Dec 2026)
 if (isKnights()) return knightsResult(m, r, opp, won, mine, theirs, big);
-var how = m.decidedBy === 'solo' ? (won ? esc(first(opp.name)) + ' didn\'t show, so your score stood against 0.' : 'You didn\'t make it to the start, so ' + esc(first(opp.name)) + '\'s score stood.') :
+var pool = isPool();
+var how = pool ? (m.decidedBy === 'solo' ? (won ? 'The other team didn\'t come to the table.' : 'Your team didn\'t come to the table.') : m.decidedBy === 'absent' ? 'Neither team came to the table.' :
+m.result && mine === theirs ? 'Level on balls left when the time ran out, so it went to the tie-break.' : '') : m.decidedBy === 'solo' ? (won ? esc(first(opp.name)) + ' didn\'t show, so your score stood against 0.' : 'You didn\'t make it to the start, so ' + esc(first(opp.name)) + '\'s score stood.') :
 m.decidedBy === 'absent' ? (seeded() ? 'Neither of you started, so the better seed went through.' : 'Neither of you started, so one of you went through by the draw.') :
 mine === theirs ? (seeded() ? 'Level after the replays, so the better seed went through.' : 'Level after the replays, so one of you went through by the draw.') : '';
 return '<section class="card ' + (big ? 'edge' : '') + '" aria-label="Your last result"><div class="res' + (won ? '' : ' lost') + '">' +
-'<p class="lbl">' + esc(r.label) + ' · ' + (won ? 'You won' : 'Knocked out') + '</p>' +
+'<p class="lbl">' + esc(r.label) + ' · ' + (won ? 'You won' : isPool() ? 'Lost' : 'Knocked out') + '</p>' +
 (big ? '<h1>' + (won ? 'YOU WON!' : 'KNOCKED OUT') + '</h1>' : '') +
-'<span class="sc">' + num(mine) + ' <span class="mut" style="font-size:20px">to</span> ' + num(theirs) + '</span>' +
+(pool ? (m.result && m.decidedBy !== 'solo' && m.decidedBy !== 'absent' ? '<p class="note">Balls left: you ' + num(mine) + ' · them ' + num(theirs) + '</p>' : '') : '<span class="sc">' + num(mine) + ' <span class="mut" style="font-size:20px">to</span> ' + num(theirs) + '</span>') +
 '<p class="note vso">' + av(opp, 'xxs') + '<span>v ' + esc(opp ? opp.name : '') + (seeded() && opp && opp.seed ? ' (seed ' + opp.seed + ')' : '') + '</span></p>' + (how ? '<p class="note">' + how + '</p>' : '') +
 '</div></section>';
 }
@@ -1251,7 +1262,7 @@ function closeness(m) { var a = scoreOf(m, m.a && m.a.userId) || 0, b = scoreOf(
 function viewWaiting() {
 var me = S.me, last = myLastDone();
 var nm = me.match && me.match.status !== 'done' ? me.match : null;
-return resultCard(last, !!(last && last.r.n === ev().round)) + nextMatchCard(nm || upcoming(ev().round + 1)) + (isTopN() ? '' : liveNowMini(3));
+return resultCard(last, !!(last && last.r.n === ev().round)) + nextMatchCard(nm || upcoming(ev().round + 1)) + (isTopN() || isPool() ? '' : liveNowMini(3));
 }
 
 function viewOut() {
@@ -1260,6 +1271,7 @@ var stage = isTopN();
 var reached = (me.eliminatedIn && me.eliminatedIn.label) || (last ? last.r.label : 'Round 1');
 var wins = allMatches().filter(function (m) { return m.status === 'done' && m.winnerId === me.userId; }).length;
 var firstR = (e.rounds || []).find(function (r) { return r.kind === 'sequential'; });
+if (isPool()) return resultCard(last, !!(last && last.r.n === e.round));
 return resultCard(last, !!(last && last.r.n === e.round)) +
 '<section class="card" aria-label="Your run"><p class="lbl">Your run</p><p style="font-weight:700">You reached <b>' + esc(reached) + '</b>' + (seeded() && me.seed ? ' as seed ' + me.seed : '') + (wins ? ' and won ' + plural(wins, 'match', 'matches') : '') + '.</p>' +
 (stage ? '' : '<p class="note">' + (firstR ? 'When it gets to the top ' + (e.topN || 8) + ', they play one at a time on stage and you can bet points on every match.' : '') + '</p>') + '</section>' +
@@ -1268,7 +1280,7 @@ return resultCard(last, !!(last && last.r.n === e.round)) +
 
 function outStrip() {
 var me = S.me, last = myLastDone();
-if (!last) return '';
+if (!last || isPool()) return '';
 var m = last.m, u = meId(), opp = m.a && m.a.userId === u ? m.b : m.a;
 return '<section class="card" aria-label="Your run" style="flex-direction:row;align-items:center"><div class="sp"><p class="lbl">Your run</p><p style="font-weight:700">Out in ' + esc((me.eliminatedIn && me.eliminatedIn.label) || last.r.label) + ': ' + num(scoreOf(m, u)) + ' to ' + num(scoreOf(m, opp && opp.userId)) + ' v ' + esc(opp ? opp.name : '') + '</p></div></section>';
 }
@@ -1276,7 +1288,7 @@ function viewSpectator() {
 var e = ev();
 return '<section class="card edge"><p class="lbl">You\'re watching</p><p style="font-weight:700">You\'re not in the draw this time, but you can follow every match' + (e.phase === 'scheduled' ? ' from ' + clock(e.startAt) : '') + ' and bet points on the top ' + (e.topN || 8) + '.</p></section>' +
 (e.phase === 'scheduled' ? '<div class="count"><small>Lobby opens in</small><b>' + cd(ms(e.lobbyAt)) + '</b></div>' : e.phase === 'lobby' ? '<div class="count"><small>Round 1 starts in</small><b>' + cd(ms(e.startAt)) + '</b></div>' : '') +
-(isTopN() ? viewStage() : liveNowMini(5));
+(isTopN() ? viewStage() : isPool() && poolRounds() ? '' : liveNowMini(5)) + poolRounds();
 }
 
 function lastSettled() {
@@ -1419,7 +1431,7 @@ var live = isLive(m);
 var chip = m.status === 'done' ? '<span class="sta done">' + (m.decidedBy === 'absent' || m.decidedBy === 'solo' ? 'NO-SHOW' : 'DONE') + '</span>' : live ? '<span class="sta live">LIVE</span>' : m.status === 'betting' ? '<span class="sta bet">BETTING</span>' : m.status === 'open' ? '<span class="sta">JOINING</span>' : '<span class="sta">' + (m.startAt ? clock(m.startAt) : 'NEXT') + '</span>';
 function line(p) {
 if (!p) return '<div class="bp tbd">' + av(null, 'xxs') + '<span>To be decided</span></div>';
-var s = scoreOf(m, p.userId);
+var s = isPool() ? null : scoreOf(m, p.userId);
 var cls = m.winnerId ? (m.winnerId === p.userId ? 'win' : 'lose') : '';
 return '<div class="bp ' + cls + '">' + av(p, 'xxs') + '<span>' + youOr(p) + (m.winnerId === p.userId ? ' ✓' : '') + '</span><b>' + (s != null ? num(s) : '') + '</b></div>';
 }
