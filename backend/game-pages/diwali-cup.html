@@ -1247,9 +1247,12 @@ var e = ev(), me = S.me, fp = me.freePass;
 var prev = roundOf(fp.round - 1);
 var nm = me.match && me.match.round > fp.round ? me.match : null;
 var here = roundOf(fp.round), after = roundOf(fp.round + 1);
-if (isPool() && here && here.short === 'PO') return '<section class="ticket" aria-label="Straight through"><small>STRAIGHT THROUGH</small><b>YOU SKIP THE PLAY-OFF</b>' +
-'<span>You were one of the fastest winners in round 1, so you go straight to ' + esc(after ? 'the ' + after.label.toLowerCase() : 'the next round') + '. The play-off is one extra match for the slowest winners; your next match starts when it ends.</span></section>' +
-nextMatchCard(nm || upcoming(fp.round + 1));
+// Pool has no "free pass" screen (owner, 3 Dec 2026): whoever does not play this round is told they qualified, and why.
+if (isPool()) { var nextIn = esc(after ? 'the ' + after.label.toLowerCase() : 'the next round');
+return '<section class="ticket" aria-label="Qualified"><small>' + (prev ? esc(prev.label.toUpperCase()) + ' WON' : 'YOU ARE THROUGH') + '</small><b>YOU QUALIFIED FOR THE NEXT ROUND</b>' +
+'<span>' + (here && here.short === 'PO' ? 'You were one of the fastest winners in round 1, so you are in ' + nextIn + '. The slowest winners are playing one extra match now; yours starts when it ends.'
+: 'This round has an odd number of partnerships, so one goes straight on by the draw: yours. You are in ' + nextIn + '; your match starts when this round ends.') + '</span></section>' +
+nextMatchCard(nm || upcoming(fp.round + 1)); }
 return '<section class="ticket" aria-label="Free pass"><small>FREE PASS · ROUND ' + fp.round + '</small><b>YOU SKIP ROUND ' + fp.round + '</b>' +
 (seeded() ? '<span>' + (prev ? 'You won ' + esc(prev.label.toLowerCase()) + ', and as' : 'As') + ' a top seed you go straight to round ' + (fp.round + 1) + '.</span></section>' :
 '<span>' + (prev ? 'You won ' + esc(prev.label.toLowerCase()) + '. ' : '') + 'This round has an odd number of players, so one skips it, picked at random: you. You go straight to round ' + (fp.round + 1) + '.</span></section>') +
@@ -1429,6 +1432,8 @@ var big = ms_.length > 16;
 var prevR = roundOf(r.n - 1);
 var players = prevR ? prevR.matches.length + (prevR.byes || []).length : (e.entrantCount || ms_.length * 2 + (r.byes || []).length);
 var passesDue = !(r.byes || []).length && players > ms_.length * 2 ? players - ms_.length * 2 : 0;
+var through = 0;
+if (isPool()) { through = Math.max((r.byes || []).length, passesDue); passesDue = 0; if (through) players = ms_.length * 2; }
 var q = ui.q.trim().toLowerCase();
 var list = ms_, more = 0, mineIdx = ms_.findIndex(isMine);
 if (q) list = ms_.filter(function (m) { return [m.a, m.b].some(function (p) { return p && (p.name.toLowerCase().indexOf(q) >= 0); }) || String(m.label).toLowerCase().indexOf(q) >= 0; });
@@ -1437,12 +1442,13 @@ var c = mineIdx >= 0 ? mineIdx : 0, lo = Math.max(0, c - 5), hi = Math.min(ms_.l
 lo = Math.max(0, hi - 12);
 list = ms_.slice(lo, hi); more = ms_.length - list.length;
 }
-var byes = (r.byes || []).map(function (id) { var p = findPerson(id); return '<span class="pass' + (id === u ? ' me' : '') + '">' + (p ? esc(p.userId === u ? 'You' : p.name) : 'Free pass') + '</span>'; }).join('');
+var byes = isPool() ? '' : (r.byes || []).map(function (id) { var p = findPerson(id); return '<span class="pass' + (id === u ? ' me' : '') + '">' + (p ? esc(p.userId === u ? 'You' : p.name) : 'Free pass') + '</span>'; }).join('');
 var tools = big ? '<div class="seg" role="group" aria-label="Show"><button type="button" data-act="all" data-v="0" class="' + (!ui.all ? 'on' : '') + '" aria-pressed="' + !ui.all + '">' + (mineIdx >= 0 ? 'Your section' : 'First 12') + '</button><button type="button" data-act="all" data-v="1" class="' + (ui.all ? 'on' : '') + '" aria-pressed="' + ui.all + '">All ' + ms_.length + '</button></div>' +
 '<label class="sr" for="bq">Find a player</label><input id="bq" class="search" type="search" placeholder="Find a player" autocomplete="off" data-in="q" value="' + esc(ui.q) + '">' : '';
 return '<div class="chips" role="group" aria-label="Rounds">' + chips + '</div>' +
 '<div class="row"><h2 class="sp">' + esc(r.label) + '</h2><span class="mut t13" style="font-weight:700">' + plural(ms_.length, 'match', 'matches') + ' · ' + plural(players, isPool() ? 'partnership' : 'player') + '</span></div>' +
 (r.kind === 'sequential' ? '<p class="note">On stage, one at a time, with a 1-minute betting lobby before each.</p>' : '') +
+(through ? '<p class="note">' + plural(through, 'partnership') + ' already qualified for the next round. This is one extra match for the slowest winners of round 1.</p>' : '') +
 (passesDue ? '<section class="card" aria-label="Free passes"><p class="lbl">' + plural(passesDue, 'free pass', 'free passes') + '</p><p class="note">The ' + passesDue + ' top scorers still in skip this round.</p></section>' : '') +
 (byes ? '<section class="card" aria-label="Free passes"><p class="lbl">' + plural(r.byes.length, 'free pass', 'free passes') + ' · top scorers skip this round</p><div class="passes">' + byes + '</div></section>' : '') +
 tools +
