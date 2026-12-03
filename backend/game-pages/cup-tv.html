@@ -362,7 +362,7 @@ a{color:inherit}
   // —— the views —————————————————————————————————————————————————————————————
   function subtitle(s, phase) {
     var ev = s.event, Q = qualifierOf(s), t = now();
-    var people = ev.entrantCount ? fmt(ev.entrantCount) + (ev.teams && ev.phase !== 'scheduled' && ev.phase !== 'lobby' ? ' teams' : ' players') : '';
+    var people = ev.entrantCount ? fmt(ev.entrantCount) + (ev.teams && ev.phase !== 'scheduled' && ev.phase !== 'lobby' ? ' partnerships' : ' players') : '';
     var bits = [];
     if (phase === 'lobby') {
       if (people) bits.push(people.replace('players', 'joined'));
@@ -411,9 +411,9 @@ a{color:inherit}
       '<div class="lb-count">' + fmt(count) + '<span>' + (before ? (count === 1 ? 'player' : 'players') : 'joined') + '</span></div>' +
       '<div class="lb-steps">' +
       (isPoolEv(ev)
-        ? '<div class="lb-step"><b>1 · Teams of 2</b><span>Pick a teammate or get paired at random. Teammates take turns at one table.</span></div>' +
-          '<div class="lb-step"><b>2 · Win round 1 fast</b><span>The next round needs 8, 16 or 32 teams. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.</span></div>' +
-          '<div class="lb-step"><b>3 · Bets</b><span>The last ' + fmt(ev.topN || 8) + ' teams play on stage. Bet on them.</span></div>'
+        ? '<div class="lb-step"><b>1 · Pick a partner</b><span>Pick a partner or get paired at random. Partners take turns at one table.</span></div>' +
+          '<div class="lb-step"><b>2 · Win round 1 fast</b><span>The next round needs 8, 16 or 32 partnerships. If round 1 has more winners than that, the fastest winners go straight on and the slowest winners play one extra match.</span></div>' +
+          '<div class="lb-step"><b>3 · Bets</b><span>The last ' + fmt(ev.topN || 8) + ' partnerships play on stage. Bet on them.</span></div>'
         : '<div class="lb-step"><b>1 · Qualifier</b><span>Two Word Trip runs, different letters for everyone. Your best run counts.</span></div>' +
           '<div class="lb-step"><b>2 · Knockouts</b><span>The top players go through to 1v1 rounds: the same letters for both.</span></div>' +
           '<div class="lb-step"><b>3 · Bets</b><span>Bet on the last rounds, from the quarter-finals.</span></div>') +
@@ -609,8 +609,8 @@ a{color:inherit}
     var lead = '';
     if (m.a && m.b && decided && m.winnerId) {
       var w = m.winnerId === m.a.userId ? m.a : m.b;
-      lead = first(w.name) + (r.short === 'F' ? ' wins the tournament' : ' goes through') + (m.decidedBy === 'solo' ? ' (the other player did not show)' : m.decidedBy === 'absent' ? (isPoolEv(state && state.event) ? ' (neither team came)' : ' (neither played: the better rank goes through)') : '');
-    } else if (m.status === 'betting') lead = isPoolEv(state && state.event) ? 'Bets close, then both teams go to the table' : 'Bets close, then both play the same letters';
+      lead = first(w.name) + (r.short === 'F' ? ' wins the tournament' : ' goes through') + (m.decidedBy === 'solo' ? ' (the other player did not show)' : m.decidedBy === 'absent' ? (isPoolEv(state && state.event) ? ' (neither partnership came)' : ' (neither played: the better rank goes through)') : '');
+    } else if (m.status === 'betting') lead = isPoolEv(state && state.event) ? 'Bets close, then both partnerships go to the table' : 'Bets close, then both play the same letters';
     return '<section class="ctv-panel ctv-stage"><div class="ctv-stagehead"><div style="display:flex;flex-direction:column;gap:10px">' + pill(m.status) + '<span class="ctv-stl">' + esc(matchName(m, r)) + (m.attempt ? ' · replay ' + m.attempt : '') + '</span></div>' +
       (tm ? '<div class="ctv-timer"><small>' + tm[0] + '</small>' + esc(tm[1]) + '</div>' : '') + '</div>' + rows + (lead ? '<span class="ctv-lead">' + esc(lead) + '</span>' : '') + bets + '</section>';
   }
