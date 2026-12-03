@@ -121,6 +121,7 @@ export function initPoolRealtime(io: SocketServer): Namespace {
       if (inside) sockets.socketsJoin(roomChannel(org, code));
       else sockets.socketsLeave(roomChannel(org, code));
     },
+    connected: async (userId) => (await ns.in(userRoom(userId)).fetchSockets()).length > 0,
   });
 
   ns.use(async (socket, next) => {

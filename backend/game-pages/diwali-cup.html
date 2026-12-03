@@ -265,7 +265,8 @@ html.kn{--bg:#060B26;--p1:#0B1440;--p2:#122057;--p3:#16266A;--line:#24408F;--y:#
 
 /* Pool 2 v 2 (Dec 2026): the team card, the teammate picker, the two-team match card, the table over the page */
 .trow{display:flex;align-items:center;gap:10px;margin:8px 0}
-.trow span{flex:1;min-width:0;line-height:1.3}
+.trow>span:not(.av){flex:1;min-width:0;line-height:1.3}
+.trow .av{flex:none}
 .trow small{color:var(--mu);font-weight:600}
 .trow .av+.av{margin-left:-14px}
 .btn.sm{min-height:40px;font-size:15px;width:auto;padding:4px 14px;box-shadow:0 3px 0 var(--yd);border-radius:12px}

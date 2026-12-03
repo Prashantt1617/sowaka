@@ -1036,7 +1036,10 @@ function onRoomState(room){
     LIVE.pending=room; startReplay(ls); return; }
   if(!(LIVE.own&&seq===LIVE.seq&&room.status==='playing'&&shooterOf(room)===G.me))LIVE.own=null; // a presence push while our verdict is pending keeps us waiting
   LIVE.seq=seq; applyRoom(room); }
-function applyRoom(room){ const prev=LIVE.room; if(CUP&&prev&&prev.code!==room.code){ $('#sheetHost').innerHTML=''; LIVE.resultKey=''; } LIVE.room=room; if(room.serverNow)LIVE.offset=room.serverNow-Date.now();
+function applyRoom(room){ const prev=LIVE.room; if(CUP&&prev&&prev.code!==room.code){ $('#sheetHost').innerHTML=''; LIVE.resultKey=''; }
+  // A tournament table that does not count me in yet (my socket was already open when it was made): say I'm here.
+  if(CUP&&room.status==='lobby'&&LIVE.api&&LIVE.cupHere!==room.code){ const mine=(room.players||[]).find(p=>p.userId===room.you); if(mine&&mine.online===false&&!mine.left){ LIVE.cupHere=room.code; Promise.resolve().then(()=>LIVE.api.join(room.code)).catch(()=>{ LIVE.cupHere=null; }); } }
+  LIVE.room=room; if(room.serverNow)LIVE.offset=room.serverNow-Date.now();
   LIVE.invites=LIVE.invites.filter(i=>i.code!==room.code);
   if(room.status==='lobby'){ LIVE.againSent=false; LIVE.resultKey=''; const lk=`lobby:${room.gameNo}:${room.message||''}`; if(room.message&&lk!==LIVE.msgKey){ LIVE.msgKey=lk; show(room.message,true); } if(G.online||G.mode!=='menu'){ G.online=false; G.motion=null; G.shooting=false; G.replaying=false; G.mode='menu'; G.result=null; G.balls=rack(); $('#sheetHost').innerHTML=''; $('#leaveBtn').hidden=true; renderHud(); } renderWaiting(); return; }
   const fresh=!G.online||screen!=='play'||!prev||prev.code!==room.code||prev.gameNo!==room.gameNo||prev.status==='lobby';

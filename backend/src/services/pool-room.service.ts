@@ -85,6 +85,8 @@ export interface PoolEmitter {
   toRoom(org: string, code: string, event: string, payload: unknown): void;
   /** Moves every socket this person holds, on every instance, into the room's channel or out of it. */
   seat(userId: string, org: string, code: string, inside: boolean): void;
+  /** Whether this person has a socket open on any instance (a tournament table counts them in at once). */
+  connected?(userId: string): Promise<boolean>;
 }
 
 export interface PoolDeps {
@@ -759,7 +761,9 @@ export async function createCupTable(input: {
   let room: PoolRoom | null = null;
   for (let attempt = 0; attempt < 12 && !room; attempt += 1) {
     const made = newRoom(makeCode(deps.random), input.org, { userId: host.userId, name: host.name, photoUrl: host.photoUrl }, false, 4, now);
-    made.players = input.seats.map((p) => ({ userId: p.userId, name: p.name, photoUrl: p.photoUrl, joinedAt: now, online: false, offlineAt: null, wins: 0, left: !!p.gone }));
+    // Someone already on their Pool page (their last match's table still open) is here now: no new socket would say so.
+    const here = await Promise.all(input.seats.map((p) => (p.gone ? false : (emitter?.connected?.(p.userId) ?? Promise.resolve(false)).catch(() => false))));
+    made.players = input.seats.map((p, i) => ({ userId: p.userId, name: p.name, photoUrl: p.photoUrl, joinedAt: now, online: here[i], offlineAt: null, wins: 0, left: !!p.gone }));
     made.cup = { ...input.cup };
     made.breaker = input.breaker;
     made.message = input.cup.label ?? null;
