@@ -210,7 +210,7 @@ export function placementOk(balls: Ball[], x: number, y: number, kitchen: boolea
  * The 8-ball rules on a finished shot. `after` is the table after the shot;
  * the state's balls are replaced by it. Fouls give the other player ball in
  * hand (behind the head string after a break foul). The 8 on the break is
- * spotted; otherwise the 8 decides the game: in any pocket once the shooter's
+ * spotted; sinking one of the other side's balls is a foul; otherwise the 8 decides the game: in any pocket once the shooter's
  * group is cleared it wins, early or with a foul it loses (no called pocket,
  * as in the pool games people know). A ball potted on the break keeps the
  * breaker at the table but decides nothing: the table stays open, as on a real
@@ -242,6 +242,8 @@ export function resolve(st: RuleState, after: Ball[], events: ShotEvent[]): Rule
     if (firstHit === 8 && !onEight(st, i)) foul = 'Foul: the 8 was hit first';
     else if (!st.open && mine && firstHit !== 8 && g !== mine) foul = `Foul: ${mine === 'solid' ? 'a stripe' : 'a solid'} was hit first`;
     else if (pot.length === 0 && !eight && cushions === 0) foul = 'Foul: no ball reached a cushion';
+    // Sinking one of the other side's balls is a foul (owner, 3 Dec 2026): it stays down, and they get ball in hand.
+    else if (!st.open && mine && pot.some((n) => groupOf(n) !== mine)) foul = "Foul: an opponent's ball went in";
   } else if (pot.length === 0 && rails.size < 4) foul = 'Weak break: four balls must reach a cushion';
   if (!st.breakShot && eight) { // the 8 in any pocket wins once the group is cleared; early, or with a foul, it loses
     if (foul || !onEight(st, i)) { winner = opp; foul = foul || 'The 8 went in too early'; }
