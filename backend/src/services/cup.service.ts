@@ -1159,7 +1159,10 @@ async function makeLobbyDraw(rt: Runtime, now: Date): Promise<void> {
     event = fresh;
   }
   const roster = await rosterOf(event);
-  const present = lobbyPresent(event, now);
+  // 2 v 2 (owner, 3 Dec 2026): once in the lobby you are in the draw, on the page at that moment or not; with no
+  // partner picked you are paired at random. (A partner who then is not at the table has their turns skipped.)
+  // The other games still leave out a lobby member whose page is not open at the draw: alone they would only be a no-show.
+  const present = event.teams ? { kept: (event.lobbyJoined ?? []).slice(), dropped: [] as string[] } : lobbyPresent(event, now);
   const joined = new Set(present.kept);
   if (present.dropped.length) logger.info('Cup lobby draw: not connected, left out', { eventId: event.id, dropped: present.dropped.length, kept: present.kept.length });
   let entrants: CupEntrant[];
