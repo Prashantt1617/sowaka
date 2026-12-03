@@ -753,6 +753,8 @@ export type RunOverrides = {
   componentAmounts?: Record<string, Record<string, number | null> | null>;
   /** HR's own loss-of-pay days per person: deducted at the monthly rate, the calendar untouched. null clears. */
   hrLopDays?: Record<string, number | null>;
+  /** Work these people out again with nothing typed changed (their calendar days changed). */
+  people?: string[];
 };
 export const recomputeRun = (
   runId: string,

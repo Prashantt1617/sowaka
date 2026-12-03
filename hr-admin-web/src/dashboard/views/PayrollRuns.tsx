@@ -308,13 +308,15 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
   const [lopFor, setLopFor] = useState<PayslipDTO | null>(null);
   const [lopChanged, setLopChanged] = useState(false);
   const closeLop = async () => {
+    const changedFor = lopFor?.userId;
     setLopFor(null);
     if (!lopChanged) return;
     setLopChanged(false);
     if (!isDraft) return flash('Days saved. This run is not a draft: reopen it to apply them.');
     setSaving(true);
     try {
-      await recomputeRun(run.id, {});
+      // Only that person's payslip is worked out again (seconds, not the whole run's half a minute).
+      await recomputeRun(run.id, changedFor ? { people: [changedFor] } : {});
       flash('Days saved and payslips recalculated');
       await onReload();
     } catch (e) {

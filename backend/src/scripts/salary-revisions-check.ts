@@ -29,7 +29,7 @@ import type { SalaryTemplate } from '../models/salaryTemplate.model';
 import type { Payslip } from '../models/payrollRun.model';
 import type { SalaryRevision, SalaryStructure } from '../models/salaryStructure.model';
 import type { AttendanceRecord } from '../models/attendance.model';
-import { createRun, estimatePayslip, recomputeRun, submitRun } from '../services/payrollRun.service';
+import { createRun, estimatePayslip, recomputeRun, runSettled, submitRun } from '../services/payrollRun.service';
 import { payrollPeriodRange } from '../services/payroll-inputs.service';
 import { upsertSalaryStructure } from '../services/salaryStructure.service';
 import { createShift, setDefaultShift } from '../services/shift.service';
@@ -275,6 +275,8 @@ async function plainPayslip(org: string, period: string, s: SalaryStructure, emp
   // The company flags an Arrears component; recalculating pays it, once.
   await payHeads().insertOne(catalog(A, true).find((h) => h.code === 'SALARY_ARREARS')!);
   await recomputeRun('hr', oct.run.id, { lopDays: { st2: 2 } });
+  // The save works out st2 at once; everyone else (the new pay head) catches up just after.
+  await runSettled(oct.run.id);
   back = await o('back');
   ok('recalculated with an Arrears component: paid on its own line', back.inputs.arrears?.status === 'paid' && same(back, { basic: R(62_500), hra: R(31_250), special: R(31_250), arrears: R(12_500), gross: R(137_500) }), { ...earned(back), a: back.inputs.arrears?.status });
   await recomputeRun('hr', oct.run.id, {});
@@ -319,6 +321,39 @@ async function plainPayslip(org: string, period: string, s: SalaryStructure, emp
   const st2 = await o('st2');
   ok('st2 (₹30,000 a month, Karnataka): PT is on the slip', st2.deductions.some((d) => d.key === 'pt'), st2.deductions);
   ok('st2: HR typed 2 days of loss of pay', (await o('st2')).inputs.lopDays === 2);
+
+  // Saves (3 Dec 2026): a save works out only the people it names, to the same payslip a whole-run
+  // recalculation gives, and saves made at the same time each keep their change (one at a time per run).
+  {
+    const key = (x: Payslip) => JSON.stringify({ e: x.earnings, d: x.deductions, er: x.employer, g: x.grossPaise, n: x.netPaise, np: x.netPayablePaise, c: x.employerCostPaise, i: x.inputs });
+    await recomputeRun('hr', oct.run.id, {});
+    const whole = new Map((await payslips().find({ org: A, runId: oct.run.id }).toArray()).map((x) => [x.userId, key(x)]));
+    const differ: string[] = [];
+    const t0 = Date.now();
+    for (const id of whole.keys()) {
+      await recomputeRun('hr', oct.run.id, { people: [id] });
+      const x = await payslips().findOne({ org: A, runId: oct.run.id, userId: id });
+      if (!x || key(x) !== whole.get(id)) differ.push(id);
+    }
+    await runSettled(oct.run.id);
+    ok(`a save for one person gives the same payslip as the whole run (${whole.size} people, ${Math.round((Date.now() - t0) / whole.size)} ms each)`, differ.length === 0, differ);
+    const runDoc = (await payrollRuns().findOne({ _id: new ObjectId(oct.run.id) }))!;
+    const slipsNow = await payslips().find({ org: A, runId: oct.run.id }).toArray();
+    ok('…and the run totals are the sum of its payslips', runDoc.employeeCount === slipsNow.length && runDoc.totals.netPaise === slipsNow.reduce((t, x) => t + x.netPaise, 0) && runDoc.totals.grossPaise === slipsNow.reduce((t, x) => t + x.grossPaise, 0), runDoc.totals);
+    await Promise.all([
+      recomputeRun('hr', oct.run.id, { overtimePaise: { st1: R(1_000) } }),
+      recomputeRun('hr', oct.run.id, { overtimePaise: { st3: R(2_000) } }),
+      recomputeRun('hr', oct.run.id, {}),
+    ]);
+    const s1 = await o('st1');
+    const s3 = await o('st3');
+    await runSettled(oct.run.id);
+    ok('three saves at once: each keeps its change, through the catch-up', !!(s1.inputs.overtimeEnteredByHr && s1.inputs.overtimePaise === R(1_000) && s3.inputs.overtimeEnteredByHr && s3.inputs.overtimePaise === R(2_000)) && (await o('st1')).inputs.overtimePaise === R(1_000) && (await o('st3')).inputs.overtimePaise === R(2_000), [s1.inputs.overtimePaise, s3.inputs.overtimePaise]);
+    ok('…and the lock is let go', !(await payrollRuns().findOne({ _id: new ObjectId(oct.run.id) }))!.recalculating);
+    await recomputeRun('hr', oct.run.id, { overtimePaise: { st1: null, st3: null } });
+    await runSettled(oct.run.id);
+    ok('cleared again', !(await o('st1')).inputs.overtimeEnteredByHr && !(await o('st3')).inputs.overtimeEnteredByHr);
+  }
 
   await submitRun('hr', oct.run.id);
   console.log('company A: November (the month after the arrears)');
