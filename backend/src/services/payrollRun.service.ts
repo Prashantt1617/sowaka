@@ -178,7 +178,8 @@ export async function recomputeRun(
       await swapAll(org, runIdHex, await buildRunPayslips(adminUserId, org, runIdHex, run.period, range, entered));
     }
     // Every save moves the run's version on: a catch-up worked out from an older version is thrown away.
-    return { view: runView(await patchTotals(run._id, org, runIdHex, range, { bump: true })), partial, runIdHex };
+    const version = ((run as StoredRun).inputsVersion ?? 0) + 1;
+    return { view: runView(await patchTotals(run._id, org, runIdHex, range, { version, whole: !partial })), partial, runIdHex };
   });
   if (done.partial) void catchUpRun(adminUserId, org, done.runIdHex);
   return done.view;
@@ -219,14 +220,18 @@ async function swapAll(org: string, runIdHex: string, slips: Payslip[]) {
   });
 }
 
-/** The run's head count and totals from its payslips as they now are (a save moves its version on). */
-async function patchTotals(runId: ObjectId, org: string, runIdHex: string, range: PeriodRange, opts: { bump: boolean }) {
+/**
+ * The run's head count and totals from its payslips as they now are, at `version` (a save moves it on);
+ * `whole` when every payslip was just worked out, so the run is known to be up to date at that version.
+ * Called under the run's lock.
+ */
+async function patchTotals(runId: ObjectId, org: string, runIdHex: string, range: PeriodRange, opts: { version: number; whole: boolean }) {
   const all = await payslips()
     .find({ org, runId: runIdHex }, { projection: { grossPaise: 1, employeeDeductionsPaise: 1, netPaise: 1, reimbursementsPaise: 1, employerCostPaise: 1, held: 1, netPayablePaise: 1 } })
     .toArray();
   const updated = await payrollRuns().findOneAndUpdate(
     { _id: runId },
-    { $set: { employeeCount: all.length, totals: sumTotals(all as Payslip[]), ...periodDates(range), updatedAt: new Date() }, ...(opts.bump ? { $inc: { inputsVersion: 1 } } : {}) } as never,
+    { $set: { employeeCount: all.length, totals: sumTotals(all as Payslip[]), ...periodDates(range), updatedAt: new Date(), inputsVersion: opts.version, ...(opts.whole ? { wholeVersion: opts.version } : {}) } } as never,
     { returnDocument: 'after' },
   );
   if (!updated) throw new PayrollRunError(404, 'Payroll run not found');
@@ -278,7 +283,7 @@ async function catchUpOnce(adminUserId: string, org: string, runIdHex: string): 
     if (!now || now.status !== 'draft') return true;
     if (((now as StoredRun).inputsVersion ?? 0) !== version) return false;
     await swapAll(org, runIdHex, slips);
-    await patchTotals(runId, org, runIdHex, range, { bump: false });
+    await patchTotals(runId, org, runIdHex, range, { version, whole: true });
     return true;
   });
 }
@@ -1298,12 +1303,23 @@ export async function myPayslipCalendar(userId: string, payslipId: string) {
 export async function submitRun(adminUserId: string, runIdInput: string) {
   const org = await requireAdminOrg(adminUserId);
   const found = await findOwnedRun(org, runIdInput);
+  // The whole run catching up behind a save goes in first.
+  await runSettled(found._id.toHexString());
   // Not while a save is working the payslips out: it would write them into a submitted run.
   return withRunLock(found._id, () => submitLocked(adminUserId, org, runIdInput));
 }
 
 async function submitLocked(adminUserId: string, org: string, runIdInput: string) {
-  const run = await findOwnedRun(org, runIdInput);
+  let run = await findOwnedRun(org, runIdInput);
+  // Saved only in part since the whole run was last worked out (its catch-up did not finish, or ran in
+  // another process): worked out whole now, so what is submitted has everything in it.
+  const version = (run as StoredRun).inputsVersion ?? 0;
+  if (run.status === 'draft' && version !== ((run as StoredRun).wholeVersion ?? 0)) {
+    const runIdHex = run._id.toHexString();
+    const range = await payrollPeriodRange(org, run.period);
+    await swapAll(org, runIdHex, await buildRunPayslips(adminUserId, org, runIdHex, run.period, range, await enteredOf(org, runIdHex, {})));
+    run = await patchTotals(run._id, org, runIdHex, range, { version, whole: true });
+  }
   assertTransition(run.status, 'paid');
   // A claim on this run that was paid or changed since it was calculated would be paid twice.
   const stale = await staleClaims(org, run);
