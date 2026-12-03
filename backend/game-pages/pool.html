@@ -217,6 +217,14 @@ canvas#table{position:absolute;inset:0;width:100%;height:100%;display:block}
 .hw-dots button{width:40px;height:40px;display:grid;place-items:center}
 .hw-dots button span{width:8px;height:8px;border-radius:999px;background:rgba(255,255,255,.2);transition:width .2s}
 .hw-dots button[aria-current="step"] span{width:24px;background:var(--brass)}
+/* a tournament table (the Pool Tournament's page plays its matches here): the match, the teams and the clock along the top */
+.cupbar{display:flex;align-items:center;gap:10px;margin:0 16px 8px;padding:8px 12px;border-radius:12px;background:rgba(215,243,106,.1);border:1px solid rgba(215,243,106,.35);color:var(--ink);font-size:13px;font-weight:700}
+.cupbar .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cupbar .clk{font-variant-numeric:tabular-nums;color:#d7f36a;white-space:nowrap}
+.cupbar .clk.low{color:#ff8f7a}
+.cupteams{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:6px 0 4px}
+.cupteams b{font-size:15px}
+.cupteams .vs{color:var(--muted);font-size:12px;font-weight:800}
 /* the drawn parts: a little table, balls, a cue, a power bar, a spin ball, avatars, pockets */
 .hw-table{position:absolute;left:50%;top:50%;width:270px;height:150px;margin:-75px 0 0 -135px;border-radius:14px;background:#4a2714;box-shadow:0 10px 24px rgba(0,0,0,.5),inset 0 0 0 1px rgba(229,184,80,.4)}
 .hw-felt{position:absolute;inset:11px;border-radius:6px;background:radial-gradient(circle at 50% 50%,#2a8d5f,#15593a)}
@@ -287,11 +295,13 @@ canvas#table{position:absolute;inset:0;width:100%;height:100%;display:block}
 <main id="app">
   <header class="top">
     <button class="chip" id="leaveBtn" aria-label="Leave the table" hidden>‹</button>
+    <button class="chip" id="cupBack" data-act="cup-back" aria-label="Back to the tournament" hidden>‹</button>
     <h1>POOL TABLE</h1>
     <span class="spacer"></span>
     <button class="chip" id="howtoBtn" aria-label="How to play">?</button>
     <button class="chip" id="soundBtn" aria-label="Sound">🔊</button>
   </header>
+  <div id="cupBar" class="cupbar" hidden role="status"></div>
   <section id="main">
     <div id="board">
       <div id="stage">
@@ -443,6 +453,10 @@ catch(e){ S.startRoomCode=startOwn; }
 <script>
 (()=>{
 'use strict';
+/* A tournament's own copy (the Pool Tournament page writes this page into a frame with a ticket and cup:true): no home, no
+   rooms or invites, no rematch; the table the tournament set comes by itself, and the way out is back to the tournament. */
+const CUP=!!(window.__POOL&&window.__POOL.cup);
+function cupBack(){ try{ window.parent.postMessage({type:'pool-cup',act:'back'},'*'); }catch(e){} }
 /* ============================== basics ============================== */
 const E=window.PoolEngine;
 if(!E||typeof E.simulateShot!=='function')throw new Error('Pool Table: the shared engine is missing. Build the page with games-web/pool/build.py');
@@ -1022,7 +1036,7 @@ function onRoomState(room){
     LIVE.pending=room; startReplay(ls); return; }
   if(!(LIVE.own&&seq===LIVE.seq&&room.status==='playing'&&shooterOf(room)===G.me))LIVE.own=null; // a presence push while our verdict is pending keeps us waiting
   LIVE.seq=seq; applyRoom(room); }
-function applyRoom(room){ const prev=LIVE.room; LIVE.room=room; if(room.serverNow)LIVE.offset=room.serverNow-Date.now();
+function applyRoom(room){ const prev=LIVE.room; if(CUP&&prev&&prev.code!==room.code){ $('#sheetHost').innerHTML=''; LIVE.resultKey=''; } LIVE.room=room; if(room.serverNow)LIVE.offset=room.serverNow-Date.now();
   LIVE.invites=LIVE.invites.filter(i=>i.code!==room.code);
   if(room.status==='lobby'){ LIVE.againSent=false; LIVE.resultKey=''; const lk=`lobby:${room.gameNo}:${room.message||''}`; if(room.message&&lk!==LIVE.msgKey){ LIVE.msgKey=lk; show(room.message,true); } if(G.online||G.mode!=='menu'){ G.online=false; G.motion=null; G.shooting=false; G.replaying=false; G.mode='menu'; G.result=null; G.balls=rack(); $('#sheetHost').innerHTML=''; $('#leaveBtn').hidden=true; renderHud(); } renderWaiting(); return; }
   const fresh=!G.online||screen!=='play'||!prev||prev.code!==room.code||prev.gameNo!==room.gameNo||prev.status==='lobby';
@@ -1031,7 +1045,7 @@ function chime(room){ const k=`${room.code}:${room.gameNo}:${room.lastShot?room.
 function enterOnline(room){ voiceSwitch(); Object.assign(G,{online:true,hotseat:false,practice:false,mode:'play',result:null,fouls:[0,0],started:Date.now(),shotAnim:null,motion:null,crackNext:false,crackAt:0,chalked:false,shooting:false,replaying:false,aim:0,power:0,spin:{top:0,side:0},lastFoul:null});
   LIVE.againSent=false; LIVE.feedQ=[];
   G.balls=dress(room.balls&&room.balls.length?room.balls:E.rack());
-  $('#menu').hidden=true; $('#sheetHost').innerHTML=''; pane(null); screen='play'; $('#leaveBtn').hidden=false; LIVE.leaveAsk=false; spinDot(); layout();
+  $('#menu').hidden=true; $('#sheetHost').innerHTML=''; pane(null); screen='play'; $('#leaveBtn').hidden=CUP; LIVE.leaveAsk=false; spinDot(); layout();
   syncTable(room);
   if(room.breakShot&&!room.lastShot&&audioLive())SFX.rack();
   if(room.status==='playing'){ const me=G.me; if(G.shooter===me)chime(room); show(G.shooter===me?(room.breakShot?'You break. Pull the power bar and let go':'Your turn'):room.breakShot?`${G.players[G.shooter].name} breaks`:shooterLine()); } }
@@ -1107,7 +1121,7 @@ function renderLobby(){ screen='lobby'; const now=serverNow(); const inv=LIVE.in
       <div class="codebox"><span>Have a code?</span><input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="4 digits" value="${esc(LIVE.codeInput)}" autocomplete="off"><button class="btn" data-act="code">Join</button></div></div>
     <div class="card2"><h3>Open tables</h3>${LIVE.rooms.length?`<div class="tables">${LIVE.rooms.map(roomCard).join('')}</div>`:'<div class="empty">No open tables right now. Start one and invite a colleague, or tap Quick game.</div>'}</div>`); }
 /* ---------- screens: the waiting room ---------- */
-function renderWaiting(){ const r=LIVE.room; if(!r)return; voiceSwitch();
+function renderWaiting(){ const r=LIVE.room; if(!r)return; if(r.cup){ cupWaiting(r); return; } voiceSwitch();
   // Not redrawn under a finger holding its mic: the release must reach the button it pressed. Drawn when it lets go.
   if(typeof VOICE!=='undefined'&&(VOICE.holding||VOICE.pending)&&document.querySelector('[data-mic]')){ VOICE.redraw=true; return; } screen='waiting'; G.mode='menu'; $('#menu').hidden=true; $('#leaveBtn').hidden=true; renderHud();
   const me=r.you, host=r.hostId===me, size=sizeOfRoom(r), hostP=r.players.find(p=>p.userId===r.hostId)||r.players[0]||{name:'A colleague'}, ready=r.players.filter(p=>p.online!==false).length, full=r.players.length>=size;
@@ -1127,6 +1141,30 @@ function renderWaiting(){ const r=LIVE.room; if(!r)return; voiceSwitch();
     <p class="hint" style="margin:0 0 10px">${size===4?'Seats 1 & 3 play seats 2 & 4; each side takes innings in turn. ':''}The first at the table breaks, then the loser. 30 seconds a shot.</p>
     ${host?`<button class="btn primary" data-act="start" ${!full||ready<size||LIVE.offline?'disabled':''}>${startLbl}</button>`:`<button class="btn" disabled>Waiting for ${esc(first(hostP.name))} to start</button>`}
     <button class="btn" data-act="leave" style="margin-top:8px">Leave the table</button>`); }
+/* A tournament table before it starts: the two teams, who is here, and when it starts at the latest. */
+function cupWaiting(r){ screen='waiting'; G.mode='menu'; $('#menu').hidden=true; $('#leaveBtn').hidden=true; renderHud();
+  const me=r.you, teams=r.cup.teams||['Side A','Side B'], mine=Math.max(0,r.players.findIndex(p=>p.userId===me))%2;
+  const seat=i=>{ const p=r.players[i]; if(!p)return ''; const here=p.online!==false&&!p.left; return `<div class="seat">${face(p,'lg'+(here?'':' off'))}<b>${p.userId===me?'You':esc(first(p.name))}</b><span>${p.left?'Sitting out':here?'Here':'On the way'}</span></div>`; };
+  const col=s=>`<div class="sidecol"><div class="sidelbl">${s===mine?'Your team':'Opponents'} · ${esc(teams[s]||'')}</div>${seat(s)}${seat(s+2)}</div>`;
+  pane(`<div class="ptop"><button class="chip" data-act="cup-back" aria-label="Back to the tournament">‹</button><div class="ttl"><b>${esc(r.cup.label||'Your match')}</b><span>Tournament table · 2 v 2</span></div>${offlinePill()}</div>
+    <div class="card2" style="text-align:center"><p style="margin:0">Starts when all four are here, or in</p><div class="bigcode" data-cupcd="${+r.cup.startBy}">${cupClock(+r.cup.startBy)}</div>
+      <div class="sides">${col(mine)}${col(1-mine)}</div></div>
+    <p class="hint" style="margin:0 0 10px">Anyone not here by then sits out and their teammate plays both turns. ${esc(teams[(r.shooter|0)%2])} break first. 20 seconds a shot${r.cup.capAt?', 10 minutes a game: then fewer of your own balls left wins':', no time limit in this one'}.</p>
+    <button class="btn" data-act="cup-back">Back to the tournament</button>`); }
+function cupClock(at){ const s=Math.max(0,Math.ceil((at-serverNow())/1000)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; }
+/* The match bar and the countdowns, every half second while a tournament table is up. */
+function cupTick(){ if(!CUP)return; const r=LIVE.room, bar=$('#cupBar'); if(!bar)return;
+  if(!r||!r.cup){ bar.hidden=true; return; }
+  const teams=r.cup.teams||['',''], my=Math.max(0,r.players.findIndex(p=>p.userId===r.you))%2;
+  let clk='';
+  if(r.status==='lobby')clk=`Starts in ${cupClock(+r.cup.startBy)}`;
+  else if(r.status==='playing'&&r.cup.capAt){ const left=+r.cup.capAt-serverNow(); clk=`<span class="clk${left<60000?' low':''}">⏱ ${cupClock(+r.cup.capAt)}</span>`; }
+  else if(r.status==='playing')clk='<span class="clk">No time limit</span>';
+  else if(r.status==='over')clk='Finished';
+  const html=`<span class="t">${esc(r.cup.label||'')}${r.cup.label?' · ':''}${esc(teams[my]||'')} v ${esc(teams[1-my]||'')}</span>${clk}`;
+  if(bar.innerHTML!==html)bar.innerHTML=html; bar.hidden=false;
+  document.querySelectorAll('[data-cupcd]').forEach(el=>{ el.textContent=cupClock(+el.getAttribute('data-cupcd')); }); }
+if(CUP)setInterval(cupTick,500);
 /* ---------- the invite picker: Sowaka.colleagues(q) hands over at most 50 a time, so each name typed is searched on the server ---------- */
 async function openPicker(){ LIVE.picker={q:'',list:[],loading:true,sent:[],ask:0,error:null,searched:''}; pickerSheet(); await loadColleagues(''); }
 async function loadColleagues(q){ const pk=LIVE.picker, b=window.Sowaka; if(!pk)return; const ask=++pk.ask;
@@ -1153,8 +1191,15 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target&&e.target.
 /* ---------- the result of a live game ---------- */
 const REASON={eight:(win,us,them)=>win?`${us} potted the 8`:`${them} potted the 8`,
   foul:(win,us,them)=>win?`${them} lost the 8: too early, or with a scratch`:`${us} lost the 8: too early, or with a scratch`,
-  left:(win,us,them)=>win?`${them} left the table`:`${us} left the table`,away:(win,us,them)=>win?`${them} went offline`:`${us} were offline too long`};
+  left:(win,us,them)=>win?`${them} left the table`:`${us} left the table`,away:(win,us,them)=>win?`${them} went offline`:`${us} were offline too long`,
+  cap:(win,us,them)=>win?`Time! ${us} had fewer balls left`:`Time! ${them} had fewer balls left`,
+  noshow:(win,us,them)=>win?`${them} never came to the table`:`${us} never came to the table`};
 function onlineResult(){ const r=LIVE.room; if(!r||r.status!=='over'||!r.result)return; const me=G.me, my=sideOf(me), win=(r.result.winner|0)===my, size=G.size;
+  if(r.cup){ const teams=r.cup.teams||['Side A','Side B'], ours=teams[my]||'Your team', theirs=teams[1-my]||'The other team';
+    const why=REASON[r.result.reason]?REASON[r.result.reason](win,'Your team',theirs):'';
+    try{ window.parent.postMessage({type:'pool-cup',act:'over',win},'*'); }catch(e){}
+    sheet(`<div class="result"><h2>${win?'Your team wins!':esc(theirs)+' win'}</h2><div class="stars">${win?'★★★':'☆☆☆'}</div><p>${esc(ours)} v ${esc(theirs)}</p><p>${esc(why)}.</p><p>${win?'You go through. Your next match shows in the tournament.':'That is the end of the road this time. Stay and watch the rest.'}</p>
+      <button class="btn primary" data-act="cup-back">Back to the tournament</button></div>`,{stay:true}); return; }
   const them=sideName(1-my)||'Your colleague', us=size===4?'Your side':'You', gone=r.players.filter(p=>!p.left).length<size;
   const why=REASON[r.result.reason]?REASON[r.result.reason](win,us,them):String(r.result.reason||'');
   const fin=Array.isArray(r.final)?r.final.find(f=>f&&f.userId===r.you):null;
@@ -1187,7 +1232,7 @@ const IC={
   skins:'<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3" fill="#2a8d5f" stroke="#4a2714" stroke-width="2"/><path d="M5 17L19 7" stroke="#e5b850" stroke-width="2.4" stroke-linecap="round"/><circle cx="4.5" cy="7.5" r="1.4" fill="#120a04"/><circle cx="19.5" cy="7.5" r="1.4" fill="#120a04"/><circle cx="4.5" cy="16.5" r="1.4" fill="#120a04"/><circle cx="19.5" cy="16.5" r="1.4" fill="#120a04"/></svg>',
   people:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.3c3 .2 5.5 2.4 5.5 5.7"/></svg>',
 };
-function menu(){ G.mode='menu'; G.online=false; G.motion=null; G.shooting=false; G.replaying=false; screen='menu'; G.balls=rack(); renderHud(); pane(null); $('#leaveBtn').hidden=true; const best=Board.best(); const now=serverNow(); const inv=LIVE.invites.filter(i=>!i.expiresAt||+i.expiresAt>now).length;
+function menu(){ if(CUP)return cupIdle(); G.mode='menu'; G.online=false; G.motion=null; G.shooting=false; G.replaying=false; screen='menu'; G.balls=rack(); renderHud(); pane(null); $('#leaveBtn').hidden=true; const best=Board.best(); const now=serverNow(); const inv=LIVE.invites.filter(i=>!i.expiresAt||+i.expiresAt>now).length;
   const unlocked=Object.values(SKINS.felt).filter(s=>G.wins>=s.need).length+Object.values(SKINS.cue).filter(s=>G.wins>=s.need).length, total=Object.keys(SKINS.felt).length+Object.keys(SKINS.cue).length;
   $('#menu').hidden=false; $('#menu').innerHTML=`<div class="home">
     <div class="chips"><span class="chipi">Best <b>${best==null?'—':best}</b></span><span class="chipi">Wins <b>${G.wins}</b></span><button class="chipi act" data-act="board">Leaderboard ›</button><button class="chipi act" data-act="howto">How to play</button></div>
@@ -1199,6 +1244,9 @@ function menu(){ G.mode='menu'; G.online=false; G.motion=null; G.shooting=false;
       <button class="mode" data-act="practice"><div class="ic">${IC.target}</div><b>Practice</b><span>Clear the table solo</span></button>
       <button class="mode" data-act="skins"><div class="ic">${IC.skins}</div><b>Skins</b><span>${unlocked}/${total} unlocked · win to earn more</span></button>
     </div></div>`; }
+/* A tournament copy with no table yet: it comes by itself when the match opens. */
+function cupIdle(){ G.mode='menu'; G.online=false; G.motion=null; G.shooting=false; G.replaying=false; screen='menu'; G.balls=rack(); renderHud(); $('#menu').hidden=true; $('#leaveBtn').hidden=true; $('#cupBack').hidden=false;
+  pane(`<div class="card2" style="text-align:center;margin-top:24px"><p style="margin:0 0 6px;font-weight:700">Getting your table ready…</p><p class="hint" style="margin:0 0 14px">It opens here by itself when your match starts.</p><button class="btn" data-act="cup-back">Back to the tournament</button></div>`); }
 /* Pass & play: 2 or 4 on this phone (4 = two sides of two: seats 1 & 3 against 2 & 4), names typed once and remembered. */
 function passSheet(){ const size=LIVE.passSize===4?4:2; const names=LIVE.passNames||(LIVE.passNames=load('passNames',[]));
   const input=i=>`<div><label for="pn${i}">${size===4?`Seat ${i+1} · Side ${i%2?'B':'A'}`:`Player ${i+1}`}</label><input id="pn${i}" maxlength="14" placeholder="Player ${i+1}" value="${esc(names[i]||'')}" autocomplete="off"></div>`;
@@ -1278,7 +1326,8 @@ document.addEventListener('click',e=>{ const b=e.target.closest('[data-act],[dat
     case 'pickclose': LIVE.picker=null; $('#sheetHost').innerHTML=''; break;
     case 'start': act(async()=>{ const v=roomOf(await LIVE.api.start()); if(v)onRoomState(v); }); break;
     case 'rematch': LIVE.againSent=true; onlineResult(); act(async()=>{ try{ const v=roomOf(await LIVE.api.again()); if(v)onRoomState(v); }catch(err){ LIVE.againSent=false; onlineResult(); throw err; } }); break;
-    case 'leave': if(LIVE.room&&LIVE.room.status==='playing'&&G.online){ leaveAskSheet(); break; } leaveRoom(); break;
+    case 'cup-back': cupBack(); break;
+    case 'leave': if(CUP){ cupBack(); break; } if(LIVE.room&&LIVE.room.status==='playing'&&G.online){ leaveAskSheet(); break; } leaveRoom(); break;
     case 'leave-now': leaveRoom(); break;
     case 'fatal-ok': $('#sheetHost').innerHTML=''; LIVE.room=null; LIVE.api=null; LIVE.on=false; menu(); break; } });
 document.addEventListener('keydown',e=>{ if(e.target&&e.target.closest&&!e.target.closest('button,input')&&e.target.closest('.mode[role=button]')&&(e.key==='Enter'||e.key===' ')){ /* the card itself, not a control inside it */ e.preventDefault(); e.target.closest('.mode').click(); } });
@@ -1369,7 +1418,8 @@ function demoLive(mode){
 G.diff=load('diff','medium'); G.skin=Object.assign({felt:'green',cue:'classic'},load('skin',{})); G.wins=load('wins',0)||0; $('#soundBtn').textContent=soundOn?'🔊':'🔇';
 layout(); spinDot(); menu();
 const demoMode=!window.__POOL&&!roomApi()?new URLSearchParams(location.search).get('demo'):null;
-if(demoMode)demoLive(demoMode); else { bootLive(); if(!load('seenHowTo',false)){ save('seenHowTo',true); setTimeout(()=>howto(0),400); } }
+if(CUP){ $('#cupBack').hidden=false; $('#howtoBtn').hidden=false; }
+if(demoMode)demoLive(demoMode); else { bootLive(); if(!CUP&&!load('seenHowTo',false)){ save('seenHowTo',true); setTimeout(()=>howto(0),400); } }
 requestAnimationFrame(loop);
 window.__pool={G,LIVE,E,SFX,newGame,beginShot,houseTurn,planShot,rack,launch,onRoomState,applyRoom,startReplay,menu,howto,passTo,resolveLocal,screen:()=>screen};
 })();

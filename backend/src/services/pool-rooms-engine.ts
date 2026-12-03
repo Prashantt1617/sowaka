@@ -197,6 +197,17 @@ export function viewFor(room: PoolRoom, userId: string, now: number): PoolView {
     result: room.result,
     gameNo: room.gameNo,
     wins: [sideWins(room, 0), sideWins(room, 1)],
+    ...(room.cup
+      ? {
+          cup: {
+            label: room.cup.label ?? null,
+            teams: room.cup.teams ?? null,
+            startBy: room.cup.startBy,
+            capAt: room.cup.capMs > 0 ? (room.cup.startedAt ?? room.cup.startBy) + room.cup.capMs : null,
+            outcome: room.cup.outcome ? { winner: room.cup.outcome.winner, reason: room.cup.outcome.reason, left: room.cup.outcome.left ?? null } : null,
+          },
+        }
+      : {}),
   };
 }
 

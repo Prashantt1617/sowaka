@@ -196,6 +196,8 @@ export interface PoolView {
   /** The shooter's group is cleared: the 8 is next, in any pocket. */
   onEight: boolean;
   shotClock: { endsAt: number } | null;
+  /** A tournament table: the match's name, the two teams (side 0 first), when it starts at the latest and when it is capped, and how it ended. */
+  cup?: { label: string | null; teams: [string, string] | null; startBy: number; capAt: number | null; outcome: { winner: PoolSide | null; reason: string; left: [number, number] | null } | null };
   /** Until when the last shot replays; the next shot is taken after it. */
   replayUntil: number;
   lastShot: PoolLastShot | null;
