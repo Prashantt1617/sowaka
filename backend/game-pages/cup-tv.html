@@ -130,8 +130,10 @@ a{color:inherit}
 .wt-wide .wt-grid{flex:1;min-height:0;grid-template-rows:repeat(2,minmax(0,1fr))}
 @keyframes wt-in{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 /* the lobby */
-.lb{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:20px}
-.lb-main{display:flex;flex-direction:column;gap:26px;justify-content:center;padding:36px 40px}
+.lb{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);grid-template-rows:minmax(0,1fr);gap:20px}
+.lb-main{display:flex;flex-direction:column;gap:26px;justify-content:center;padding:36px 40px;min-height:0;overflow:hidden}
+/* a laptop's screen (shorter than a TV's): both panels stay inside it, so the wall's last row shows whole */
+@media (max-height:900px){.lb-main{gap:12px;padding:20px 30px}.lb-clock{font-size:100px}.lb-clock small{font-size:18px;margin-bottom:8px}.lb-count{font-size:46px}.lb-count span{font-size:20px}.lb-step{padding:12px 14px}.lb-step b{font-size:20px}.lb-step span{font-size:13px;line-height:1.3}}
 .lb-kick{font-size:18px;font-weight:800;letter-spacing:2px;color:var(--yellow)}
 .lb-clock{font-family:var(--h);font-size:190px;line-height:.9;font-variant-numeric:tabular-nums}
 .lb-clock small{display:block;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:22px;font-weight:800;letter-spacing:2px;color:var(--ink2);margin-bottom:14px}
@@ -142,7 +144,9 @@ a{color:inherit}
 .lb-step b{font-family:var(--h);font-weight:400;font-size:26px;color:var(--yellow)}
 .lb-step span{font-size:16px;font-weight:700;color:var(--ink2);line-height:1.35}
 .lb-wall{display:flex;flex-direction:column;min-height:0;padding:28px 30px}
-.lb-faces{flex:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:min-content;gap:20px 14px;align-content:start}
+/* Everyone in the lobby; when they do not fit the wall scrolls by itself (a TV has nobody to scroll it), and a hand can scroll it too. */
+.lb-faces{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;padding:6px 4px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:min-content;gap:20px 14px;align-content:start}
+.lb-faces::-webkit-scrollbar{display:none}
 .lb-face{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;animation:wt-in .4s ease-out}
 .lb-face .ctv-av{width:104px;height:104px;font-size:40px;box-shadow:0 0 0 4px var(--panel2)}
 .lb-face span{font-weight:800;font-size:19px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -399,7 +403,7 @@ a{color:inherit}
     var ev = s.event, t = now();
     var before = t < msOf(ev.lobbyAt) && !ev.lobbyOpen;
     var target = before ? msOf(ev.lobbyAt) : msOf(ev.startAt);
-    var people = (ev.lobbyPeople || []).slice(0, 30);
+    var people = (ev.lobbyPeople || []).slice(0, 400);
     var count = ev.entrantCount || people.length;
     var wall = people.length
       ? '<div class="lb-faces">' + people.map(function (p) { return '<div class="lb-face" data-k="' + esc(p.userId) + '">' + face(p) + '<span>' + esc(first(p.name)) + '</span></div>'; }).join('') + '</div>' +
@@ -1059,6 +1063,25 @@ return api;
   });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { clearTimeout(timer); poll(); } });
   setInterval(render, 250);
+  /* The lobby wall, when everyone does not fit: down slowly, a pause at the end, back to the top, a pause, again.
+     A touch, a wheel or a click on it holds it for 8 seconds, so a hand can scroll it. */
+  var wall = { y: 0, hold: 0, back: false, seen: false };
+  function wallStep() {
+    var el = root.querySelector('.lb-faces'), t = Date.now();
+    if (!el) { wall.y = 0; wall.back = false; wall.seen = false; return; }
+    if (!wall.seen) { wall.seen = true; wall.hold = t + 4000; }
+    var max = el.scrollHeight - el.clientHeight;
+    if (max < 8) { wall.y = 0; return; }
+    if (t < wall.hold) { if (!wall.back) wall.y = el.scrollTop; return; }
+    if (wall.back) { wall.back = false; wall.y = 0; el.scrollTop = 0; wall.hold = t + 4000; return; }
+    wall.y = Math.min(max, wall.y + 1.6);
+    el.scrollTop = wall.y;
+    if (wall.y >= max) { wall.back = true; wall.hold = t + 3000; }
+  }
+  setInterval(wallStep, 40);
+  ['wheel', 'touchstart', 'pointerdown'].forEach(function (name) {
+    root.addEventListener(name, function (e) { if (e.target && e.target.closest && e.target.closest('.lb-faces')) { wall.back = false; wall.hold = Date.now() + 8000; } }, { passive: true });
+  });
   render();
   poll();
 })();

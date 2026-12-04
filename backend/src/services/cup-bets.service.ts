@@ -40,7 +40,7 @@ import {
   cupMatches,
   loadEvent,
   stateFor,
-  wordTripTvOf, poolTablesOf,
+  wordTripTvOf, poolTablesOf, lobbyWallOf,
   touchCup,
   viewerFromTicket,
   voidMatchResult,
@@ -625,6 +625,9 @@ export async function tvStateFor(viewer: CupViewer, eventId?: string) {
   // Pool: every live table, balls and all (the TV's featured table is picked from these).
   const tables = id ? await poolTablesOf(id) : undefined;
   if (tables) state.poolTables = tables;
+  // An open lobby: everyone in it, not the page's latest 30 (the TV's wall scrolls through them by itself).
+  const wall = id ? lobbyWallOf(id) : undefined;
+  if (wall && state.event && typeof state.event === 'object') (state.event as Record<string, unknown>).lobbyPeople = wall;
   return state;
 }
 

@@ -175,7 +175,7 @@ async function main() {
   const s1 = await get(`/cup/tv/${T}/state`);
   const st = JSON.parse(s1.text) as { event: { name: string; phase: string; lobbyPeople: { userId: string; name: string }[]; entrantCount: number }; faces: Record<string, string | null>; facesV: string; h: string; serverNow: string };
   ok('the poll answers the lobby (200)', s1.status === 200 && st.event?.phase === 'lobby' && st.event.name === 'Word Trip Tournament');
-  ok('the lobby: 46 joined, the latest 30 with first names', st.event.entrantCount === 46 && st.event.lobbyPeople.length === 30 && st.event.lobbyPeople.every((p) => !/\s/.test(p.name)));
+  ok('the lobby: 46 joined, all 46 on the wall with first names', st.event.entrantCount === 46 && st.event.lobbyPeople.length === 46 && st.event.lobbyPeople.every((p) => !/\s/.test(p.name)));
   const shownPids = new Set(st.event.lobbyPeople.map((p) => p.userId));
   ok('faces: a version per person shown with a photo, null without', Object.values(st.faces).filter(Boolean).length >= 20 && Object.values(st.faces).some((v) => v === null));
   ok('faces: only the people on screen (not the whole roster the engine knows before the draw)', Object.keys(st.faces).every((pid) => shownPids.has(pid)), Object.keys(st.faces).length);

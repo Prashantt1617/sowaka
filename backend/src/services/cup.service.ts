@@ -3096,14 +3096,23 @@ function shared(rt: Runtime, rosterCount: number) {
 }
 
 /** A lobby still open: its latest members first (up to 30), each with a name and a face, for the "who's playing" grid. */
-function lobbyPeopleOf(rt: Runtime) {
+function lobbyPeopleOf(rt: Runtime, limit = 30) {
   const event = rt.event;
   if (!event.lobbyDraw || event.phase !== 'lobby' || event.drawnAt) return undefined;
   const names = new Map((rosterCache.get(event.id)?.rows ?? []).map((row) => [row.userId, row.name]));
   return (event.lobbyJoined ?? [])
-    .slice(-30)
+    .slice(-limit)
     .reverse()
     .map((userId) => ({ userId, name: names.get(userId) ?? 'Colleague' }));
+}
+
+/**
+ * The TV's wall: everyone in an open lobby, latest first (owner, 4 Dec 2026: the TV's list could not be scrolled, so
+ * it scrolls by itself through them all). A player's page keeps the 30 and asks for the rest when "and N more" is tapped.
+ */
+export function lobbyWallOf(eventId: string) {
+  const rt = runtimes.get(eventId);
+  return rt ? lobbyPeopleOf(rt, 400) : undefined;
 }
 
 /** How far each person got, best first: the champion, the runner-up, then by the round they went out in. */
