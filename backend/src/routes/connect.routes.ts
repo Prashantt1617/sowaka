@@ -16,6 +16,7 @@ import {
   reactToConnectComment,
   deleteComment,
   reactToConnectPost,
+  reportAppTourEvent,
   deleteCaption,
   reportPost,
   submitCaption,
@@ -53,6 +54,8 @@ connectRouter.post('/posts/:postId/comments/:commentId/reaction', reactToConnect
 connectRouter.delete('/posts/:postId/comments/:commentId', deleteComment);
 connectRouter.post('/posts/:postId/actions', actOnConnectPost);
 connectRouter.post('/posts/:postId/wishes/seen', markWishesSeen);
+// The app's Sowaka tour reports a run: started, finished or skipped, and where it was opened from.
+connectRouter.post('/app-tour/events', reportAppTourEvent);
 // Moderation, as the app offers it: report a post or one of its comments, and
 // mute a colleague. `commentId` in the body narrows a report to one comment.
 connectRouter.post('/posts/:postId/report', reportPost);

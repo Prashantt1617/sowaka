@@ -14,7 +14,7 @@
  * and the button. Storage is stood in for (no S3 here).
  */
 import Module from 'node:module';
-import { closeDb, companies, connectDb, connectPosts, getDb, users } from '../config/db';
+import { appTourEvents, closeDb, companies, connectDb, connectPosts, getDb, users } from '../config/db';
 import type * as Storage from '../services/s3-connect-media.service';
 
 let n = 0;
@@ -37,6 +37,8 @@ const { addConnectComment, createConnectPost, getConnectFeed, getConnectPost, to
 const { APP_TOUR_DEFAULTS, APP_TOUR_UPDATE_LINE, currentAppTourPost, publishAppTourPost } =
   require('../services/app-tour-post.service') as typeof import('../services/app-tour-post.service');
 const { feedPage } = require('../services/engagement-feed.service') as typeof import('../services/engagement-feed.service');
+const { appTourTaken, appTourTakenByPost, recordAppTourEvent } =
+  require('../services/app-tour-events.service') as typeof import('../services/app-tour-events.service');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 let failed = 0;
@@ -95,7 +97,8 @@ const PNG = Buffer.from(
     row?.body.text === `${APP_TOUR_DEFAULTS.title}\n\n${APP_TOUR_DEFAULTS.caption}\n\n${APP_TOUR_UPDATE_LINE}`,
     row?.body.text,
   );
-  check('no picture', row?.body.mediaKind === 'none' && !row?.body.mediaObjectKey, row?.body);
+  // No picture from HR: the built-in tour card (1 Dec 2026).
+  check('the built-in card as its picture', row?.body.mediaKind === 'image' && String(row?.body.mediaObjectKey).endsWith('sowaka-tour.webp'), row?.body);
   const live = await currentAppTourPost(HR);
   check('now live', live.current?.id === first.id, live.current);
 
@@ -142,6 +145,47 @@ const PNG = Buffer.from(
   check('dashboard card: button label', (card?.body.tour as { actionLabel?: string } | undefined)?.actionLabel === 'Show me', card?.body.tour);
   check('dashboard card: picture', Array.isArray(card?.body.media) && (card?.body.media as unknown[]).length === 1, card?.body.media);
   check('dashboard card: not auto-posted', card?.auto === false, card?.auto);
+
+  // 9. Who took the tour, as the phones report it: people, not runs.
+  await users().insertOne({ userId: 'zed', name: 'Zed', email: 'zed@other.test', org: 'other-co', lifecycleStatus: 'active' } as never);
+  check('nobody yet', JSON.stringify((await currentAppTourPost(HR)).current?.taken) === '{"started":0,"finished":0}');
+  check('unknown event: 400', (await refused(() => recordAppTourEvent('asha', { event: 'opened', source: 'post' }))) === 400);
+  check('unknown source: 400', (await refused(() => recordAppTourEvent('asha', { event: 'started', source: 'push' }))) === 400);
+  check('nothing stored for a refusal', (await appTourEvents().countDocuments({})) === 0);
+  await recordAppTourEvent('asha', { event: 'started', source: 'post', postId: second.id });
+  await recordAppTourEvent('asha', { event: 'finished', source: 'post', postId: second.id });
+  await recordAppTourEvent('asha', { event: 'started', source: 'post', postId: second.id }); // a replay
+  await recordAppTourEvent('hr', { event: 'started', source: 'post', postId: second.id });
+  await recordAppTourEvent('hr', { event: 'skipped', source: 'post', postId: second.id, stop: 3 });
+  await recordAppTourEvent('hr', { event: 'started', source: 'help' });
+  await recordAppTourEvent('hr', { event: 'finished', source: 'help', stop: 5 });
+  // Someone at another company naming this post, and a post that is not there.
+  await recordAppTourEvent('zed', { event: 'started', source: 'post', postId: second.id });
+  await recordAppTourEvent('asha', { event: 'started', source: 'post', postId: 'gone' });
+  const byPost = await appTourTakenByPost(ORG, [second.id]);
+  check('from the post: 2 people started, 1 finished (a replay counts once)', JSON.stringify(byPost.get(second.id)) === '{"started":2,"finished":1}', byPost.get(second.id));
+  const skip = await appTourEvents().findOne({ userId: 'hr', event: 'skipped' });
+  check('a skip keeps the stop', skip?.stop === 3 && skip.postId === second.id && skip.org === ORG, skip);
+  check('only a skip keeps a stop', (await appTourEvents().countDocuments({ event: { $ne: 'skipped' }, stop: { $exists: true } })) === 0);
+  const other = await appTourEvents().findOne({ userId: 'zed' });
+  check('another company: stored under their own, without the post', other?.org === 'other-co' && other.postId === undefined, other);
+  check('a post that is gone: stored without it', (await appTourEvents().findOne({ userId: 'asha', postId: 'gone' })) === null);
+  const company = await appTourTaken(ORG);
+  check('the company: 2 started, 2 finished', company.started === 2 && company.finished === 2, company);
+  check(
+    'by where it was opened',
+    JSON.stringify(company.bySource) === '{"post":{"started":2,"finished":1},"help":{"started":1,"finished":1},"onboarding":{"started":0,"finished":0}}',
+    company.bySource,
+  );
+  const status = await currentAppTourPost(HR);
+  check('dashboard dialog: the post\'s count and the company\'s', status.current?.taken.started === 2 && status.current.taken.finished === 1 && status.taken.finished === 2, status);
+  const pageNow = (await feedPage(HR, {})) as { posts: { id: string; body: { tour?: { taken?: { started: number; finished: number } } } }[] };
+  const tourCard = pageNow.posts.find((p) => p.id === second.id);
+  check('dashboard card: the count', tourCard?.body.tour?.taken?.started === 2 && tourCard.body.tour.taken.finished === 1, tourCard?.body.tour);
+  // A phone that keeps reporting: dropped quietly past the hourly limit.
+  let kept = 0;
+  for (let i = 0; i < 45; i += 1) if ((await recordAppTourEvent('asha', { event: 'started', source: 'help' })).recorded) kept += 1;
+  check('at most 40 lines a person an hour', (await appTourEvents().countDocuments({ org: ORG, userId: 'asha' })) === 40 && kept === 36, kept);
 
   await db.dropDatabase();
   await closeDb();
