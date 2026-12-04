@@ -28,7 +28,7 @@ export function isTeamScope(user: AuthUser | null | undefined): boolean {
 
 /** Pages a manager (team scope) may never open, whatever their tabs say. */
 const TEAM_NEVER: AccessKey[] = [
-  'setup', 'suwi', 'suwitimings', 'suwilessons', 'overview', 'cuptv', 'usersroles', 'employeeimport', 'exits', 'exitsettings',
+  'setup', 'suwi', 'suwitimings', 'suwilessons', 'overview', 'cuptv', 'usersroles', 'employeeimport', 'setuptracker', 'exits', 'exitsettings',
   SALARY_DETAILS, 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'support',
   'kpi', 'kpitemplates', 'cycle', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
   // Hidden from managers too (24 Nov 2026, HR): People › Tasks and the whole Employee lifecycle.
@@ -59,7 +59,8 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
     // Only the tabs the server gave; payroll, tax, claims, engagement and the rest are never among them.
     return Array.isArray(user.dashboardTabs) && user.dashboardTabs.includes(view);
   }
-  if (view === 'usersroles' || view === 'employeeimport') return user.dashboardAdmin === true;
+  // Setup tracker answers change people's records for the whole company: a dashboard admin's, as the server decides it.
+  if (view === 'usersroles' || view === 'employeeimport' || view === 'setuptracker') return user.dashboardAdmin === true;
   // How every push sounds and looks, for the whole company: an admin's, as the server decides it.
   // Hidden from every dashboard (17 Nov 2026): Sowaka sets each company's sounds and pictures directly.
   if (view === 'notificationlook') return false;

@@ -6,7 +6,7 @@ import { ListPending } from '../ui';
 import { useLoad } from '../useLoad';
 import { PdClock, PdEdit, PdTarget, PdUser } from './pdIcons';
 
-const VIA: Record<EmployeeActivityDTO['via'], string> = { dashboard: '', suwi: 'via Suwi', import: 'via import' };
+const VIA: Record<EmployeeActivityDTO['via'], string> = { dashboard: '', suwi: 'via Suwi', import: 'via import', setup: 'via setup tracker' };
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
