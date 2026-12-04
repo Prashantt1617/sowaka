@@ -5,7 +5,7 @@ import { ObjectId } from 'mongodb';
  * it: who made it, where from, and each field's old and new value. Written
  * beside the change itself; never read back to decide anything.
  */
-export type ActivityVia = 'dashboard' | 'suwi' | 'import';
+export type ActivityVia = 'dashboard' | 'suwi' | 'import' | 'setup';
 
 export type ActivityKind = 'details' | 'manager' | 'shift' | 'kpi' | 'paid_days' | 'created';
 

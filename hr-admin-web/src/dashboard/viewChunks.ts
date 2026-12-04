@@ -24,6 +24,7 @@ const LOADERS: Partial<Record<View, Loader>> = {
   designations: () => import('./views/Designations').then((m) => ({ default: m.Designations })),
   employees: () => import('./views/Employees').then((m) => ({ default: m.Employees })),
   employeeimport: () => import('./views/EmployeeImport').then((m) => ({ default: m.EmployeeImport })),
+  setuptracker: () => import('./views/SetupTracker').then((m) => ({ default: m.SetupTracker })),
   exits: () => import('./views/Exits').then((m) => ({ default: m.Exits })),
   exitsettings: () => import('./views/ExitSettings').then((m) => ({ default: m.ExitSettings })),
   notificationlook: () => import('./views/NotificationLook').then((m) => ({ default: m.NotificationLook })),

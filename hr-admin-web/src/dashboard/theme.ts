@@ -51,6 +51,7 @@ export type View =
   | 'designations'
   | 'employees'
   | 'employeeimport'
+  | 'setuptracker'
   | 'exits'
   | 'exitsettings'
   | 'notificationlook'
@@ -218,6 +219,7 @@ export const TITLES: Record<View, [string, string]> = {
   offboarding: ['Offboarding', 'Employee lifecycle · everyone leaving, from resignation to final settlement'],
   exit_insights: ['Exit insights', 'Employee lifecycle · why people leave, anonymised'],
   employeeimport: ['Import employees', 'People · update details from a sheet, approved before it saves'],
+  setuptracker: ['Setup tracker', 'Setup · what still needs your answer'],
   peopletasks: ['Tasks', 'People · who still needs a template, salary, bank details or basic details'],
   orgchart: ['Org chart', 'People'],
   attendancereport: ['Attendance report', 'Reports'],

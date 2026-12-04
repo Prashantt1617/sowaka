@@ -48,6 +48,8 @@
     "employee-details:check": "tsx src/scripts/employee-details-check.ts",
     "leave-without-pay:check": "tsx src/scripts/leave-without-pay-check.ts",
     "leave-cancel:check": "tsx src/scripts/leave-cancel-check.ts",
+    "setup-tracker:check": "tsx src/scripts/setup-tracker-check.ts",
+    "setup-tracker:items": "tsx src/scripts/setup-tracker-items.ts",
     "exits:check": "MONGODB_DB=exits_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/exits-check.ts",
     "offboarding:check": "LIFECYCLE_ONBOARDING_SEED=legacy MONGODB_DB=el_off_check NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=offcheck AWS_S3_BUCKET= tsx src/scripts/offboarding-check.ts",
     "lifecycle:check": "LIFECYCLE_ONBOARDING_SEED=legacy MONGODB_DB=el_journey_check NOTIFY_ORGS=el-journey-check EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/lifecycle-check.ts",

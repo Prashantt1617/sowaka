@@ -13,6 +13,10 @@ export type SetupGroup = {
 };
 
 export const SETUP_GROUPS: SetupGroup[] = [
+  // What still needs an answer about the company's people, and how each part of the setup stands.
+  { key: 'tracker', title: 'Setup tracker', icon: 'setuptracker', isNew: true, items: [
+    { view: 'setuptracker', label: 'Questions and setup status' },
+  ] },
   { key: 'organisation', title: 'Organisation details', icon: 'organisation', items: [
     { view: 'organisation', label: 'Organisation profile' },
     { view: 'departments', label: 'Departments' },

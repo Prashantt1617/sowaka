@@ -362,6 +362,8 @@ export const EMPLOYEE_DOCUMENT_TYPES = [
   'Address proof',
   'Experience letter',
   'Resume',
+  // Appointment letters, employment agreements, PF forms.
+  'Agreement',
 ] as const;
 
 export interface EmployeeDocumentView {
