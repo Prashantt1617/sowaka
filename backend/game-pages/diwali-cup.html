@@ -990,13 +990,14 @@ function teamPicker() {
 var e = ev(), me = S.me, taken = {};
 (e.teamPairs || []).forEach(function (pair) { taken[pair[0]] = 1; taken[pair[1]] = 1; });
 var q = String(ui.tq || '').trim().toLowerCase();
-// In an open lobby: the players in it (owner, 3 Dec 2026); before it: everyone in the tournament.
-var pool_ = e.lobbyOpen ? (e.lobbyPeople || []) : (ui.people || []);
+// Everyone at the company who can play, in the lobby yet or not (owner, 4 Dec 2026: "full company list … I can choose anyone"):
+// the one asked gets a notification, comes into the lobby and says yes or no there. By name.
+var pool_ = (ui.people || []).slice().sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); });
 var blocked = {};
 ((me.team && me.team.blocked) || []).forEach(function (id) { blocked[id] = 1; });
 var people = pool_.filter(function (p) { return p.userId !== me.userId && !taken[p.userId] && (!q || String(p.name || '').toLowerCase().indexOf(q) >= 0); });
 people = people.filter(function (p) { return !blocked[p.userId]; }).concat(people.filter(function (p) { return blocked[p.userId]; }));
-var rows = !e.lobbyOpen && ui.people == null ? '<p class="note">Loading colleagues…</p>' : people.length ? people.slice(0, 40).map(function (p) {
+var rows = ui.people == null ? '<p class="note">Loading colleagues…</p>' : people.length ? people.slice(0, 40).map(function (p) {
 if (blocked[p.userId]) return '<div class="trow" style="opacity:.55">' + av(p, 's') + '<span><b>' + esc(p.name) + '</b><br><small style="font-weight:700">Same manager as you</small></span></div>';
 return '<div class="trow">' + av(p, 's') + '<span><b>' + esc(p.name) + '</b></span><button type="button" class="btn sm" data-act="team-ask" data-v="' + esc(p.userId) + '"' + (ui.busy === 'team' ? ' disabled' : '') + '>ASK</button></div>';
 }).join('') + (people.length > 40 ? '<p class="note">Type a name to find more.</p>' : '') : '<p class="note">Nobody free by that name.</p>';
@@ -2285,8 +2286,9 @@ solo: function () { unlock(); matchAction('solo'); },
 poolhow: function () { unlock(); openPool(); poolCmd('howto'); },
 'team-pick': function () {
 ui.teamPick = true; ui.teamErr = ''; render();
-if (ui.people == null) api('/entrants' + (eventId ? '?event=' + encodeURIComponent(eventId) : '')).then(function (j) { ui.people = j.entrants || []; render(); })
-.catch(function (e) { ui.people = []; ui.teamErr = e.message; render(); });
+// (read again each time the list opens: people join the company's list and pair up meanwhile; the list on screen stays until the new one is here)
+api('/entrants' + (eventId ? '?event=' + encodeURIComponent(eventId) : '')).then(function (j) { ui.people = j.entrants || []; render(); })
+.catch(function (e) { if (ui.people == null) { ui.people = []; ui.teamErr = e.message; } render(); });
 },
 'team-close': function () { ui.teamPick = false; render(); },
 'team-ask': function (v) { teamCall('/team/ask', { userId: v }, function () { ui.teamPick = false; toast('Asked. They get a notification.'); }); },
