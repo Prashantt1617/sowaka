@@ -11,6 +11,7 @@ import { env } from './env';
 import { tracked } from './writeTrack';
 import { AuthSessionDocument, OtpChallenge } from '../models/auth.model';
 import { User } from '../models/user.model';
+import type { AppTourEvent } from '../models/app-tour.model';
 import { Office } from '../models/office.model';
 import { Leave } from '../models/leave.model';
 import { Company } from '../models/company.model';
@@ -206,6 +207,11 @@ export function reimbursementClaims(): Collection<ReimbursementClaim> {
 
 export function connectPosts(): Collection<ConnectPost> {
   return getDb().collection<ConnectPost>('connect_posts');
+}
+
+/** Runs of the app's Sowaka tour, as the phones report them (app-tour-events.service). */
+export function appTourEvents(): Collection<AppTourEvent> {
+  return getDb().collection<AppTourEvent>('app_tour_events');
 }
 
 export function connectMedia(): Collection<{
@@ -652,6 +658,10 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await holidaysCollection.dropIndex('org_1_date_1').catch(() => undefined);
   await holidaysCollection.createIndex({ org: 1, state: 1, date: 1 }, { unique: true });
   await holidaysCollection.createIndex({ org: 1, state: 1, date: -1 });
+
+  // Tour runs: counted per post (people who started / finished), and one person's recent lines.
+  await database.collection('app_tour_events').createIndex({ org: 1, postId: 1, event: 1 });
+  await database.collection('app_tour_events').createIndex({ org: 1, userId: 1, at: -1 });
 
   const connectCollection = database.collection<ConnectPost>('connect_posts');
   await connectCollection.createIndex({ id: 1 }, { unique: true });

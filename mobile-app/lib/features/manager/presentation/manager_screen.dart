@@ -73,6 +73,7 @@ import '../../lifecycle/onboarding/data/onboarding_api.dart';
 import '../../lifecycle/onboarding/data/onboarding_models.dart';
 import '../../lifecycle/onboarding/onboarding_launcher.dart';
 import '../../app_tour/app_tour.dart';
+import '../../connect/data/connect_api_service.dart';
 import '../../lifecycle/onboarding/presentation/manager/new_joiners_tab.dart';
 import '../../lifecycle/onboarding/presentation/manager/team_kit.dart';
 
@@ -258,6 +259,13 @@ class _ManagerScreenState extends State<ManagerScreen> {
     currentTab: () => _bloc.state.tab,
     profileOnHelp: () => _profileOpen,
     firstName: () => _session.user.name.trim().split(RegExp(r'\s+')).first,
+    // How many people took the tour is counted on the server; a report that
+    // does not get through is dropped.
+    report: (event, {required source, postId, stop = 0}) => unawaited(
+      ConnectApiService(session: _session)
+          .reportAppTour(event, source: source.wire, postId: postId, stop: stop)
+          .catchError((Object _) {}),
+    ),
   );
 
   @override

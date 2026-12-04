@@ -9,6 +9,7 @@ import {
   encodeFeedCursor,
   orgForUser,
 } from './connect.service';
+import { appTourTakenByPost, type AppTourTaken } from './app-tour-events.service';
 import { closeReportsForRemovedPost } from './connect-moderation.service';
 import { emitConnectChange } from './connect-realtime.service';
 import { audienceAllows, feedAudienceFilter, isListAudience, realtimeUserIds } from './audience-list-rules';
@@ -215,9 +216,11 @@ async function peopleFor(posts: ConnectPost[], extra: string[] = []) {
 }
 
 async function cardsFor(org: string, posts: ConnectPost[], leadingPins: Set<string>) {
-  const people = await peopleFor(posts);
+  // A tour post's card says how many people took the tour from it (read only when the page has one).
+  const tourIds = posts.filter((post) => post.type === 'app_tour').map((post) => post.id);
+  const [people, tourTaken] = await Promise.all([peopleFor(posts), tourIds.length ? appTourTakenByPost(org, tourIds) : undefined]);
   const now = Date.now();
-  return Promise.all(posts.map((post) => cardOf(post, people, leadingPins.has(post.id), now)));
+  return Promise.all(posts.map((post) => cardOf(post, people, leadingPins.has(post.id), now, tourTaken?.get(post.id))));
 }
 
 function str(body: Record<string, unknown>, key: string): string {
@@ -255,6 +258,7 @@ async function cardOf(
   people: Map<string, { name: string; photoUrl?: string }>,
   leadingPin: boolean,
   now: number,
+  tourTaken?: AppTourTaken,
 ) {
   const body = post.body ?? {};
   const keys = mediaKeysOf(body);
@@ -367,7 +371,11 @@ async function cardOf(
               gameKey: str(body, 'gameKey') || undefined,
             }
           : undefined,
-      tour: post.type === 'app_tour' ? { actionLabel: str(body, 'actionLabel') } : undefined,
+      // `taken`: people who started the tour from this post, and how many of them finished it.
+      tour:
+        post.type === 'app_tour'
+          ? { actionLabel: str(body, 'actionLabel'), taken: tourTaken ?? { started: 0, finished: 0 } }
+          : undefined,
     },
   };
 }
