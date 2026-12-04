@@ -187,3 +187,24 @@ function withExtension(name: string, extension: string): string {
   const base = name.replace(/\.[A-Za-z0-9]{1,5}$/, '');
   return `${base || 'image'}.${extension}`;
 }
+
+/**
+ * Two photos as one square: the first fills the left half, the second the
+ * right, a thin white line between. Each half is the middle of its photo, where
+ * a profile photo has the face; a card then cuts the square to a circle. For a
+ * team's line on a card that draws one face per line.
+ */
+export async function joinFaces(left: Buffer, right: Buffer, edge = AVATAR_EDGE): Promise<Buffer> {
+  const half = Math.floor(edge / 2);
+  const line = Math.max(2, Math.round(edge / 64));
+  const side = (bytes: Buffer, width: number) => sharp(bytes).rotate().resize(width, edge, { fit: 'cover', position: 'centre' }).toBuffer();
+  const [a, b] = await Promise.all([side(left, half), side(right, edge - half)]);
+  return sharp({ create: { width: edge, height: edge, channels: 3, background: '#ffffff' } })
+    .composite([
+      { input: a, left: 0, top: 0 },
+      { input: b, left: half, top: 0 },
+      { input: { create: { width: line, height: edge, channels: 3, background: '#ffffff' } }, left: half - Math.floor(line / 2), top: 0 },
+    ])
+    .jpeg({ quality: 84 })
+    .toBuffer();
+}

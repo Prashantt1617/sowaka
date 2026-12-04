@@ -1,6 +1,7 @@
 import { getDb, connectPosts, gameCatalog, users } from '../config/db';
 import type { ConnectPost } from '../models/connect.model';
 import { resolveProfilePhoto } from './s3-connect-media.service';
+import { teamFaceUrl } from './team-face';
 
 /**
  * A timed game launch's own scoreboard: each player's best score in the
@@ -137,12 +138,15 @@ export async function gameLaunchResults(post: ConnectPost) {
  * ends now and its board is the tournament's final standings (place 1 the
  * champion), so the card shows View leaderboard. `points` is what the card
  * prints beside each name (matches won, or rounds played). The card is the
- * game launch posted with `--tournament <id>`.
+ * game launch posted with `--tournament <id>`. A line that comes with its
+ * own `initials` is a team's: its name is written as given, and its face is
+ * its `memberIds`' two photos joined into one (the initials when either has
+ * none).
  */
 export async function closeTournamentLaunch(
   org: string,
   tournamentId: string,
-  standings: { userId: string; name: string; place: number; points: number }[],
+  standings: { userId: string; name: string; place: number; points: number; initials?: string; memberIds?: string[] }[],
 ): Promise<void> {
   try {
     const posts = await connectPosts()
@@ -153,12 +157,17 @@ export async function closeTournamentLaunch(
     const people = new Map(
       (
         await users()
-          .find({ userId: { $in: top.map((row) => row.userId) } }, { projection: { _id: 0, userId: 1, name: 1, profilePhotoKey: 1, profilePhotoUrl: 1 } })
+          .find({ userId: { $in: top.flatMap((row) => row.memberIds ?? [row.userId]) } }, { projection: { _id: 0, userId: 1, name: 1, profilePhotoKey: 1, profilePhotoUrl: 1 } })
           .toArray()
       ).map((person) => [person.userId, person]),
     );
     const results = await Promise.all(
       top.map(async (row) => {
+        if (row.initials) {
+          const members = (row.memberIds ?? []).map((id) => people.get(id));
+          const photoUrl = await teamFaceUrl(row.memberIds?.[0] ?? row.userId, members).catch(() => null);
+          return { userId: row.userId, name: row.name, initials: row.initials, points: Math.max(0, Math.round(row.points)), rank: row.place, photoUrl };
+        }
         const person = people.get(row.userId);
         const name = person?.name || row.name || 'Player';
         return {

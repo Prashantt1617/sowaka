@@ -1028,6 +1028,34 @@ export function watchBoardsFor(viewerId: string, match: Pick<CupMatch, 'id' | 'p
 /** The first name only (the public screens show no full names). */
 export const firstNameOf = (name: string | null | undefined) => String(name ?? '').trim().split(/\s+/)[0] || 'Player';
 
+/**
+ * A finished tournament's board for its feed card. A team is one line under both first names, "Asha,Bina", with
+ * both initials on its face (and both photos, joined, where the two have one). No space after the comma: the app in people's hands cuts any name with a space down to
+ * its first word and one letter, which would leave the captain alone. A team's line carries no person's id, so the
+ * card never swaps it for "You" for one teammate and not the other.
+ */
+export function launchBoardOf(
+  standings: { userId: string; name: string; place: number }[],
+  wins: Map<string, number>,
+  partners?: Record<string, string>,
+  memberNames?: Record<string, string>,
+): { userId: string; name: string; place: number; points: number; initials?: string; memberIds?: string[] }[] {
+  return standings.map((row) => {
+    const points = wins.get(row.userId) ?? 0;
+    const partner = partners?.[row.userId];
+    if (!partner) return { userId: row.userId, name: row.name, place: row.place, points };
+    const firsts = [row.userId, partner].map((userId) => firstNameOf(memberNames?.[userId]));
+    return {
+      userId: `team:${row.userId}`,
+      name: firsts.join(','),
+      initials: firsts.map((first) => Array.from(first)[0]).join('').toUpperCase(),
+      memberIds: [row.userId, partner],
+      place: row.place,
+      points,
+    };
+  });
+}
+
 // ---------------------------------------------------------------- no stop twice (Word Trip, 27 Nov 2026)
 
 /**

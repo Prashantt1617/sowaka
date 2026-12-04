@@ -11,6 +11,7 @@ import {
   copyOrder,
   fitImage,
   imageCopies,
+  joinFaces,
   POST_IMAGE_EDGE,
   requestedWidth,
   withoutMetadata,
@@ -128,6 +129,17 @@ async function picture(width: number, height: number, format: 'jpeg' | 'png', al
   check('an original asked for is kept a year', mediaCacheControl({ key, copy: false }, 'original', key) === year);
   check('an original standing in for a missing copy is kept an hour', mediaCacheControl({ key, copy: false }, 700, key) === 'public, max-age=3600');
   check('a video is kept a year', mediaCacheControl({ key: 'connect/c.mp4', copy: false }, undefined, 'connect/c.mp4') === year);
+
+  // A team's face: two photos side by side in one avatar-sized square.
+  const flat = (colour: string, width: number, height: number) => sharp({ create: { width, height, channels: 3, background: colour } }).jpeg().toBuffer();
+  const joined = await joinFaces(await flat('#ff0000', 256, 256), await flat('#0000ff', 900, 1200));
+  const joinedMeta = await sharp(joined).metadata();
+  const pixels = await sharp(joined).raw().toBuffer();
+  const at = (x: number, y: number) => [...pixels.subarray((y * 256 + x) * 3, (y * 256 + x) * 3 + 3)];
+  const [l, m, r] = [at(60, 128), at(128, 128), at(196, 128)];
+  check("a team's face is one 256 px square JPEG", joinedMeta.width === 256 && joinedMeta.height === 256 && joinedMeta.format === 'jpeg', [joinedMeta.width, joinedMeta.height, joinedMeta.format]);
+  check('the first photo on the left, the second on the right (whatever their sizes), a white line between',
+    l[0] > 200 && l[2] < 60 && r[2] > 200 && r[0] < 60 && m.every((v) => v > 200), [l, m, r]);
 
   console.log(failed ? `\n${failed} failed` : '\nall passed');
   process.exit(failed ? 1 : 0);
