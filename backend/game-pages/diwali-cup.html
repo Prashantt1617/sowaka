@@ -1444,7 +1444,7 @@ return '<div class="row">' + status + '<span class="sp"></span>' + (isLive(m) ? 
 function viewBracket() {
 var e = ev(), u = meId();
 var rounds = e.rounds || [];
-if (!rounds.length) return '<div class="full"><div class="ic">?</div><h2>The draw is made at ' + clock(e.lobbyAt) + '</h2></div>';
+if (!rounds.length) return '<div class="full"><div class="ic">?</div><h2>The draw is made at ' + clock(e.lobbyDraw ? e.startAt : e.lobbyAt) + '</h2></div>';
 var sel = ui.round || (e.phase === 'done' ? rounds.length : e.round || 1);
 var r = roundOf(sel) || rounds[0];
 var chips = rounds.map(function (x) {
