@@ -1081,9 +1081,17 @@ if (j.lobbyCount != null) S.event.entrantCount = j.lobbyCount;
 render(); poll();
 }).catch(function (er) { ui.busy = ''; ui.err = er.message; render(); });
 }
+/* The whole lobby is on screen: read who is in it again every 20 seconds while it is open. */
+var lobbyAllAt = 0;
+function lobbyAllLoad(force) {
+if (!ui.lobbyAll || (!force && Date.now() - lobbyAllAt < 20000)) return;
+lobbyAllAt = Date.now();
+api('/entrants' + (eventId ? '?event=' + encodeURIComponent(eventId) : '')).then(function (j) { ui.people = j.entrants || []; render(); }).catch(function () { if (ui.people == null) { ui.lobbyAll = false; render(); } });
+}
 function syncPool() {
 if (!isPool() || !S || !S.me) return;
 autoLobby();
+if (S.event && S.event.lobbyOpen) lobbyAllLoad(false);
 var m = S.me.match;
 if (!m || m.status !== 'live' || !m.pool || !m.pool.code || !S.me.alive) return;
 if (poolFor === m.id) return;
@@ -1099,6 +1107,11 @@ return '<div class="count q"><button type="button" class="cdq" data-act="poolhow
 /* Everyone in the lobby, newest first (up to 30), each with their face; a teammate pair marked. */
 function poolLobbyPeople() {
 var e = ev(), ppl = e.lobbyPeople || [], n = e.entrantCount || 0;
+// "and 17 more" opens the whole lobby (owner, 4 Dec 2026): the newest as they came, then everyone else in it by name.
+if (ui.lobbyAll && ui.people) {
+var shown = {}; ppl.forEach(function (p) { shown[p.userId] = 1; });
+ppl = ppl.concat(ui.people.filter(function (p) { return p.inLobby && !shown[p.userId]; }).sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); }));
+}
 if (!n) return '<section class="card" aria-label="Who\'s in the lobby"><p class="lbl">Who\'s in the lobby</p><p class="note">Faces show here as people join.</p></section>';
 var mate = {};
 (e.teamPairs || []).forEach(function (pr) { mate[pr[0]] = pr[1]; mate[pr[1]] = pr[0]; });
@@ -1106,7 +1119,7 @@ var cells = ppl.map(function (p) {
 return '<div class="lp" data-k="' + esc(p.userId) + '">' + av(p, 's') + '<span>' + esc(first(p.name)) + '</span>' + (mate[p.userId] ? '<small>has a partner</small>' : '') + '</div>';
 }).join('');
 return '<section class="card" aria-label="Who\'s in the lobby"><div class="row"><p class="lbl sp">Who\'s in the lobby</p><span class="tagg">' + plural(n, 'player') + '</span></div><div class="lgrid">' + cells + '</div>' +
-(n > ppl.length ? '<p class="note" style="text-align:center">and ' + num(n - ppl.length) + ' more</p>' : '') + '</section>';
+(n > ppl.length ? '<p class="note" style="text-align:center"><button type="button" class="link" data-act="lobby-all"' + (ui.lobbyAll && !ui.people ? ' disabled' : '') + '>and ' + num(n - ppl.length) + ' more</button></p>' : '') + '</section>';
 }
 
 function viewLobbyOpenPool() {
@@ -2291,6 +2304,7 @@ api('/entrants' + (eventId ? '?event=' + encodeURIComponent(eventId) : '')).then
 .catch(function (e) { if (ui.people == null) { ui.people = []; ui.teamErr = e.message; } render(); });
 },
 'team-close': function () { ui.teamPick = false; render(); },
+'lobby-all': function () { ui.lobbyAll = true; render(); lobbyAllLoad(true); },
 'team-ask': function (v) { teamCall('/team/ask', { userId: v }, function () { ui.teamPick = false; toast('Asked. They get a notification.'); }); },
 'team-yes': function (v) { teamCall('/team/answer', { from: v, accept: true }, function () { toast('You have a partner!'); }); },
 'team-no': function (v) { teamCall('/team/answer', { from: v, accept: false }); },

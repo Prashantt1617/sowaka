@@ -59,6 +59,7 @@ import {
   attemptCapAt,
   bracketRoundName,
   firstNameOf,
+  launchBoardOf,
   mayJoinAttempt,
   qualBest,
   qualifierCut,
@@ -1853,11 +1854,8 @@ async function finish(rt: Runtime, now: Date): Promise<void> {
   // Its launch card on the feed: the timer ends and the board is the standings, matches won beside each name.
   const wins = new Map<string, number>();
   for (const match of rt.matches.values()) if (match.status === 'done' && match.winnerId && match.decidedBy !== 'absent') wins.set(match.winnerId, (wins.get(match.winnerId) ?? 0) + 1);
-  void closeTournamentLaunch(
-    claimed.org,
-    claimed.id,
-    standingsOf(rt).map((row) => ({ userId: row.userId, name: row.name, place: row.place, points: wins.get(row.userId) ?? 0 })),
-  );
+  // With teams, a team's line names both teammates.
+  void closeTournamentLaunch(claimed.org, claimed.id, launchBoardOf(standingsOf(rt), wins, claimed.teams ? claimed.partners : undefined, claimed.memberNames));
   if (champion) void pushCup(claimed, claimed.entrants.map((e) => e.userId), 'cup_champion', `${nameOf(claimed, champion)} wins the ${claimed.name}!`, 'See the final standings and the top tipsters.');
 }
 

@@ -33,6 +33,7 @@ import {
   stopsSeen,
   bracketRoundName,
   firstNameOf,
+  launchBoardOf,
   mayJoinAttempt,
   qualifierCut,
   rankQualifier,
@@ -898,6 +899,31 @@ check('word trip: across a whole 100-player event (two attempts, a tie-break, 6 
   }
   assert.equal(clashes, 0, 'a seed with every stop new was always found');
   console.log(`     (finalists saw ${[...seen.values()].reduce((m, s) => Math.max(m, s.size), 0)} stops each at most, all different; worst pick tried ${worstTries} seeds)`);
+});
+
+check("the feed card's board after a team tournament: one line per team under both first names with no space (the app keeps only the first word of a spaced name), both initials, no person's id; without teams, one line per entrant as before", () => {
+  const standings = [
+    { userId: 'a', name: 'Asha & Bina', place: 1 },
+    { userId: 'c', name: 'Chetan & Dev', place: 2 },
+    { userId: 'e', name: 'Esha & Farid', place: 3 },
+    { userId: 'g', name: 'Gita & Hari', place: 3 },
+  ];
+  const wins = new Map([['a', 2], ['c', 1]]);
+  const partners = { a: 'b', c: 'd', e: 'f', g: 'h' };
+  const names = { a: 'Asha Rao', b: 'Bina Shah', c: 'Chetan Roy', d: 'Dev Jain', e: 'Esha Nair', f: 'Farid Khan', g: 'Gita Sen', h: 'Hari Das' };
+  const board = launchBoardOf(standings, wins, partners, names);
+  assert.deepEqual(board[0], { userId: 'team:a', name: 'Asha,Bina', initials: 'AB', memberIds: ['a', 'b'], place: 1, points: 2 });
+  assert.deepEqual(board.map((row) => row.name), ['Asha,Bina', 'Chetan,Dev', 'Esha,Farid', 'Gita,Hari']);
+  assert.deepEqual(board.map((row) => row.place), [1, 2, 3, 3]);
+  assert.deepEqual(board.map((row) => row.points), [2, 1, 0, 0]);
+  assert.ok(board.every((row) => !/\s/.test(row.name)), 'no space in a team line');
+  // A captain with no partner on record stays a person's line.
+  assert.deepEqual(launchBoardOf(standings.slice(0, 1), wins, {}, names), [{ userId: 'a', name: 'Asha & Bina', place: 1, points: 2 }]);
+  // No teams: exactly the entrants.
+  assert.deepEqual(launchBoardOf([{ userId: 'a', name: 'Asha Rao', place: 1 }, { userId: 'c', name: 'Chetan Roy', place: 2 }], wins), [
+    { userId: 'a', name: 'Asha Rao', place: 1, points: 2 },
+    { userId: 'c', name: 'Chetan Roy', place: 2, points: 1 },
+  ]);
 });
 
 console.log(`\n${checks} checks passed`);
