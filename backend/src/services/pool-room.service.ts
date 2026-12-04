@@ -434,7 +434,9 @@ export async function joinRoom(seat: Seat, rawCode: unknown, options: { rejoin?:
       mine.offlineAt = null;
       if (mine.absent) mine.absent = false;
       mine.name = seat.name;
-      mine.photoUrl = seat.photoUrl;
+      // A tournament table keeps the small face the tournament seated them with (a few KB): the seat's own photo is the
+      // 256 px copy, ~160 KB a face, and every phone at every table loads four (owner, 4 Dec 2026: no data blow-up this time).
+      if (!room.cup) mine.photoUrl = seat.photoUrl;
       return { result: true, effects: [], write: true };
     }
     const refused = seatFree(room);
@@ -681,7 +683,7 @@ export async function onConnected(seat: Seat): Promise<string | null> {
       // A tournament table: here after all, so their turns are no longer skipped.
       if (mine.absent) mine.absent = false;
       mine.name = seat.name;
-      mine.photoUrl = seat.photoUrl;
+      if (!r.cup) mine.photoUrl = seat.photoUrl; // (a tournament table keeps the tournament's small face)
       return { result: true, effects: [], write: true };
     },
     [seat.userId],

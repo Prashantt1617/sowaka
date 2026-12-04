@@ -1676,7 +1676,8 @@ async function stage(rt: Runtime, n: number, now: Date): Promise<void> {
 /** Everyone else at the company, as a top-N match's betting lobby opens: a right pick pays double. */
 async function pushBetting(event: CupEvent, match: CupMatch, secs: string) {
   try {
-    const skip = new Set([...match.players, ...event.excludeUserIds]);
+    // (the players on stage, both partners of each side, are told they are up next instead)
+    const skip = new Set([...match.players.flatMap((id) => membersOf(event, id)), ...event.excludeUserIds]);
     const rows = await users()
       .find(
         { org: event.org, lifecycleStatus: { $nin: INACTIVE }, ...(event.includeUserIds.length ? { userId: { $in: event.includeUserIds } } : {}) },
@@ -1684,8 +1685,9 @@ async function pushBetting(event: CupEvent, match: CupMatch, secs: string) {
       )
       .toArray();
     const ids = rows.map((row) => row.userId).filter((id) => !skip.has(id));
-    const [a, b] = match.players.map((id) => nameOf(event, id).split(/\s+/)[0]);
-    await pushCup(event, ids, 'cup_betting_open', `💰 Bets are open: ${match.label}`, `${a} v ${b}. You have ${secs} to back a player: a right pick pays 2×!`);
+    // A partnership is named whole ("Arjun & Rohan"), and it is a partnership that is backed (owner, 4 Dec 2026); a player by first name.
+    const [a, b] = match.players.map((id) => (event.teams ? nameOf(event, id) : nameOf(event, id).split(/\s+/)[0]));
+    await pushCup(event, ids, 'cup_betting_open', `💰 Bets are open: ${match.label}`, `${a} v ${b}. You have ${secs} to back a ${event.teams ? 'partnership' : 'player'}: a right pick pays 2×!`);
   } catch (error) {
     logger.error('Cup betting push failed', { eventId: event.id, matchId: match.id }, error);
   }
