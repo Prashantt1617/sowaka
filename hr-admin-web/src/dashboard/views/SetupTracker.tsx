@@ -35,7 +35,8 @@ export function SetupTracker() {
   const [search, setSearch] = useState('');
   const [current, setCurrent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  // The server's refusal, kept with the question it was about: another question never shows it.
+  const [refused, setRefused] = useState<{ id: string; text: string } | null>(null);
 
   const load = useCallback(async () => {
     try { setData(await getSetupTracker()); setFailed(false); }
@@ -50,11 +51,12 @@ export function SetupTracker() {
   }, [data, show, group, search]);
   const item = list.find((i) => i.id === current) ?? list[0] ?? null;
   const at = item ? list.indexOf(item) : -1;
+  const error = item && refused?.id === item.id ? refused.text : '';
 
   /** Sends one answer; the list comes back whole, and the next question in view opens. */
   const send = async (run: () => Promise<SetupTrackerDTO>, said: string) => {
     if (!item || busy) return;
-    setBusy(true); setError('');
+    setBusy(true); setRefused(null);
     const next = list[at + 1]?.id ?? list[at - 1]?.id ?? null;
     try {
       setData(await run());
@@ -62,7 +64,7 @@ export function SetupTracker() {
       s.flash(said);
       // The roster the other pages read: a name, department or manager may just have changed.
       void s.reload();
-    } catch (e) { setError(e instanceof ApiError ? e.message : 'Could not save. Try again.'); }
+    } catch (e) { setRefused({ id: item.id, text: e instanceof ApiError ? e.message : 'Could not save. Try again.' }); }
     finally { setBusy(false); }
   };
   const answer = (body: SetupAnswerBody, said = 'Saved') => send(() => answerSetupItem(item!.id, body), said);
@@ -111,7 +113,7 @@ export function SetupTracker() {
                 onAnswer={answer}
                 onUpload={(file) => send(() => uploadSetupItem(item.id, file), 'Added')}
                 onReopen={() => send(() => reopenSetupItem(item.id), 'Opened again')}
-                onStep={(d) => { setError(''); setCurrent(list[at + d]?.id ?? item.id); }} />
+                onStep={(d) => { setRefused(null); setCurrent(list[at + d]?.id ?? item.id); }} />
             ) : (
               <div style={{ textAlign: 'center', padding: '26px 8px' }}>
                 <div aria-hidden style={{ width: 46, height: 46, borderRadius: '50%', background: 'var(--ok-bg)', color: 'var(--ok)', display: 'grid', placeItems: 'center', margin: '0 auto 12px', fontSize: 22 }}>✓</div>
@@ -140,7 +142,7 @@ export function SetupTracker() {
             <div style={{ border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden', maxHeight: 560, overflowY: 'auto' }}>
               {list.length === 0 && <div className="pd-empty" style={{ padding: 22 }}>Nothing here.</div>}
               {list.map((i) => (
-                <button key={i.id} type="button" className={i.id === item?.id ? 'st-row on' : 'st-row'} aria-current={i.id === item?.id} onClick={() => { setError(''); setCurrent(i.id); }}>
+                <button key={i.id} type="button" className={i.id === item?.id ? 'st-row on' : 'st-row'} aria-current={i.id === item?.id} onClick={() => { setRefused(null); setCurrent(i.id); }}>
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <b style={{ display: 'block', fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.who}</b>
                     <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.ask}</span>

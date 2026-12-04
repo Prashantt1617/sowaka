@@ -45,6 +45,9 @@ async function requireAdmin(adminUserId: string): Promise<Admin> {
   const admin = await users().findOne({ userId: adminUserId });
   if (!admin?.org) throw new AdminError(403, 'No organisation on this account');
   if (admin.dashboardAdmin !== true) throw new AdminError(403, 'Only a dashboard admin can open the setup tracker');
+  // A company feature: off unless Sowaka switched it on for this company (companies.features.setupTracker).
+  const company = await companies().findOne({ id: admin.org }, { projection: { _id: 0, features: 1 } });
+  if (company?.features?.setupTracker !== true) throw new AdminError(403, 'The setup tracker is not switched on for this company');
   return admin as Admin;
 }
 
@@ -175,6 +178,8 @@ async function build(admin: Admin) {
   }
   for (const s of stored) {
     if (autoKeys.has(s.key)) continue;
+    // An automatic one answered earlier, now covered by one of Sowaka's questions about the same thing: only Sowaka's shows.
+    if (s.source === 'auto' && s.userId && asked.has(about(s))) continue;
     // A check that no longer fails shows only as done (what was answered); never as an open or skipped line.
     if (s.source === 'auto' && s.status !== 'done') continue;
     if (BANK_FIELDS.has(s.field as SetupField) && !payroll) continue;

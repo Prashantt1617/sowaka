@@ -159,6 +159,8 @@ export interface CompanyFeatures {
   placements?: boolean;
   /** Exits: recording exits, Exit settings and People › Exits. Tried at sowaka first; off everywhere else. */
   exits?: boolean;
+  /** Setup tracker (Setup › Setup tracker): questions about the company's people and the setup status. Tried at sowaka first; off everywhere else. */
+  setupTracker?: boolean;
   /**
    * Employee lifecycle: offers and the pre-boarding portal, the onboarding board,
    * templates and letters, the joiner's and manager's onboarding in the app,

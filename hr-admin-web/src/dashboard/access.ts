@@ -59,8 +59,10 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
     // Only the tabs the server gave; payroll, tax, claims, engagement and the rest are never among them.
     return Array.isArray(user.dashboardTabs) && user.dashboardTabs.includes(view);
   }
-  // Setup tracker answers change people's records for the whole company: a dashboard admin's, as the server decides it.
-  if (view === 'usersroles' || view === 'employeeimport' || view === 'setuptracker') return user.dashboardAdmin === true;
+  if (view === 'usersroles' || view === 'employeeimport') return user.dashboardAdmin === true;
+  // Setup tracker is a company feature (on at Sowaka Test first); its answers change people's records for the
+  // whole company, so it is a dashboard admin's, as the server decides it.
+  if (view === 'setuptracker') return user.features?.setupTracker === true && user.dashboardAdmin === true;
   // How every push sounds and looks, for the whole company: an admin's, as the server decides it.
   // Hidden from every dashboard (17 Nov 2026): Sowaka sets each company's sounds and pictures directly.
   if (view === 'notificationlook') return false;

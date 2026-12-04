@@ -33,7 +33,7 @@ const person = (userId: string, extra: Partial<User> = {}): User => ({
   if (!/scratch/.test(db.databaseName)) throw new Error(`refusing to run against ${db.databaseName}`);
   await db.dropDatabase();
   await connectDb();
-  await companies().insertOne({ id: ORG, name: 'Tracker Co' } as never);
+  await companies().insertOne({ id: ORG, name: 'Tracker Co', features: { setupTracker: true } } as never);
   await users().insertMany([
     person('hr', { name: 'Hema Rao', dashboardAccess: true, dashboardAdmin: true, managerUserId: 'boss' }),
     person('boss', { name: 'Bina Shah' }),
@@ -134,6 +134,9 @@ const person = (userId: string, extra: Partial<User> = {}): User => ({
 
   console.log('Who may open it');
   ok('a dashboard user who is not an admin is refused', (await refused(() => setupTracker('viewer'))) === 403 && (await refused(() => answerSetupItem('viewer', 'left', { action: 'yes' }))) === 403);
+  await companies().updateOne({ id: ORG }, { $set: { 'features.setupTracker': false } });
+  ok('a company without the switch is refused', (await refused(() => setupTracker('hr'))) === 403 && (await refused(() => answerSetupItem('hr', 'left', { action: 'yes' }))) === 403);
+  await companies().updateOne({ id: ORG }, { $set: { 'features.setupTracker': true } });
   await users().updateOne({ userId: 'hr' }, { $set: { dashboardTabs: ['employees'] } });
   t = await setupTracker('hr');
   ok('an admin always has payroll access, so bank items stay', t.items.some((i) => i.group === 'bank'));
