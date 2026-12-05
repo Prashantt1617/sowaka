@@ -130,11 +130,13 @@ const paidLabel = (header: string) => header.trim().replace(PAID_WORD, '').repla
 const TOKEN_DROP = new Set(['allow', 'allowance', 'allowances', 'and', 'the', 'pay']);
 const tokens = (label: string) => key(label).split(' ').filter((t) => t && !TOKEN_DROP.has(t));
 /** Two headers that name one component: "CAR MAINTENANCE ALLOW" and "FUEL & CAR MAINTENANCE ALLOW". */
-function sameComponent(a: string, b: string): boolean {
-  const x = new Set(tokens(a)), y = new Set(tokens(b));
-  if (!x.size || !y.size) return false;
-  const both = [...x].filter((t) => y.has(t)).length;
-  return both / (x.size + y.size - both) >= 0.5;
+function sameComponent(a: string, b: string, atLeast = 0.5): boolean {
+  const x = [...new Set(tokens(a))], y = [...new Set(tokens(b))];
+  if (!x.length || !y.length) return false;
+  // A register cuts words short: "PERIOD." is "Periodicals".
+  const alike = (s: string, t: string) => s === t || (Math.min(s.length, t.length) >= 4 && (s.startsWith(t) || t.startsWith(s)));
+  const both = x.filter((t) => y.some((u) => alike(t, u))).length;
+  return both / (x.length + y.length - both) >= atLeast;
 }
 
 /**
@@ -380,7 +382,8 @@ export async function planSalaryRegister(adminUserId: string, rows: Row[], opts:
   const notInSheet = roll.filter((u) => !seen.has(u.userId)).map((u) => ({ userId: u.userId, name: u.name ?? '', employeeId: String(u.employeeId ?? '') }));
 
   // —— Components: the company's own, a standard one, or a new one ——
-  const { all: catalog } = await catalogWithStandard(org);
+  const { all: catalog, own } = await catalogWithStandard(org);
+  const ownCodes = new Set(own.map((h) => h.code));
   const labels = [...new Set(matched.flatMap((m) => Object.keys(m.p.rates)))];
   const typeOf = (label: string): PayHeadComponentType => TYPE_OF.find(([, re]) => re.test(key(label)))?.[0] ?? 'other';
   const renamed = new Map(Object.entries(opts.names ?? {}).map(([l, n]) => [key(l), String(n).trim()]));
@@ -391,7 +394,9 @@ export async function planSalaryRegister(adminUserId: string, rows: Row[], opts:
     const earnings = catalog.filter((h) => h.category === 'earning' && h.recurrence !== 'one_time');
     const hit = (type === 'basic' || type === 'hra' ? earnings.find((h) => h.componentType === type) : undefined)
       ?? earnings.find((h) => !usedCodes.has(h.code) && [h.name, h.payslipName ?? ''].some((n) => key(n) === key(name) || key(n) === key(label)))
-      ?? earnings.find((h) => !usedCodes.has(h.code) && h.code === codeOf(name));
+      ?? earnings.find((h) => !usedCodes.has(h.code) && h.code === codeOf(name))
+      // One of the company's own components under a shorter or longer name ("BOOKS & PERIOD. ALLOW" is its Books & Periodicals Allowance).
+      ?? earnings.find((h) => ownCodes.has(h.code) && !usedCodes.has(h.code) && h.componentType !== 'basic' && h.componentType !== 'hra' && [name, label].some((n) => sameComponent(h.name, n, 0.6)));
     let code = hit?.code ?? codeOf(name);
     for (let n = 2; !hit && (usedCodes.has(code) || catalog.some((h) => h.code === code)); n++) code = `${codeOf(name).slice(0, 37)}_${n}`;
     usedCodes.add(code);
@@ -633,10 +638,16 @@ export async function checkRunAgainstRegister(adminUserId: string, rows: Row[], 
     const tax = R(s.deductions?.find((d) => /income.?tax|tds/i.test(`${d.key} ${d.name}`))?.amountPaise);
     const oneTime = Object.values(p.oneTime).reduce((a, b) => a + b, 0);
     const pairs: [string, number, number, string?][] = [];
+    const used = new Set<string>();
     for (const [label, v] of Object.entries(p.paid)) {
       const code = codeOfLabel.get(label);
-      const line = s.earnings?.find((e) => e.code === code) ?? s.earnings?.find((e) => key(e.name) === key(titleCase(label)) || sameComponent(e.name, label));
-      pairs.push([code ? nameOfCode.get(code) ?? label : label, v, R(line?.paidPaise)]);
+      const free = (s.earnings ?? []).filter((e) => !used.has(e.code));
+      const line = free.find((e) => e.code === code)
+        ?? free.find((e) => key(e.name) === key(titleCase(label)) || sameComponent(e.name, label))
+        // Named differently in the register: the one line left with exactly this amount.
+        ?? ((same) => (same.length === 1 ? same[0] : undefined))(free.filter((e) => Math.abs(R(e.paidPaise) - v) <= 1 && !Object.keys(p.paid).some((l) => codeOfLabel.get(l) === e.code)));
+      if (line) used.add(line.code);
+      pairs.push([line?.name ?? (code ? nameOfCode.get(code) ?? label : label), v, R(line?.paidPaise)]);
     }
     const state = workStateOf(user) ?? '';
     const stateNote = p.state && state && key(p.state) !== key(state) ? `the register pays them under ${titleCase(p.state)}; their work state here is ${state}` : undefined;
