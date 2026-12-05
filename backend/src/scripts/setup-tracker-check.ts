@@ -42,6 +42,7 @@ const person = (userId: string, extra: Partial<User> = {}): User => ({
     person('eli', { name: 'Eli Thomas', managerUserId: 'boss', department: 'Accounts & Finance', designation: 'Operation Associates' }),
     person('fay', { name: 'Fay Khan', managerUserId: 'boss', designation: 'Operation Associate' }),
     person('viewer', { name: 'Vik Rao', dashboardAccess: true, managerUserId: 'boss' }),
+    person('svc', { name: 'Sowaka Support', hiddenFromDirectory: true, phone: undefined, documents: [] }),
     person('gone', { name: 'Gone Person', lifecycleStatus: 'offboarded', phone: undefined }),
   ]);
   for (const id of ['hr', 'boss', 'asha', 'eli', 'fay', 'viewer']) await employeePaymentDetails().insertOne({ org: ORG, userId: id, accountNumber: 'x', ifsc: 'ICIC0000001', pan: 'x', uan: 'x', updatedAt: new Date(), updatedByUserId: 'hr' });
@@ -59,6 +60,7 @@ const person = (userId: string, extra: Partial<User> = {}): User => ({
   ok('"Operation Associate" and "Operation Associates" are asked about; "Associate" is not paired with them', desig?.who === 'Operation Associate · Operation Associates' && t.items.filter((i) => i.mode === 'merge').length === 2, t.items.filter((i) => i.mode === 'merge').map((i) => i.who));
   ok('missing documents and bank details are asked for (payroll access)', has('auto.doc.id-proof.dev') && has('auto.doc.offer-letter.dev') && has('auto.ifsc.dev') && has('auto.pan.dev'));
   ok('someone who has left is never on the list', !t.items.some((i) => i.userId === 'gone'));
+  ok('a hidden service account is never asked about or offered as a manager', !t.items.some((i) => i.userId === 'svc') && !t.people.some((p) => p.userId === 'svc'));
   ok('groups carry counts, in order', t.groups[0].key === 'managers' && t.groups[0].open === 2 && t.totals.open === t.items.length && t.totals.done === 0, t.groups);
   ok('nothing is stored until an answer', (await setupItems().countDocuments({ org: ORG })) === 0);
   ok('no database ids or company on an item', !('_id' in (t.items[0] as object)) && !('org' in (t.items[0] as object)));
