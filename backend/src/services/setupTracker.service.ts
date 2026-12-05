@@ -151,7 +151,8 @@ async function build(admin: Admin) {
     users().find({ org }, { projection: { profilePhotoUrl: 0, faceId: 0 } }).toArray(),
     setupItems().find({ org }).toArray(),
   ]);
-  const people = everyone.filter(isActive);
+  // A service account (hiddenFromDirectory, e.g. Sowaka's own support login) is nobody's colleague: never asked about, never counted.
+  const people = everyone.filter((p) => isActive(p) && p.hiddenFromDirectory !== true);
   const byId = new Map(people.map((p) => [p.userId, p]));
   const auto = await checks(org, people, payroll);
   const storedByKey = new Map(stored.map((s) => [s.key, s]));
