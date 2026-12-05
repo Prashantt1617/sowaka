@@ -32,6 +32,8 @@ export interface ParsedSheet {
   fieldColumns: Partial<Record<SheetField, string>>;
   /** Every row as the sheet has it, by header (and `__row`, its row number): People › Import reads these. */
   records?: Record<string, string>[];
+  /** The sheet reads as a salary register (a Basic column and a gross or net pay column). */
+  salaryRegister?: boolean;
 }
 
 /** CSV with quoted fields, doubled quotes and line breaks inside quotes. */
@@ -58,7 +60,7 @@ function csvRows(text: string): string[][] {
 }
 
 const key = (h: string) => h.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const ID = /^(emp|employee|staff|emp no|employee no|employee number|employee code|emp code|emp id|employee id|staff id|id|code)$/;
+const ID = /^(emp|employee|staff|emp no|employee no|employee number|employee code|emp code|emp id|employee id|staff id|id|code|empcode|empid|empno|employeecode|employeeid|staffid|staff code|staff no|ecode|e code)$/;
 const EMAIL = /\b(e ?mail|work email|email id)\b/;
 const NAME = /^(name|full name|employee name|employee|staff name)$/;
 const FIELD_HEADERS: [SheetField, RegExp][] = [
@@ -78,8 +80,13 @@ export function parseSheet(file: string, text: string): ParsedSheet | null {
   for (const { tab, csv } of blocks) {
     // Blank rows still count, so "Row 7" is row 7 in the spreadsheet.
     const all = csvRows(csv.replace(/^\s*\n/, '').trimEnd());
-    const top = all.findIndex((r) => r.some(Boolean));
-    if (top < 0) continue;
+    const first = all.findIndex((r) => r.some(Boolean));
+    if (first < 0) continue;
+    // The header is the first row that names who each row is about: a sheet may open with a title or a note
+    // (a salary register's "Salary register Sep–Nov 2026" lines) before it.
+    const names = (r: string[]) => r.filter(Boolean).length >= 2 && r.some((h) => ID.test(key(h)) || NAME.test(key(h)) || EMAIL.test(key(h)));
+    const header = all.slice(first, first + 15).findIndex(names);
+    const top = header < 0 ? first : first + header;
     const headers = all[top];
     const rows = all.slice(top).map((r, i) => ({ r, row: top + i + 1 })).filter((x, i) => i === 0 || x.r.some(Boolean));
     if (rows.length < 2) continue;
@@ -110,6 +117,7 @@ export function parseSheet(file: string, text: string): ParsedSheet | null {
       ...(name >= 0 ? { nameColumn: headers[name] } : {}),
       fieldColumns: Object.fromEntries(Object.entries(fields).map(([f, at]) => [f, headers[at as number]])),
       records,
+      ...(headers.some((h) => /^basic\b/.test(key(h))) && headers.some((h) => /^(gross|net) ?(pay|salary|earnings?)?$|^netpay$/.test(key(h))) ? { salaryRegister: true } : {}),
     };
   }
   return null;
@@ -134,5 +142,5 @@ export function lastSheet(userId: string): ParsedSheet | undefined {
 export function describeSheet(s: ParsedSheet): string {
   const by = [s.idColumn && `employee ID ("${s.idColumn}")`, s.emailColumn && `email ("${s.emailColumn}")`, s.nameColumn && `name ("${s.nameColumn}")`].filter(Boolean).join(', ');
   const per = Object.entries(s.fieldColumns).map(([f, h]) => `${f} ("${h}")`).join(', ');
-  return `"${s.file}"${s.tab ? `, tab ${s.tab}` : ''}: ${s.rows.length} people, matched by ${by}${per ? `; a value per row for ${per}` : ''}`;
+  return `"${s.file}"${s.tab ? `, tab ${s.tab}` : ''}: ${s.rows.length} ${s.salaryRegister ? 'rows of a salary register' : 'people'}, matched by ${by}${per ? `; a value per row for ${per}` : ''}`;
 }
