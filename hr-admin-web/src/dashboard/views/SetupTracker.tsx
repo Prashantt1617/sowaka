@@ -147,7 +147,7 @@ export function SetupTracker() {
                     <b style={{ display: 'block', fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.who}</b>
                     <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.ask}</span>
                   </span>
-                  {i.answer && <span style={{ ...pill, flex: 'none', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', background: i.status === 'done' ? 'var(--ok-bg)' : 'var(--surface-2)', color: i.status === 'done' ? 'var(--ok)' : 'var(--ink-2)' }}>{i.answer.text}</span>}
+                  {i.answer && <span style={{ ...pill, flex: 'none', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', background: i.status === 'done' ? 'var(--ok-bg)' : 'var(--surface-2)', color: i.status === 'done' ? 'var(--ok)' : 'var(--ink-2)' }}>{said(i)}</span>}
                 </button>
               ))}
             </div>
@@ -158,14 +158,27 @@ export function SetupTracker() {
   );
 }
 
+/** The answer as the list shows it: Confirm reads "Confirmed", and what was typed after Edit reads as typed. */
+function said(i: SetupItemDTO): string {
+  const text = i.answer?.text ?? '';
+  return text === 'Yes' ? 'Confirmed' : text.replace(/^No: /, '');
+}
+
+/** Where the box after Edit starts: the suggestion, or what is held now (a date is picked afresh). */
+function startValue(i: SetupItemDTO): string {
+  if (i.mode === 'suggest') return i.suggest ?? '';
+  if (i.mode !== 'confirm' || !i.now || i.valueType === 'date' || i.valueType === 'select' || i.field === 'birthday') return '';
+  return i.now;
+}
+
 /** One question: who, the question, what is held now, and the buttons or box that answer it. */
 function Focus({ item, at, of, busy, error, data, onAnswer, onUpload, onReopen, onStep }: {
   item: SetupItemDTO; at: number; of: number; busy: boolean; error: string; data: SetupTrackerDTO;
   onAnswer: (body: SetupAnswerBody, said?: string) => void; onUpload: (file: File) => void; onReopen: () => void; onStep: (d: number) => void;
 }) {
-  // Which box is open: the right value after No, another value, or a new person as manager.
+  // Which box is open: the right value after Edit, another value, or a new person as manager.
   const [open, setOpen] = useState<'' | 'value' | 'person'>(item.mode === 'fill' || item.mode === 'manager' ? 'value' : '');
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(() => startValue(item));
   const [person, setPerson] = useState({ name: item.mode === 'manager' ? item.suggest ?? '' : '', email: '' });
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -175,7 +188,8 @@ function Focus({ item, at, of, busy, error, data, onAnswer, onUpload, onReopen, 
   const kind = item.valueType ?? (item.field === 'birthday' ? 'date' : item.field === 'email' || item.field === 'personalEmail' ? 'email' : 'text');
   const names = item.field === 'department' || item.field === 'designation' ? data.lists[item.field] : [];
   const managers = data.people.filter((p) => p.userId !== item.userId);
-  const saveValue = () => { if (value.trim()) onAnswer({ action: 'set', value: value.trim() }); };
+  // A plain question changes no field: what is typed after Edit is kept with the answer.
+  const saveValue = () => { if (value.trim()) onAnswer(item.mode === 'ask' ? { action: 'no', value: value.trim() } : { action: 'set', value: value.trim() }); };
 
   const box = (label: string) => (
     <div style={{ display: 'grid', gap: 6 }}>
@@ -202,25 +216,27 @@ function Focus({ item, at, of, busy, error, data, onAnswer, onUpload, onReopen, 
   );
   const btn = (label: string, body: SetupAnswerBody, primary = false) => <button type="button" className={primary ? 'pd-btn big primary' : 'pd-btn big'} disabled={busy} onClick={() => onAnswer(body)}>{label}</button>;
   const skip = <button type="button" className="pd-btn big ghost" disabled={busy} onClick={() => onAnswer({ action: 'skip' }, 'Skipped')}>Skip</button>;
-  const no = <button type="button" className="pd-btn big" disabled={busy} aria-pressed={open === 'value'} onClick={() => setOpen('value')}>No</button>;
+  const edit = <button type="button" className="pd-btn big" disabled={busy} aria-pressed={open === 'value'} onClick={() => setOpen('value')}>Edit</button>;
 
   let controls: ReactNode = null;
   if (closed) {
     controls = (
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <span style={{ ...pill, fontSize: 13, padding: '5px 12px', background: item.status === 'done' ? 'var(--ok-bg)' : 'var(--surface-2)', color: item.status === 'done' ? 'var(--ok)' : 'var(--ink-2)' }}>{item.answer?.text ?? 'Skipped'}</span>
+        <span style={{ ...pill, fontSize: 13, padding: '5px 12px', background: item.status === 'done' ? 'var(--ok-bg)' : 'var(--surface-2)', color: item.status === 'done' ? 'var(--ok)' : 'var(--ink-2)' }}>{item.answer ? said(item) : 'Skipped'}</span>
         <button type="button" className="pd-btn" disabled={busy} onClick={onReopen}>Answer again</button>
       </div>
     );
   } else if (item.mode === 'confirm') {
     controls = <>
-      <div style={row}>{btn('Yes', { action: 'yes' }, true)}{item.field ? no : btn('No', { action: 'no' })}{skip}</div>
+      <div style={row}>{btn('Confirm', { action: 'yes' }, true)}{item.field && edit}{skip}</div>
       {open === 'value' && box('What should it be?')}
     </>;
-  } else if (item.mode === 'suggest') {
-    controls = <div style={row}>{btn('Yes', { action: 'yes' }, true)}{btn('No', { action: 'no' })}{skip}</div>;
-  } else if (item.mode === 'ask') {
-    controls = <div style={row}>{btn('Yes', { action: 'yes' }, true)}{btn('No', { action: 'no' })}{skip}</div>;
+  } else if (item.mode === 'suggest' || item.mode === 'ask') {
+    // Confirm takes it as asked (a suggestion is applied); Edit opens the box for what it should be instead.
+    controls = <>
+      <div style={row}>{btn('Confirm', { action: 'yes' }, true)}{edit}{skip}</div>
+      {open === 'value' && box('What should it be?')}
+    </>;
   } else if (item.mode === 'choose') {
     controls = <>
       <div style={row}>
