@@ -1,7 +1,7 @@
 {
  "about": "Suwi coverage of the Playbook (evals/playbook.json) against the tool registry (registry.ts allTools()), 30 Nov 2026 (updated after the last 16). status: covered (a registered tool or Suwi itself handles it), needs-yes (built, behind SUWI_PAY_ACTIONS or SUWI_NOTIFY_ACTIONS), missing (not built yet; wants = the tools the Playbook names), never (the Playbook or the owner says Suwi never does it).",
  "counts": {
-  "covered": 342,
+  "covered": 345,
   "needs-yes": 12,
   "missing": 4,
   "never": 22
@@ -3530,6 +3530,34 @@
    "handledBy": [
     "prepare_correct_day",
     "prepare_bulk_mark_day"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "salary-register-setup",
+   "area": "Payroll",
+   "task": "Set up salary templates and everyone's salary from a salary register (a payroll vendor's sheet)",
+   "handledBy": [
+    "salary_register_plan",
+    "prepare_salary_register_setup"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "salary-register-run",
+   "area": "Payroll",
+   "task": "Run a month as a draft from a salary register (its paid days and income tax)",
+   "handledBy": [
+    "prepare_register_run"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "salary-register-check",
+   "area": "Payroll",
+   "task": "Check a month's payroll run against a salary register, line by line",
+   "handledBy": [
+    "payroll_register_check"
    ],
    "status": "covered"
   }

@@ -170,6 +170,8 @@ const NOT_AHEAD = new Set([
   'leave_balances_list', 'letter_templates', 'lifecycle_letters', 'offices', 'ool_checkins', 'placements_summary',
   'preboarding_profile', 'request_history', 'review_cycle', 'support_me', 'support_ticket', 'support_tickets', 'template_design',
   'fbp_bills', 'fbp_splits', 'app_payroll_settings', 'run_payment_details', 'suwi_activity', 'suwi_timings',
+  // Read an attached sheet: nothing to ask ahead.
+  'salary_register_plan', 'payroll_register_check',
 ]);
 
 /** The read-only tools that need no input: the ones worth asking ahead, with the asker's own access. */

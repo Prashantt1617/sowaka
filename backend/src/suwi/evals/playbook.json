@@ -7834,6 +7834,70 @@
     "consultants pe PT nahi lagna chahiye"
    ],
    "reply": "Open their profile › Salary details › Statutory and switch off Professional Tax (and Labour Welfare Fund). A draft run follows it when recalculated."
+  },
+  {
+   "id": "salary-register-setup",
+   "area": "Payroll",
+   "task": "Set up salary templates and everyone's salary from a salary register (a payroll vendor's sheet)",
+   "who": "HR",
+   "status": "does",
+   "tools": [
+    "salary_register_plan",
+    "prepare_salary_register_setup"
+   ],
+   "examples": [
+    "create salary templates from this register",
+    "set up salaries from this sheet",
+    "is register se salary templates bana do"
+   ],
+   "reply": "The register needs {templates} templates for {people} people. {rule}.\nCheck the card, then Confirm.\n[Confirm] [Open Salary Templates]",
+   "notAllowed": {
+    "manager": "Only HR with payroll access can set salaries. [Ask HR]",
+    "hrNoPayroll": "You don't have payroll access, so I can't read or set salaries. A dashboard admin can give it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "Needs the register attached. One card creates the components, the templates and every salary; never one card per person. Never read out anyone's pay."
+  },
+  {
+   "id": "salary-register-run",
+   "area": "Payroll",
+   "task": "Run a month as a draft from a salary register (its paid days and income tax)",
+   "who": "HR",
+   "status": "does",
+   "tools": [
+    "prepare_register_run"
+   ],
+   "examples": [
+    "run November from this register",
+    "run the numbers from the sheet",
+    "parallel run for november from the register"
+   ],
+   "reply": "{month}'s draft run is ready to calculate for {people} people, with the register's paid days and income tax.\nA draft pays nobody.\n[Confirm]",
+   "notAllowed": {
+    "manager": "Only HR with payroll access can set salaries. [Ask HR]",
+    "hrNoPayroll": "You don't have payroll access, so I can't read or set salaries. A dashboard admin can give it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "Draft only; refused for a submitted, approved or paid month. Salaries must be set first."
+  },
+  {
+   "id": "salary-register-check",
+   "area": "Payroll",
+   "task": "Check a month's payroll run against a salary register, line by line",
+   "who": "HR",
+   "status": "answers",
+   "tools": [
+    "payroll_register_check"
+   ],
+   "examples": [
+    "does the november run match this register",
+    "compare the run with the sheet",
+    "verify the numbers against the register"
+   ],
+   "reply": "{matching} of {people} match the register on every line.\n{difference}\n[Open Payroll Runs]",
+   "notAllowed": {
+    "manager": "Only HR with payroll access can set salaries. [Ask HR]",
+    "hrNoPayroll": "You don't have payroll access, so I can't read or set salaries. A dashboard admin can give it in People › Accesses. [Ask an admin]"
+   },
+   "notes": "Each earning, gross, PF, ESI, PT, LWF, income tax, net pay, to the rupee; each difference with both figures and why where the sheet shows it."
   }
  ]
 }
