@@ -19,6 +19,7 @@ import type { User } from '../models/user.model';
 import { OVERTIME_PAID_IN_PAYROLL, type OvertimeCompensation, type OvertimeRequest } from '../models/overtime.model';
 import { DEFAULT_ORG_SHIFT_POLICY } from '../models/shift.model';
 import { myPayrollHome } from '../services/employeePayroll.home';
+import { mySalarySummary } from '../services/employeePayroll.salary';
 import { applyForLeave, getMyLeaveBalance } from '../services/leave.service';
 import { adminDecideOvertime, createOvertimeRequest, decideOvertime, getManagerOvertimeInbox, getMyOvertimeRequests, listAllOvertimeForAdmin } from '../services/overtime.service';
 import { compensationNote, overtimeApprovedEmail } from '../services/request-notifications.service';
@@ -218,6 +219,12 @@ const inr = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { min
 
   console.log('the employee sees it once the run is released');
   ok('not before: a draft run shows no payslip', (await myPayslips('asha')).payslips.length === 0);
+  // Until then the app shows an estimate: the overtime is in its take-home, so it needs its own line.
+  const estimate = await mySalarySummary('asha', PERIOD);
+  const estimateLines = estimate.lines ?? [];
+  ok('before release, the app\'s estimate has an Overtime line', estimateLines.find((l) => l.key === 'overtime')?.amountPaise === byBasic, estimateLines.map((l) => [l.key, l.amountPaise]));
+  const addsUp = estimateLines.reduce((t, l) => t + (l.kind === 'earning' ? l.amountPaise : -l.amountPaise), 0);
+  ok('…and the estimate\'s lines add up to its take-home', addsUp === estimate.takeHomePaise, { addsUp, takeHome: estimate.takeHomePaise, lines: estimateLines.map((l) => [l.key, l.kind, l.amountPaise]) });
   await submitRun('hr', created.run.id);
   const mine = await myPayslips('asha');
   const shown = mine.payslips[0]?.payslip;

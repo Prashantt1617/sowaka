@@ -497,6 +497,14 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
   }
   const notEmployedEstimate = notEmployedLine(s, period, range.baseDays, range.from, range.to);
   if (notEmployedEstimate) lines.push(notEmployedEstimate);
+  // Overtime is paid on top of the gross and is already in the take-home: without its own line the lines came
+  // to less than the take-home (7 Dec 2026, when Convrse's overtime rule went on).
+  if (s.overtimePaise > 0) {
+    lines.push({
+      key: 'overtime', label: 'Overtime', amountPaise: s.overtimePaise, kind: 'earning',
+      explanation: `Your approved overtime for ${monthName(period)}, paid on top of your gross salary. An estimate until payroll runs.`,
+    });
+  }
   const calcLabel = new Map(computed.deductions.map((d) => [d.code, d.calcLabel]));
   for (const d of [...s.deductions].sort((a, b) => orderOf(a.key) - orderOf(b.key))) {
     lines.push({
