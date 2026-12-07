@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   liabilitySummaryHandler,
   paymentDetailsHandler,
+  saveBankFileSettingsHandler,
   payrollDashboardHandler,
   payrollSummaryHandler,
   ptAnnualReturnHandler,
@@ -166,6 +167,8 @@ payrollRouter.get('/reports/liability-summary', liabilitySummaryHandler);
 payrollRouter.get('/reports/pt-summary', ptSummaryHandler);
 payrollRouter.get('/reports/pt-annual', ptAnnualReturnHandler);
 payrollRouter.get('/runs/:runId/payment-details', paymentDetailsHandler);
+// The company's codes for the bank's bulk-payment file (Payroll Runs › Bank file).
+payrollRouter.put('/bank-file-settings', saveBankFileSettingsHandler);
 // A payslip's TDS work sheet, as Zoho lays it out.
 payrollRouter.get('/payslips/:payslipId/tds-sheet', tdsWorksheetHandler);
 

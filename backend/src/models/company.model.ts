@@ -99,6 +99,8 @@ export interface Company {
   paySchedule?: PaySchedule;
   /** Deadlines on the app's Payroll screens (split, declaration, proofs). */
   payrollEmployee?: EmployeePayrollSettings;
+  /** The bank's bulk-payment file (Payroll Runs › Bank file, 7 Dec 2026): the company's codes with its bank, typed by HR there. */
+  payrollBankFile?: PayrollBankFile;
   statutoryRegistration?: StatutoryRegistration;
   /**
    * Which tabs this company's people see in the app, by key: connect, team,
@@ -218,3 +220,17 @@ export interface AppUpdateRule {
   updatedAt?: Date;
   updatedBy?: string;
 }
+
+/**
+ * The company's codes for the bank's bulk-payment upload (Kotak "VPAY" layout, 7 Dec 2026, Convrse HR's sheet):
+ * client code (column A), product code (B), the account salaries are paid from (G), and the narration
+ * (X and Y), where {name}, {month} and {yy} become the person, the run's month ("november") and year ("26").
+ */
+export type PayrollBankFile = {
+  clientCode: string;
+  productCode: string;
+  debitAccount: string;
+  narration: string;
+  updatedAt?: Date;
+  updatedBy?: string;
+};

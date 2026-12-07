@@ -719,7 +719,19 @@ export type SalaryRegisterReport = {
 export type LiabilityReport = { from: string; to: string; runs: { period: string; status: RunStatus }[]; rows: { key: string; name: string; employeePaise: number; employerPaise: number; totalPaise: number }[]; totalPaise: number };
 export type PtSummaryReport = { period: string; run: { status: RunStatus } | null; rows: { employeeId: string; name: string; workLocation: string; status: string; employeeType: string; ptPaise: number }[]; totalPaise: number };
 export type PtAnnualReport = { fy: string; rows: { period: string; periodEnd: string; status: RunStatus; employees: number; ptPaise: number }[]; totalPaise: number };
-export type PaymentDetailsReport = { period: string; status: RunStatus; rows: { employeeId: string; name: string; paymentMode: string; bankName: string; accountNumber: string; ifsc: string; netPayPaise: number }[] ; /** On notice: held for the final settlement, so not in this bank list. */ held?: { employeeId: string; name: string; netPayPaise: number }[] };
+export type PaymentDetailsReport = {
+  period: string; status: RunStatus;
+  /** department, group (PF = has PF; TDS = TDS and no PF) and exited (left the company) are for the bank file (7 Dec 2026). */
+  rows: { employeeId: string; name: string; paymentMode: string; bankName: string; accountNumber: string; ifsc: string; netPayPaise: number; department?: string; group?: 'pf' | 'tds' | 'none'; exited?: boolean }[];
+  /** On notice: held for the final settlement, so not in this bank list. */ held?: { employeeId: string; name: string; netPayPaise: number }[];
+  /** False when the viewer sees only the last 4 digits of accounts: no bank file then. */
+  accountsInFull?: boolean;
+  bankFile?: BankFileSettings | null;
+};
+/** The company's codes for the bank's bulk-payment file (Kotak VPAY layout). {name}, {month}, {yy} fill the narration. */
+export type BankFileSettings = { clientCode: string; productCode: string; debitAccount: string; narration: string };
+export const saveBankFileSettings = (input: BankFileSettings) =>
+  api<{ report: { bankFile: BankFileSettings } }>('/admin/payroll/bank-file-settings', { method: 'PUT', body: input }).then((r) => r.report.bankFile);
 export type CostRange = 'this_year' | 'this_quarter' | 'previous_year' | 'previous_quarter';
 export type PayrollDashboardReport = {
   currentRun: { id: string | null; period: string; status: RunStatus | 'not_started'; employees: number; netPayPaise: number; payDate: string };

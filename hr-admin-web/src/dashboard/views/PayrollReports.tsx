@@ -9,6 +9,7 @@ import { useStore } from '../store';
 import { ApiError } from '../../services/http';
 import { Card, EmptyRow, ListPending } from '../ui';
 import type { LoadState } from '../ui';
+import { BankFileDialog } from './BankFile';
 import * as Lk from './look';
 import './look.css';
 import {
@@ -28,7 +29,7 @@ const GROUPS: { title: string; items: { key: ReportKey; label: string; hint: str
     { key: 'ptannual', label: 'PT Annual Return Statement', hint: 'PT per month for a financial year' },
   ] },
   { title: 'Payments', items: [
-    { key: 'payments', label: 'Employee Payment Details', hint: 'Who is paid how much, and how, for a run' },
+    { key: 'payments', label: 'Employee Payment Details', hint: 'Who is paid how much, and how, for a run; Bank file makes the bank upload' },
   ] },
 ];
 /** Where the dashboard's "View details" lands. */
@@ -131,6 +132,8 @@ export function PayrollReports() {
   const [attempt, setAttempt] = useState(0);
   // Payment details needs the run list first: until then it is loading, not "No payroll runs yet".
   const [runsState, setRunsState] = useState<LoadState>('loading');
+  // Bank file (7 Dec 2026, HR): the chosen run's net pay in the bank's bulk-payment layout.
+  const [bankFileOpen, setBankFileOpen] = useState(false);
 
   useEffect(() => {
     setRunsState('loading');
@@ -204,7 +207,9 @@ export function PayrollReports() {
                 <input type="checkbox" checked={includeDrafts} onChange={(e) => setIncludeDrafts(e.target.checked)} /> Include draft runs
               </label>
             )}
+            {active === 'payments' && runId && <button disabled={!data || loading} onClick={() => setBankFileOpen(true)} className="lk-btn" style={{ ...exportBtn, background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line-2)' }}>Bank file</button>}
             <button disabled={!data || loading} onClick={() => void exportReport(active, data)} className="lk-btn-p" style={exportBtn}>Export (Excel)</button>
+            {bankFileOpen && active === 'payments' && runId && <BankFileDialog runId={runId} period={runs.find((r) => r.id === runId)?.period ?? ''} onClose={() => setBankFileOpen(false)} />}
           </div>
         </Card>
         <Card style={{ padding: 20 }}>
