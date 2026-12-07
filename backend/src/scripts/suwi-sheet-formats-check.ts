@@ -112,6 +112,11 @@ const refused = async (fn: () => Promise<unknown>) => { try { await fn(); return
   ok('every column is read without HR renaming anything', ['Emp. Code → Employee ID', 'First Name + Last Name → Full Name', 'Official Mail ID → Work Email', 'Mob. No. → Mobile', 'D.O.J → Date of Joining', 'D.O.B. → Date of Birth', 'Desig. → Designation', 'Dept. → Department', 'Reporting Head → Reporting Manager', 'Nature of Employment → Employee Type'].every((c) => (plan.columnsRead as string[]).includes(c)), plan.columnsRead);
   ok('what was not read is listed for Suwi, with what it could be', JSON.stringify((plan.unreadColumns as { header: string }[]).map((c) => c.header)) === '["Sr. No.","Status","Personal Email"]' && Boolean((plan.fieldKeys as Record<string, string>).location), [plan.unreadColumns, plan.fieldKeys]);
   ok('the notes say what was converted and left out', ['Full Name is read from', '1 row that is not a person', '1 person the sheet marks as having left', 'written all in capitals'].every((t) => (plan.notes as string[]).some((n) => n.includes(t))), plan.notes);
+  // The Import page sends every column back when HR re-matches one: the name parts as "not used", the joined column as the name.
+  const again = data(await run(sctx, 'people_import_plan', { mapping: { 'First Name': '', 'Last Name': '', 'First Name + Last Name': 'name', 'Sr. No.': '', Status: '', 'Personal Email': '', 'Desig.': 'designation' } }));
+  ok('re-matching columns keeps the name read from First + Last Name', again.newEmployees === 2 && (again.columnsRead as string[]).includes('First Name + Last Name → Full Name'), again);
+  const off = data(await run(sctx, 'people_import_plan', { mapping: { 'First Name + Last Name': '' } }));
+  ok('HR can switch the joined name off', !(off.columnsRead as string[]).some((c) => /Full Name/.test(c)) && off.newEmployees === 0, off.columnsRead);
   const imp = await run(sctx, 'prepare_people_import', {});
   const card = await getProposal('founder', 'acme', imp.proposalId!);
   ok('one card: two new employees and one update', /2 new employees, 1 person updated/.test(card.title) && card.preview?.rows.length === 3, [card.title, card.preview]);

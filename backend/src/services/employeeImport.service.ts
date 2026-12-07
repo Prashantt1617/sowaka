@@ -247,11 +247,15 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
     if (col && !taken().has(col.field) && (!AMBIGUOUS.has(k) || fits(col.field, h))) fieldOf.set(h, col.field);
   }
   // A name spread over First / Middle / Last Name columns is read as one Full Name.
-  const parts = taken().has('name') ? null : nameParts(headers.filter((h) => !fieldOf.has(h) && !skipHeaders.has(h) && !(chosen && h in chosen)));
+  // (When HR re-matches columns the page sends every column back, the parts as "not used": they still make the name,
+  // unless HR switched the joined column off or read one of the parts as something itself.)
+  const allParts = taken().has('name') ? null : nameParts(headers.filter((h) => !fieldOf.has(h)));
+  const joinedKey = (allParts ?? []).map((h) => h.trim()).join(' + ');
+  const parts = allParts && !(chosen && (chosen[joinedKey] === '' || chosen[joinedKey] === null)) ? allParts : null;
   const nameFrom = new Set<string>();
-  if (parts && parts.length === 1) fieldOf.set(parts[0], 'name');
+  if (parts && parts.length === 1) { if (!skipHeaders.has(parts[0])) fieldOf.set(parts[0], 'name'); }
   else if (parts) {
-    const joined = parts.map((h) => h.trim()).join(' + ');
+    const joined = joinedKey;
     rows = rows.map((r) => ({ ...r, [joined]: parts.map((h) => String(r[h] ?? '').trim()).filter((v) => !isEmpty(v)).join(' ') }));
     if (!headers.includes(joined)) headers.push(joined);
     fieldOf.set(joined, 'name');
