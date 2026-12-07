@@ -1,187 +1,61 @@
-// App usage › Time on the app: about how long each person had the app open on
-// the dates picked, and how much of that was on games.
+// App usage › Time on the app: how long people have the app open, by group.
 //
-// Time on the app is an estimate the server makes from the app's own requests
-// (two requests within five minutes are one sitting); time on games is counted
-// by the game's page while it is on screen. Both start on the day they
-// shipped: earlier days have no time, which is not the same as none spent.
-import { useMemo, useState } from 'react';
+// Averages only, never a total: per person over the dates picked, per person
+// per day, and how much of it is games. Then the groups (department, location
+// or manager) side by side, a graph of each picked group's time per person day
+// by day, and the ten people who use the app most.
+//
+// "Per person" is per person who used the app in the dates picked; "a day" is
+// per day in those dates since time was first counted. So a group's line on
+// the graph averages out to its "a day" figure in the table above it.
+//
+// Time on the app is an estimate the server makes from the app's own requests;
+// time on games is counted by the game's page while it is on screen. Both
+// start on the day they shipped.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getUsageTime } from '../../../../services/engagement-usage';
 import { useLoad } from '../../../useLoad';
-import { LoadError, SearchInput, StatusTabs } from '../../../ui';
+import { LoadError, StatusTabs } from '../../../ui';
 import { IconDownload } from '../../../icons';
 import { downloadCsv } from '../../../export';
 import { Td, Th } from '../../lookUi';
 import * as L from '../../look';
-import { Card, Kpis, PeopleList, Who } from './parts';
-import type { Col, Person } from './parts';
-import { addDays, dur, durShort, istToday, pct, plural, sd } from './format';
+import { Card, Kpis, Who } from './parts';
+import type { Person } from './parts';
+import { addDays, daysBetween, dur, istToday, sd, sdw } from './format';
 import type { TabCtx } from './tabs';
 
-const perDay = (p: Person) => (p.timedDays ? p.secs / p.timedDays : 0);
+type By = 'dept' | 'loc' | 'mgr';
+const BY_LABEL: Record<By, string> = { dept: 'Department', loc: 'Location', mgr: 'Manager' };
 
-const COLS: Col[] = [
-  ['Days used', (p) => p.timedDays],
-  ['Time on the app', (p) => dur(p.secs)],
-  ['A day', (p) => dur(perDay(p))],
-  ['On games', (p) => (p.gameSecs ? dur(p.gameSecs) : <span className="ua-muted">—</span>)],
-];
+/** The most groups on the graph at once: one colour each, and there are eight. */
+const MAX_LINES = 8;
+const COLORS = Array.from({ length: MAX_LINES }, (_, i) => `var(--ua-s${i + 1})`);
 
-const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const dowOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
-
-/**
- * Day by day: a row per person, a column per day (newest first), each cell
- * that person's time that day, on the app or on games. The first row adds
- * everyone up. Asked for only when this view is opened.
- */
-function DayGrid({ people, from, to, nameOf }: { people: Person[]; from: string; to: string; nameOf: (id: string) => string }) {
-  const [what, setWhat] = useState<'app' | 'games'>('app');
-  const [q, setQ] = useState('');
-  const [all, setAll] = useState(false);
-  const load = useLoad(() => getUsageTime(from, to), [from, to]);
-  const at = what === 'app' ? 2 : 3;
-
-  const days = useMemo(() => {
-    const out: string[] = [];
-    const last = to < istToday() ? to : istToday();
-    for (let d = last; d >= from && out.length < 370; d = addDays(d, -1)) out.push(d);
-    return out;
-  }, [from, to]);
-  const cells = useMemo(() => {
-    const m = new Map<string, Map<string, [number, number]>>();
-    for (const [id, day, app, games] of load.data?.rows ?? []) {
-      let mine = m.get(id);
-      if (!mine) m.set(id, (mine = new Map()));
-      mine.set(day, [app, games]);
-    }
-    return m;
-  }, [load.data]);
-  const of = (p: Person, day: string) => cells.get(p.id)?.get(day)?.[at - 2] ?? 0;
-  const totalOf = (p: Person) => days.reduce((n, d) => n + of(p, d), 0);
-
-  const needle = q.trim().toLowerCase();
-  const list = needle ? people.filter((p) => p.name.toLowerCase().includes(needle)) : people;
-  const shown = all ? list : list.slice(0, 10);
-  const everyone = days.map((d) => people.reduce((n, p) => n + of(p, d), 0));
-
-  const exportCsv = () => {
-    const rows: { p: Person; day: string; app: number; games: number }[] = [];
-    for (const p of list) for (const day of [...days].reverse()) {
-      const cell = cells.get(p.id)?.get(day);
-      if (cell) rows.push({ p, day, app: cell[0], games: cell[1] });
-    }
-    downloadCsv(`time-on-app-day-by-day-${from}-to-${to}.csv`, [
-      { header: 'Person', value: (r) => r.p.name },
-      { header: 'Department', value: (r) => r.p.dept },
-      { header: 'Location', value: (r) => r.p.loc },
-      { header: 'Manager', value: (r) => (r.p.mgr ? nameOf(r.p.mgr) : '') },
-      { header: 'Date', value: (r) => r.day },
-      { header: 'Time on the app (minutes)', value: (r) => Math.round(r.app / 60) },
-      { header: 'On games (minutes)', value: (r) => Math.round(r.games / 60) },
-    ], rows);
-  };
-
-  return (
-    <div className="ua-list" style={{ borderTop: 0 }}>
-      <div className="ua-ptb">
-        <SearchInput value={q} onChange={setQ} placeholder="Search a name" width={240} />
-        <StatusTabs options={['app', 'games']} active={what} onSelect={setWhat} labels={{ app: 'On the app', games: 'On games' }} />
-        <span className="sp" />
-        {load.data && list.length > 0 && (
-          <button type="button" className="lk-btn" style={L.btnSm} onClick={exportCsv}><IconDownload size={14} stroke="currentColor" />Export</button>
-        )}
-      </div>
-      {load.state === 'error' ? (
-        <LoadError onRetry={load.retry} />
-      ) : !load.data ? (
-        <p className="ua-muted" style={{ margin: 0, fontSize: 13 }}>Loading…</p>
-      ) : !list.length ? (
-        <p className="ua-muted" style={{ margin: 0, fontSize: 13 }}>{needle ? 'Nobody by that name.' : 'Nobody here.'}</p>
-      ) : (
-        <>
-          <div className="ua-days">
-            <table>
-              <thead>
-                <tr>
-                  <th>Person</th>
-                  <th className="tot">Total</th>
-                  {days.map((d) => (
-                    <th key={d} className={dowOf(d) === 0 || dowOf(d) === 6 ? 'we' : undefined}><small>{DOW[dowOf(d)]}</small>{sd(d)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {!needle && (
-                  <tr className="all">
-                    <td>Everyone · {people.length}</td>
-                    <td className="tot">{durShort(everyone.reduce((n, v) => n + v, 0)) || '—'}</td>
-                    {everyone.map((v, i) => <td key={days[i]} className={v ? undefined : 'none'}>{durShort(v) || '—'}</td>)}
-                  </tr>
-                )}
-                {shown.map((p) => (
-                  <tr key={p.id}>
-                    <td><Who p={p} /></td>
-                    <td className="tot">{durShort(totalOf(p)) || '—'}</td>
-                    {days.map((d) => {
-                      const v = of(p, d);
-                      return <td key={d} className={v ? undefined : 'none'}>{durShort(v) || '—'}</td>;
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {list.length > 10 && (
-            <div style={{ marginTop: 10 }}>
-              <button type="button" className="lk-ghost" style={L.btnGhost} onClick={() => setAll((v) => !v)}>
-                {all ? 'Show fewer' : `Show all ${list.length}`}
-              </button>
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
+type Group = { name: string; people: Person[]; users: Person[]; secs: number; games: number };
 
 export function TimeTab({ c }: { c: TabCtx }) {
-  const [by, setBy] = useState<'dept' | 'loc' | 'mgr'>('dept');
-  const [view, setView] = useState<'total' | 'days'>('total');
+  const [by, setBy] = useState<By>('dept');
   const { from, to, timeSince } = c.summary;
   const P = c.people;
-  const timed = useMemo(() => P.filter((p) => p.timedDays > 0).sort((a, b) => b.secs - a.secs), [P]);
-  const total = timed.reduce((n, p) => n + p.secs, 0);
-  const days = timed.reduce((n, p) => n + p.timedDays, 0);
-  const games = P.reduce((n, p) => n + p.gameSecs, 0);
-  const players = P.filter((p) => p.gameSecs > 0).length;
-  const top = timed[0];
-  const groups = useMemo(() => {
-    const m = new Map<string, { n: number; used: number; secs: number; days: number; games: number }>();
-    for (const p of P) {
-      const k = by === 'mgr' ? (p.mgr ? c.nameOf(p.mgr) : 'No manager') : p[by] || 'Not set';
-      const g = m.get(k) ?? { n: 0, used: 0, secs: 0, days: 0, games: 0 };
-      g.n += 1;
-      if (p.timedDays > 0) g.used += 1;
-      g.secs += p.secs;
-      g.days += p.timedDays;
-      g.games += p.gameSecs;
-      m.set(k, g);
-    }
-    return [...m.entries()].sort((a, b) => b[1].secs - a[1].secs || b[1].n - a[1].n);
-  }, [P, by, c]);
 
-  const exportCsv = (rows: Person[]) =>
-    downloadCsv(`time-on-app-${from}-to-${to}.csv`, [
-      { header: 'Person', value: (p) => p.name },
-      { header: 'Department', value: (p) => p.dept },
-      { header: 'Location', value: (p) => p.loc },
-      { header: 'Manager', value: (p) => (p.mgr ? c.nameOf(p.mgr) : '') },
-      { header: 'Days used', value: (p) => p.timedDays },
-      { header: 'Time on the app (minutes)', value: (p) => Math.round(p.secs / 60) },
-      { header: 'A day (minutes)', value: (p) => Math.round(perDay(p) / 60) },
-      { header: 'On games (minutes)', value: (p) => Math.round(p.gameSecs / 60) },
-    ], rows);
+  const groups = useMemo(() => {
+    const m = new Map<string, Group>();
+    for (const p of P) {
+      const name = by === 'mgr' ? (p.mgr ? c.nameOf(p.mgr) : 'No manager') : p[by] || 'Not set';
+      let g = m.get(name);
+      if (!g) m.set(name, (g = { name, people: [], users: [], secs: 0, games: 0 }));
+      g.people.push(p);
+      if (p.timedDays > 0) {
+        g.users.push(p);
+        g.secs += p.secs;
+        g.games += p.gameSecs;
+      }
+    }
+    // Most time per person first; groups nobody used the app in go last, biggest first.
+    const per = (g: Group) => (g.users.length ? g.secs / g.users.length : -1);
+    return [...m.values()].sort((a, b) => per(b) - per(a) || b.people.length - a.people.length || a.name.localeCompare(b.name));
+  }, [P, by, c]);
 
   if (!timeSince || to < timeSince) {
     return (
@@ -195,41 +69,51 @@ export function TimeTab({ c }: { c: TabCtx }) {
     );
   }
 
+  // The days time could have been counted on, in the dates picked.
+  const first = from < timeSince ? timeSince : from;
+  const last = to < istToday() ? to : istToday();
+  const dayCount = Math.max(1, daysBetween(first, last) + 1);
+  const users = P.filter((p) => p.timedDays > 0);
+  const total = users.reduce((n, p) => n + p.secs, 0);
+  const games = users.reduce((n, p) => n + p.gameSecs, 0);
+  const each = (secs: number, n: number) => (n ? dur(secs / n) : '—');
+  const power = [...users].sort((a, b) => b.secs - a.secs).slice(0, 10);
+
   return (
     <Card title="Time on the app">
       <Kpis items={[
-        ['Total time', dur(total), plural(timed.length, 'person', 'people')],
-        ['Average a day', dur(days ? total / days : 0), 'per person, on days they used the app'],
-        ['On games', dur(games), games ? `${pct(Math.min(games, total), total)} of the time · ${plural(players, 'person', 'people')}` : 'nobody had a game open'],
-        ['Most time', top ? top.name.split(' ')[0] : '—', top ? `${dur(top.secs)} over ${plural(top.timedDays, 'day')}` : ''],
+        ['Opened the app', users.length, `of ${P.length}`],
+        ['Avg per person', each(total, users.length), ''],
+        ['Avg a day, per person', each(total, users.length * dayCount), ''],
+        ['Games, avg per person', each(games, users.length), ''],
       ]} />
 
       <div className="ua-sec">
         <h4>
           By group
-          <StatusTabs options={['dept', 'loc', 'mgr']} active={by} onSelect={setBy} labels={{ dept: 'Department', loc: 'Location', mgr: 'Manager' }} />
+          <StatusTabs options={['dept', 'loc', 'mgr']} active={by} onSelect={setBy} labels={BY_LABEL} />
         </h4>
         <div className="ua-scroll">
           <table className="lk-t" style={L.table}>
             <thead>
               <tr>
-                <Th>{by === 'dept' ? 'Department' : by === 'loc' ? 'Location' : 'Manager'}</Th>
+                <Th>{BY_LABEL[by]}</Th>
                 <Th right>People</Th>
-                <Th right>Used the app</Th>
-                <Th right>Total time</Th>
-                <Th right>A day, per person</Th>
-                <Th right>On games</Th>
+                <Th right>Opened</Th>
+                <Th right>Avg per person</Th>
+                <Th right>Avg a day, per person</Th>
+                <Th right>Games, avg per person</Th>
               </tr>
             </thead>
             <tbody>
-              {groups.map(([k, g]) => (
-                <tr key={k}>
-                  <Td>{k}</Td>
-                  <Td right>{g.n}</Td>
-                  <Td right>{g.used}</Td>
-                  <Td right>{dur(g.secs)}</Td>
-                  <Td right>{g.days ? dur(g.secs / g.days) : '—'}</Td>
-                  <Td right>{g.games ? dur(g.games) : '—'}</Td>
+              {groups.map((g) => (
+                <tr key={g.name}>
+                  <Td>{g.name}</Td>
+                  <Td right>{g.people.length}</Td>
+                  <Td right>{g.users.length}</Td>
+                  <Td right>{each(g.secs, g.users.length)}</Td>
+                  <Td right>{each(g.secs, g.users.length * dayCount)}</Td>
+                  <Td right>{each(g.games, g.users.length)}</Td>
                 </tr>
               ))}
             </tbody>
@@ -237,26 +121,236 @@ export function TimeTab({ c }: { c: TabCtx }) {
         </div>
       </div>
 
+      <DayGraph key={by} by={by} groups={groups} from={first} to={last} />
+
       <div className="ua-sec">
-        <h4>
-          People · {timed.length}
-          <StatusTabs options={['total', 'days']} active={view} onSelect={setView} labels={{ total: 'Total', days: 'Day by day' }} />
-        </h4>
-        <div style={{ border: '1px solid var(--line)', borderRadius: 'var(--r)', overflow: 'hidden' }}>
-          {view === 'days' ? (
-            <DayGrid people={timed} from={from < timeSince ? timeSince : from} to={to} nameOf={c.nameOf} />
-          ) : (
-            <PeopleList
-              people={timed}
-              nameOf={c.nameOf}
-              cols={COLS}
-              action={(shown) => (
-                <button type="button" className="lk-btn" style={L.btnSm} onClick={() => exportCsv(shown)}><IconDownload size={14} stroke="currentColor" />Export</button>
-              )}
-            />
-          )}
+        <h4>Power users</h4>
+        <div className="ua-scroll">
+          <table className="lk-t" style={L.table}>
+            <thead>
+              <tr>
+                <Th>Person</Th>
+                <Th>Manager</Th>
+                <Th right>Days used</Th>
+                <Th right>Avg a day</Th>
+                <Th right>Games, avg a day</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {power.map((p) => (
+                <tr key={p.id}>
+                  <Td><Who p={p} /></Td>
+                  <Td muted>{p.mgr ? c.nameOf(p.mgr) : '—'}</Td>
+                  <Td right>{p.timedDays}</Td>
+                  <Td right>{dur(p.secs / dayCount)}</Td>
+                  <Td right>{p.gameSecs ? dur(p.gameSecs / dayCount) : '—'}</Td>
+                </tr>
+              ))}
+              {!power.length && <tr><Td muted>Nobody has used the app in these dates.</Td><Td /><Td /><Td /><Td /></tr>}
+            </tbody>
+          </table>
         </div>
       </div>
     </Card>
+  );
+}
+
+// ── day by day, a line per group ──────────────────────────────────────────
+
+/** Minutes on an axis: "0", "15m", "1h", "1h 30m". */
+function axisLabel(mins: number): string {
+  if (mins <= 0) return '0';
+  if (mins < 60) return `${mins}m`;
+  return mins % 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins / 60}h`;
+}
+
+/** A round step that gives the axis about four ticks up to `maxMins`. */
+function axisStep(maxMins: number): number {
+  for (const s of [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480]) if (maxMins / s <= 4) return s;
+  return 720;
+}
+
+const PAD = { top: 14, right: 30, bottom: 28, left: 46 };
+const HEIGHT = 260;
+
+/**
+ * Time per person each day, a line per group picked. A group keeps its colour
+ * for as long as it is picked: picking or dropping another never repaints it.
+ * Hovering reads every picked group's value for that day.
+ */
+function DayGraph({ by, groups, from, to }: { by: By; groups: Group[]; from: string; to: string }) {
+  const load = useLoad(() => getUsageTime(from, to), [from, to]);
+  // Group name → its colour slot. The first five groups with any time start picked.
+  const [slots, setSlots] = useState<Record<string, number>>(() =>
+    Object.fromEntries(groups.filter((g) => g.users.length).slice(0, 5).map((g, i) => [g.name, i])));
+  const [hover, setHover] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(900);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    const measure = () => setWidth(Math.max(320, el.clientWidth));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const days = useMemo(() => {
+    const out: string[] = [];
+    for (let d = from; d <= to && out.length < 370; d = addDays(d, 1)) out.push(d);
+    return out;
+  }, [from, to]);
+
+  const picked = groups.filter((g) => slots[g.name] !== undefined);
+  const full = picked.length >= MAX_LINES;
+  const toggle = (name: string) =>
+    setSlots((s) => {
+      if (s[name] !== undefined) {
+        const rest = { ...s };
+        delete rest[name];
+        return rest;
+      }
+      const used = new Set(Object.values(s));
+      const free = COLORS.findIndex((_, i) => !used.has(i));
+      return free < 0 ? s : { ...s, [name]: free };
+    });
+
+  // Seconds per person each day, for each picked group: that day's time of the
+  // group's people, over the people of the group who used the app in these dates.
+  const series = useMemo(() => {
+    const at = new Map(days.map((d, i) => [d, i]));
+    const groupOf = new Map<string, number>();
+    picked.forEach((g, gi) => g.users.forEach((p) => groupOf.set(p.id, gi)));
+    const sums = picked.map(() => days.map(() => 0));
+    for (const [id, day, secs] of load.data?.rows ?? []) {
+      const gi = groupOf.get(id);
+      const di = at.get(day);
+      if (gi !== undefined && di !== undefined) sums[gi][di] += secs;
+    }
+    return picked.map((g, gi) => ({ g, color: COLORS[slots[g.name]], values: sums[gi].map((s) => (g.users.length ? s / g.users.length : 0)) }));
+  // `picked` is derived from groups and slots.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, slots, days, load.data]);
+
+  const maxMins = Math.max(1, ...series.flatMap((s) => s.values)) / 60;
+  const step = axisStep(maxMins);
+  const top = Math.max(step, Math.ceil(maxMins / step) * step);
+  const ticks: number[] = [];
+  for (let t = 0; t <= top; t += step) ticks.push(t);
+  const plotW = width - PAD.left - PAD.right;
+  const plotH = HEIGHT - PAD.top - PAD.bottom;
+  const x = (i: number) => PAD.left + (days.length === 1 ? plotW / 2 : (i / (days.length - 1)) * plotW);
+  const y = (secs: number) => PAD.top + plotH - (secs / 60 / top) * plotH;
+  const every = Math.max(1, Math.ceil(days.length / Math.max(2, Math.floor(plotW / 64))));
+  const dots = days.length <= 31;
+
+  const onMove = (e: React.PointerEvent<SVGRectElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const f = r.width ? (e.clientX - r.left) / r.width : 0;
+    setHover(days.length === 1 ? 0 : Math.max(0, Math.min(days.length - 1, Math.round(f * (days.length - 1)))));
+  };
+  const tipLeft = hover === null ? 0 : x(hover);
+
+  const exportCsv = () => {
+    const rows = series.flatMap((s) => days.map((day, i) => ({ day, name: s.g.name, people: s.g.users.length, secs: s.values[i] })));
+    downloadCsv(`time-on-app-by-${by}-${from}-to-${to}.csv`, [
+      { header: 'Date', value: (r) => r.day },
+      { header: BY_LABEL[by], value: (r) => r.name },
+      { header: 'People who opened the app', value: (r) => r.people },
+      { header: 'Time per person (minutes)', value: (r) => Math.round((r.secs / 60) * 10) / 10 },
+    ], rows);
+  };
+
+  return (
+    <div className="ua-sec">
+      <h4>
+        Day by day, per person
+        {series.length > 0 && load.data && (
+          <button type="button" className="lk-btn" style={L.btnSm} onClick={exportCsv}><IconDownload size={14} stroke="currentColor" />Export</button>
+        )}
+      </h4>
+      <div className="ua-gl" role="group" aria-label={`${BY_LABEL[by]}s on the graph`}>
+        {groups.map((g) => {
+          const on = slots[g.name] !== undefined;
+          return (
+            <button
+              key={g.name}
+              type="button"
+              className={`ua-gc${on ? ' on' : ''}`}
+              aria-pressed={on}
+              disabled={!on && (full || !g.users.length)}
+              title={!on && full ? `Up to ${MAX_LINES} at a time` : undefined}
+              onClick={() => toggle(g.name)}
+            >
+              <i style={{ background: on ? COLORS[slots[g.name]] : undefined }} />
+              {g.name}
+            </button>
+          );
+        })}
+      </div>
+      <div className="ua-graph" ref={box}>
+        {load.state === 'error' ? (
+          <LoadError onRetry={load.retry} />
+        ) : !load.data ? (
+          <p className="ua-muted" style={{ margin: 0, fontSize: 13, padding: '24px 0' }}>Loading…</p>
+        ) : !series.length ? (
+          <p className="ua-muted" style={{ margin: 0, fontSize: 13, padding: '24px 0' }}>Pick a group above.</p>
+        ) : (
+          <>
+            <svg width={width} height={HEIGHT} role="img" aria-label={`Time on the app per person each day, ${series.map((s) => s.g.name).join(', ')}`}>
+              {ticks.map((t) => (
+                <g key={t}>
+                  <line x1={PAD.left} x2={width - PAD.right} y1={y(t * 60)} y2={y(t * 60)} className="ua-grid" />
+                  <text x={PAD.left - 8} y={y(t * 60) + 4} textAnchor="end" className="ua-tick">{axisLabel(t)}</text>
+                </g>
+              ))}
+              {days.map((d, i) => (i % every === 0 || days.length === 1 ? (
+                <text key={d} x={x(i)} y={HEIGHT - 8} textAnchor="middle" className="ua-tick">{sd(d)}</text>
+              ) : null))}
+              {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + plotH} className="ua-cross" />}
+              {series.map((s) => (
+                <g key={s.g.name}>
+                  {days.length > 1 && (
+                    <polyline
+                      points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')}
+                      fill="none"
+                      stroke={s.color}
+                      strokeWidth={2}
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                    />
+                  )}
+                  {s.values.map((v, i) => ((dots || i === days.length - 1 || i === hover) ? (
+                    <circle key={days[i]} cx={x(i)} cy={y(v)} r={i === hover ? 5 : 4} fill={s.color} className="ua-dot" />
+                  ) : null))}
+                </g>
+              ))}
+              <rect
+                x={PAD.left - 8}
+                y={PAD.top}
+                width={plotW + 16}
+                height={plotH}
+                fill="transparent"
+                onPointerMove={onMove}
+                onPointerLeave={() => setHover(null)}
+              />
+            </svg>
+            {hover !== null && (
+              <div className="ua-gtip" style={tipLeft > width / 2 ? { right: width - tipLeft + 12 } : { left: tipLeft + 12 }}>
+                <b>{sdw(days[hover])}</b>
+                {[...series].sort((a, b) => b.values[hover] - a.values[hover]).map((s) => (
+                  <span key={s.g.name}>
+                    <i style={{ background: s.color }} />
+                    <strong>{dur(s.values[hover])}</strong>
+                    {s.g.name}
+                  </span>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }
