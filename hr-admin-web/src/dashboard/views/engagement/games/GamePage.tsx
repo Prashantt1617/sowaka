@@ -11,19 +11,22 @@ import * as L from '../../look';
 import { GameIcon, accentOf } from './art';
 import { PersonCell, PlayAnalytics, cardStyle } from './Analytics';
 import { RelayTeams } from './RelayTeams';
-import { addDays, dayOf, monthName, shortDate, today, when, type Play } from './when';
+import { addDays, dayOf, monthName, shortDate, today, when, type Play, type Time } from './when';
 
 type Tab = 'how' | 'lb' | 'tour' | 'an' | 'teams';
 const DAY = 86_400;
 
 export function GamePage({
-  game, games, people, plays, onBack,
+  game, games, people, plays, time, timeSince, onBack,
 }: {
   game: GameLine;
   games: GameLine[];
   people: GamePerson[];
   /** This game's plays only. */
   plays: Play[];
+  /** This game's time on screen only. */
+  time: Time[];
+  timeSince: string | null;
   onBack: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('how');
@@ -91,7 +94,7 @@ export function GamePage({
           {detail.state !== 'ready' ? <ListPending state={detail.state} onRetry={detail.retry} rows={3} avatar={false} /> : <Tournaments list={t} />}
         </section>
       )}
-      {tab === 'an' && <PlayAnalytics plays={plays} people={people} games={games} game={game} />}
+      {tab === 'an' && <PlayAnalytics plays={plays} people={people} games={games} game={game} time={time} timeSince={timeSince} />}
       {tab === 'teams' && isRelay && <RelayTeams />}
     </div>
   );

@@ -23,3 +23,14 @@ export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b
 /** Today in IST, the day the server keys app activity by. */
 export const istToday = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 
+
+/** Seconds in words: "40 s", "12 min", "2 h 5 min". */
+export function dur(secs: number): string {
+  if (!secs || secs < 1) return '0 min';
+  if (secs < 60) return `${Math.round(secs)} s`;
+  const mins = Math.round(secs / 60);
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}

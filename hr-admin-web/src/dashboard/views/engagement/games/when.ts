@@ -2,6 +2,8 @@
 // A play is [game index, person index, seconds since 1970] (see services/engagement-games).
 
 export type Play = [number, number, number];
+/** Time a game's page was on screen: [game index (-1: a tournament's own page), person index, India day, seconds]. */
+export type Time = [number, number, string, number];
 
 const IST = 330 * 60;
 const DAY = 86_400;

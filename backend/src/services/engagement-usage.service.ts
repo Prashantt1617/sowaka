@@ -28,6 +28,7 @@ import type { User } from '../models/user.model';
 import type { PunchFormat, ShiftAssignment } from '../models/shift.model';
 import { AdminError } from './admin.service';
 import { appActivity } from './app-activity.service';
+import { gameTime } from './game-time.service';
 import { missedPunchPeople } from './attendance-report.service';
 import { cachedEngagement } from './engagement-cache';
 import { getCompanyConfig } from './company-settings.service';
@@ -57,6 +58,14 @@ export type UsagePerson = {
   /** Latest day they opened the app (any day, not only the range); null if never since tracking began. */
   lastOpen: string | null;
   opened: boolean;
+  /** Days in the range they opened the app on. */
+  days: number;
+  /** About how long they were on the app in the range, in seconds (see `noteAppTime`); 0 on days before it was kept. */
+  secs: number;
+  /** Days in the range that time was kept for them. */
+  timedDays: number;
+  /** Of that time, how long a game's page was on their screen (game-time.service), in seconds. */
+  gameSecs: number;
   game: boolean;
   post: boolean;
   contest: boolean;
@@ -93,6 +102,8 @@ export type UsageSummary = {
   trackingSince: string | null;
   /** Last day whose app opens are estimated rather than tracked; null when none are. */
   estimatedUntil: string | null;
+  /** The first day time on the app was kept for the org; null when it has none yet. */
+  timeSince: string | null;
   /** False when the missed-punch count could not be graded for this range. */
   missedKnown: boolean;
   people: UsagePerson[];
@@ -209,10 +220,11 @@ function newestFirst(a: ShiftAssignment, b: ShiftAssignment): number {
 async function buildUsageSummary(org: string, from: string, to: string, today: string): Promise<UsageSummary> {
   const { start, end } = istSpan(from, to);
   const asOf = to < today ? to : today;
-  const [everyone, company, openings, orgPolicy, templates, estimatedUntil] = await Promise.all([
+  const [everyone, company, openings, gameSecs, orgPolicy, templates, estimatedUntil] = await Promise.all([
     everyoneOf(org),
     getCompanyConfig(org),
     openingsIn(org, from, to, today),
+    gameSecondsIn(org, from, to),
     getOrgShiftPolicy(org),
     shiftTemplates().find({ org }).toArray(),
     estimatedUntilOf(org),
@@ -277,6 +289,10 @@ async function buildUsageSummary(org: string, from: string, to: string, today: s
       face: Boolean(u.faceId?.faceId),
       lastOpen: openings.lastOpen.get(u.userId) ?? null,
       opened: Boolean(opened),
+      days: openings.days.get(u.userId) ?? 0,
+      secs: openings.time.get(u.userId)?.secs ?? 0,
+      timedDays: openings.time.get(u.userId)?.days ?? 0,
+      gameSecs: gameSecs.get(u.userId) ?? 0,
       game: has(did.game, u.userId),
       post: has(did.post, u.userId),
       contest: has(did.contest, u.userId),
@@ -307,6 +323,7 @@ async function buildUsageSummary(org: string, from: string, to: string, today: s
     today,
     trackingSince: openings.first,
     estimatedUntil,
+    timeSince: openings.timeSince,
     missedKnown: missedUsers !== null,
     people,
     managers: asked.managers,
@@ -323,13 +340,24 @@ async function estimatedUntilOf(org: string): Promise<string | null> {
   return last?.day ?? null;
 }
 
+/** Seconds each person had a game's page on screen on days in the range, every game together. */
+async function gameSecondsIn(org: string, from: string, to: string): Promise<Map<string, number>> {
+  const rows = await gameTime().aggregate<{ _id: string; secs: number }>([
+    { $match: { org, day: { $gte: from, $lte: to } } },
+    { $group: { _id: '$userId', secs: { $sum: '$seconds' } } },
+  ], ONE_BATCH).toArray();
+  return new Map(rows.map((r) => [r._id, r.secs]));
+}
+
 /**
  * App opens in one pass over the org's `appActivity`: the day tracking began,
  * each person's latest day (up to today), and what they did on days in the range.
  */
 async function openingsIn(org: string, from: string, to: string, today: string) {
   const inRange = { $and: [{ $gte: ['$day', from] }, { $lte: ['$day', to] }] };
-  const rows = await appActivity().aggregate<{ _id: string; first: string | null; last: string | null; n: number; did: unknown[] }>([
+  // A day has time on it once `seconds` is kept (app-activity's `noteAppTime`): days before that have none, not zero.
+  const timed = { $isNumber: '$seconds' };
+  const rows = await appActivity().aggregate<{ _id: string; first: string | null; last: string | null; n: number; did: unknown[]; secs: number; timedDays: number; timeFirst: string | null }>([
     { $match: { org } },
     {
       $group: {
@@ -338,18 +366,29 @@ async function openingsIn(org: string, from: string, to: string, today: string) 
         last: { $max: { $cond: [{ $lte: ['$day', today] }, '$day', null] } },
         n: { $sum: { $cond: [inRange, 1, 0] } },
         did: { $addToSet: { $cond: [inRange, '$did', '$$REMOVE'] } },
+        secs: { $sum: { $cond: [{ $and: [inRange, timed] }, '$seconds', 0] } },
+        timedDays: { $sum: { $cond: [{ $and: [inRange, timed] }, 1, 0] } },
+        timeFirst: { $min: { $cond: [timed, '$day', null] } },
       },
     },
   ], ONE_BATCH).toArray();
   let first: string | null = null;
+  let timeSince: string | null = null;
   const lastOpen = new Map<string, string>();
   const did = new Map<string, Set<unknown>>();
+  const days = new Map<string, number>();
+  const time = new Map<string, { secs: number; days: number }>();
   for (const r of rows) {
     if (r.first != null && (first === null || r.first < first)) first = r.first;
+    if (r.timeFirst != null && (timeSince === null || r.timeFirst < timeSince)) timeSince = r.timeFirst;
     if (r.last != null) lastOpen.set(r._id, r.last);
-    if (r.n > 0) did.set(r._id, new Set(r.did.flat()));
+    if (r.n > 0) {
+      did.set(r._id, new Set(r.did.flat()));
+      days.set(r._id, r.n);
+    }
+    if (r.timedDays > 0) time.set(r._id, { secs: r.secs, days: r.timedDays });
   }
-  return { first, lastOpen, did };
+  return { first, lastOpen, did, days, time, timeSince };
 }
 
 /**

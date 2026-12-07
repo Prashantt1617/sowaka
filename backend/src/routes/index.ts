@@ -27,7 +27,7 @@ import { careRouter } from './care.routes';
 import { profileRouter } from './profile.routes';
 import { supportAdminRouter, supportRouter } from './support.routes';
 import { placementsAdminRouter, placementsRouter } from './placements.routes';
-import { gameProgressRouter, gamesRouter, playRouter, pokerWebRouter, squadWebRouter } from './game-catalog.routes';
+import { gameProgressRouter, gameTimeRouter, gamesRouter, playRouter, pokerWebRouter, squadWebRouter } from './game-catalog.routes';
 import { cupRouter } from './cup.routes';
 import { cupAdminRouter } from './cup-admin.routes';
 import { cupTvPublicRouter } from './cup-tv-public.routes';
@@ -120,6 +120,7 @@ router.use('/talk', talkRouter);
 router.use('/garden', gardenRouter);
 // Meow's level, by the page's own ticket (no session), ahead of the session-only Games routes.
 router.use('/games/progress', gameProgressRouter);
+router.use('/games/time', gameTimeRouter);
 // The Games tab: which games a company has, their pages and their scores.
 router.use('/games', gamesRouter);
 router.use('/play', playRouter);

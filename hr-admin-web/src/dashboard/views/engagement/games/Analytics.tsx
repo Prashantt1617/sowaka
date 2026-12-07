@@ -11,8 +11,9 @@ import { CARD, CARD_PAD } from '../../../ds';
 import { GameIcon, accentOf } from './art';
 import {
   addDays, busiest, byDay, byHour, byMonth, byWeek, dayOf, rangeLabel, shortDate, today, when,
-  type Bar, type Play,
+  type Bar, type Play, type Time,
 } from './when';
+import { dur } from '../usage/format';
 
 const DAY = 86_400;
 const pct = (n: number, of: number) => (of > 0 ? `${Math.round((n / of) * 100)}%` : '0%');
@@ -188,14 +189,34 @@ function GroupShare({ title, people, playingIds, field, accent }: { title: strin
  * "most played" and games per player); one game's page passes `game`.
  */
 export function PlayAnalytics({
-  plays, people, games, game,
+  plays, people, games, game, time, timeSince,
 }: {
   plays: Play[];
   people: GamePerson[];
   games: GameLine[];
   game?: GameLine;
+  /** Time on screen, for the same games as `plays` (a tournament's own page too, when this is every game). */
+  time: Time[];
+  /** The first day there is time for; null when none is counted yet. */
+  timeSince: string | null;
 }) {
   const s = useMemo(() => statsOf(plays, people), [plays, people]);
+  // Time on screen in the last 30 days: per person, per game, and everyone together.
+  const t30 = useMemo(() => {
+    const from = addDays(today(), -29);
+    const per = new Map<number, number>();
+    const perGame = new Map<number, number>();
+    let total = 0;
+    for (const t of time) {
+      if (t[2] < from || people[t[1]]?.left) continue;
+      per.set(t[1], (per.get(t[1]) ?? 0) + t[3]);
+      perGame.set(t[0], (perGame.get(t[0]) ?? 0) + t[3]);
+      total += t[3];
+    }
+    return { per, perGame, total };
+  }, [time, people]);
+  const personAt = useMemo(() => new Map(people.map((p, i) => [p.id, i])), [people]);
+  const timeOf = (p: GamePerson) => t30.per.get(personAt.get(p.id) ?? -1) ?? 0;
   const [who, setWho] = useState<Who>('playing');
   const [dept, setDept] = useState('All');
   const [q, setQ] = useState('');
@@ -206,10 +227,16 @@ export function PlayAnalytics({
   const playingIds = useMemo(() => new Set(s.playing.map((x) => x.person.id)), [s]);
   const since = plays.length ? dayOf(plays[0][2]) : null;
 
+  const timeKpi: [string, string | number, string?] = [
+    'Time on screen · last 30 days',
+    timeSince ? dur(t30.total) : '—',
+    timeSince ? `${t30.per.size} ${t30.per.size === 1 ? 'person' : 'people'} · counted since ${shortDate(timeSince)}` : 'not counted yet',
+  ];
   const kpis: [string, string | number, string?][] = game
     ? [
         [`Played · ${last30}`, s.playing.length, `${pct(s.playing.length, s.everyone)} of everyone`],
         ['Plays · last 12 weeks', s.plays12],
+        timeKpi,
         ['New players · last 30 days', s.fresh, 'first play on record'],
         ['Played before, stopped', s.lapsed.length, `no play since ${shortDate(addDays(now, -29))}`],
         ['Never played', s.never.length],
@@ -217,6 +244,7 @@ export function PlayAnalytics({
     : [
         [`Played · ${last30}`, s.playing.length, `${pct(s.playing.length, s.everyone)} of everyone`],
         ['Plays · last 12 weeks', s.plays12],
+        timeKpi,
         ['Games per player', s.per.size ? ([...s.per.values()].reduce((n, x) => n + x.games.size, 0) / s.per.size).toFixed(1) : '0', `of ${games.length} on the app`],
         ['Played before, stopped', s.lapsed.length, `no play since ${shortDate(addDays(now, -29))}`],
         ['Never played any game', s.never.length],
@@ -230,10 +258,10 @@ export function PlayAnalytics({
         const ids = new Set<number>();
         let n = 0;
         for (const p of plays) if (p[0] === gi && p[2] >= s.m30) { ids.add(p[1]); n += 1; }
-        return { g, people: ids.size, plays: n };
+        return { g, people: ids.size, plays: n, secs: t30.perGame.get(gi) ?? 0 };
       })
       .sort((a, b) => b.people - a.people || b.plays - a.plays);
-  }, [game, games, plays, s.m30]);
+  }, [game, games, plays, s.m30, t30]);
   const gameMax = Math.max(1, ...byGame.map((x) => x.people));
 
   const depts = useMemo(() => [...new Set(people.filter((p) => !p.left).map((p) => p.department).filter(Boolean))].sort(), [people]);
@@ -256,6 +284,7 @@ export function PlayAnalytics({
       ...(game ? [] : [{ header: 'Games played', value: (r: (typeof rows)[number]) => r.games.size }]),
       { header: 'Plays (all on record)', value: (r) => r.plays },
       { header: 'Plays (12 weeks)', value: (r) => r.plays12 },
+      { header: 'Time on screen, last 30 days (minutes)', value: (r) => Math.round(timeOf(r.person) / 60) },
       { header: 'Last played', value: (r) => (r.last ? new Date(r.last * 1000).toISOString() : '') },
     ], rows);
   };
@@ -282,7 +311,7 @@ export function PlayAnalytics({
               <div key={x.g.key} className="eg-brk">
                 <span className="lb" title={x.g.name}><GameIcon game={x.g} size="xs" />{x.g.name}</span>
                 <div className="bar"><i style={{ width: `${(x.people / gameMax) * 100}%`, background: accentOf(x.g) }} /></div>
-                <span className="r">{x.people} · {x.plays} play{x.plays === 1 ? '' : 's'}</span>
+                <span className="r">{x.people} · {x.plays} play{x.plays === 1 ? '' : 's'}{x.secs >= 60 ? ` · ${dur(x.secs)}` : ''}</span>
               </div>
             ))}
           </div>
@@ -322,6 +351,7 @@ export function PlayAnalytics({
                       <>
                         {!game && <Th right>Games</Th>}
                         <Th right>Plays</Th>
+                        <Th right>Time · 30 days</Th>
                         <Th>Last played</Th>
                       </>
                     )}
@@ -342,6 +372,7 @@ export function PlayAnalytics({
                           <Td muted>{r.person.manager || '—'}</Td>
                           {!game && <Td right>{r.games.size}</Td>}
                           <Td right>{r.plays}</Td>
+                          <Td right>{timeOf(r.person) ? dur(timeOf(r.person)) : '—'}</Td>
                           <Td muted>{when(new Date(r.last * 1000).toISOString())}</Td>
                         </tr>
                       ))}
@@ -357,6 +388,7 @@ export function PlayAnalytics({
         )}
         <p style={{ ...L.cardNote, marginTop: 14 }}>
           A play is a finished room game or challenge, a new best score, a tournament match or table, or a round of a live event. A solo round that didn’t beat someone’s best isn’t kept, so it isn’t counted.
+          {timeSince ? ` Time on screen is how long ${game ? 'the game' : 'a game'} was open on someone’s phone, counted since ${shortDate(timeSince)}${game ? '' : '; it includes the tournament page'}.` : ''}
         </p>
       </div>
     </section>
