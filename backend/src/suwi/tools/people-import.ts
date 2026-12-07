@@ -107,7 +107,7 @@ defineTools(
         kind: 'people_import', area: 'people', title,
         summary: facts.riskSummary,
         lines: [
-          ...(willAdd ? [{ text: `Adds ${plural(willAdd, 'new employee')} (status Onboarding; each can sign in with their work email).` }] : []),
+          ...(willAdd ? [{ text: `Adds ${plural(willAdd, 'new employee')} (status Onboarding; each can sign in with the email read for them).` }] : []),
           ...(willUpdate ? [{ text: `Updates ${plural(willUpdate, 'person', 'people')}: only the columns in the sheet are written${i.emptyRemoves === true ? '; an empty cell removes the value they have' : '; empty cells leave values as they are'}.` }] : []),
           { text: `Columns read: ${plan.columns.map((c) => `${c.from} as ${c.label}`).join(', ') || 'none'}.${plan.ignoredColumns.length ? ` Ignored: ${plan.ignoredColumns.join(', ')}.` : ''}`, tone: 'info' },
           ...risks.filter((r) => r.level !== 'info').map((r) => ({ text: `${r.text}${r.people.length ? ` (${r.people.join(', ')}${r.count > r.people.length ? '…' : ''})` : ''}.`, tone: 'warn' as const })),

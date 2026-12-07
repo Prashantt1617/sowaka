@@ -146,6 +146,7 @@ const refused = async (fn: () => Promise<unknown>) => { try { await fn(); return
   const mixed = parseSheet('mixed.csv', 'Emp Code,Name,Work Email,Personal Email\nD-1,Kia Roy,kia@x.test,kia@mail.test\nD-2,Lal Jha,,lal@mail.test\nE-ravi,Ravi,,ravi.home@mail.test\nD-4,Mo Ali,,\n')!;
   const mixedPlan = data(await run({ ...ctx, sheet: mixed }, 'people_import_plan', {}));
   ok('row by row: the work email where there is one, the personal email where there is none', mixedPlan.newEmployees === 2 && (mixedPlan.notes as string[]).some((n) => /1 new employee has no work email: their personal email \("Personal Email"\) is the email they sign in with/.test(n)), mixedPlan);
+  ok('the personal email column shows as used, not ignored', (mixedPlan.columnsRead as string[]).includes('Work Email, else Personal Email → Work Email') && !(mixedPlan.unreadColumns as { header: string }[]).some((c) => c.header === 'Personal Email'), [mixedPlan.columnsRead, mixedPlan.unreadColumns]);
   ok('someone already here keeps their sign-in email; someone with no email at all is still asked for', mixedPlan.unchanged === 1 && (mixedPlan.notImported as { row: number; why: string }[]).length === 1 && (mixedPlan.notImported as { row: number }[])[0].row === 5, mixedPlan);
   const mixedImp = await run({ ...ctx, sheet: mixed }, 'prepare_people_import', {});
   await confirmProposal('founder', 'acme', mixedImp.proposalId!);

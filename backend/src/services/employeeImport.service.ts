@@ -506,6 +506,12 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
 
   const rowList = (n: number[]) => (n.length > 6 ? `${n.slice(0, 6).join(', ')} and ${n.length - 6} more` : n.join(', '));
   if (nobody.length) notes.push(`${nobody.length} row${nobody.length === 1 ? ' that is' : 's that are'} not a person (a total or a note, or no Employee ID, email or name) ${nobody.length === 1 ? 'was' : 'were'} left out (row${nobody.length === 1 ? '' : 's'} ${rowList(nobody)}).`);
+  if (viaPersonal && personalCol) {
+    // The personal email column was used, so it is not "ignored": it shows beside the work email column it stood in for.
+    plan.ignoredColumns = plan.ignoredColumns.filter((h) => h !== personalCol);
+    const emailColumn = plan.columns.find((c) => c.field === 'email');
+    if (emailColumn) emailColumn.from = `${emailColumn.from}, else ${personalCol.trim()}`;
+  }
   if (viaPersonal) notes.push(`${viaPersonal} new ${viaPersonal === 1 ? 'employee has' : 'employees have'} no work email: ${viaPersonal === 1 ? 'their' : 'each one\'s'} personal email ("${personalCol?.trim()}") is the email they sign in with.`);
   if (leftOut) notes.push(`${leftOut} ${leftOut === 1 ? 'person' : 'people'} the sheet marks as having left ${leftOut === 1 ? 'is' : 'are'} not added.`);
   if (capitals) notes.push(`${capitals} name${capitals === 1 ? '' : 's'} written all in capitals or small letters ${capitals === 1 ? 'is' : 'are'} saved as written normally (RAHUL SHARMA as Rahul Sharma).`);
