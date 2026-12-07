@@ -20,6 +20,7 @@ import {
   updateConnectPost,
   voteOnCaptionEntry,
 } from '../services/connect.service';
+import { recordAppTourEvent } from '../services/app-tour-events.service';
 import { fetchLinkPreview } from '../services/link-preview.service';
 import {
   blockConnectPerson,
@@ -186,6 +187,16 @@ export async function markWishesSeen(req: Request, res: Response, next: NextFunc
   try {
     const post = await markCelebrationWishesSeen(requireUserId(req), String(req.params.postId ?? ''));
     res.status(200).json({ success: true, post });
+  } catch (error) {
+    handleConnectError(error, next);
+  }
+}
+
+/** The app's Sowaka tour: a run started, finished or skipped (app-tour-events.service). */
+export async function reportAppTourEvent(req: Request, res: Response, next: NextFunction) {
+  try {
+    const done = await recordAppTourEvent(requireUserId(req), req.body ?? {});
+    res.status(200).json({ success: true, ...done });
   } catch (error) {
     handleConnectError(error, next);
   }

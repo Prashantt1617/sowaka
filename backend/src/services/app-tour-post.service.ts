@@ -7,6 +7,7 @@ import type { User } from '../models/user.model';
 import { realtimeUserIds } from './audience-list-rules';
 import { companyDisplayName } from './company-settings.service';
 import { ConnectError, deleteConnectPost, orgForUser, postMeta } from './connect.service';
+import { appTourTaken, appTourTakenByPost } from './app-tour-events.service';
 import { closeReportsForRemovedPost } from './connect-moderation.service';
 import { emitConnectChange } from './connect-realtime.service';
 import { uploadConnectMedia, type ConnectMediaFile } from './s3-connect-media.service';
@@ -63,11 +64,19 @@ export async function currentAppTourPost(admin: Admin) {
     .sort({ publishedAt: -1 })
     .limit(1)
     .next();
+  // People who took the tour: from this post, and in the company from anywhere (as the phones report it).
+  const [byPost, company] = await Promise.all([row ? appTourTakenByPost(org, [row.id]) : undefined, appTourTaken(org)]);
   return {
     defaults: APP_TOUR_DEFAULTS,
     current: row
-      ? { id: row.id, title: typeof row.body?.title === 'string' ? row.body.title : '', publishedAt: row.publishedAt }
+      ? {
+          id: row.id,
+          title: typeof row.body?.title === 'string' ? row.body.title : '',
+          publishedAt: row.publishedAt,
+          taken: byPost?.get(row.id) ?? { started: 0, finished: 0 },
+        }
       : null,
+    taken: company,
   };
 }
 

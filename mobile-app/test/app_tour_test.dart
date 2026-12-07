@@ -48,6 +48,8 @@ class _ShellState extends State<_Shell> {
     firstName: () => 'Priya',
     currentTab: () => tab,
     profileOnHelp: () => profile,
+    report: (event, {required source, postId, stop = 0}) =>
+        reports.add([event, source.wire, ?postId, if (stop > 0) '$stop'].join(' ')),
   );
 
   String get where => profile ? 'profile' : (tab == ManagerTab.manage ? '${tab.name}/${section.name}' : tab.name);
@@ -134,7 +136,12 @@ class _ShellState extends State<_Shell> {
     floatingActionButton: Builder(
       builder: (context) => FloatingActionButton(
         key: const ValueKey('open-tour'),
-        onPressed: () => AppTour.start(context, onComplete: () => completed++),
+        onPressed: () => AppTour.start(
+          context,
+          onComplete: () => completed++,
+          source: AppTourSource.post,
+          postId: 'p1',
+        ),
         child: const Icon(Icons.explore),
       ),
     ),
@@ -143,12 +150,16 @@ class _ShellState extends State<_Shell> {
 
 var completed = 0;
 
+/// What the tour told the server, in order: "started post p1", "skipped post p1 3".
+final reports = <String>[];
+
 Future<_ShellState> _open(WidgetTester tester, {required bool manager, List<ManagerTab> tabs = _allTabs, bool helpCard = true}) async {
   tester.view.physicalSize = const Size(1179, 2556);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   addTearDown(AppTour.close);
   completed = 0;
+  reports.clear();
   _under.clear();
   await tester.pumpWidget(MaterialApp(home: _Shell(manager: manager, tabs: tabs, helpCard: helpCard)));
   await tester.tap(find.byKey(const ValueKey('open-tour')));
@@ -220,6 +231,8 @@ void main() {
     expect(completed, 1);
     expect(shell.where, 'quick');
     expect(AppTour.isRunning, isFalse);
+    // The server is told once it starts and once it is finished, with the post it was opened from.
+    expect(reports, ['started post p1', 'finished post p1']);
   });
 
   testWidgets('anyone else: 12 stops, no Requests or Feedback, Teams in their words', (tester) async {
@@ -280,6 +293,8 @@ void main() {
     await _settle(tester, frames: 2);
     expect(AppTour.isRunning, isFalse);
     expect(completed, 0);
+    // Skipped on the third stop.
+    expect(reports, ['started post p1', 'skipped post p1 3']);
   });
 
   testWidgets('Maybe later on the start card is a skip too', (tester) async {
@@ -287,6 +302,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('app-tour-later')));
     await _settle(tester);
     expect(find.text('No worries, we’ll wait'), findsOneWidget);
+    // Never started: only the skip, with no stop.
+    expect(reports, ['skipped post p1']);
   });
 
   testWidgets('a stop whose widget is not on screen is left out', (tester) async {

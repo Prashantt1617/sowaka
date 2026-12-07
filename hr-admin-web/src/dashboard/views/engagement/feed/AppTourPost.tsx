@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import globePng from '../../../../assets/app-tour-globe.png';
 import planePng from '../../../../assets/app-tour-plane.png';
 import { ApiError } from '../../../../services/http';
-import { getAppTourStatus, postAppTour, type AppTourWords } from '../../../../services/engagement-feed';
+import { getAppTourStatus, postAppTour, type AppTourTaken, type AppTourWords } from '../../../../services/engagement-feed';
 import { useAuth } from '../../../auth/AuthContext';
 import { useBrand } from '../../../brand';
 import { btn, btnClass } from '../../../ds';
@@ -49,6 +49,28 @@ export function AppTourArt({ src }: { src?: string }) {
         <img src={globePng} alt="" style={{ position: 'absolute', inset: 0, width: 112, height: 112 }} />
         <img src={planePng} alt="" style={{ position: 'absolute', left: 58, top: 2, width: 52, height: 57 }} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * How many people took the tour, in words: "12 people started the tour from this post, 9 finished it."
+ * The phones report it, and only app versions that carry the report do, so
+ * "nobody yet" also says that.
+ */
+export function tourTakenLine(taken: AppTourTaken | undefined, from: string): string {
+  const started = taken?.started ?? 0;
+  const finished = taken?.finished ?? 0;
+  if (started === 0 && finished === 0) return `Nobody has taken the tour ${from} yet. Counted only on app versions that report it.`;
+  const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
+  return `${people(started)} started the tour ${from}, ${finished} finished it.`;
+}
+
+/** The line under a tour post's card on the dashboard's feed. */
+export function AppTourTakenLine({ taken }: { taken?: AppTourTaken }) {
+  return (
+    <div data-testid="app-tour-taken" style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 8 }}>
+      {tourTakenLine(taken, 'from this post')}
     </div>
   );
 }
@@ -163,6 +185,7 @@ export function AppTourDialog({ onClose, onPosted }: { onClose: () => void; onPo
                 <div style={{ marginBottom: 8 }}>
                   An app tour post is already in the feed: “{current.title || 'App tour'}”, posted {shortDate(current.publishedAt)}.
                 </div>
+                <div style={{ marginBottom: 8 }}>{tourTakenLine(current.taken, 'from this post')}</div>
                 <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: 'var(--ink)', cursor: 'pointer' }}>
                   <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} style={{ marginTop: 2 }} />
                   Replace it. The one in the feed is deleted, with its likes and comments.

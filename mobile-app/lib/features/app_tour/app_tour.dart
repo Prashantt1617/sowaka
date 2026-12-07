@@ -36,6 +36,7 @@ class AppTourHost {
     required this.firstName,
     this.currentTab,
     this.profileOnHelp,
+    this.report,
   });
 
   final List<ManagerTab> Function() tabs;
@@ -55,6 +56,32 @@ class AppTourHost {
   /// owner): the tab shown, and whether the profile was open (on Help).
   final ManagerTab Function()? currentTab;
   final bool Function()? profileOnHelp;
+
+  /// Tells the server about a run of the tour, so HR can see how many
+  /// people took it: [event] is `started` (the first stop showed), `finished`
+  /// or `skipped` ([stop] is the stop she was on, from 1; 0 on the start
+  /// card). Never awaited by the tour, and its failures are its own.
+  final void Function(
+    String event, {
+    required AppTourSource source,
+    String? postId,
+    int stop,
+  })?
+  report;
+}
+
+/// Where the tour was opened from.
+enum AppTourSource {
+  /// The feed's tour post.
+  post,
+
+  /// Profile › Help.
+  help,
+
+  /// A joiner's onboarding tile.
+  onboarding;
+
+  String get wire => name;
 }
 
 // ─── The stops ──────────────────────────────────────────────────────────────
@@ -297,10 +324,14 @@ abstract final class AppTour {
   /// pages over them), then the start card ([intro]) or the first stop.
   /// [onComplete] runs when the finish card shows (not on Skip or Maybe
   /// later). Completes when the tour closes; at once when there is no shell.
+  /// [source] (and the feed post's [postId]) is where it was opened from,
+  /// for the count HR sees.
   static Future<void> start(
     BuildContext context, {
     bool intro = true,
     FutureOr<void> Function()? onComplete,
+    AppTourSource source = AppTourSource.help,
+    String? postId,
   }) {
     final host = _host;
     if (host == null) return Future.value();
@@ -321,6 +352,8 @@ abstract final class AppTour {
         onComplete: onComplete,
         fromTab: fromTab,
         fromHelp: fromHelp,
+        source: source,
+        postId: postId,
         onClose: () {
           if (identical(_entry, entry)) close();
         },
@@ -358,7 +391,13 @@ class AppTourOverlay extends StatefulWidget {
     this.onComplete,
     this.fromTab,
     this.fromHelp = false,
+    this.source = AppTourSource.help,
+    this.postId,
   });
+
+  /// Where the tour was opened from, as the server is told.
+  final AppTourSource source;
+  final String? postId;
 
   /// Where Finish takes her back to: the tab the tour was started on, and the
   /// profile's Help when it was started there.
@@ -390,6 +429,20 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
   Timer? _follow;
 
   AppTourHost get _host => widget.host;
+
+  /// Tells the server what happened in this run (see [AppTourHost.report]).
+  void _report(String event, {int stop = 0}) {
+    try {
+      _host.report?.call(
+        event,
+        source: widget.source,
+        postId: widget.postId,
+        stop: stop,
+      );
+    } catch (_) {
+      // The count is HR's; the tour goes on without it.
+    }
+  }
 
   AppTourStop? get _stop => switch (_mode) {
     _Mode.tour => _index < _stops.length ? _stops[_index] : null,
@@ -427,6 +480,7 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
       _mode = _Mode.tour;
       _ring = null;
     });
+    _report('started');
     await _show(0, forward: true, first: true);
   }
 
@@ -566,6 +620,7 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
       _ring = null;
       _busy = false;
     });
+    _report('finished');
     if (!_completed) {
       _completed = true;
       try {
@@ -594,6 +649,8 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
   /// tour lives.
   Future<void> _skip() async {
     final run = ++_run;
+    // The stop she left on; 0 for Maybe later on the start card.
+    _report('skipped', stop: _mode == _Mode.tour ? _index + 1 : 0);
     setState(() {
       _busy = true;
       _mode = _Mode.skipped;
@@ -610,7 +667,6 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
       _busy = false;
     });
   }
-
 
   void _replay() => unawaited(_begin());
 
@@ -1326,7 +1382,13 @@ class AppTourHelpCard extends StatelessWidget {
               key: const ValueKey('app-tour-help-start'),
               onPressed:
                   onStart ??
-                  () => unawaited(AppTour.start(context, intro: false)),
+                  () => unawaited(
+                    AppTour.start(
+                      context,
+                      intro: false,
+                      source: AppTourSource.help,
+                    ),
+                  ),
               style: FilledButton.styleFrom(
                 backgroundColor: TourInk.blue,
                 foregroundColor: Colors.white,

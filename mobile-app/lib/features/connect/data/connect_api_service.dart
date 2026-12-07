@@ -283,6 +283,28 @@ class ConnectApiService {
     return ConnectPost.fromJson(json['post'] as Map<String, dynamic>);
   }
 
+  /// The Sowaka tour: a run `started`, `finished` or was `skipped`, opened
+  /// from [source] (`post`, `help` or `onboarding`). The count is HR's, on
+  /// the dashboard's tour post.
+  Future<void> reportAppTour(
+    String event, {
+    required String source,
+    String? postId,
+    int stop = 0,
+  }) async {
+    await _request(
+      'POST',
+      '/connect/app-tour/events',
+      body: {
+        'event': event,
+        'source': source,
+        'postId': ?postId,
+        if (stop > 0) 'stop': stop,
+      },
+      limit: const Duration(seconds: 15),
+    );
+  }
+
   /// Reports a post, or one comment on it when `commentId` is given. Returns
   /// true when this is a new report, false when the same thing was already
   /// reported by this person and is still open.

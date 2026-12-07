@@ -5,7 +5,7 @@ import { mediaUrl } from '../../../../services/api';
 import type { FeedCardDTO } from '../../../../services/engagement-feed';
 import { Avatar } from '../../../ui';
 import { PersonAvatar } from '../../../PersonAvatar';
-import { AppTourCardBody } from './AppTourPost';
+import { AppTourCardBody, AppTourTakenLine } from './AppTourPost';
 import { ago, shortDate } from './format';
 
 function AuthorAvatar({ post }: { post: FeedCardDTO }) {
@@ -83,6 +83,7 @@ export function FeedCard({ post }: { post: FeedCardDTO }) {
           imageSrc={media[0] && !media[0].video ? mediaUrl(media[0].url) : undefined}
         />
       )}
+      {b.tour && <AppTourTakenLine taken={b.tour.taken} />}
       {!b.tour && b.title && <div className="af-t">{b.title}</div>}
       {!b.tour && b.text && <p className="af-b">{b.text}</p>}
       {!b.tour && b.subtitle && !b.text && <p className="af-b">{b.subtitle}</p>}

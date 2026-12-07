@@ -50,7 +50,7 @@ export type FeedCardDTO = {
     event?: { date: string; time: string; location: string; prize: string };
     game?: { name: string; actionLabel: string; accentColor: string; startsAt?: string; endsAt?: string; gameKey?: string };
     /** An app tour post: its button, which opens the app's tour. */
-    tour?: { actionLabel: string };
+    tour?: { actionLabel: string; taken?: AppTourTaken };
   };
 };
 
@@ -105,6 +105,9 @@ export const removeFeedPost = (postId: string) =>
 export const removeFeedComment = (postId: string, commentId: string) =>
   api(`${BASE}/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`, { method: 'DELETE' });
 
+/** People who started the app's tour, and how many of them finished it (as the phones report it; older app versions report nothing). */
+export type AppTourTaken = { started: number; finished: number };
+
 // —— The "Start a tour" post ——————————————————————————————————————————————
 
 export type AppTourWords = { title: string; caption: string; actionLabel: string };
@@ -112,7 +115,9 @@ export type AppTourWords = { title: string; caption: string; actionLabel: string
 export type AppTourStatusDTO = {
   defaults: AppTourWords;
   /** The app tour post in the feed now, if there is one. */
-  current: { id: string; title: string; publishedAt: string } | null;
+  current: { id: string; title: string; publishedAt: string; taken?: AppTourTaken } | null;
+  /** The whole company, from anywhere in the app (the post, Profile › Help, onboarding). */
+  taken?: AppTourTaken;
 };
 
 export const getAppTourStatus = () => api<AppTourStatusDTO>(`${BASE}/app-tour`);

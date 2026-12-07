@@ -24,6 +24,7 @@ Future<void> startJoinerTour(BuildContext context, JoinerController c) {
   ];
   return AppTour.start(
     context,
+    source: AppTourSource.onboarding,
     onComplete: () async {
       for (final k in pending) {
         try {

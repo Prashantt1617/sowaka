@@ -63,8 +63,11 @@ class AppTourPostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = imageUrl;
-    void start() =>
-        onGetTour != null ? onGetTour!() : unawaited(AppTour.start(context));
+    void start() => onGetTour != null
+        ? onGetTour!()
+        : unawaited(
+            AppTour.start(context, source: AppTourSource.post, postId: post.id),
+          );
     // The whole card opens the tour (1 Dec 2026, HR: "click anywhere on the
     // whole card opens the Sowaka tour"): HR's picture is itself a "Take the
     // tour" card. The author row above and the likes and comments below are
