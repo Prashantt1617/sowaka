@@ -24,6 +24,7 @@ import type { User } from '../models/user.model';
 import { orgUsers } from './admin-scope';
 import { withActivityVia } from './employee-activity.service';
 import { IMPORT_COLUMNS, emailKey, headerKey, idKey, norm } from './employeeImport.service';
+import { looseField } from './sheetColumns';
 import { editableBalanceItem, LeaveError, leaveBalancesFor, writeLeaveTotals } from './leave.service';
 import type { LeaveBalance } from './leave.service';
 import { mayEditEmployees } from '../middleware/admin.middleware';
@@ -258,7 +259,9 @@ export async function planLeaveImport(adminUserId: string, input: { rows?: unkno
     if (fieldOf.has(h) || skip.has(h)) continue;
     const k = headerKey(h);
     const t = typeFor(h, types);
-    const f: Field | undefined = named(ID_HEADERS, k) ? 'employeeId' : named(EMAIL_HEADERS, k) ? 'email' : t ? `type:${t.key}` : undefined;
+    // A header worded some other way ("Emp. Code", "Official Mail ID") still says who the row is.
+    const loose = t ? undefined : looseField(h);
+    const f: Field | undefined = named(ID_HEADERS, k) ? 'employeeId' : named(EMAIL_HEADERS, k) ? 'email' : t ? `type:${t.key}` : loose === 'employeeId' || loose === 'email' ? loose : undefined;
     if (f && !taken().has(f)) fieldOf.set(h, f);
   }
   const sample = (h: string) => String(rows.find((r) => String(r[h] ?? '').trim() !== '')?.[h] ?? '').trim().slice(0, 40);

@@ -92,6 +92,7 @@ export async function resolveBulk(ctx: SuwiContext, i: Record<string, unknown>) 
   const rowValue = new Map<string, Partial<Record<SheetField, string>>>();
   const sheet = i.fromSheet === true ? ctx.sheet : undefined;
   if (i.fromSheet === true && !sheet) throw new Error('No sheet is attached. Attach the Excel with an Employee ID column using the paperclip, then ask again.');
+  if (sheet && !sheet.rows.length) throw new Error(`Couldn't tell which column of "${sheet.file}" says who each row is (an Employee ID, work email or name). Its columns: ${(sheet.headers ?? []).slice(0, 30).join(', ')}. Ask HR which column it is, or to add an Employee ID column.`);
   if (sheet) {
     for (const r of sheet.rows) {
       const byName = r.name ? all.filter((x) => norm(x.name) === norm(r.name)) : [];

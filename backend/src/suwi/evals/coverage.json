@@ -1,7 +1,7 @@
 {
  "about": "Suwi coverage of the Playbook (evals/playbook.json) against the tool registry (registry.ts allTools()), 30 Nov 2026 (updated after the last 16). status: covered (a registered tool or Suwi itself handles it), needs-yes (built, behind SUWI_PAY_ACTIONS or SUWI_NOTIFY_ACTIONS), missing (not built yet; wants = the tools the Playbook names), never (the Playbook or the owner says Suwi never does it).",
  "counts": {
-  "covered": 345,
+  "covered": 346,
   "needs-yes": 12,
   "missing": 4,
   "never": 22
@@ -1751,6 +1751,16 @@
    "id": "import-people-sheet",
    "area": "People",
    "task": "Import or update people from a spreadsheet",
+   "handledBy": [
+    "people_import_plan",
+    "prepare_people_import"
+   ],
+   "status": "covered"
+  },
+  {
+   "id": "import-people-any-layout",
+   "area": "People",
+   "task": "Add or update people from a sheet in any layout (a vendor or HRMS export, other column names, First and Last Name apart, title rows, any date format)",
    "handledBy": [
     "people_import_plan",
     "prepare_people_import"

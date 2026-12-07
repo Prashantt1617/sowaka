@@ -6,6 +6,7 @@
 // in it changed since). No values are shown to the model, only counts, names and which fields change, so
 // bank, PAN and salary columns never reach it. No Undo: an import has no inverse on the dashboard either.
 import { applyImport, planImport, previewImport, type ImportPlan } from '../../services/employeeImport.service';
+import { sampleOf } from '../../services/sheetColumns';
 import { importRisks, ruleSummary, type ImportRisk } from '../importRisk';
 import { defineTools, SuwiContext } from '../tools';
 import { defineExecutor, propose } from '../proposals';
@@ -29,7 +30,9 @@ function planFacts(plan: ImportPlan, risks: ImportRisk[], skipRows: number[]) {
   const rows = plan.rows.filter((r) => !skip.has(r.row));
   return {
     columnsRead: plan.columns.map((c) => `${c.from} → ${c.label}`),
-    ignoredColumns: plan.ignoredColumns,
+    // Columns nothing was read from, with a first value, and what a column can be read as: for `mapping`.
+    unreadColumns: plan.fileColumns.filter((c) => !c.field && plan.ignoredColumns.includes(c.key)).slice(0, 40).map((c) => ({ header: c.key, sample: sampleOf(c.sample) })),
+    ...(plan.ignoredColumns.length ? { fieldKeys: Object.fromEntries(plan.fieldChoices.filter((f) => !plan.columns.some((c) => c.field === f.field)).map((f) => [f.field, f.label])) } : {}),
     newEmployees: rows.filter((r) => r.status === 'new').length,
     updated: rows.filter((r) => r.status === 'updated').length,
     unchanged: plan.unchanged,
@@ -52,7 +55,7 @@ const INPUT = {
   properties: {
     emptyRemoves: { type: 'boolean', description: 'An empty cell removes the value the person has (default false: empty cells are left alone). Only when HR says so.' },
     skipRows: { type: 'array', items: { type: 'number' }, description: 'Sheet row numbers to leave out' },
-    mapping: { type: 'object', description: 'Only when HR corrects a column: { "sheet header": field key, or "" to ignore that column }' },
+    mapping: { type: 'object', description: '{ "sheet header exactly as written": field key from fieldKeys, or "" to leave that column out }. Pass it yourself when a column in unreadColumns clearly holds one of the fields (its header in another wording or language, or its values show it), and when HR corrects a column. Never for a column you are unsure of.' },
   },
 };
 
@@ -61,7 +64,7 @@ defineTools(
     name: 'people_import_plan',
     area: 'people',
     label: () => 'What the attached sheet would import',
-    description: 'Read the spreadsheet HR attached as a People › Import file and say what importing it would do, without saving anything: which columns are read as what, how many new employees and updated people, rows not imported and cells skipped (with row numbers and why), and the import risks (people losing a manager, emails or employee IDs changing, values removed, new people with no manager, the account limit). Use for "what would this sheet change?". To actually import it use prepare_people_import. Not for assigning a shift/department/template to the people in a sheet (that is prepare_bulk_assign with fromSheet).',
+    description: 'Read the spreadsheet HR attached as a People › Import file and say what importing it would do, without saving anything: which columns are read as what, how many new employees and updated people, rows not imported and cells skipped (with row numbers and why), and the import risks (people losing a manager, emails or employee IDs changing, values removed, new people with no manager, the account limit). Use for "what would this sheet change?". The sheet can be in ANY layout (see prepare_people_import). To actually import it use prepare_people_import. Not for assigning a shift/department/template to the people in a sheet (that is prepare_bulk_assign with fromSheet).',
     input_schema: INPUT,
     api: { method: 'POST', path: '/admin/employees/import/preview' },
     async run(ctx, i) {
@@ -81,7 +84,7 @@ defineTools(
     area: 'people',
     acts: true,
     label: () => 'Prepared: import the attached sheet',
-    description: 'Prepare importing the spreadsheet HR attached, exactly as People › Import does: new rows add employees, matched rows (by Employee ID or work email) update only the columns the sheet has. ONE card for the whole sheet with the risk lines and a row-by-row table; HR confirms once. Use for "import these 30 joiners" or "update everyone\'s designation from this sheet". Changes nothing until Confirm; applying is refused if anyone in it changed in between (attach again). Cannot be undone. For one new person without a sheet use prepare_add_employee.',
+    description: 'Prepare importing the spreadsheet HR attached, exactly as People › Import does: new rows add employees, matched rows (by Employee ID or work email) update only the columns the sheet has. ONE card for the whole sheet with the risk lines and a row-by-row table; HR confirms once. Use for "add these employees", "import these 30 joiners", "upload this sheet" or "update everyone\'s designation from this sheet". The sheet can be in ANY layout: a vendor or HRMS export, any header wording, title rows above the header, First and Last Name in two columns, dates in any format; Suwi converts it, so never ask HR to rename columns, reformat the file or use the template. If the result has unreadColumns that clearly hold a field in fieldKeys, call again with mapping for them. In the reply say which columns were read as what in one line, and what could not be read. If blocked or rows are not imported for want of a Work Email or Full Name, say exactly which column is missing and ask HR which column to use. Changes nothing until Confirm; applying is refused if anyone in it changed in between (attach again). Cannot be undone. For one new person without a sheet use prepare_add_employee.',
     input_schema: INPUT,
     api: { method: 'POST', path: '/admin/employees/import/x/apply' },
     async run(ctx, i) {
@@ -92,10 +95,10 @@ defineTools(
       const { importId, ...plan } = preview;
       const risks = importRisks(plan);
       const facts = planFacts(plan, risks, skipRows);
-      if (facts.blocked) return { data: { prepared: false, ...facts, note: 'This sheet cannot be imported as it is: tell HR why.' } };
+      if (facts.blocked) return { data: { prepared: false, ...facts, note: 'Not prepared yet. If a column in unreadColumns holds the Employee ID or Work Email, call again with mapping for it. Otherwise tell HR what is missing, naming the sheet\'s columns, and ask which one to use.' } };
       const skip = new Set(skipRows);
       const willAdd = facts.newEmployees, willUpdate = facts.updated;
-      if (!willAdd && !willUpdate) return { data: { prepared: false, ...facts, note: 'Nothing in this sheet would change anyone.' } };
+      if (!willAdd && !willUpdate) return { data: { prepared: false, ...facts, note: facts.notImported.length ? 'No row could be imported: say why (notImported), and if a column in unreadColumns holds what is missing, call again with mapping for it.' : 'Nothing in this sheet would change anyone.' } };
       const title = `Import ${file}: ${[willAdd && plural(willAdd, 'new employee'), willUpdate && `${plural(willUpdate, 'person', 'people')} updated`].filter(Boolean).join(', ')}`;
       const serious = risks.filter((r) => r.level === 'high');
       const proposalId = await propose(ctx, {
