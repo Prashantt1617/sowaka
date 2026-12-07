@@ -67,6 +67,10 @@ export type OvertimeDTO = {
   createdAt: string;
   decidedAt?: string;
   decidedByRole?: DecidedByRole;
+  /** Who the request is with when their overtime template names someone other than their manager (a person's name, or "HR"). */
+  approverName?: string;
+  /** False when their overtime template sends it to someone else and the signed-in manager is not them. */
+  canDecide?: boolean;
 };
 
 /** An attendance correction — what the employee says the day should have been. */
@@ -1396,3 +1400,45 @@ export const uploadSetupItem = (id: string, file: File) => {
   form.append('document', file);
   return apiUpload<{ tracker: SetupTrackerDTO }>(`/admin/setup-tracker/items/${encodeURIComponent(id)}/upload`, form).then((r) => r.tracker);
 };
+
+// —— Setup › Attendance › Overtime templates ——
+
+/** Who decides the overtime of the people on a template. */
+export type OvertimeApproverDTO = { kind: 'manager' } | { kind: 'hr' } | { kind: 'person'; userId: string; name?: string };
+
+export type OvertimeTemplateDTO = {
+  code: string;
+  name: string;
+  description: string;
+  /** Whether the people on it may claim overtime at all. */
+  eligible: boolean;
+  /** How far back a claim may reach, in days. */
+  backdateDays: number;
+  approver: OvertimeApproverDTO;
+  isDefault: boolean;
+  people: number;
+  updatedAt: string;
+};
+export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays'> & {
+  approver: { kind: 'manager' } | { kind: 'hr' } | { kind: 'person'; userId: string };
+};
+/** Someone the page can put on a template, with the template they are on now. */
+export type OvertimeTemplatePersonDTO = {
+  userId: string; name: string; employeeId: string; department: string; designation: string; location: string; templateCode: string;
+};
+
+export const listOvertimeTemplates = () =>
+  api<{ templates: OvertimeTemplateDTO[] }>('/admin/overtime-templates').then((r) => r.templates);
+export const listOvertimeTemplatePeople = () =>
+  api<{ people: OvertimeTemplatePersonDTO[] }>('/admin/overtime-templates/people').then((r) => r.people);
+export const createOvertimeTemplate = (input: OvertimeTemplateInput) =>
+  api<{ template: OvertimeTemplateDTO }>('/admin/overtime-templates', { method: 'POST', body: input }).then((r) => r.template);
+export const updateOvertimeTemplate = (code: string, input: OvertimeTemplateInput) =>
+  api<{ template: OvertimeTemplateDTO }>(`/admin/overtime-templates/${encodeURIComponent(code)}`, { method: 'PUT', body: input }).then((r) => r.template);
+export const deleteOvertimeTemplate = (code: string) =>
+  api<{ deleted: boolean }>(`/admin/overtime-templates/${encodeURIComponent(code)}`, { method: 'DELETE' });
+export const makeDefaultOvertimeTemplate = (code: string) =>
+  api<{ templates: OvertimeTemplateDTO[] }>(`/admin/overtime-templates/${encodeURIComponent(code)}/default`, { method: 'POST' }).then((r) => r.templates);
+/** Puts these people on the template; the Default is the same as no template of one's own. */
+export const assignOvertimeTemplate = (code: string, userIds: string[]) =>
+  api<{ moved: number; templates: OvertimeTemplateDTO[] }>(`/admin/overtime-templates/${encodeURIComponent(code)}/people`, { method: 'PUT', body: { userIds } });

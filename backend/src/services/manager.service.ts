@@ -21,6 +21,7 @@ import { optional } from '../utils/optional';
 import { assignedParametersFor, assignedParametersForMany } from './kpi.service';
 import { currentPeriodFor, cycleInfoFor, previousPeriod } from './cycle';
 import { policiesForPeople, policyForUser, shiftPolicyViewOf } from './shift.service';
+import { overtimeTemplateFor, withOvertimeRules } from './overtimeTemplate.service';
 import { sortLikeMongo } from './admin-scope';
 import { markForDay, minutesAfterShiftStart, DEFAULT_AWAY_REASON } from './attendance.service';
 import { presignReceiptDownload } from './s3-receipt.service';
@@ -771,8 +772,11 @@ export async function getManagerWorkspace(
   // The shift the app grades a day against: half-day and full-day hour
   // thresholds, plus the grace either side of the shift window. HR sets these
   // per shift in the dashboard; the app must not carry its own copy.
-  const shift = shiftPolicyViewOf(
-    policyByUser.get(manager.userId) ?? (await policyForUser(manager.userId)),
+  // Whether they may claim overtime and how far back: their overtime template's answer (on the shift
+  // template until 7 Dec 2026), sent in the same two fields the app has always read.
+  const shift = withOvertimeRules(
+    shiftPolicyViewOf(policyByUser.get(manager.userId) ?? (await policyForUser(manager.userId))),
+    await overtimeTemplateFor(manager),
   );
 
   // Every gate applies, and the app hides the action rather than letting

@@ -68,7 +68,6 @@ function fieldsOf(v: ShiftPolicyView): Record<string, string> {
     'Weekly offs': weeklyOffWords(v.weeklyOff),
     'Punch format': v.correction.punchFormat,
     'Punch mode': v.correction.punchMode,
-    Overtime: v.overtimeEligible ? 'allowed' : 'not allowed',
     'Corrections allowed back': `${v.correction.backdateDays} days`,
   };
 }
@@ -89,7 +88,7 @@ defineTools({
   area: 'attendance',
   acts: true,
   label: (i) => `Prepared: change the ${i.template ?? ''} shift template`.replace(/\s+/g, ' '),
-  description: `Prepare changing an EXISTING shift template (Shifts › Shift templates), e.g. "change grace on the General shift to 20 minutes", "make Saturday off on Night shift", "switch Field team to geotag punching". Give template (its name) and only the fields HR asked to change: newName; startTime/endTime ("9:30", "6:30pm"); lateGraceMinutes or lateMarking false; earlyOutGraceMinutes or earlyMarking false; minFullDayHours (under it = half day; halfDayIfUnderFullDay false switches that rule off); minHalfDayHours (under it = absent; absentIfUnderHalfDay false switches off); halfDayIfLateByMinutes (halfDayIfLate false switches off); halfDayIfEarlyByMinutes (halfDayIfEarly false switches off); missingPunchIn/missingPunchOut/missingBoth (Absent | Half Day | Present); weeklyOff (the WHOLE new list, like ["Sunday", "2nd Saturday", "4th Saturday"]); punchFormat (${PUNCH_FORMATS.join(' | ')}); punchMode (${PUNCH_MODES.join(' | ')}); overtimeEligible; correctionBackdateDays; leaveApprover / correctionApprover (${APPROVERS.join(' | ')}: who signs off leave or attendance corrections); leaveHrOverride / correctionHrOverride (true/false: may HR decide from the dashboard when someone else is the approver). Changes nothing until HR confirms: the card shows each changed field before → after and how many people are on the template. Undo puts the template back as it was. Leave types on a template are changed with prepare_leave_type_change; a NEW template is prepare_create_shift_template; moving people is prepare_assign_shift.`,
+  description: `Prepare changing an EXISTING shift template (Shifts › Shift templates), e.g. "change grace on the General shift to 20 minutes", "make Saturday off on Night shift", "switch Field team to geotag punching". Give template (its name) and only the fields HR asked to change: newName; startTime/endTime ("9:30", "6:30pm"); lateGraceMinutes or lateMarking false; earlyOutGraceMinutes or earlyMarking false; minFullDayHours (under it = half day; halfDayIfUnderFullDay false switches that rule off); minHalfDayHours (under it = absent; absentIfUnderHalfDay false switches off); halfDayIfLateByMinutes (halfDayIfLate false switches off); halfDayIfEarlyByMinutes (halfDayIfEarly false switches off); missingPunchIn/missingPunchOut/missingBoth (Absent | Half Day | Present); weeklyOff (the WHOLE new list, like ["Sunday", "2nd Saturday", "4th Saturday"]); punchFormat (${PUNCH_FORMATS.join(' | ')}); punchMode (${PUNCH_MODES.join(' | ')}); correctionBackdateDays; leaveApprover / correctionApprover (${APPROVERS.join(' | ')}: who signs off leave or attendance corrections); leaveHrOverride / correctionHrOverride (true/false: may HR decide from the dashboard when someone else is the approver). Changes nothing until HR confirms: the card shows each changed field before → after and how many people are on the template. Undo puts the template back as it was. Leave types on a template are changed with prepare_leave_type_change; a NEW template is prepare_create_shift_template; moving people is prepare_assign_shift.`,
   input_schema: {
     type: 'object',
     properties: {
@@ -101,7 +100,7 @@ defineTools({
       missingPunchIn: { type: 'string', enum: MARKS }, missingPunchOut: { type: 'string', enum: MARKS }, missingBoth: { type: 'string', enum: MARKS },
       weeklyOff: { type: 'array', items: { type: 'string' } },
       punchFormat: { type: 'string', enum: PUNCH_FORMATS }, punchMode: { type: 'string', enum: PUNCH_MODES },
-      overtimeEligible: { type: 'boolean' }, correctionBackdateDays: { type: 'number' },
+      correctionBackdateDays: { type: 'number' },
       leaveApprover: { type: 'string', enum: APPROVERS }, leaveHrOverride: { type: 'boolean' },
       correctionApprover: { type: 'string', enum: APPROVERS }, correctionHrOverride: { type: 'boolean' },
     },

@@ -323,6 +323,11 @@ export interface User {
    */
   overtimeEligible?: boolean;
   /**
+   * Their overtime template (rules and who approves; models/overtimeTemplate.model.ts). Absent: the
+   * company's Default.
+   */
+  overtimeTemplateCode?: string;
+  /**
    * Offers counselling sessions through Talk. Counsellors are one pool across
    * every company: a Toyota employee books a Sowaka counsellor. Profiles and
    * hours are Sowaka's to manage, from the control dashboard later and by

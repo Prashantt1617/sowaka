@@ -13,8 +13,24 @@ export type CompOffDays = 1 | 0.5;
 
 export interface OvertimeRequest {
   userId: string;
-  /** Their manager when the request was made; empty when HR decides (no manager, or the manager had left). */
+  /**
+   * Who the request is with: their manager when it was made, or the person their overtime template names
+   * (then [approverRule] is 'person'); empty when HR decides (their template says HR, or they had no
+   * manager, or the manager had left).
+   */
   managerUserId?: string;
+  /**
+   * Set when their overtime template sends requests somewhere other than the reporting manager: 'person'
+   * for a named approver ([managerUserId] is them), 'hr' for HR alone. Only that approver (and HR) decides
+   * it then, and a named approver sees it on the dashboard though the person is not in their team.
+   * Absent: the reporting manager's, as always.
+   */
+  approverRule?: 'person' | 'hr';
+  /**
+   * Set when a pending request was moved to its template's approver after it was raised
+   * (scripts/overtime-templates.ts move-pending): who it was with before (null: HR), to move it back by.
+   */
+  approverMovedFrom?: string | null;
   workDate: Date;
   startTime: Date;
   endTime: Date;

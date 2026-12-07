@@ -53,7 +53,7 @@ function pageRow(name: string, v: ShiftPolicyView, people: number) {
     Template: name, 'Shift window': `${v.startTime} – ${v.endTime}`, 'Employees using it': people,
     'Half day (hrs)': v.minHalfDayHours, 'Full day (hrs)': v.minFullDayHours,
     'Late after (min)': v.lateMarkingEnabled ? v.lateGraceMinutes : 'Not marked', 'Early before (min)': v.earlyMarkingEnabled ? v.earlyOutGraceMinutes : 'Not marked',
-    'Punch format': v.correction.punchFormat, 'Overtime eligible': v.overtimeEligible ? 'Yes' : 'No',
+    'Punch format': v.correction.punchFormat,
   };
 }
 
@@ -73,7 +73,6 @@ export function explainPolicy(v: ShiftPolicyView) {
     { rule: 'Punching', value: `punchFormat ${v.correction.punchFormat}, punchMode ${v.correction.punchMode}`, means: v.correction.punchFormat === 'Present by default (Auto Punch)' ? 'Nobody punches: every working day is present unless marked otherwise.' : v.correction.punchFormat === GEOTAG ? `Punches from the app need a location inside an office radius; outside, ${v.correction.outsideLocation.outcome === 'request' ? 'a request goes to the manager and the day is absent until approved' : 'the day is marked present with a remark'}.` : `Punches come from ${v.correction.punchFormat}${v.correction.punchMode === 'Single punch' ? ', one punch a day' : ', a punch in and a punch out'}.` },
     { rule: 'Corrections', value: `triggers ${v.correction.triggers.join(', ')}; backdateDays ${v.correction.backdateDays}; absentOutcomes ${v.correction.absentOutcomes.join(', ')}`, means: `An employee may ask to correct: ${v.correction.triggers.join(', ') || 'nothing'}, up to ${v.correction.backdateDays} days back; an absent day may become ${v.correction.absentOutcomes.join(' or ') || 'nothing'}, a half day only a full day.` },
     { rule: 'Leave', value: v.leaveTypes.map((t) => `${t.name} (apply ${t.advanceDays} days ahead${t.allowBackdated ? `, ${t.backdatedDays} back` : ''})`).join('; ') || 'none', means: v.leaveBalanceTracked ? 'Balances are tracked per type.' : 'Unlimited leave: no balance is kept.' },
-    { rule: 'Overtime', value: `eligible ${v.overtimeEligible}, backdateDays ${v.overtimeBackdateDays}`, means: v.overtimeEligible ? `Overtime may be claimed up to ${v.overtimeBackdateDays} days back.` : 'No overtime on this shift.' },
   ];
 }
 
@@ -144,7 +143,7 @@ defineTools(
     area: 'attendance',
     acts: true,
     label: (i) => `Prepared: new shift template ${i.name ?? ''}`.trim(),
-    description: `Prepare creating a shift template from a plain-words description. Map what HR said to these fields; leave out what they didn't say (it is copied from the Default template): name; startTime/endTime ("9:30", "6:30pm"); lateGraceMinutes (or lateMarking false); earlyOutGraceMinutes (or earlyMarking false); minFullDayHours (under it = half day); minHalfDayHours (under it = absent); halfDayIfLateByMinutes; halfDayIfEarlyByMinutes; missingPunchIn/missingPunchOut/missingBoth (Absent | Half Day | Present); weeklyOff (list like ["Sunday", "2nd Saturday", "4th Saturday"]); punchFormat (${PUNCH_FORMATS.join(' | ')}); punchMode (${PUNCH_MODES.join(' | ')}); office and radiusMeters (geotag: which office; the radius belongs to the office); outsideLocation (request | present) and outsideLocationReasons; correctionBackdateDays; absentCorrectionOutcomes (${CORRECTION_OUTCOMES.join(', ')}); leaveTypes (list of {name, perMonth}); overtimeEligible. Returns {needs:[...]} for anything required that is missing; otherwise a card previewing the template as the Shift Templates page shows it.`,
+    description: `Prepare creating a shift template from a plain-words description. Map what HR said to these fields; leave out what they didn't say (it is copied from the Default template): name; startTime/endTime ("9:30", "6:30pm"); lateGraceMinutes (or lateMarking false); earlyOutGraceMinutes (or earlyMarking false); minFullDayHours (under it = half day); minHalfDayHours (under it = absent); halfDayIfLateByMinutes; halfDayIfEarlyByMinutes; missingPunchIn/missingPunchOut/missingBoth (Absent | Half Day | Present); weeklyOff (list like ["Sunday", "2nd Saturday", "4th Saturday"]); punchFormat (${PUNCH_FORMATS.join(' | ')}); punchMode (${PUNCH_MODES.join(' | ')}); office and radiusMeters (geotag: which office; the radius belongs to the office); outsideLocation (request | present) and outsideLocationReasons; correctionBackdateDays; absentCorrectionOutcomes (${CORRECTION_OUTCOMES.join(', ')}); leaveTypes (list of {name, perMonth}). Overtime is not set here: it is on the person's overtime template (Setup › Attendance › Overtime templates). Returns {needs:[...]} for anything required that is missing; otherwise a card previewing the template as the Shift Templates page shows it.`,
     input_schema: {
       type: 'object',
       properties: {
@@ -158,7 +157,6 @@ defineTools(
         outsideLocation: { type: 'string', enum: OUTSIDE_LOCATION_OUTCOMES }, outsideLocationReasons: { type: 'array', items: { type: 'string' } },
         correctionBackdateDays: { type: 'number' }, absentCorrectionOutcomes: { type: 'array', items: { type: 'string', enum: CORRECTION_OUTCOMES } },
         leaveTypes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, perMonth: { type: 'number' } }, required: ['name'] } },
-        overtimeEligible: { type: 'boolean' },
       },
     },
     api: { method: 'POST', path: '/admin/shifts' },

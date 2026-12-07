@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import { overtimeTemplateForUserId, withOvertimeRules } from '../services/overtimeTemplate.service';
 import {
   getManagerWorkspace,
   ManagerError,
@@ -31,7 +32,9 @@ export async function myFeedbackSnapshot(req: Request, res: Response, next: Next
 /** The shift policy the signed-in employee is graded and bounded by. */
 export async function myShiftPolicy(req: Request, res: Response, next: NextFunction) {
   try {
-    const shift = await shiftPolicyFor(requireUserId(req));
+    const userId = requireUserId(req);
+    // The overtime fields are their overtime template's answer (on the shift template until 7 Dec 2026).
+    const shift = withOvertimeRules(await shiftPolicyFor(userId), await overtimeTemplateForUserId(userId));
     res.status(200).json({ success: true, shift });
   } catch (error) {
     next(error);
