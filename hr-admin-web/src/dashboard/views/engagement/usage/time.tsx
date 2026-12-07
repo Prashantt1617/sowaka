@@ -13,7 +13,7 @@ import { Td, Th } from '../../lookUi';
 import * as L from '../../look';
 import { Card, Kpis, PeopleList } from './parts';
 import type { Col, Person } from './parts';
-import { dur, pct, plural, rangeLabel, sd } from './format';
+import { dur, pct, plural, sd } from './format';
 import type { TabCtx } from './tabs';
 
 const perDay = (p: Person) => (p.timedDays ? p.secs / p.timedDays : 0);
@@ -64,7 +64,7 @@ export function TimeTab({ c }: { c: TabCtx }) {
 
   if (!timeSince || to < timeSince) {
     return (
-      <Card title="Time on the app" note="About how long each person had the app open, and how much of it was on games">
+      <Card title="Time on the app">
         <p className="ua-muted" style={{ margin: 0, fontSize: 13 }}>
           {timeSince
             ? `Time on the app is counted from ${sd(timeSince)}. Pick dates from then to see it.`
@@ -75,14 +75,13 @@ export function TimeTab({ c }: { c: TabCtx }) {
   }
 
   return (
-    <Card title="Time on the app" note={`About how long each person had the app open · ${rangeLabel(from < timeSince ? timeSince : from, to)}`}>
+    <Card title="Time on the app">
       <Kpis items={[
         ['Total time', dur(total), plural(timed.length, 'person', 'people')],
         ['Average a day', dur(days ? total / days : 0), 'per person, on days they used the app'],
         ['On games', dur(games), games ? `${pct(Math.min(games, total), total)} of the time · ${plural(players, 'person', 'people')}` : 'nobody had a game open'],
         ['Most time', top ? top.name.split(' ')[0] : '—', top ? `${dur(top.secs)} over ${plural(top.timedDays, 'day')}` : ''],
       ]} />
-      {from < timeSince && <p className="ua-note" style={{ marginTop: -4 }}>Counted since {sd(timeSince)}: earlier days in these dates have no time.</p>}
 
       <div className="ua-sec">
         <h4>
@@ -130,10 +129,6 @@ export function TimeTab({ c }: { c: TabCtx }) {
           />
         </div>
       </div>
-      <p className="ua-note">
-        Time on the app is an estimate. It is worked out from when the app talks to the server, so a screen left open for more than five minutes without a tap isn’t counted.
-        Time on games is counted while a game is on the screen.
-      </p>
     </Card>
   );
 }
