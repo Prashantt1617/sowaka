@@ -41,6 +41,10 @@ export interface GamesOverview {
   plays: [number, number, number][];
   /** [person index, points games paid them]. */
   board: [number, number][];
+  /** Time a game's page was on screen: [game index (-1: a tournament's own page), person index, India day, seconds]. */
+  time: [number, number, string, number][];
+  /** The first day there is game time for; null when there is none yet. */
+  timeSince: string | null;
 }
 
 export interface BoardRow {
