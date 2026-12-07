@@ -533,8 +533,12 @@ function FeedbackBody() {
  * are drawn against a fixed 0-5 scale, not the range of the data, so 4.1 / 4.2
  * / 4.3 reads as three similar cycles instead of a steep climb.
  */
-export function ReviewCard({ emp, period: viewedPeriod, livePeriod, onClose }: {
+export function ReviewCard({ emp, period: viewedPeriod, livePeriod, onClose, subtitle, hideSummary }: {
   emp: FbEmp;
+  /** Replaces the "designation · team · reviewed by" line (a manager reading their own review). */
+  subtitle?: string;
+  /** No summary block: a person's own review shows scores and comments only, as the app's Grow page does. */
+  hideSummary?: boolean;
   /** The cycle being viewed, which may be a past one. */
   period: string;
   /** The org's live cycle — only this one is labelled NOW. */
@@ -577,7 +581,7 @@ export function ReviewCard({ emp, period: viewedPeriod, livePeriod, onClose }: {
   return (
     <Modal
       title={emp.name}
-      subtitle={`${emp.designation} · ${emp.team} · reviewed by ${emp.managerName}`}
+      subtitle={subtitle ?? `${emp.designation} · ${emp.team} · reviewed by ${emp.managerName}`}
       onClose={onClose}
       width={900}
       footer={
@@ -673,12 +677,12 @@ export function ReviewCard({ emp, period: viewedPeriod, livePeriod, onClose }: {
         </>
       ) : (
         <>
-        <div style={{ ...panelCard, marginBottom: 20 }}>
+        {!hideSummary && <div style={{ ...panelCard, marginBottom: 20 }}>
           <div style={{ ...L.eyebrow, marginBottom: 8 }}>MANAGER'S SUMMARY</div>
           <div style={{ fontSize: 14, color: shown.extra ? 'var(--ink)' : 'var(--ink-3)', lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>
             {shown.extra || 'No summary written for this review.'}
           </div>
-        </div>
+        </div>}
         <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 20, alignItems: 'start' }}>
           <div style={panelCard}>
             <div style={panelTitle}>Overall</div>
