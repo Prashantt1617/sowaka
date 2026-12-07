@@ -1,7 +1,8 @@
 /**
  * Checks overtime templates (7 Dec 2026): the rules and who approves live on a person's overtime template,
  * not their shift template. The first read makes a company's templates from its shift templates, so nobody's
- * rules change; "who approves" is the manager, HR, or one named person, in the app and on the dashboard.
+ * rules change; "who approves" is the manager, HR, or one named person, in the app and on the dashboard;
+ * a template can take whole offices by default, so new joiners there need no assigning.
  * On a scratch database only:
  *   npm run overtime-templates:check
  * People: HR; Boss -> M -> R1 (Kolkata), R2 (Noida, on a shift with overtime off); Boss -> A (Kolkata, the
@@ -183,6 +184,29 @@ const mine = (rows: Row[], id: string) => rows.find((row) => row.id === id);
   ok('they move to A, and remember Boss had them', x2Row.managerUserId === 'A' && x2Row.approverRule === 'person' && x2Row.approverMovedFrom === 'Boss', x2Row);
   ok('moving again moves nothing', (await movePendingOvertime(ORG, { apply: true })).moved.length === 0);
 
+  console.log('Locations a template takes by default');
+  const auto = await hr(() => updateOvertimeTemplate('HR', kolkata.code, { name: 'Kolkata', eligible: true, backdateDays: 7, approver: { kind: 'person', userId: 'A' }, locations: ['Kolkata', ' kolkata '] }));
+  ok('Kolkata takes the Kolkata office by default (one spelling kept)', auto.locations.join() === 'Kolkata', auto.locations);
+  await users().insertMany([person('N', { managerUserId: 'M', location: ' kolkata' }), person('P', { managerUserId: 'M', location: 'Pune' })]);
+  ok('a new joiner at Kolkata is on it with nothing assigned', (await overtimeTemplateFor(await user('N'))).code === kolkata.code && (await user('N')).overtimeTemplateCode === undefined);
+  const n = await claim('N', 2);
+  ok('and their overtime goes to A', (await stored(n.id)).managerUserId === 'A' && (await stored(n.id)).approverRule === 'person');
+  ok('a new joiner at another office is on the Default', (await overtimeTemplateFor(await user('P'))).code === def.code);
+  ok('the list counts them', (await hr(() => listOvertimeTemplates('HR'))).find((t) => t.code === kolkata.code)?.people === 5);
+  ok('the picker shows N on Kolkata', (await hr(() => listOvertimeTemplatePeople('HR'))).find((p) => p.userId === 'N')?.templateCode === kolkata.code);
+  await hr(() => assignOvertimeTemplate('HR', none.code, ['N']));
+  ok('someone there given another template keeps it', (await overtimeTemplateFor(await user('N'))).code === none.code);
+  await hr(() => assignOvertimeTemplate('HR', def.code, ['N']));
+  ok('given the Default, they stay on the Default though their office has a template', (await overtimeTemplateFor(await user('N'))).code === def.code && (await user('N')).overtimeTemplateCode === def.code);
+  ok('moving them to their office\'s template leaves nothing written on them', (await hr(() => assignOvertimeTemplate('HR', kolkata.code, ['N']))).moved === 1 && (await user('N')).overtimeTemplateCode === undefined);
+  ok('a location is on one template only', (await statusOf(() => hr(() => createOvertimeTemplate('HR', { name: 'Kolkata 2', locations: ['KOLKATA'] })))) === 409);
+  await hr(() => updateOvertimeTemplate('HR', kolkata.code, { name: 'Kolkata', eligible: true, backdateDays: 7, approver: { kind: 'person', userId: 'A' } }));
+  ok('a save that sends no locations keeps them', (await hr(() => listOvertimeTemplates('HR'))).find((t) => t.code === kolkata.code)?.locations.join() === 'Kolkata');
+  await hr(() => updateOvertimeTemplate('HR', none.code, { name: none.name, eligible: false, backdateDays: 7, approver: { kind: 'manager' }, locations: ['Pune'] }));
+  ok('P (Pune) cannot claim once "No overtime" takes Pune', (await statusOf(() => claim('P', 2))) === 403);
+  await hr(() => updateOvertimeTemplate('HR', none.code, { name: none.name, eligible: false, backdateDays: 7, approver: { kind: 'manager' }, locations: [] }));
+  ok('and can again once it no longer does', (await overtimeTemplateFor(await user('P'))).code === def.code);
+
   console.log('Edit, default, delete');
   const edited = await hr(() => updateOvertimeTemplate('HR', kolkata.code, { name: 'Kolkata', eligible: true, backdateDays: 10, approver: { kind: 'manager' } }));
   ok('Kolkata now says the manager, 10 days back', edited.approver.kind === 'manager' && edited.backdateDays === 10);
@@ -192,7 +216,7 @@ const mine = (rows: Row[], id: string) => rows.find((row) => row.id === id);
   ok('back on the Default is no template of one\'s own', (await user('A1')).overtimeTemplateCode === undefined);
   ok('an empty template is deleted', (await hr(() => deleteOvertimeTemplate('HR', hrOnly.code))).deleted === true);
   const afterDefault = await hr(() => makeDefaultOvertimeTemplate('HR', kolkata.code));
-  ok('Kolkata as the Default takes everyone without their own', afterDefault.find((t) => t.code === kolkata.code)?.isDefault === true && afterDefault.find((t) => t.code === kolkata.code)?.people === 8, afterDefault.map((t) => [t.code, t.isDefault, t.people]));
+  ok('Kolkata as the Default takes everyone without their own', afterDefault.find((t) => t.code === kolkata.code)?.isDefault === true && afterDefault.find((t) => t.code === kolkata.code)?.people === 10, afterDefault.map((t) => [t.code, t.isDefault, t.people]));
   await hr(() => makeDefaultOvertimeTemplate('HR', def.code));
 
   console.log('The approver has left');

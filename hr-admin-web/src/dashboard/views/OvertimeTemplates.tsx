@@ -1,7 +1,9 @@
 // Overtime templates — whether the people on one may claim overtime, how far back a claim may
 // reach, and who approves it: their manager, HR, or one named person. Each company has one
-// Default, used for anyone not given another. These rules were on the shift template until
-// 7 Dec 2026; a template's People page moves people onto it.
+// Default, used for anyone not given another. A template can take whole locations by default:
+// anyone there who has not been given a template is on it, so new joiners need no assigning.
+// These rules were on the shift template until 7 Dec 2026; a template's People page moves
+// people onto it.
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { ApiError } from '../../services/http';
@@ -29,9 +31,13 @@ type Form = {
   editingCode?: string; isDefault?: boolean;
   name: string; description: string; eligible: boolean; backdateDays: number;
   approverKind: ApproverKind; approverUserId: string; approverName: string;
+  locations: string[];
 };
 
-const EMPTY: Form = { name: '', description: '', eligible: true, backdateDays: 7, approverKind: 'manager', approverUserId: '', approverName: '' };
+const EMPTY: Form = { name: '', description: '', eligible: true, backdateDays: 7, approverKind: 'manager', approverUserId: '', approverName: '', locations: [] };
+
+/** A location as the server compares it: "Gurgaon " and "gurgaon" are one office. */
+const locKey = (location: string) => location.trim().toLowerCase();
 
 const APPROVER_OPTIONS: { kind: ApproverKind; label: string; sub: string }[] = [
   { kind: 'manager', label: 'Manager', sub: 'Their reporting manager; HR when they have none.' },
@@ -82,6 +88,7 @@ export function OvertimeTemplates() {
       approverKind: t.approver.kind,
       approverUserId: t.approver.kind === 'person' ? t.approver.userId : '',
       approverName: t.approver.kind === 'person' ? t.approver.name ?? '' : '',
+      locations: t.locations ?? [],
     });
   };
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
@@ -96,6 +103,7 @@ export function OvertimeTemplates() {
       const body: OvertimeTemplateInput = {
         name: form.name.trim(), description: form.description.trim(), eligible: form.eligible, backdateDays: form.backdateDays,
         approver: form.approverKind === 'person' ? { kind: 'person', userId: form.approverUserId } : { kind: form.approverKind },
+        locations: form.isDefault ? [] : form.locations,
       };
       if (form.editingCode) await updateOvertimeTemplate(form.editingCode, body);
       else await createOvertimeTemplate(body);
@@ -241,6 +249,15 @@ export function OvertimeTemplates() {
           </Card>
         )}
 
+        {!form.isDefault && (
+          <LocationsCard
+            chosen={form.locations}
+            onChange={(v) => set('locations', v)}
+            people={people}
+            others={templates.filter((t) => t.code !== form.editingCode && !t.isDefault)}
+          />
+        )}
+
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 20, flexWrap: 'wrap' }}>
           <button onClick={() => void save()} disabled={saving} className="lk-btn-p" style={primaryBtn}>{saving ? 'Saving…' : 'Save'}</button>
           <button onClick={() => setForm(null)} className="lk-btn" style={ghostBtn}>Cancel</button>
@@ -260,7 +277,7 @@ export function OvertimeTemplates() {
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20 }}>
         <div style={{ flex: 1, fontSize: 13, color: 'var(--ink-3)' }}>
-          Who may claim overtime, how far back, and who approves it. Everyone is on the <strong>Default</strong> unless moved to another with <strong>People</strong>.
+          Who may claim overtime, how far back, and who approves it. A template can take whole locations by default (new joiners included); anyone else is on the <strong>Default</strong> unless moved with <strong>People</strong>.
         </div>
         <button onClick={() => { setConfirmDelete(false); setForm({ ...EMPTY }); }} className="lk-btn-p" style={primaryBtn}><IconPlus size={15} /> Create New</button>
       </div>
@@ -283,6 +300,7 @@ export function OvertimeTemplates() {
                       {t.isDefault && <DefaultBadge />}
                     </div>
                     {t.description && <div style={L.cellSub}>{t.description}</div>}
+                    {t.locations?.length > 0 && <div style={L.cellSub}>By default at {t.locations.join(', ')}</div>}
                   </Td>
                   <Td muted>{overtimeRulesText(t)}</Td>
                   <Td muted>{t.eligible ? overtimeApproverText(t) : '—'}</Td>
@@ -297,6 +315,58 @@ export function OvertimeTemplates() {
         )}
       </Card>
     </div>
+  );
+}
+
+/**
+ * The locations a template takes by default: everyone there who has not been given a template is on it,
+ * so a new joiner needs no assigning. A location another template already takes cannot be ticked.
+ */
+function LocationsCard({ chosen, onChange, people, others }: {
+  chosen: string[]; onChange: (v: string[]) => void;
+  people: OvertimeTemplatePersonDTO[]; others: OvertimeTemplateDTO[];
+}) {
+  // Every location people carry (each spelling once, with its head count), and any already saved here.
+  const rows = useMemo(() => {
+    const by = new Map<string, { name: string; count: number }>();
+    for (const p of people) {
+      if (!p.location.trim()) continue;
+      const row = by.get(locKey(p.location)) ?? { name: p.location.trim(), count: 0 };
+      row.count += 1;
+      by.set(locKey(p.location), row);
+    }
+    for (const l of chosen) if (!by.has(locKey(l))) by.set(locKey(l), { name: l, count: 0 });
+    return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [people, chosen]);
+  const takenBy = (location: string) => others.find((t) => (t.locations ?? []).some((l) => locKey(l) === locKey(location)))?.name;
+  const on = (location: string) => chosen.some((l) => locKey(l) === locKey(location));
+  const toggle = (location: string) => onChange(on(location) ? chosen.filter((l) => locKey(l) !== locKey(location)) : [...chosen, location]);
+  return (
+    <Card style={{ padding: 20, marginBottom: 20 }}>
+      <div style={{ ...L.cardTitle, marginBottom: 4 }}>Locations it applies to by default</div>
+      <div style={{ fontSize: 13, color: 'var(--ink-3)', marginBottom: 10 }}>
+        Everyone at a ticked location is on this template unless they were given another one, and new joiners there are on it from day one. Leave all unticked to use it only for people you move here.
+      </div>
+      {rows.length === 0 ? (
+        <div style={{ fontSize: 13, color: 'var(--ink-3)' }}>Nobody has a location yet.</div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', columnGap: 16 }}>
+          {rows.map((row) => {
+            const taken = takenBy(row.name);
+            return (
+              <Checkbox
+                key={locKey(row.name)}
+                checked={on(row.name)}
+                onChange={() => toggle(row.name)}
+                disabled={Boolean(taken) && !on(row.name)}
+                label={row.name}
+                sub={taken && !on(row.name) ? `On “${taken}”` : `${row.count} ${row.count === 1 ? 'person' : 'people'}`}
+              />
+            );
+          })}
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -412,7 +482,7 @@ function AssignPeople({ template, templates, people, onClose, onSaved }: {
           <div style={{ flex: 1 }}>
             <div style={L.cardTitle}>People on “{template.name}”</div>
             <div style={{ fontSize: 13, color: 'var(--ink-3)', marginTop: 2 }}>
-              {overtimeRulesText(template)}{template.eligible ? ` · approved by ${overtimeApproverText(template)}` : ''}. Tick people and move them here; requests they raise from then on follow this template.
+              {overtimeRulesText(template)}{template.eligible ? ` · approved by ${overtimeApproverText(template)}` : ''}{template.locations?.length ? ` · by default at ${template.locations.join(', ')}` : ''}. Tick people and move them here; requests they raise from then on follow this template.
             </div>
           </div>
           <button onClick={onClose} className="lk-btn" style={ghostBtn}>Back</button>

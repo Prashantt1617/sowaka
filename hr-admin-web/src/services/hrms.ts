@@ -1415,11 +1415,14 @@ export type OvertimeTemplateDTO = {
   /** How far back a claim may reach, in days. */
   backdateDays: number;
   approver: OvertimeApproverDTO;
+  /** Locations it takes by default: anyone there with no template of their own is on it (new joiners included). */
+  locations: string[];
   isDefault: boolean;
+  /** Everyone it applies to: those given it and those at its locations. */
   people: number;
   updatedAt: string;
 };
-export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays'> & {
+export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays' | 'locations'> & {
   approver: { kind: 'manager' } | { kind: 'hr' } | { kind: 'person'; userId: string };
 };
 /** Someone the page can put on a template, with the template they are on now. */
@@ -1439,6 +1442,6 @@ export const deleteOvertimeTemplate = (code: string) =>
   api<{ deleted: boolean }>(`/admin/overtime-templates/${encodeURIComponent(code)}`, { method: 'DELETE' });
 export const makeDefaultOvertimeTemplate = (code: string) =>
   api<{ templates: OvertimeTemplateDTO[] }>(`/admin/overtime-templates/${encodeURIComponent(code)}/default`, { method: 'POST' }).then((r) => r.templates);
-/** Puts these people on the template; the Default is the same as no template of one's own. */
+/** Puts these people on the template, whatever their location's template is. */
 export const assignOvertimeTemplate = (code: string, userIds: string[]) =>
   api<{ moved: number; templates: OvertimeTemplateDTO[] }>(`/admin/overtime-templates/${encodeURIComponent(code)}/people`, { method: 'PUT', body: { userIds } });
