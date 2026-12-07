@@ -59,6 +59,7 @@ import { SupportEvent, SupportMessage, SupportTicket, SupportTopicList } from '.
 import { PolicyAcknowledgement, PolicyDocument } from '../models/policy-document.model';
 import { AppPage } from '../models/app-page.model';
 import { EmployeeActivity } from '../models/employee-activity.model';
+import { SetupItem } from '../models/setupTracker.model';
 import { FaceChallenge, FaceLivenessSession, FaceVerification } from '../models/face.model';
 import { Placement, PlacementClient, PlacementCustomer } from '../models/placement.model';
 import type {
@@ -502,6 +503,11 @@ export function appPages(): Collection<AppPage> {
   return getDb().collection<AppPage>('app_pages');
 }
 
+/** Setup › Setup tracker: Sowaka's questions and HR's answers; see SetupItem. */
+export function setupItems(): Collection<SetupItem> {
+  return getDb().collection<SetupItem>('setup_items');
+}
+
 /** Each employee's change history, newest first on their profile; see EmployeeActivity. */
 export function employeeActivity(): Collection<EmployeeActivity> {
   return getDb().collection<EmployeeActivity>('employee_activity');
@@ -529,6 +535,7 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await database.collection('attendance_mark_removals').createIndex({ org: 1, userId: 1, workDate: 1 }, { unique: true });
   await database.collection('attendance_mark_removals').createIndex({ userId: 1, workDate: 1 });
   await database.collection('paid_days_templates').createIndex({ org: 1, code: 1 }, { unique: true });
+  await database.collection('setup_items').createIndex({ org: 1, key: 1 }, { unique: true });
   // One national statutory row per financial year.
   await database.collection('payroll_statutory_configs').createIndex({ fy: 1 }, { unique: true });
   // The app's Payroll screens: one split per person per starting month, one proof per declared item.

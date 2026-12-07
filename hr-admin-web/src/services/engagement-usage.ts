@@ -19,6 +19,14 @@ export type UsagePersonDTO = {
   face: boolean;
   lastOpen: string | null;
   opened: boolean;
+  /** Days in the range they opened the app on. */
+  days: number;
+  /** About how long they were on the app in the range, in seconds. */
+  secs: number;
+  /** Days in the range that time was kept for them. */
+  timedDays: number;
+  /** Of that time, how long a game's page was on their screen, in seconds. */
+  gameSecs: number;
   game: boolean;
   post: boolean;
   contest: boolean;
@@ -47,6 +55,8 @@ export type UsageSummaryDTO = {
   trackingSince: string | null;
   /** Last day whose app opens are estimated from app activity rather than tracked; null when none are. */
   estimatedUntil: string | null;
+  /** The first day time on the app was kept; null when there is none yet. */
+  timeSince: string | null;
   missedKnown: boolean;
   people: UsagePersonDTO[];
   managers: UsageManagerDTO[];

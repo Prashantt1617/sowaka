@@ -37,7 +37,13 @@ import { logger } from '../utils/logger';
  * the app the page can only send it as an image's URL, so it is its own kind:
  * a copy in a proxy's log opens no socket and reads nothing.
  */
-export type ScribbleTicketKind = 'ticket' | 'hop' | 'cup-link' | 'poker-tv' | 'progress';
+/**
+ * A sixth, `time`, rides in every game page and does one thing: add to how
+ * long that person had that game on screen (game-time.service). The game's
+ * key travels in `name`, so a ticket for one game counts for no other. Like
+ * `progress` it is sent as an image's URL, and opens and reads nothing.
+ */
+export type ScribbleTicketKind = 'ticket' | 'hop' | 'cup-link' | 'poker-tv' | 'progress' | 'time';
 
 export interface ScribbleTicket {
   userId: string;

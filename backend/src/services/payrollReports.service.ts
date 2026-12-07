@@ -11,6 +11,7 @@
 import { ObjectId } from 'mongodb';
 import { companies, employeePaymentDetails, payrollRuns, payslips, reimbursementClaims, salaryStructures, users } from '../config/db';
 import { Payslip, PayrollRun } from '../models/payrollRun.model';
+import type { PayrollBankFile } from '../models/company.model';
 import { DEDUCTION_TRIGGER_LABELS, type DeductionTrigger } from '../models/deduction.model';
 import { PayrollRunError, requireAdminOrg } from './payrollRun.service';
 import { workStateOf } from './statutorySettings.service';
@@ -403,15 +404,31 @@ export async function paymentDetails(viewer: string, runIdIn: string) {
   // was built for it (whole payslips and whole user records of everyone paid: 7 s on the cluster).
   const [best] = await runsBetween(org, run.period, run.period, { includeDrafts: true });
   const slips = best
-    ? await payslips().find({ org, runId: best._id.toHexString() }, { projection: { _id: 0, userId: 1, employeeId: 1, employeeName: 1, held: 1, netPayablePaise: 1 } }).toArray()
+    ? ((await payslips().find({ org, runId: best._id.toHexString() }, { projection: { _id: 0, userId: 1, employeeId: 1, employeeName: 1, department: 1, held: 1, netPayablePaise: 1, deductions: 1, 'employer.epfPaise': 1 } }).toArray()) as unknown as (Pick<Slip, 'userId' | 'employeeId' | 'employeeName' | 'department' | 'held' | 'netPayablePaise' | 'deductions'> & { employer?: { epfPaise?: number } })[])
     : [];
   const payments = await employeePaymentDetails()
     .find({ org, userId: { $in: slips.map((s) => s.userId) } } as never, { projection: { _id: 0, userId: 1, payMode: 1, bankName: 1, ifsc: 1, accountNumber: 1, accountLast4: 1 } })
     .toArray() as unknown as { userId: string; payMode?: string; bankName?: string; ifsc?: string; accountNumber?: string; accountLast4?: string }[];
   const payBy = new Map(payments.map((p) => [p.userId, p]));
+  // For the bank file (7 Dec 2026): who has left (the register's rule), and the company's codes with its bank.
+  const [people, company] = await Promise.all([
+    users().find({ org, userId: { $in: slips.map((s) => s.userId) } } as never, { projection: { _id: 0, userId: 1, endDate: 1, lifecycleStatus: 1 } }).toArray() as unknown as Promise<{ userId: string; endDate?: Date | string; lifecycleStatus?: string }[]>,
+    companies().findOne({ id: org }, { projection: { _id: 0, payrollBankFile: 1 } }),
+  ]);
+  const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const leftIds = new Set(people.filter((u) => {
+    const end = u.endDate ? new Date(u.endDate).toISOString().slice(0, 10) : '';
+    return (end !== '' && end < today) || ['offboarded', 'terminated'].includes(String(u.lifecycleStatus ?? ''));
+  }).map((u) => u.userId));
   const account = (p?: { accountNumber?: string; accountLast4?: string }) => {
     if (reveal && p?.accountNumber && fieldKeyConfigured()) { try { return decryptField(p.accountNumber); } catch { /* masked below */ } }
     return p?.accountLast4 ? `XXXX${p.accountLast4}` : '';
+  };
+  // PF or TDS by this month's payslip, as the PF / TDS / Both exports split people: PF = has PF; TDS = TDS and no PF.
+  const groupOf = (s: (typeof slips)[number]): 'pf' | 'tds' | 'none' => {
+    const ded = (k: string) => (s.deductions ?? []).filter((d) => d.key === k).reduce((t, d) => t + d.amountPaise, 0);
+    if (ded('epf') > 0 || (s.employer?.epfPaise ?? 0) > 0) return 'pf';
+    return ded('income_tax') > 0 ? 'tds' : 'none';
   };
   // In the register's order: by employee id, numbers as numbers.
   const rows = slips
@@ -426,6 +443,9 @@ export async function paymentDetails(viewer: string, runIdIn: string) {
         ifsc: pay?.ifsc ?? '',
         netPayPaise: s.netPayablePaise,
         held: s.held ? true : false,
+        department: s.department ?? '',
+        group: groupOf(s),
+        exited: leftIds.has(s.userId),
       };
     })
     .sort((a, b) => a.employeeId.localeCompare(b.employeeId, undefined, { numeric: true }));
@@ -433,9 +453,34 @@ export async function paymentDetails(viewer: string, runIdIn: string) {
     period: run.period,
     status: run.status,
     // Held pay (people on notice) is not paid with the run: it stays out of the bank file, listed apart.
-    rows: rows.filter((r) => !r.held).map((r) => ({ employeeId: r.employeeId, name: r.name, paymentMode: r.paymentMode || 'Not set', bankName: r.bankName, accountNumber: r.accountNumber, ifsc: r.ifsc, netPayPaise: r.netPayPaise })),
+    rows: rows.filter((r) => !r.held).map((r) => ({ employeeId: r.employeeId, name: r.name, paymentMode: r.paymentMode || 'Not set', bankName: r.bankName, accountNumber: r.accountNumber, ifsc: r.ifsc, netPayPaise: r.netPayPaise, department: r.department, group: r.group, exited: r.exited })),
     held: rows.filter((r) => r.held).map((r) => ({ employeeId: r.employeeId, name: r.name, netPayPaise: r.netPayPaise })),
+    // Full account numbers are only for payroll access: without them the bank file cannot be made.
+    accountsInFull: reveal && fieldKeyConfigured(),
+    bankFile: bankFileView(company?.payrollBankFile),
   };
+}
+
+// ————————————————————————————————————————————————— Bank file codes (7 Dec 2026)
+
+const bankFileView = (b?: PayrollBankFile | null) => (b ? { clientCode: b.clientCode, productCode: b.productCode, debitAccount: b.debitAccount, narration: b.narration } : null);
+
+/** Saves the company's codes for the bank's bulk-payment file. Payroll access only: it names the account salaries are paid from. */
+export async function saveBankFileSettings(viewer: string, body: Record<string, unknown>) {
+  const org = await requireAdminOrg(viewer);
+  if (!(await payrollAccessOf(viewer))) throw new PayrollRunError(403, 'Only people with payroll access can change the bank file details');
+  const text = (k: string) => (typeof body[k] === 'string' ? (body[k] as string).trim() : '');
+  const clientCode = text('clientCode').toUpperCase();
+  const productCode = text('productCode').toUpperCase();
+  const debitAccount = text('debitAccount').replace(/\s+/g, '');
+  const narration = text('narration');
+  if (!/^[A-Z0-9_-]{1,20}$/.test(clientCode)) throw new PayrollRunError(400, 'Client code: letters and numbers, up to 20');
+  if (!/^[A-Z0-9_-]{1,20}$/.test(productCode)) throw new PayrollRunError(400, 'Product code: letters and numbers, up to 20');
+  if (!/^\d{6,20}$/.test(debitAccount)) throw new PayrollRunError(400, 'Debit account: the account number salaries are paid from, digits only');
+  if (!narration || narration.length > 120) throw new PayrollRunError(400, 'Narration: up to 120 characters');
+  const saved: PayrollBankFile = { clientCode, productCode, debitAccount, narration, updatedAt: new Date(), updatedBy: viewer };
+  await companies().updateOne({ id: org }, { $set: { payrollBankFile: saved } });
+  return bankFileView(saved);
 }
 
 // ————————————————————————————————————————————————— Dashboard

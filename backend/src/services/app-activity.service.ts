@@ -6,7 +6,9 @@
  *   - `hours`: the IST hours they used the app in, so "opened the app" and
  *     "when people open it" can be counted;
  *   - `did`: screens whose request only goes out when the person opens them
- *     (payslips, payroll's salary & tax, the tax declaration).
+ *     (payslips, payroll's salary & tax, the tax declaration);
+ *   - `seconds`: about how long they were on the app, from the gaps between
+ *     its requests (`noteAppTime`).
  *
  * Only requests from the app count (its HTTP client says `Dart/…`); the HR
  * dashboard's and the games' web pages do not. Each person, hour and screen is
@@ -27,6 +29,11 @@ export interface AppActivityDay {
   day: string;
   /** IST hours (0–23) with at least one request from the app. */
   hours: number[];
+  /**
+   * Seconds on the app that day, estimated from its requests (see
+   * `noteAppTime`). Missing on days before this was kept, and on estimated rows.
+   */
+  seconds?: number;
   did: AppActivityScreen[];
   firstAt: Date;
   /**
@@ -86,6 +93,7 @@ export function noteAppRequest(req: Request, user: { userId: string; org?: strin
   try {
     if (!user.org || !fromApp(req)) return;
     const now = new Date();
+    noteAppTime(user.userId, user.org, now.getTime());
     const { day, hour } = istParts(now);
     if (day !== writtenDay) {
       written.clear();
@@ -117,4 +125,116 @@ export function noteAppRequest(req: Request, user: { userId: string; org?: strin
   } catch {
     // Never in a request's way.
   }
+}
+
+// ---------------------------------------------------------------- time on the app (an estimate)
+
+/**
+ * About how long each person was on the app each day, without the app saying
+ * so: the server only sees the app's requests, so it reads the time between
+ * them. Two signs of the app in use (a request from the app, or a game page's
+ * time report) no more than `GAP_MS` apart are one sitting, and the time
+ * between them counts. A sign with nothing before it within the gap starts a
+ * sitting and counts `LONE_MS`, which stands for the time after a sitting's
+ * last request that nothing can see.
+ *
+ * It undercounts someone reading a screen that asks the server nothing for
+ * longer than the gap. The exact figure needs the app to report when it comes
+ * to the front and when it leaves, which is an app release.
+ *
+ * Kept in memory and written once a minute in one batch (`$inc` on the day's
+ * row), and once more at shutdown: a crash loses at most that minute.
+ */
+export const GAP_MS = 5 * 60_000;
+export const LONE_MS = 30_000;
+const FLUSH_MS = 60_000;
+
+/** Each person's last sign of use, by this process. */
+const lastSign = new Map<string, number>();
+/** Milliseconds not yet written, by `userId|day`. */
+const owed = new Map<string, { org: string; userId: string; day: string; ms: number; firstAt: Date }>();
+let flusher: NodeJS.Timeout | null = null;
+
+/** How much one sign adds, given the one before it (ms; undefined when there was none). */
+export function creditFor(previous: number | undefined, now: number): number {
+  if (previous === undefined) return LONE_MS;
+  const gap = now - previous;
+  if (gap <= 0) return 0;
+  return gap <= GAP_MS ? gap : LONE_MS;
+}
+
+/** Notes one sign that `userId` is on the app at `now`. Fire and forget; nothing here can fail a request. */
+export function noteAppTime(userId: string, org: string | undefined, now = Date.now()): void {
+  try {
+    if (!org || !userId) return;
+    const add = creditFor(lastSign.get(userId), now);
+    lastSign.set(userId, Math.max(now, lastSign.get(userId) ?? 0));
+    if (add <= 0) return;
+    const at = new Date(now);
+    const { day } = istParts(at);
+    const key = `${userId}|${day}`;
+    const held = owed.get(key);
+    if (held) held.ms += add;
+    else owed.set(key, { org, userId, day, ms: add, firstAt: at });
+    if (!flusher) {
+      flusher = setInterval(() => void flushAppTime(), FLUSH_MS);
+      flusher.unref();
+    }
+  } catch {
+    // Never in a request's way.
+  }
+}
+
+/**
+ * Writes what is owed, whole seconds only (the rest waits for the next
+ * round), and forgets people who have been away longer than the gap. Called
+ * every minute and at shutdown.
+ */
+export async function flushAppTime(now = Date.now()): Promise<void> {
+  for (const [userId, at] of lastSign) if (now - at > GAP_MS) lastSign.delete(userId);
+  const batch: { key: string; org: string; userId: string; day: string; seconds: number; firstAt: Date }[] = [];
+  for (const [key, row] of owed) {
+    const seconds = Math.floor(row.ms / 1000);
+    if (seconds < 1) continue;
+    row.ms -= seconds * 1000;
+    batch.push({ key, org: row.org, userId: row.userId, day: row.day, seconds, firstAt: row.firstAt });
+  }
+  const today = istParts(new Date(now)).day;
+  for (const [key, row] of owed) if (row.day !== today && row.ms < 1000) owed.delete(key);
+  if (!batch.length) return;
+  try {
+    await appActivity().bulkWrite(
+      batch.map((b) => ({
+        updateOne: {
+          filter: { userId: b.userId, day: b.day },
+          update: { $inc: { seconds: b.seconds }, $setOnInsert: { org: b.org, firstAt: b.firstAt, hours: [], did: [] } },
+          upsert: true,
+        },
+      })),
+      { ordered: false },
+    );
+  } catch (error) {
+    // The seconds that were not written go back, for the next round. A day's row made at the same
+    // moment by the request's own write (a duplicate key) is the ordinary case and needs no word.
+    const errors = (error as { writeErrors?: { index: number; code?: number }[] })?.writeErrors ?? [];
+    const failed = new Set(errors.map((e) => e.index));
+    const none = errors.length === 0;
+    batch.forEach((b, i) => {
+      if (!none && !failed.has(i)) return;
+      const held = owed.get(b.key);
+      if (held) held.ms += b.seconds * 1000;
+      else owed.set(b.key, { org: b.org, userId: b.userId, day: b.day, ms: b.seconds * 1000, firstAt: b.firstAt });
+    });
+    if (none || errors.some((e) => e.code !== 11000)) {
+      logger.warn('appActivity time not written; kept for the next round', { error: String(error), rows: none ? batch.length : failed.size });
+    }
+  }
+}
+
+/** For checks: forgets everything held in memory. */
+export function resetAppTime(): void {
+  lastSign.clear();
+  owed.clear();
+  if (flusher) clearInterval(flusher);
+  flusher = null;
 }

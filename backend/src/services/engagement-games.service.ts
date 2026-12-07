@@ -17,6 +17,10 @@
  * The same person in the same game in the same minute counts once, so one
  * challenge that also set a best is one play. A solo round that did not beat
  * the person's best is kept nowhere, so it is not counted.
+ *
+ * Time is kept apart from plays: how long each person had a game's page on
+ * screen each day, reported by the page itself (`game_time`, see
+ * game-time.service), from the day that shipped.
  */
 import {
   connectPosts,
@@ -38,6 +42,7 @@ import { pointEvents } from './points-ledger.service';
 import { cupEvents, cupMatches } from './cup.service';
 import { pokerEvents, pokerResults } from './poker-db';
 import { squadPayouts, squadSchedules } from './secret-squad.service';
+import { gameTimeRows } from './game-time.service';
 
 export class EngagementGamesError extends Error {
   constructor(
@@ -226,6 +231,8 @@ async function gameRowsOf(org: string): Promise<Map<string, Row[]>> {
       { $match: { org, $or: [{ reason: 'game' }, { source: 'hint_relay' }] } },
       { $group: { _id: '$userId', points: { $sum: '$delta' } } },
     ]).toArray()],
+    // How long each person had each game's page on screen, per day (game-time.service).
+    ['time', gameTimeRows(org)],
     ['pokerPoints', pokerResults().aggregate<Row>([
       { $match: { org, voided: { $ne: true } } },
       { $group: { _id: '$userId', points: { $sum: '$points' } } },
@@ -322,7 +329,7 @@ async function buildGamesOverview(org: string) {
   const points = gamePointsOf(read);
   const keys = new Map(games.map((g, i) => [g.key, i]));
   const mine = plays.filter((p) => keys.has(p.key));
-  const people = peopleOf(personRows, new Set(mine.map((p) => p.userId)));
+  const people = peopleOf(personRows, new Set([...mine.map((p) => p.userId), ...(read.get('time') ?? []).map((t) => t.userId as string)]));
   const index = new Map(people.map((p, i) => [p.id, i]));
   const rows: [number, number, number][] = [];
   for (const p of mine) {
@@ -335,11 +342,23 @@ async function buildGamesOverview(org: string) {
     const who = index.get(userId);
     if (who !== undefined && n !== 0) board.push([who, n]);
   }
+  // Time on each game's page: [game, person, day, seconds]. A page that is not a game on the list
+  // (a tournament's own page) is game -1, so the total still has it.
+  const time: [number, number, string, number][] = [];
+  let timeSince: string | null = null;
+  for (const t of read.get('time') ?? []) {
+    if (timeSince === null || t.day < timeSince) timeSince = t.day;
+    const who = index.get(t.userId);
+    if (who !== undefined) time.push([keys.get(t.gameKey) ?? -1, who, t.day, t.seconds]);
+  }
   return {
     board,
     games: games.map((g) => ({ ...g, tournaments: counts.get(g.key)?.[0] ?? 0, tournamentsOpen: counts.get(g.key)?.[1] ?? 0 })),
     people,
     plays: rows,
+    time,
+    /** The first day the company has game time for; null before anyone's page has reported. */
+    timeSince,
   };
 }
 

@@ -12,6 +12,7 @@ import { gamesHomeFor, parsePeriod, pointsLeaderboardFor } from '../services/gam
 import { loadEvent } from '../services/cup.service';
 import { mintTicket, verifyTicket } from '../services/scribble-ticket.service';
 import { PROGRESS_GAMES, parseLevel, raiseLevel, storedLevel, withinRate } from '../services/game-progress.service';
+import { PIXEL, addGameTime, parseSeconds, readTimeTicket, withGameTime } from '../services/game-time.service';
 import { logger } from '../utils/logger';
 
 function viewerOf(req: Request): GameViewer {
@@ -56,6 +57,8 @@ export async function playHandler(req: Request, res: Response, next: NextFunctio
     const { html, version } = await pageFor(viewer, key);
     const keepsLevel = PROGRESS_GAMES.has(key);
     const page = TICKETED[key] ? withGameTicket(key, html, viewer, true) : html;
+    // Every page reports how long it was on screen (game-time.service).
+    const timed = withGameTime(key, page, viewer);
     res
       .status(200)
       .set({
@@ -67,7 +70,7 @@ export async function playHandler(req: Request, res: Response, next: NextFunctio
         'Content-Security-Policy': keepsLevel ? PAGE_CSP.replace("connect-src 'none'", "connect-src 'self'") : PAGE_CSP,
         'X-Game-Version': version,
       })
-      .send(keepsLevel ? await withProgress(key, page, viewer) : page);
+      .send(keepsLevel ? await withProgress(key, timed, viewer) : timed);
   } catch (error) {
     next(error);
   }
@@ -169,7 +172,7 @@ export async function scribbleHopHandler(req: Request, res: Response, next: Next
         'Content-Security-Policy': PAGE_CSP.replace("connect-src 'none'", `connect-src 'self'${sockets}`),
         'X-Game-Version': version,
       })
-      .send(withGameTicket(key, html, viewer, false));
+      .send(withGameTime(key, withGameTicket(key, html, viewer, false), viewer));
   } catch (error) {
     next(error);
   }
@@ -211,7 +214,7 @@ export async function cupLinkPageHandler(req: Request, res: Response, next: Next
         'Content-Security-Policy': PAGE_CSP.replace("connect-src 'none'", "connect-src 'self'"),
         'X-Game-Version': page.version,
       })
-      .send(withGlobal(CUP_KEY, page.html, { ticket: mintTicket(subject), eventId: event.id, from: 'feed' }));
+      .send(withGameTime(event.catalogKey, withGlobal(CUP_KEY, page.html, { ticket: mintTicket(subject), eventId: event.id, from: 'feed' }), subject));
   } catch (error) {
     next(error);
   }
@@ -341,6 +344,40 @@ export async function progressHandler(req: Request, res: Response, next: NextFun
     }
     await raiseLevel(org, userId, key, level);
     res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+}
+
+// ---------------------------------------------------------------- time on a game's page (game-time.service)
+
+/**
+ * `GET /games/time/:key?s=<seconds>&o=1&ticket=<time>`, asked for as an image
+ * by the lines every game page is served with: `s` seconds on screen since
+ * its last report, `o=1` on the first of a visit. No session: the ticket says
+ * who and which game. Answers a 1×1 GIF, so the page knows it landed; a bad
+ * ticket or count gets no image and the page keeps the seconds for its next try.
+ */
+export async function gameTimeHandler(req: Request, res: Response, next: NextFunction) {
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' });
+  try {
+    const key = keyOf(req);
+    const who = /^[a-z0-9-]{1,64}$/.test(key) ? readTimeTicket(req.query.ticket, key) : null;
+    if (!who) {
+      res.status(401).json({ success: false, message: 'ticket_invalid' });
+      return;
+    }
+    const seconds = parseSeconds(req.query.s);
+    if (seconds === null) {
+      res.status(400).json({ success: false, message: 's must be a whole number of seconds, 1 or more' });
+      return;
+    }
+    if (!withinRate(`time|${who.userId}|${key}`)) {
+      res.status(429).json({ success: false, message: 'Too many reports; try again in a minute' });
+      return;
+    }
+    await addGameTime(who, key, seconds, req.query.o === '1');
+    res.status(200).type('image/gif').send(PIXEL);
   } catch (error) {
     next(error);
   }

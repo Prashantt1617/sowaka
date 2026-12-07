@@ -399,6 +399,13 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M8 10l2 2 4-4M8 16h8" />
     </svg>
   ),
+  setuptracker: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M9 5h10M9 12h10M9 19h10" />
+      <path d="m3.5 5 1.2 1.2L6.8 4M3.5 12l1.2 1.2 2.1-2.2" />
+      <circle cx="5" cy="19" r="1.2" />
+    </svg>
+  ),
   employeeimport: (
     <svg {...base(18, 'currentColor')}>
       <path d="M12 3v12M7 10l5 5 5-5" />

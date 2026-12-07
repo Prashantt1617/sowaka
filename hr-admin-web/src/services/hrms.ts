@@ -430,7 +430,7 @@ export const setDayMarkRemoved = (userId: string, date: string, mark: 'late' | '
   api<{ removed: boolean }>(`/admin/employees/${userId}/calendar/${date}/marks`, { method: 'PUT', body: { mark, removed } });
 
 /** What HR may file against an employee. Mirrors the server's list. */
-export const EMPLOYEE_DOCUMENT_TYPES = ['Offer letter', 'ID proof', 'Address proof', 'Experience letter', 'Resume'] as const;
+export const EMPLOYEE_DOCUMENT_TYPES = ['Offer letter', 'ID proof', 'Address proof', 'Experience letter', 'Resume', 'Agreement'] as const;
 
 export type EmployeeDocumentDTO = {
   id: string;
@@ -480,7 +480,7 @@ export const updateEmployeeDetails = (userId: string, input: EmployeeDetailsInpu
 
 // —— People › Activity ——
 export type EmployeeActivityDTO = {
-  id: string; at: string; by: string; via: 'dashboard' | 'suwi' | 'import';
+  id: string; at: string; by: string; via: 'dashboard' | 'suwi' | 'import' | 'setup';
   kind: 'details' | 'manager' | 'shift' | 'kpi' | 'paid_days' | 'created';
   title: string; changes: { field: string; label: string; from: string; to: string }[];
   effectiveFrom: string | null; proposalTitle: string | null;
@@ -1363,3 +1363,36 @@ export type PeopleSearchFilterDTO = {
   types: string[]; genders: string[]; ids: string[]; joinedFrom?: string; joinedTo?: string; on?: 'yes' | 'no';
 };
 export const smartPeopleSearch = (q: string) => api<{ filter: PeopleSearchFilterDTO }>('/suwi/people-search', { method: 'POST', body: { q } }).then((r) => r.filter);
+
+// —— Setup › Setup tracker ——
+
+export type SetupGroupKey = 'managers' | 'details' | 'names' | 'departments' | 'bank' | 'documents' | 'other';
+export type SetupMode = 'confirm' | 'suggest' | 'choose' | 'fill' | 'manager' | 'merge' | 'upload' | 'ask';
+export type SetupItemDTO = {
+  id: string; group: SetupGroupKey; userId?: string; who: string; sub: string; ask: string; now?: string; hint?: string;
+  mode: SetupMode; field?: string; valueType?: 'text' | 'date' | 'email' | 'select'; options?: string[]; suggest?: string; docType?: string;
+  source: 'auto' | 'sowaka'; status: 'open' | 'done' | 'skipped';
+  answer?: { text: string; at: string; by: string };
+};
+export type SetupAreaDTO = { key: string; name: string; state: 'done' | 'progress' | 'todo' | 'call'; line: string };
+export type SetupTrackerDTO = {
+  totals: { open: number; done: number; skipped: number };
+  groups: { key: SetupGroupKey; name: string; open: number; total: number }[];
+  items: SetupItemDTO[];
+  people: { userId: string; name: string; employeeId: string }[];
+  lists: { department: string[]; designation: string[] };
+  status: SetupAreaDTO[];
+};
+export type SetupAnswerBody = { action: 'yes' | 'no' | 'skip' | 'set' | 'none' | 'new' | 'keep'; value?: string; person?: { name: string; email: string } };
+
+export const getSetupTracker = () => api<{ tracker: SetupTrackerDTO }>('/admin/setup-tracker').then((r) => r.tracker);
+/** Applied at once; answers the whole list again. */
+export const answerSetupItem = (id: string, body: SetupAnswerBody) =>
+  api<{ tracker: SetupTrackerDTO }>(`/admin/setup-tracker/items/${encodeURIComponent(id)}/answer`, { method: 'POST', body }).then((r) => r.tracker);
+export const reopenSetupItem = (id: string) =>
+  api<{ tracker: SetupTrackerDTO }>(`/admin/setup-tracker/items/${encodeURIComponent(id)}/reopen`, { method: 'POST' }).then((r) => r.tracker);
+export const uploadSetupItem = (id: string, file: File) => {
+  const form = new FormData();
+  form.append('document', file);
+  return apiUpload<{ tracker: SetupTrackerDTO }>(`/admin/setup-tracker/items/${encodeURIComponent(id)}/upload`, form).then((r) => r.tracker);
+};

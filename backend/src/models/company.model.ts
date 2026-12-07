@@ -99,6 +99,8 @@ export interface Company {
   paySchedule?: PaySchedule;
   /** Deadlines on the app's Payroll screens (split, declaration, proofs). */
   payrollEmployee?: EmployeePayrollSettings;
+  /** The bank's bulk-payment file (Payroll Runs › Bank file, 7 Dec 2026): the company's codes with its bank, typed by HR there. */
+  payrollBankFile?: PayrollBankFile;
   statutoryRegistration?: StatutoryRegistration;
   /**
    * Which tabs this company's people see in the app, by key: connect, team,
@@ -137,6 +139,8 @@ export interface Company {
   lifecyclePortal?: { logoUrl?: string; videoUrl?: string; videoTitle?: string };
   /** Features only some companies have; see CompanyFeatures. Absent is all off. */
   features?: CompanyFeatures;
+  /** Setup tracker: parts of the setup Sowaka marked as done with the company on the setup call (`call`), by area key. */
+  setupStatus?: Record<string, 'call'>;
   createdAt?: number;
   updatedAt?: Date;
   /** Exit rules per kind of exit, as HR set them (Setup › Payroll › Exit settings); missing kinds use DEFAULT_EXIT_RULES. */
@@ -157,6 +161,8 @@ export interface CompanyFeatures {
   placements?: boolean;
   /** Exits: recording exits, Exit settings and People › Exits. Tried at sowaka first; off everywhere else. */
   exits?: boolean;
+  /** Setup tracker (Setup › Setup tracker): questions about the company's people and the setup status. Tried at sowaka first; off everywhere else. */
+  setupTracker?: boolean;
   /**
    * Employee lifecycle: offers and the pre-boarding portal, the onboarding board,
    * templates and letters, the joiner's and manager's onboarding in the app,
@@ -214,3 +220,17 @@ export interface AppUpdateRule {
   updatedAt?: Date;
   updatedBy?: string;
 }
+
+/**
+ * The company's codes for the bank's bulk-payment upload (Kotak "VPAY" layout, 7 Dec 2026, Convrse HR's sheet):
+ * client code (column A), product code (B), the account salaries are paid from (G), and the narration
+ * (X and Y), where {name}, {month} and {yy} become the person, the run's month ("november") and year ("26").
+ */
+export type PayrollBankFile = {
+  clientCode: string;
+  productCode: string;
+  debitAccount: string;
+  narration: string;
+  updatedAt?: Date;
+  updatedBy?: string;
+};

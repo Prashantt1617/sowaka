@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   catalogHandler,
+  gameTimeHandler,
   homeHandler,
   leaderboardHandler,
   playHandler,
@@ -67,6 +68,14 @@ gamesRouter.get('/:key/leaderboard', leaderboardHandler);
 export const gameProgressRouter = Router();
 gameProgressRouter.post('/:key', progressHandler);
 gameProgressRouter.get('/:key', progressHandler);
+
+/**
+ * How long a game's page was on screen, reported by the page itself with the
+ * `time` ticket it was served with (no session; see gameTimeHandler).
+ * Mounted at /games/time, ahead of the Games routes.
+ */
+export const gameTimeRouter = Router();
+gameTimeRouter.get('/:key', gameTimeHandler);
 
 /**
  * A web game's page, fetched by the app with the person's session and loaded

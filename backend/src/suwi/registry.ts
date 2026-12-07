@@ -40,6 +40,7 @@ import './tools/payroll-actions';
 import './tools/person-salary';
 import './tools/person-payroll-records';
 import './tools/salary-templates';
+import './tools/salary-register';
 import './tools/leave-balance';
 import './tools/review';
 import './tools/holidays';

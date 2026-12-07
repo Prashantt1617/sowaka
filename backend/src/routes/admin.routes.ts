@@ -78,6 +78,7 @@ import {
   adminPoliciesHandler, createPolicyHandler, deletePolicyHandler, reorderPoliciesHandler, updatePolicyHandler,
 } from '../controllers/policy-document.controller';
 import { adminFaceChecks, adminFaceOverview, adminFaceReset, adminFaceSettings } from '../controllers/face.controller';
+import { answerSetupItemHandler, reopenSetupItemHandler, setupTrackerHandler, uploadSetupItemHandler } from '../controllers/setupTracker.controller';
 import { adminCreateGame, adminDeleteGame, adminListGames, adminPublishGame, adminUpdateGame } from '../controllers/game.controller';
 
 // HR dashboard surface: org-wide reads + request overrides. Every route requires
@@ -112,6 +113,12 @@ adminRouter.patch('/offices/:officeId', saveOfficeHandler);
 adminRouter.delete('/offices/:officeId', deleteOfficeHandler);
 adminRouter.get('/feedback', listFeedback);
 // People › Import: preview a sheet of employee details, then apply it once HR approves (dashboard admins).
+// Setup › Setup tracker: questions about the company's people, answered one at a time (dashboard admins; the service checks).
+adminRouter.get('/setup-tracker', setupTrackerHandler);
+adminRouter.post('/setup-tracker/items/:itemId/answer', answerSetupItemHandler);
+adminRouter.post('/setup-tracker/items/:itemId/upload', uploadEmployeeDocumentFile, uploadSetupItemHandler);
+adminRouter.post('/setup-tracker/items/:itemId/reopen', reopenSetupItemHandler);
+
 adminRouter.get('/employees/tasks', employeeTasks);
 adminRouter.get('/employees/import/template', employeeImportTemplate);
 adminRouter.post('/employees/import/preview', employeeImportPreview);

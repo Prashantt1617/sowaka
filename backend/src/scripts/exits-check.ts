@@ -20,7 +20,7 @@ import { attendanceReport, employeeDayStatuses } from '../services/attendance-re
 import { getCurrentAuthUser } from '../services/auth.service';
 import { closeDueExits, endAccessNow, exitSettings, listExits, recordExit, setExitSettings, withdrawExit } from '../services/exit.service';
 import { createRun, listRuns, recomputeRun } from '../services/payrollRun.service';
-import { paymentDetails, salaryRegister } from '../services/payrollReports.service';
+import { paymentDetails, salaryRegister, saveBankFileSettings } from '../services/payrollReports.service';
 import { payslipHtml } from '../services/payslip-html';
 import { employedDaysOf, lossOfPayDaysOf, lossOfPayPaiseOf, notEmployedDaysOf, notEmployedPaiseOf, unpaidPaiseOf } from '../services/payslipDays';
 import { fromPayslip } from '../services/employeePayroll.home';
@@ -203,6 +203,16 @@ const myPayslipHtmlFor = async (slip: Parameters<typeof payslipHtml>[0]) => pays
   const bank = await paymentDetails('hr', run.id);
   ok('held pay is not in the bank list', !bank.rows.some((r) => r.employeeId === 'E2') && bank.rows.some((r) => r.employeeId === 'E4'), bank.rows.map((r) => r.employeeId));
   ok('…it is listed apart as held', bank.held.length === 1 && bank.held[0].employeeId === 'E2', bank.held);
+  // Bank file (7 Dec 2026): each row says PF or TDS, whether they left, and the department; the codes are saved per company.
+  ok('bank rows carry group, left and department', bank.rows.every((r) => ['pf', 'tds', 'none'].includes(r.group) && typeof r.exited === 'boolean' && typeof r.department === 'string'), bank.rows);
+  ok('…no bank file codes until HR types them', bank.bankFile === null, bank.bankFile);
+  let refused = '';
+  try { await saveBankFileSettings('hr', { clientCode: 'ABCD', productCode: 'VPAY', debitAccount: '12ab', narration: 'x' }); } catch (e) { refused = (e as Error).message; }
+  ok('…a debit account that is not digits is refused', /Debit account/.test(refused), refused);
+  const savedCodes = await saveBankFileSettings('hr', { clientCode: ' abcd ', productCode: 'vpay', debitAccount: '1234 567890', narration: 'OPE-TDS Emp-{name},-{month} Salary-{yy}' });
+  ok('…codes are saved upper-case, the account as digits', savedCodes.clientCode === 'ABCD' && savedCodes.productCode === 'VPAY' && savedCodes.debitAccount === '1234567890', savedCodes);
+  const bank2 = await paymentDetails('hr', run.id);
+  ok('…and come back with the run', bank2.bankFile?.debitAccount === '1234567890' && bank2.bankFile?.narration.includes('{name}'), bank2.bankFile);
   const html = await myPayslipHtmlFor({ ...leaverSlip!, joiningDate: undefined } as never);
   ok('the payslip says it is held', /Held: paid with your final settlement/.test(html));
 

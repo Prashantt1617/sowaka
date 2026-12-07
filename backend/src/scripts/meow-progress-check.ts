@@ -196,7 +196,9 @@ async function main() {
     }
     const other = await play('odd-one-out');
     const otherHtml = await other.text();
-    check('another game: the page exactly as stored, no global', other.status === 200 && otherHtml === OTHER_HTML);
+    // Every page carries its time report (game-time.service); nothing else is added to this one.
+    const withoutTime = otherHtml.replace(/<script>window\.__SOWAKA_TIME=.*?<\/script>/s, '');
+    check('another game: the page as stored but for its time report, no progress global', other.status === 200 && withoutTime === OTHER_HTML && otherHtml !== OTHER_HTML && !otherHtml.includes('__SOWAKA_PROGRESS'));
     check("another game: the policy unchanged (connect-src 'none')", (other.headers.get('content-security-policy') ?? '').includes("connect-src 'none'"));
 
     // ------------------------------------------------------------ the ticket

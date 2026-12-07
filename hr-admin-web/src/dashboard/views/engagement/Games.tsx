@@ -13,7 +13,8 @@ import './games/games.css';
 import { GameIcon } from './games/art';
 import { PersonCell, PlayAnalytics, cardStyle } from './games/Analytics';
 import { GamePage } from './games/GamePage';
-import { addDays, shortDate, today, type Play } from './games/when';
+import { addDays, shortDate, today, type Play, type Time } from './games/when';
+import { dur } from './usage/format';
 
 type Tab = 'games' | 'an' | 'lb';
 const DAY = 86_400;
@@ -27,6 +28,14 @@ export function Games() {
   const plays = (data?.plays ?? []) as Play[];
   const people = data?.people ?? [];
   const games = data?.games ?? [];
+  const time = (data?.time ?? []) as Time[];
+  // Seconds each game's page was on screen in the last 30 days.
+  const screen30 = useMemo(() => {
+    const from = addDays(today(), -29);
+    const per = games.map(() => 0);
+    for (const t of time) if (t[0] >= 0 && t[2] >= from) per[t[0]] += t[3];
+    return per;
+  }, [time, games]);
   const stats = useMemo(() => {
     const now = Date.now() / 1000;
     const m30 = now - 30 * DAY;
@@ -65,6 +74,8 @@ export function Games() {
         games={games}
         people={people}
         plays={plays.filter((p) => p[0] === gi)}
+        time={time.filter((t) => t[0] === gi)}
+        timeSince={data.timeSince}
         onBack={() => setOpenKey(null)}
       />
     );
@@ -101,17 +112,17 @@ export function Games() {
           {games.length === 0 ? (
             <EmptyRow text="Your company has no games on the app yet." />
           ) : (
-            games.map((g, i) => <GameRow key={g.key} game={g} played={stats.perGame[i]?.recent.size ?? 0} fresh={stats.perGame[i]?.fresh ?? 0} last30={last30} onOpen={() => setOpenKey(g.key)} />)
+            games.map((g, i) => <GameRow key={g.key} game={g} played={stats.perGame[i]?.recent.size ?? 0} fresh={stats.perGame[i]?.fresh ?? 0} screen={screen30[i] ?? 0} last30={last30} onOpen={() => setOpenKey(g.key)} />)
           )}
         </section>
       )}
-      {tab === 'an' && <PlayAnalytics plays={plays} people={people} games={games} />}
+      {tab === 'an' && <PlayAnalytics plays={plays} people={people} games={games} time={time} timeSince={data.timeSince} />}
       {tab === 'lb' && <OrgBoard board={board} people={data.people} plays={plays} />}
     </div>
   );
 }
 
-function GameRow({ game, played, fresh, last30, onOpen }: { game: GameLine; played: number; fresh: number; last30: string; onOpen: () => void }) {
+function GameRow({ game, played, fresh, screen, last30, onOpen }: { game: GameLine; played: number; fresh: number; screen: number; last30: string; onOpen: () => void }) {
   return (
     <div className="eg-row">
       <button type="button" className="eg-open" onClick={onOpen} aria-label={`Open ${game.name}`}>
@@ -123,6 +134,7 @@ function GameRow({ game, played, fresh, last30, onOpen }: { game: GameLine; play
             <em className="eg-badge" style={{ fontStyle: 'normal' }}>{played} played</em>
             <span>· {last30}</span>
             {fresh > 0 && <span>· {fresh} new</span>}
+            {screen >= 60 && <span>· {dur(screen)} on screen</span>}
             {game.tournaments > 0 && <span>· {game.tournaments} tournament{game.tournaments === 1 ? '' : 's'}</span>}
           </span>
         </span>
