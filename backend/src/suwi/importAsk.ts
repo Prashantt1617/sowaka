@@ -19,7 +19,7 @@ const HEADER: Record<AskField, string> = { email: 'Work Email', employeeId: 'Emp
 export interface RosterPerson { name: string; employeeId?: string; email: string }
 
 export interface OpenItem {
-  key: 'email:personal' | 'email:none' | 'employeeId' | 'manager' | 'employeeType' | 'joiningDate' | 'cells';
+  key: 'email:personal' | 'email:none' | 'email:taken' | 'employeeId' | 'manager' | 'employeeType' | 'joiningDate' | 'cells';
   /** For the one-line summary: "work email (3)". */
   title: string;
   rows: number[];
@@ -62,6 +62,15 @@ export function openItems(plan: ImportPlan, st: ImportState, people: RosterPerso
       question: `${who(none)} ${none.length === 1 ? 'has' : 'have'} no email, and nobody is added without one (it is how they sign in). What ${none.length === 1 ? 'is the work email' : 'are their work emails, in that order'}?`,
       options: [none.length === 1 ? 'Leave them out' : 'Leave them out'],
       missing: () => 'Email (needed to add them)',
+    });
+  }
+  const taken = (plan.emailElsewhere ?? []).filter((n) => !out.has(n.row)).map((n) => n.row);
+  if (taken.length) {
+    items.push({
+      key: 'email:taken', title: 'an email not already in use', rows: taken,
+      question: `The email for ${who(taken)} is already used by an account in another company, so ${taken.length === 1 ? 'they' : 'they'} can't sign in with it. What email should ${taken.length === 1 ? 'they' : 'they, in that order,'} use?`,
+      options: ['Leave them out'],
+      missing: () => 'An email not already used in another company',
     });
   }
   const noId = empty('employeeId');
@@ -120,6 +129,12 @@ export function openItems(plan: ImportPlan, st: ImportState, people: RosterPerso
   return items;
 }
 
+/** How many people the sheet would add: those ready, and those waiting on an email. */
+export function newPeople(plan: ImportPlan, st: ImportState): number {
+  const out = new Set(st.leftOut);
+  return new Set([...plan.newEmployees.map((n) => n.row), ...(plan.noEmail ?? []).map((n) => n.row), ...(plan.emailElsewhere ?? []).map((n) => n.row)].filter((r) => !out.has(r))).size;
+}
+
 /** The missing-details table: one line per person with something open. */
 export function missingTable(file: string, plan: ImportPlan, items: OpenItem[]) {
   const rows = [...new Set(items.flatMap((i) => i.rows))].sort((a, b) => a - b);
@@ -156,7 +171,7 @@ export function applyAnswer(answer: string, item: OpenItem, sheet: ParsedSheet, 
   const fill = (field: AskField, values: string[]) => item.rows.slice(0, values.length).forEach((row, i) => setCell(sheet, plan, row, field, values[i]));
   const fillAll = (field: AskField, value: string) => item.rows.forEach((row) => setCell(sheet, plan, row, field, value));
   // "Skip the rest": everything that can be skipped is; the email never can.
-  if (/^skip (the )?(rest|all|everything|others?)\b/.test(low)) { if (!st.skip.includes('*')) st.skip.push('*'); return item.key !== 'email:personal' && item.key !== 'email:none'; }
+  if (/^skip (the )?(rest|all|everything|others?)\b/.test(low)) { if (!st.skip.includes('*')) st.skip.push('*'); return !item.key.startsWith('email:'); }
   const emails = (a.match(/[^\s,;<>()]+@[^\s,;<>()]+\.[^\s,;<>()]+/g) ?? []).map((e) => e.toLowerCase().replace(/[.,;:]+$/, '')).filter(looksEmail);
   switch (item.key) {
     case 'email:personal':
@@ -165,6 +180,7 @@ export function applyAnswer(answer: string, item: OpenItem, sheet: ParsedSheet, 
       if (NO.test(low) || /\bwork e?mails?\b/.test(low)) { st.usePersonalEmail = false; return true; }
       return false;
     case 'email:none':
+    case 'email:taken':
       if (emails.length) { fill('email', emails); return true; }
       if (SKIP.test(low) || /^leave (them|him|her|these|those) out\b/.test(low)) { st.leftOut.push(...item.rows.filter((r) => !st.leftOut.includes(r))); return true; }
       return false;

@@ -10,7 +10,7 @@ import { sampleOf } from '../../services/sheetColumns';
 import { importRisks, ruleSummary, type ImportRisk } from '../importRisk';
 import { users } from '../../config/db';
 import { norm } from '../../services/sheetColumns';
-import { applyAnswer, missingTable, openItems, setCell, stateOf, type RosterPerson } from '../importAsk';
+import { applyAnswer, missingTable, newPeople, openItems, setCell, stateOf, type RosterPerson } from '../importAsk';
 import { defineTools, SuwiContext } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 
@@ -167,13 +167,18 @@ defineTools(
       const open = openItems(plan, st, people);
       const readable = facts.newEmployees + facts.updated > 0 || open.length > 0;
       // A sheet whose columns were not read (no way to tell who a row is): back to the model, which can map them.
+      // HR's own answers left nobody to add (everyone left out): said in one line.
+      if (!facts.blocked && !readable && (!first || skipRows.length)) {
+        st.asked = undefined;
+        return { data: { prepared: false, note: 'Reply with `say` exactly and nothing else.' }, say: `Nothing to import from ${file}: nobody in it would be added or changed${skipRows.length ? ` (left out: row${skipRows.length === 1 ? '' : 's'} ${skipRows.join(', ')})` : ''}.`, followUps: [] };
+      }
       if (facts.blocked || !readable) {
         return { data: { prepared: false, ...layoutOf(ctx), ...facts, note: facts.blocked || facts.notImported.length ? 'Not prepared. If a column in unreadColumns holds what is missing (the name, the Employee ID or the email), call again with mapping for it. Otherwise tell HR in one line what is missing, naming the sheet\'s columns, and ask which one to use.' : 'Nothing in this sheet would change anyone.' } };
       }
       if (open.length) {
         const ask = open[0];
         st.asked = ask.key;
-        const fresh = plan.newEmployees.filter((n) => !skipRows.includes(n.row)).length;
+        const fresh = newPeople(plan, st);
         const intro = first
           ? `${[fresh && `${plural(fresh, 'new person', 'new people')}`, facts.updated && `${plural(facts.updated, 'person', 'people')} already here`].filter(Boolean).join(' and ') || 'Nobody new'} in ${file}. Missing: ${open.map((o) => `${o.title} (${o.rows.length})`).join(', ')}.\n\n`
           : '';
@@ -190,7 +195,10 @@ defineTools(
       const { importId, ...stored } = preview;
       const skip = new Set(skipRows);
       const willAdd = facts.newEmployees, willUpdate = facts.updated;
-      if (!willAdd && !willUpdate) return { data: { prepared: false, ...facts, note: 'Nothing in this sheet would change anyone.' } };
+      if (!willAdd && !willUpdate) {
+        const why = facts.notImported.slice(0, 2).map((r) => `row ${r.row}: ${r.why}`).join('; ');
+        return { data: { prepared: false, note: 'Reply with `say` exactly and nothing else.' }, say: `Nothing to import from ${file}: nobody in it would be added or changed.${why ? ` (${why}.)` : ''}`, followUps: [] };
+      }
       const title = `Import ${file}: ${[willAdd && plural(willAdd, 'new employee'), willUpdate && `${plural(willUpdate, 'person', 'people')} updated`].filter(Boolean).join(', ')}`;
       const serious = risks.filter((r) => r.level === 'high');
       // What stays empty because HR skipped it, said once and short.

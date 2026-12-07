@@ -176,6 +176,13 @@ const refused = async (fn: () => Promise<unknown>) => { try { await fn(); return
   ok('"no" there: Suwi asks for the work email instead of adding them', /^Vik Roy has no email, and nobody is added without one .*What is the work email\?$/.test(o2.say ?? '') && !o2.proposalId, o2.say);
   const o3 = await run(only, 'prepare_people_import', { answer: 'vik@x.test' });
   ok('and the email typed is the one on the card', Boolean(o3.proposalId), [o3.say, o3.data]);
+  await users().insertOne(person('other', { org: 'elseco', email: 'wes@mail.test' }));
+  const takenCtx = { ...ctx, sheet: parseSheet('taken.csv', 'Emp Code,Name,Work Email,Reporting Manager,Date of Joining\nL-1,Wes Roy,wes@mail.test,E-dev,2026-12-01\n')! };
+  const t1 = await run(takenCtx, 'prepare_people_import', {});
+  ok('an email that belongs to an account in another company is asked about, not dropped', !t1.proposalId && /^1 new person in taken\.csv\. Missing: an email not already in use \(1\)\.\n\nThe email for Wes Roy is already used by an account in another company/.test(t1.say ?? ''), t1.say);
+  ok('the email question cannot be skipped', data(await run(takenCtx, 'prepare_people_import', { answer: 'Skip the rest' })).understood === false);
+  const t2 = await run(takenCtx, 'prepare_people_import', { answer: 'Leave them out' });
+  ok('left out, there is nothing to import, said in one line', !t2.proposalId && /^Nothing to import from taken\.csv/.test(t2.say ?? ''), t2.say);
   const structured = { ...ctx, sheet: parseSheet('st.csv', 'Name,Personal Email\nSia Rao,sia@mail.test\nTej Oza,tej@mail.test\n')! };
   await run(structured, 'prepare_people_import', {});
   const s2 = await run(structured, 'prepare_people_import', { usePersonalEmail: true, fill: [{ who: 'Sia Rao', field: 'employeeId', value: 'G-1' }, { who: 'Tej', field: 'employeeId', value: 'G-2' }], fillAll: { manager: 'E-dev', joiningDate: '2026-12-10' } });

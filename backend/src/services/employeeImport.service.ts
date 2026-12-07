@@ -118,6 +118,8 @@ export interface ImportPlan {
   signInFromPersonal?: { rows: number[]; column: string };
   /** Rows that would add someone new but have no email at all: nobody is created without one. */
   noEmail?: { row: number; name: string }[];
+  /** Rows that would add someone new whose email already belongs to an account in another company. */
+  emailElsewhere?: { row: number; name: string }[];
 }
 
 interface StoredImport {
@@ -541,6 +543,7 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
       if (!w.userId && w.set.email && elsewhere.has(w.set.email)) {
         const message = `${w.set.email} is already used by an account in another company`;
         plan.errors.push({ row: w.row, message: `${w.set.name}: ${message}` });
+        (plan.emailElsewhere ??= []).push({ row: w.row, name: w.set.name ?? '' });
         plan.newEmployees = plan.newEmployees.filter((n) => n.row !== w.row);
         const r = plan.rows.find((x) => x.row === w.row);
         if (r) { r.status = 'not imported'; r.detail = message; }
