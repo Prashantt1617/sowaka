@@ -3,7 +3,8 @@
 // Averages only, never a total: per person over the dates picked, per person
 // per day, and how much of it is games. Then the groups (department, location
 // or manager) side by side, a graph of each picked group's time per person day
-// by day, and the ten people who use the app most.
+// by day, and everyone in order of how much they use the app (power users
+// first). The two tables show ten rows to a page.
 //
 // "Per person" is per person who used the app in the dates picked; "a day" is
 // per day in those dates since time was first counted. So a group's line on
@@ -19,6 +20,7 @@ import { LoadError, StatusTabs } from '../../../ui';
 import { IconDownload } from '../../../icons';
 import { downloadCsv } from '../../../export';
 import { Td, Th } from '../../lookUi';
+import { Pager, usePaged } from '../../Pager';
 import * as L from '../../look';
 import { Card, Kpis, Who } from './parts';
 import type { Person } from './parts';
@@ -57,6 +59,13 @@ export function TimeTab({ c }: { c: TabCtx }) {
     return [...m.values()].sort((a, b) => per(b) - per(a) || b.people.length - a.people.length || a.name.localeCompare(b.name));
   }, [P, by, c]);
 
+  // Everyone, most time on the app first; people with none follow, by name.
+  const ranked = useMemo(() => [...P].sort((a, b) => b.secs - a.secs || a.name.localeCompare(b.name)), [P]);
+  // Ten to a page, back to the first page when the dates, the filters or the grouping change.
+  const pageKey = `${from}|${to}|${c.dept}|${c.loc}`;
+  const groupPages = usePaged(groups, `${pageKey}|${by}`);
+  const peoplePages = usePaged(ranked, pageKey);
+
   if (!timeSince || to < timeSince) {
     return (
       <Card title="Time on the app">
@@ -77,7 +86,6 @@ export function TimeTab({ c }: { c: TabCtx }) {
   const total = users.reduce((n, p) => n + p.secs, 0);
   const games = users.reduce((n, p) => n + p.gameSecs, 0);
   const each = (secs: number, n: number) => (n ? dur(secs / n) : '—');
-  const power = [...users].sort((a, b) => b.secs - a.secs).slice(0, 10);
 
   return (
     <Card title="Time on the app">
@@ -106,7 +114,7 @@ export function TimeTab({ c }: { c: TabCtx }) {
               </tr>
             </thead>
             <tbody>
-              {groups.map((g) => (
+              {groupPages.rows.map((g) => (
                 <tr key={g.name}>
                   <Td>{g.name}</Td>
                   <Td right>{g.people.length}</Td>
@@ -119,6 +127,7 @@ export function TimeTab({ c }: { c: TabCtx }) {
             </tbody>
           </table>
         </div>
+        <Pager p={groupPages} />
       </div>
 
       <DayGraph key={by} by={by} groups={groups} from={first} to={last} />
@@ -129,6 +138,7 @@ export function TimeTab({ c }: { c: TabCtx }) {
           <table className="lk-t" style={L.table}>
             <thead>
               <tr>
+                <Th width={48}>#</Th>
                 <Th>Person</Th>
                 <Th>Manager</Th>
                 <Th right>Days used</Th>
@@ -137,19 +147,20 @@ export function TimeTab({ c }: { c: TabCtx }) {
               </tr>
             </thead>
             <tbody>
-              {power.map((p) => (
+              {peoplePages.rows.map((p, i) => (
                 <tr key={p.id}>
+                  <Td muted>{peoplePages.first + i}</Td>
                   <Td><Who p={p} /></Td>
                   <Td muted>{p.mgr ? c.nameOf(p.mgr) : '—'}</Td>
                   <Td right>{p.timedDays}</Td>
-                  <Td right>{dur(p.secs / dayCount)}</Td>
+                  <Td right>{p.timedDays ? dur(p.secs / dayCount) : '—'}</Td>
                   <Td right>{p.gameSecs ? dur(p.gameSecs / dayCount) : '—'}</Td>
                 </tr>
               ))}
-              {!power.length && <tr><Td muted>Nobody has used the app in these dates.</Td><Td /><Td /><Td /><Td /></tr>}
             </tbody>
           </table>
         </div>
+        <Pager p={peoplePages} />
       </div>
     </Card>
   );
