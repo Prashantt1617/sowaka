@@ -398,7 +398,9 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
         key: 'overtime', label: 'Overtime', amountPaise: pay.overtimePaise, kind: 'earning',
         explanation: inputs?.overtimeEnteredByHr
           ? `The overtime pay HR set for ${monthName(period)}.`
-          : `${plural(inputs?.approvedOtHours ?? 0, 'hour', 'hours')} of approved overtime, paid by your salary template's overtime rule.`,
+          : inputs?.overtimeByDay
+            ? `${plural(inputs.approvedOtDays ?? 0, 'day', 'days')} of approved overtime, paid by your company's overtime rule.`
+            : `${plural(inputs?.approvedOtHours ?? 0, 'hour', 'hours')} of approved overtime, paid by your company's overtime rule.`,
       });
     }
     const grossForPt = released.grossPaise;

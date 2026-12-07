@@ -79,7 +79,6 @@ type Form = {
   statutoryWages: TemplateStatutoryWages | null;
   deductionRules: SalaryDeductionRule[];
   monthlyPaidLeaveDays: number;
-  overtimePay: OvertimePayRule | null;
   sampleCtc: string;
   /** The flexible pool a month, in rupees; blank: not set (required once the template has flexible heads). */
   flexiblePool: string;
@@ -131,7 +130,6 @@ function buildInput(f: Form, code: string): SalaryTemplateInput {
     balancingComponentCode: f.balancingComponentCode || null,
     flexiblePoolPaise: f.flexiblePool.trim() === '' ? null : rupeesToPaise(f.flexiblePool),
     statutoryWages: cleanWages(f.statutoryWages, f.rows.map((r) => r.payHeadCode)),
-    overtimePay: f.overtimePay,
     active: f.active,
   };
 }
@@ -146,7 +144,6 @@ function inputFromTemplate(t: SalaryTemplateDTO): SalaryTemplateInput {
     statutoryWages: t.statutoryWages ?? null,
     deductionRules: t.deductionRules ?? [],
     monthlyPaidLeaveDays: t.monthlyPaidLeaveDays ?? 0,
-    overtimePay: t.overtimePay ?? null,
     active: t.active,
   };
 }
@@ -376,7 +373,7 @@ export function SalaryTemplates() {
   };
 
   const newTemplate = () => {
-    setForm({ name: '', description: '', active: true, rows: [], balancingComponentCode: '', paidDaysEnabled: true, statutoryWages: null, deductionRules: [], monthlyPaidLeaveDays: 0, overtimePay: null, sampleCtc: SAMPLE_CTC_RUPEES, flexiblePool: '', limits: {} });
+    setForm({ name: '', description: '', active: true, rows: [], balancingComponentCode: '', paidDaysEnabled: true, statutoryWages: null, deductionRules: [], monthlyPaidLeaveDays: 0, sampleCtc: SAMPLE_CTC_RUPEES, flexiblePool: '', limits: {} });
     setComputed(null);
     setMode('edit');
   };
@@ -395,7 +392,6 @@ export function SalaryTemplates() {
       statutoryWages: t.statutoryWages ?? null,
       deductionRules: t.deductionRules ?? [],
       monthlyPaidLeaveDays: t.monthlyPaidLeaveDays ?? 0,
-      overtimePay: t.overtimePay ?? null,
       sampleCtc: SAMPLE_CTC_RUPEES,
       flexiblePool: t.flexiblePoolPaise != null ? String(t.flexiblePoolPaise / 100) : '',
       limits: {},
@@ -422,7 +418,6 @@ export function SalaryTemplates() {
       statutoryWages: t.statutoryWages ?? null,
       deductionRules: t.deductionRules ?? [],
       monthlyPaidLeaveDays: t.monthlyPaidLeaveDays ?? 0,
-      overtimePay: t.overtimePay ?? null,
       sampleCtc: SAMPLE_CTC_RUPEES,
       flexiblePool: t.flexiblePoolPaise != null ? String(t.flexiblePoolPaise / 100) : '',
       limits: {},
@@ -803,10 +798,6 @@ export function SalaryTemplates() {
                 phByCode={phByCode}
                 pfWagePaise={computed?.pfWagePaise}
               />
-            </div>
-
-            <div style={{ margin: '18px 36px 0' }}>
-              <OvertimeCard rule={form.overtimePay} onChange={(v) => set('overtimePay', v)} />
             </div>
 
             <div style={{ display: 'flex', gap: 8, padding: '24px 36px 28px' }}>
@@ -1303,10 +1294,16 @@ function PoolInput({ value, onChange, placeholder, missing }: { value: string; o
   );
 }
 
-function OvertimeCard({ rule, onChange }: { rule: OvertimePayRule | null; onChange: (v: OvertimePayRule | null) => void }) {
+/**
+ * How approved overtime is paid, on a paid days template (7 Dec 2026: moved here from the salary template). There
+ * is no "typed on the run" choice: HR can type an amount on the run whatever the rule. Until a rule is chosen
+ * the template has none and approved overtime pays nothing by itself.
+ */
+export function OvertimeCard({ rule, onChange }: { rule: OvertimePayRule | null; onChange: (v: OvertimePayRule | null) => void }) {
   const mode = rule?.mode ?? 'off';
-  const pick = (m: 'off' | 'hourly_multiple' | 'flat_per_hour') =>
-    onChange(m === 'off' ? null : m === 'hourly_multiple' ? { mode: m, base: 'basic', multiplier: 2, hoursPerDay: 8 } : { mode: m, flatPerHourPaise: 20000 });
+  type Mode = 'off' | 'hourly_multiple' | 'flat_per_hour' | 'per_day';
+  const pick = (m: Mode) =>
+    onChange(m === 'off' ? null : m === 'hourly_multiple' ? { mode: m, base: 'basic', multiplier: 2, hoursPerDay: 8 } : m === 'per_day' ? { mode: m, base: 'gross', multiplier: 1 } : { mode: m, flatPerHourPaise: 20000 });
   const row = (label: string, control: ReactNode) => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 20px', borderTop: '1px solid var(--line)' }}>
       <div style={{ flex: 1, fontSize: 13.5, fontWeight: 400, color: 'var(--ink)' }}>{label}</div>
@@ -1318,10 +1315,11 @@ function OvertimeCard({ rule, onChange }: { rule: OvertimePayRule | null; onChan
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 20px' }}>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: '-.01em' }}>Overtime pay</div>
-          <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>Turns each person's approved overtime hours into pay when payroll runs. HR can still change the amount on the run.</div>
+          <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>Turns each person's approved overtime into pay when payroll runs. HR can still change the amount on the run.{mode === 'off' ? ' No rule chosen yet: approved overtime pays nothing by itself.' : ''}</div>
         </div>
-        <select value={mode} onChange={(e) => pick(e.target.value as 'off' | 'hourly_multiple' | 'flat_per_hour')} style={{ ...input, width: 230, cursor: 'pointer' }}>
-          <option value="off">Typed on the run</option>
+        <select value={mode} onChange={(e) => pick(e.target.value as Mode)} style={{ ...input, width: 230, cursor: 'pointer' }}>
+          {mode === 'off' && <option value="off" disabled>Choose how it is paid</option>}
+          <option value="per_day">By the day (full / half day)</option>
           <option value="hourly_multiple">From the hourly rate</option>
           <option value="flat_per_hour">Fixed amount per hour</option>
         </select>
@@ -1338,6 +1336,20 @@ function OvertimeCard({ rule, onChange }: { rule: OvertimePayRule | null; onChan
           {row('Pay per overtime hour', <Suffixed value={rule.multiplier ?? 2} onChange={(v) => onChange({ ...rule, multiplier: v })} suffix="× hourly rate" step="0.25" />)}
           <div style={{ padding: '10px 20px 16px', fontSize: 12.5, color: 'var(--ink-3)' }}>
             Hourly rate = monthly {rule.base === 'gross' ? 'Gross' : 'Basic'} ÷ (working days × {rule.hoursPerDay ?? 8} hours). The Factories Act sets overtime at twice the ordinary rate.
+          </div>
+        </>
+      )}
+      {rule?.mode === 'per_day' && (
+        <>
+          {row('A day’s pay from', (
+            <select value={rule.base ?? 'gross'} onChange={(e) => onChange({ ...rule, base: e.target.value as 'basic' | 'gross' })} style={{ ...input, cursor: 'pointer' }}>
+              <option value="gross">Monthly Gross</option>
+              <option value="basic">Monthly Basic</option>
+            </select>
+          ))}
+          {row('Pay per full overtime day', <Suffixed value={rule.multiplier ?? 1} onChange={(v) => onChange({ ...rule, multiplier: v })} suffix="× a day’s pay" step="0.25" />)}
+          <div style={{ padding: '10px 20px 16px', fontSize: 12.5, color: 'var(--ink-3)' }}>
+            A day’s pay = monthly {rule.base === 'basic' ? 'Basic' : 'Gross'} ÷ the days in the pay period. An approved full-day request pays {rule.multiplier ?? 1} × that, a half-day request half of it, whatever hours the request carries. Only overtime approved as pay counts; comp-off is leave.
           </div>
         </>
       )}

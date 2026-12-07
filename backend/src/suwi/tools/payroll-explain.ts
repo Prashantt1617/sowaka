@@ -77,7 +77,7 @@ function monthView(s: StoredSlip, run: StoredRun) {
     pfWage: rupees(s.pfWagePaise), esiCovered: s.esiApplicable === true,
     incomeTax: { amount: rupees(L.incomeTaxPaise), source: taxSource(s), ...(i?.tds ? { regime: i.tds.regime, annualTax: rupees(i.tds.annualTaxPaise), deductedBefore: rupees(i.tds.alreadyDeductedPaise), monthsLeft: i.tds.monthsLeft, proofs: i.tds.proofs ?? 'none' } : {}) },
     oneTimeAmounts: oneTime,
-    overtime: i?.overtimePaise ? { hours: i.approvedOtHours, amount: rupees(i.overtimePaise), typedByHr: i.overtimeEnteredByHr === true } : undefined,
+    overtime: i?.overtimePaise ? { hours: i.approvedOtHours, ...(i.overtimeByDay ? { paidByTheDay: true, days: i.approvedOtDays ?? 0 } : {}), amount: rupees(i.overtimePaise), typedByHr: i.overtimeEnteredByHr === true } : undefined,
     claimsPaid: (i?.reimbursementClaimIds ?? []).length,
     _L: L,
     /** What the real loss of pay cost (the days not employed apart). */

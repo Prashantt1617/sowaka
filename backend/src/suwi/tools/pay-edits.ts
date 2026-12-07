@@ -13,7 +13,7 @@ import { monthLabel } from './payroll-common';
 import { norm } from './people';
 
 const PD_LINK = { label: 'Open paid days templates', view: 'paiddays' };
-type Tpl = { code: string; name: string; description?: string; isDefault?: boolean; allDaysPaid: boolean; deductionRules: SalaryDeductionRule[]; monthlyPaidLeaveDays: number };
+type Tpl = { code: string; name: string; description?: string; isDefault?: boolean; allDaysPaid: boolean; deductionRules: SalaryDeductionRule[]; monthlyPaidLeaveDays: number; overtimePay?: unknown };
 
 async function pdTemplate(ctx: SuwiContext, ref: unknown) {
   await ensurePaidDaysTemplates(ctx.org);
@@ -129,7 +129,7 @@ defineExecutor('paid_days_delete', {
   async run(p) { const x = p.payload as { code: string; name: string }; await deletePaidDaysTemplate(p.userId, x.code); return { message: `Deleted ${x.name}.` }; },
   async undo(p) {
     const x = p.payload as { before: Tpl };
-    const made = await createPaidDaysTemplate(p.userId, { name: x.before.name, description: x.before.description ?? '', allDaysPaid: x.before.allDaysPaid, deductionRules: x.before.deductionRules, monthlyPaidLeaveDays: x.before.monthlyPaidLeaveDays });
+    const made = await createPaidDaysTemplate(p.userId, { name: x.before.name, description: x.before.description ?? '', allDaysPaid: x.before.allDaysPaid, deductionRules: x.before.deductionRules, monthlyPaidLeaveDays: x.before.monthlyPaidLeaveDays, overtimePay: x.before.overtimePay ?? null });
     return `${made.name} is back (code ${made.code}).`;
   },
 });

@@ -22,14 +22,22 @@ import { DEDUCTION_TRIGGER_LABELS } from '../../services/payroll';
 import { getAllEmployees } from '../../services/hrms';
 import type { EmployeeDTO } from '../../services/hrms';
 import { downloadCsv } from '../export';
-import { dangerLink, Field, ghostBtn, input, primaryBtn, ruleText, RulesCard, tableStyle, Td, Th } from './SalaryTemplates';
+import { dangerLink, Field, ghostBtn, input, OvertimeCard, primaryBtn, ruleText, RulesCard, tableStyle, Td, Th } from './SalaryTemplates';
 import * as L from './look';
 
 type Form = PaidDaysTemplateInput & { editingCode?: string; isDefault?: boolean };
 
-const EMPTY: Form = { name: '', description: '', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0 };
+const EMPTY: Form = { name: '', description: '', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, overtimePay: null };
 // Absent days and half days always come from the calendar; a rule on them was never applied.
 const CALENDAR_ONLY = new Set(['absent', 'half_day']);
+
+/** One line for the list: how the template pays approved overtime. */
+export function overtimeSummary(rule: PaidDaysTemplateDTO['overtimePay']): string {
+  if (!rule) return 'Not set';
+  if (rule.mode === 'per_day') return `By the day · ${rule.multiplier ?? 1}× a day of ${rule.base === 'basic' ? 'Basic' : 'Gross'}`;
+  if (rule.mode === 'flat_per_hour') return `₹${((rule.flatPerHourPaise ?? 0) / 100).toLocaleString('en-IN')} an hour`;
+  return `${rule.multiplier ?? 2}× the hourly rate of ${rule.base === 'gross' ? 'Gross' : 'Basic'}`;
+}
 
 /** One line for the list: what the template does. */
 export function paidDaysSummary(t: Pick<PaidDaysTemplateDTO, 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'>): string {
@@ -89,7 +97,7 @@ export function PaidDaysTemplates() {
 
   const open = (t: PaidDaysTemplateDTO) => {
     setConfirmDelete(false);
-    setForm({ editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, allDaysPaid: t.allDaysPaid, deductionRules: t.deductionRules, monthlyPaidLeaveDays: t.monthlyPaidLeaveDays });
+    setForm({ editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, allDaysPaid: t.allDaysPaid, deductionRules: t.deductionRules, monthlyPaidLeaveDays: t.monthlyPaidLeaveDays, overtimePay: t.overtimePay ?? null });
   };
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
@@ -98,7 +106,7 @@ export function PaidDaysTemplates() {
     if (!form.name.trim()) return flash('Enter a name');
     setSaving(true);
     try {
-      const body: PaidDaysTemplateInput = { name: form.name.trim(), description: form.description.trim(), allDaysPaid: form.allDaysPaid, deductionRules: form.deductionRules, monthlyPaidLeaveDays: form.monthlyPaidLeaveDays };
+      const body: PaidDaysTemplateInput = { name: form.name.trim(), description: form.description.trim(), allDaysPaid: form.allDaysPaid, deductionRules: form.deductionRules, monthlyPaidLeaveDays: form.monthlyPaidLeaveDays, overtimePay: form.overtimePay ?? null };
       if (form.editingCode) await updatePaidDaysTemplate(form.editingCode, body);
       else await createPaidDaysTemplate(body);
       flash(`"${body.name}" saved`);
@@ -167,6 +175,9 @@ export function PaidDaysTemplates() {
           paidLeaveDays={form.monthlyPaidLeaveDays}
           onPaidLeaveDays={(v) => set('monthlyPaidLeaveDays', v)}
         />
+        <div style={{ marginTop: 20 }}>
+          <OvertimeCard rule={form.overtimePay ?? null} onChange={(v) => set('overtimePay', v)} />
+        </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 20, flexWrap: 'wrap' }}>
           <button onClick={() => void save()} disabled={saving} className="lk-btn-p" style={primaryBtn}>{saving ? 'Saving…' : 'Save'}</button>
           <button onClick={() => setForm(null)} className="lk-btn" style={ghostBtn}>Cancel</button>
@@ -198,7 +209,7 @@ export function PaidDaysTemplates() {
         ) : (
           <table className="lk-t" style={tableStyle}>
             <thead>
-              <tr><Th>Template</Th><Th>Paid days</Th><Th>People</Th><Th>{''}</Th></tr>
+              <tr><Th>Template</Th><Th>Paid days</Th><Th>Overtime pay</Th><Th>People</Th><Th>{''}</Th></tr>
             </thead>
             <tbody>
               {templates.map((t) => (
@@ -211,6 +222,7 @@ export function PaidDaysTemplates() {
                     {t.description && <div style={L.cellSub}>{t.description}</div>}
                   </Td>
                   <Td muted>{paidDaysSummary(t)}</Td>
+                  <Td muted>{overtimeSummary(t.overtimePay)}</Td>
                   <Td>{t.people}</Td>
                   <td style={{ ...L.td, textAlign: 'right' }}>
                     <button

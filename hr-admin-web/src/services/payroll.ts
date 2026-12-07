@@ -423,13 +423,12 @@ export type SalaryTemplateDTO = {
   statutoryWages?: TemplateStatutoryWages | null;
   deductionRules: SalaryDeductionRule[];
   monthlyPaidLeaveDays: number;
-  overtimePay?: OvertimePayRule | null;
   active: boolean;
   updatedAt: string;
 };
-/** How approved overtime hours become pay; null = HR types it on the run. */
+/** How approved overtime becomes pay (by the full or half day claimed, or by the hour), set on the paid days template; null = no rule yet, so it pays nothing unless HR types an amount on the run. */
 export type OvertimePayRule = {
-  mode: 'hourly_multiple' | 'flat_per_hour';
+  mode: 'hourly_multiple' | 'flat_per_hour' | 'per_day';
   base?: 'basic' | 'gross';
   multiplier?: number;
   hoursPerDay?: number;
@@ -449,7 +448,6 @@ export type SalaryTemplateInput = {
   statutoryWages?: TemplateStatutoryWages | null;
   deductionRules?: SalaryDeductionRule[];
   monthlyPaidLeaveDays?: number;
-  overtimePay?: OvertimePayRule | null;
   active?: boolean;
 };
 
@@ -486,12 +484,14 @@ export type PaidDaysTemplateDTO = {
   allDaysPaid: boolean;
   deductionRules: SalaryDeductionRule[];
   monthlyPaidLeaveDays: number;
+  /** How approved overtime is paid for the people on it. */
+  overtimePay: OvertimePayRule | null;
   isDefault: boolean;
   /** People it applies to (for the Default: everyone with a salary not given another). */
   people: number;
   updatedAt: string;
 };
-export type PaidDaysTemplateInput = Pick<PaidDaysTemplateDTO, 'name' | 'description' | 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'>;
+export type PaidDaysTemplateInput = Pick<PaidDaysTemplateDTO, 'name' | 'description' | 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'> & { overtimePay?: OvertimePayRule | null };
 
 export const listPaidDaysTemplates = () =>
   api<{ templates: PaidDaysTemplateDTO[] }>('/admin/payroll/paid-days-templates').then((r) => r.templates);
@@ -615,6 +615,10 @@ export type PayslipDTO = {
     arrears?: PayslipArrearsDTO;
     approvedLeaveDays: number;
     approvedOtHours: number;
+    /** The approved, paid overtime as claimed: a full day 1, a half day ½. */
+    approvedOtDays?: number;
+    /** The template's rule paid it by the day, not the hour. */
+    overtimeByDay?: true;
     overtimePaise: number;
     reimbursementsPaise: number;
     reimbursementClaimIds: string[];

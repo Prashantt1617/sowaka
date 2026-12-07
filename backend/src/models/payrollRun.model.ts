@@ -118,6 +118,10 @@ export interface PayslipInputs {
   arrears?: PayslipArrears;
   approvedLeaveDays: number;
   approvedOtHours: number;
+  /** The approved, paid overtime counted as claimed (full day 1, half day ½); absent when there is none. */
+  approvedOtDays?: number;
+  /** The template's rule paid the overtime by the day (per_day), not by the hour. */
+  overtimeByDay?: true;
   overtimePaise: number;
   reimbursementsPaise: number;
   reimbursementClaimIds: string[];
