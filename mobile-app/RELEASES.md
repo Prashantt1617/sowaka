@@ -20,7 +20,7 @@ sale, change its word to `live`.
 
 | version | build | commit | branch | status | notes |
 |---|---|---|---|---|---|
-| 1.4.4 | 98 | 0e9be75e | release-1.4.4-98 | built | |
+| 1.4.4 | 98 | 0e9be75e | release-1.4.4-98 | live | on both stores since 2–3 Dec 2026 |
 | 1.4.4 | 97 | 3473009a | release-1.4.4-97 | built | |
 | 1.4.4 | 96 | b3d29a24 | release-1.4.4-96 | built | |
 | 1.4.4 | 95 | 34728baa | release-1.4.4-95 | built | |
