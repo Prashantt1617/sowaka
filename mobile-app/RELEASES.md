@@ -20,6 +20,7 @@ sale, change its word to `live`.
 
 | version | build | commit | branch | status | notes |
 |---|---|---|---|---|---|
+| 1.4.5 | 99 | 0d363041 | release-1.4.5-99 | built | 98 + the tour reports each run (#489); needs backend 8fda407f+ (live 7 Dec); IPA ~/Downloads/Sowaka-1.4.5-99.ipa, AAB ~/Downloads/Sowaka-1.4.5-99.aab |
 | 1.4.4 | 98 | 0e9be75e | release-1.4.4-98 | live | on both stores since 2–3 Dec 2026 |
 | 1.4.4 | 97 | 3473009a | release-1.4.4-97 | built | |
 | 1.4.4 | 96 | b3d29a24 | release-1.4.4-96 | built | |
