@@ -128,25 +128,40 @@ async function templatesOf(org: string): Promise<OvertimeTemplate[]> {
   return all;
 }
 
-const pick = (all: OvertimeTemplate[], code: string | undefined): OvertimeTemplateRules =>
-  (code ? all.find((t) => t.code === code) : undefined) ?? all.find((t) => t.isDefault) ?? all[0] ?? BUILT_IN_OVERTIME_RULES;
+/** A location as it is compared: "Gurgaon " and "gurgaon" are one office. */
+export const locationKey = (location: string | undefined | null): string => String(location ?? '').trim().toLowerCase();
+
+/** Who a template is worked out for: the one HR gave them, and where they are. */
+type Placed = Pick<User, 'overtimeTemplateCode' | 'location'>;
+
+/** The template a person is on with none of their own: the one that takes their location, else the Default. */
+function automatic<T extends OvertimeTemplate>(all: T[], location: string | undefined | null): T | undefined {
+  const key = locationKey(location);
+  return (key ? all.find((t) => !t.isDefault && (t.locations ?? []).some((l) => locationKey(l) === key)) : undefined)
+    ?? all.find((t) => t.isDefault) ?? all[0];
+}
+
+/** The one HR gave them; else the one that takes their location by default; else the company's Default. */
+const pick = (all: OvertimeTemplate[], person: Placed): OvertimeTemplateRules =>
+  (person.overtimeTemplateCode ? all.find((t) => t.code === person.overtimeTemplateCode) : undefined)
+    ?? automatic(all, person.location) ?? BUILT_IN_OVERTIME_RULES;
 
 /** For a list of people in one company: each one's template, from one read. */
 export async function overtimeTemplateResolver(org: string | undefined) {
   const all = org ? await templatesOf(org) : [];
-  return (person: Pick<User, 'overtimeTemplateCode'>): OvertimeTemplateRules => pick(all, person.overtimeTemplateCode);
+  return (person: Placed): OvertimeTemplateRules => pick(all, person);
 }
 
-/** One person's overtime rules and approver: their template, else the company's Default. */
-export async function overtimeTemplateFor(person: Pick<User, 'org' | 'overtimeTemplateCode'>): Promise<OvertimeTemplateRules> {
+/** One person's overtime rules and approver: their own template, else their location's, else the Default. */
+export async function overtimeTemplateFor(person: Pick<User, 'org'> & Placed): Promise<OvertimeTemplateRules> {
   return (await overtimeTemplateResolver(person.org))(person);
 }
 
 /** The same, by id: the signed-in person of this request needs no lookup of their own record. */
 export async function overtimeTemplateForUserId(userId: string): Promise<OvertimeTemplateRules> {
   // The request's own record is the whole user (bar an inline photo), so their template code is on it.
-  const person = (requestViewer(userId) as Pick<User, 'org' | 'overtimeTemplateCode'> | undefined)
-    ?? await users().findOne({ userId }, { projection: { _id: 0, org: 1, overtimeTemplateCode: 1 } });
+  const person = (requestViewer(userId) as (Pick<User, 'org'> & Placed) | undefined)
+    ?? await users().findOne({ userId }, { projection: { _id: 0, org: 1, overtimeTemplateCode: 1, location: 1 } });
   return person ? overtimeTemplateFor(person) : BUILT_IN_OVERTIME_RULES;
 }
 
@@ -164,7 +179,7 @@ export type OvertimeApprover = { approverUserId?: string; rule?: 'person' | 'hr'
  * nobody.
  */
 export async function overtimeApproverFor(
-  employee: Pick<User, 'userId' | 'org' | 'managerUserId' | 'overtimeTemplateCode'>,
+  employee: Pick<User, 'userId' | 'org' | 'managerUserId' | 'overtimeTemplateCode' | 'location'>,
   /** Their template, when already read. */
   known?: OvertimeTemplateRules,
 ): Promise<OvertimeApprover> {
@@ -198,6 +213,8 @@ function view(t: OvertimeTemplate, people: number, names: Map<string, string>) {
     approver: t.approver.kind === 'person'
       ? { kind: 'person' as const, userId: t.approver.userId, name: names.get(t.approver.userId) ?? '' }
       : { kind: t.approver.kind },
+    // Offices it takes by default (never the Default's own: it takes everyone else).
+    locations: t.isDefault ? [] : t.locations ?? [],
     isDefault: t.isDefault,
     people,
     updatedAt: t.updatedAt.toISOString(),
@@ -209,18 +226,33 @@ export async function listOvertimeTemplates(adminUserId: string) {
   await ensureOvertimeTemplates(org);
   const [all, staff] = await Promise.all([
     overtimeTemplates().find({ org }).sort({ isDefault: -1, name: 1 }).toArray(),
-    users().find({ org, ...ACTIVE, hiddenFromDirectory: { $ne: true } } as never, { projection: { _id: 0, userId: 1, name: 1, overtimeTemplateCode: 1 } }).toArray(),
+    users().find({ org, ...ACTIVE, hiddenFromDirectory: { $ne: true } } as never, { projection: { _id: 0, userId: 1, name: 1, overtimeTemplateCode: 1, location: 1 } }).toArray(),
   ]);
-  // How many people each applies to: those given it, and for the Default everyone else.
-  const codes = new Set(all.map((t) => t.code));
-  const def = all.find((t) => t.isDefault)?.code;
+  // How many people each applies to: those given it, those at a location it takes by default, and for
+  // the Default everyone else.
   const counts = new Map<string, number>();
   for (const person of staff) {
-    const code = person.overtimeTemplateCode && codes.has(person.overtimeTemplateCode) ? person.overtimeTemplateCode : def;
-    if (code) counts.set(code, (counts.get(code) ?? 0) + 1);
+    const code = pick(all, person).code;
+    counts.set(code, (counts.get(code) ?? 0) + 1);
   }
   const names = new Map(staff.map((p) => [p.userId, p.name ?? '']));
   return all.map((t) => view(t, counts.get(t.code) ?? 0, names));
+}
+
+/** The offices a template takes by default, as sent: names, once each; none on another template already. */
+async function parseLocations(org: string, raw: unknown, exceptCode?: string): Promise<string[]> {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || !raw.every((l) => typeof l === 'string')) throw new OvertimeTemplateError(400, 'Locations must be a list of names');
+  const seen = new Set<string>();
+  const locations = (raw as string[]).map((l) => l.trim()).filter((l) => l && !seen.has(locationKey(l)) && seen.add(locationKey(l)));
+  if (locations.length > 100) throw new OvertimeTemplateError(400, 'At most 100 locations');
+  if (locations.some((l) => l.length > 120)) throw new OvertimeTemplateError(400, 'A location name is at most 120 characters');
+  const others = await overtimeTemplates().find({ org, ...(exceptCode ? { code: { $ne: exceptCode } } : {}) }, { projection: { name: 1, locations: 1, isDefault: 1 } }).toArray();
+  for (const other of others) {
+    const clash = other.isDefault ? undefined : locations.find((l) => (other.locations ?? []).some((o) => locationKey(o) === locationKey(l)));
+    if (clash) throw new OvertimeTemplateError(409, `"${clash}" is already automatic on "${other.name}"`);
+  }
+  return locations;
 }
 
 async function parse(org: string, input: Record<string, unknown>): Promise<Pick<OvertimeTemplate, 'name' | 'description' | 'eligible' | 'backdateDays' | 'approver'>> {
@@ -263,8 +295,9 @@ export async function createOvertimeTemplate(adminUserId: string, input: Record<
   const all = await overtimeTemplates().find({ org }, { projection: { code: 1, name: 1 } }).toArray();
   if (all.some((t) => t.name.toLowerCase() === doc.name.toLowerCase())) throw new OvertimeTemplateError(409, `An overtime template called "${doc.name}" already exists`);
   const code = codeFor(doc.name, new Set(all.map((t) => t.code)));
+  const locations = await parseLocations(org, input.locations);
   const now = new Date();
-  await overtimeTemplates().insertOne({ ...doc, org, code, isDefault: false, createdAt: now, updatedAt: now });
+  await overtimeTemplates().insertOne({ ...doc, ...(locations.length ? { locations } : {}), org, code, isDefault: false, createdAt: now, updatedAt: now });
   forget(org);
   return (await listOvertimeTemplates(adminUserId)).find((t) => t.code === code)!;
 }
@@ -275,7 +308,13 @@ export async function updateOvertimeTemplate(adminUserId: string, code: string, 
   if (await overtimeTemplates().findOne({ org, code: { $ne: code }, name: sameName(doc.name) })) {
     throw new OvertimeTemplateError(409, `An overtime template called "${doc.name}" already exists`);
   }
-  const result = await overtimeTemplates().updateOne({ org, code }, { $set: { ...doc, updatedAt: new Date() } });
+  // The locations change only when they are sent: a caller that leaves them out keeps what is saved.
+  const sendsLocations = Object.prototype.hasOwnProperty.call(input, 'locations') && input.locations !== undefined;
+  const locations = sendsLocations ? await parseLocations(org, input.locations, code) : undefined;
+  const result = await overtimeTemplates().updateOne({ org, code }, {
+    $set: { ...doc, ...(locations?.length ? { locations } : {}), updatedAt: new Date() },
+    ...(sendsLocations && !locations?.length ? { $unset: { locations: '' } } : {}),
+  });
   if (result.matchedCount === 0) throw new OvertimeTemplateError(404, 'Overtime template not found');
   forget(org);
   return (await listOvertimeTemplates(adminUserId)).find((t) => t.code === code)!;
@@ -320,7 +359,11 @@ export async function listOvertimeTemplatePeople(adminUserId: string) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Put these people on a template; the Default is the same as no template of one's own. */
+/**
+ * Put these people on a template. Kept on the person only where it differs from what they would be on
+ * anyway (their location's template, else the Default): someone given that one has none of their own, and
+ * goes on following their location.
+ */
 export async function assignOvertimeTemplate(adminUserId: string, code: string, userIds: unknown) {
   const org = await orgOf(adminUserId);
   await ensureOvertimeTemplates(org);
@@ -333,17 +376,17 @@ export async function assignOvertimeTemplate(adminUserId: string, code: string, 
   if (!target) throw new OvertimeTemplateError(404, 'Overtime template not found');
   const people = await users().find(
     { org, userId: { $in: [...new Set(userIds as string[])] }, ...ACTIVE } as never,
-    { projection: { _id: 0, userId: 1, overtimeTemplateCode: 1 } },
+    { projection: { _id: 0, userId: 1, overtimeTemplateCode: 1, location: 1 } },
   ).toArray();
   if (people.length === 0) throw new OvertimeTemplateError(404, 'Nobody found to move');
-  const moving = people.filter((p) => pick(all, p.overtimeTemplateCode).code !== target.code);
+  const moving = people.filter((p) => pick(all, p).code !== target.code);
   if (moving.length) {
-    await users().updateMany(
-      { org, userId: { $in: moving.map((p) => p.userId) } },
-      target.isDefault ? { $unset: { overtimeTemplateCode: '' } } : { $set: { overtimeTemplateCode: target.code } },
-    );
+    const anyway = moving.filter((p) => automatic(all, p.location)?.code === target.code).map((p) => p.userId);
+    const given = moving.filter((p) => !anyway.includes(p.userId)).map((p) => p.userId);
+    if (anyway.length) await users().updateMany({ org, userId: { $in: anyway } }, { $unset: { overtimeTemplateCode: '' } });
+    if (given.length) await users().updateMany({ org, userId: { $in: given } }, { $set: { overtimeTemplateCode: target.code } });
     void logActivity(...moving.map((p) => {
-      const from = pick(all, p.overtimeTemplateCode).name;
+      const from = pick(all, p).name;
       return {
         org, userId: p.userId, byUserId: adminUserId, kind: 'details' as const, title: `Overtime template set to ${target.name}`,
         changes: [{ field: 'overtimeTemplate', label: 'Overtime template', from, to: target.name }],

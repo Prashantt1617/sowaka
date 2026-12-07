@@ -9,24 +9,28 @@
  *   node --env-file=.env --import tsx src/scripts/overtime-templates.ts show convrse
  *
  *   # A template per office: "Name=Location[+Location]:ApproverEmployeeCode". Each copies the Default's
- *   # rules, names the approver, and takes everyone at those locations who is on the Default now
- *   # (people on another template keep it, and are listed):
+ *   # rules, names the approver, and takes those locations by default: everyone there with no template
+ *   # of their own is on it, new joiners included (people given another template keep it, and are listed):
  *   node --env-file=.env --import tsx src/scripts/overtime-templates.ts by-location convrse \
  *     "Kolkata=Kolkata:CS269" "Gurgaon=Gurgaon+Gurugram:CS337" "Noida=Noida:CS79" --apply
+ *
+ *   # People given the very template their location now takes by default go back to following their
+ *   # location (so a move to another office moves their template too):
+ *   node --env-file=.env --import tsx src/scripts/overtime-templates.ts follow-location convrse --apply
  *
  *   # Requests already waiting follow their person's template (kept on each: who had it):
  *   node --env-file=.env --import tsx src/scripts/overtime-templates.ts move-pending convrse --apply
  */
 import { companies, connectDb, overtimeTemplates, users } from '../config/db';
 import {
-  codeFor, ensureOvertimeTemplates, forget, movePendingOvertime, overtimeTemplateResolver,
+  codeFor, ensureOvertimeTemplates, forget, locationKey, movePendingOvertime, overtimeTemplateResolver,
 } from '../services/overtimeTemplate.service';
 
 const [command, org, ...rest] = process.argv.slice(2);
 const apply = rest.includes('--apply');
 const specs = rest.filter((arg) => !arg.startsWith('--'));
 const ACTIVE = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] } } as const;
-const key = (location: string | undefined | null) => String(location ?? '').trim().toLowerCase();
+const key = locationKey;
 
 function fail(message: string): never {
   console.error(message);
@@ -46,14 +50,16 @@ async function show() {
     const byLocation = new Map<string, number>();
     for (const p of on) byLocation.set(p.location ?? '(no location)', (byLocation.get(p.location ?? '(no location)') ?? 0) + 1);
     const approver = t.approver.kind === 'person' ? names.get(t.approver.userId) ?? t.approver.userId : t.approver.kind === 'hr' ? 'HR' : 'their manager';
-    console.log(`  ${t.name}${t.isDefault ? ' (Default)' : ''} [${t.code}]: ${t.eligible ? `overtime on, ${t.backdateDays} days back` : 'no overtime'}; approved by ${approver}; ${on.length} people`
+    const given = on.filter((p) => p.overtimeTemplateCode === t.code).length;
+    console.log(`  ${t.name}${t.isDefault ? ' (Default)' : ''} [${t.code}]: ${t.eligible ? `overtime on, ${t.backdateDays} days back` : 'no overtime'}; approved by ${approver};`
+      + `${!t.isDefault && t.locations?.length ? ` by default at ${t.locations.join(', ')};` : ''} ${on.length} people (${given} given it)`
       + (on.length ? ` — ${[...byLocation].map(([l, n]) => `${l} ${n}`).join(', ')}` : ''));
   }
 }
 
 (async () => {
   await connectDb();
-  if (!command || !org) fail('Usage: overtime-templates.ts show|by-location|move-pending <company id> ["Name=Location[+Location]:EmployeeCode" ...] [--apply]');
+  if (!command || !org) fail('Usage: overtime-templates.ts show|by-location|follow-location|move-pending <company id> ["Name=Location[+Location]:EmployeeCode" ...] [--apply]');
   if (!(await companies().findOne({ id: org }, { projection: { id: 1 } }))) fail(`No company "${org}".`);
   // The first read makes the company's templates from its shift templates' overtime rules.
   await ensureOvertimeTemplates(org);
@@ -103,18 +109,21 @@ async function show() {
       }
       if (!apply) continue;
       const now = new Date();
+      // The locations as people carry them, so the page lists them as they are spelled.
+      const spelled = locations.map((l) => staff.find((p) => key(p.location) === key(l))?.location?.trim() ?? l);
       if (existing) {
-        await overtimeTemplates().updateOne({ org, code: templateCode }, { $set: { approver: { kind: 'person', userId: approver.userId }, updatedAt: now } });
+        await overtimeTemplates().updateOne({ org, code: templateCode }, { $set: { approver: { kind: 'person', userId: approver.userId }, locations: spelled, updatedAt: now } });
       } else {
         const doc = {
           org: org!, code: templateCode, name, description: `Overtime at ${locations.join(', ')}: approved by ${approver.name}`,
           eligible: def.eligible, backdateDays: def.backdateDays, approver: { kind: 'person' as const, userId: approver.userId },
-          isDefault: false, createdAt: now, updatedAt: now,
+          locations: spelled, isDefault: false, createdAt: now, updatedAt: now,
         };
         await overtimeTemplates().insertOne(doc);
         all.push(doc as never);
       }
-      await users().updateMany({ org, userId: { $in: moving.map((p) => p.userId) } }, { $set: { overtimeTemplateCode: templateCode } });
+      // They follow their location from here: nobody needs the template written on them.
+      await users().updateMany({ org, userId: { $in: moving.map((p) => p.userId) }, overtimeTemplateCode: { $exists: true } }, { $unset: { overtimeTemplateCode: '' } });
     }
     forget(org!);
     if (apply) {
@@ -122,6 +131,29 @@ async function show() {
       await show();
     } else {
       console.log('\nNothing written. Add --apply to save.');
+    }
+    process.exit(0);
+  }
+
+  if (command === 'follow-location') {
+    const [all, staff] = await Promise.all([overtimeTemplates().find({ org }).toArray(), staffOf()]);
+    const byLocation = (location: string | undefined) => all.find((t) => !t.isDefault && (t.locations ?? []).some((l) => key(l) === key(location)) && key(location));
+    const freed = staff.filter((p) => p.overtimeTemplateCode && byLocation(p.location)?.code === p.overtimeTemplateCode);
+    const kept = staff.filter((p) => p.overtimeTemplateCode && !freed.includes(p));
+    const count = (rows: typeof staff) => {
+      const by = new Map<string, number>();
+      for (const p of rows) by.set(p.overtimeTemplateCode!, (by.get(p.overtimeTemplateCode!) ?? 0) + 1);
+      return [...by].map(([code, n]) => `${all.find((t) => t.code === code)?.name ?? code} ${n}`).join(', ') || 'nobody';
+    };
+    console.log(`${apply ? 'Now following' : 'Would follow'} their location: ${count(freed)}`);
+    console.log(`Keep the template they were given: ${count(kept)}`);
+    if (apply) {
+      await users().updateMany({ org, userId: { $in: freed.map((p) => p.userId) } }, { $unset: { overtimeTemplateCode: '' } });
+      forget(org!);
+      console.log(`\nNow at ${org}:`);
+      await show();
+    } else {
+      console.log('Nothing written. Add --apply to save.');
     }
     process.exit(0);
   }

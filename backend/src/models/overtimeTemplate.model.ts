@@ -10,7 +10,8 @@ export type OvertimeApproverChoice =
 /**
  * A company's overtime rules for the people on it (7 Dec 2026, HR: "make it configurable as overtime
  * template under attendance, take the OT rules out of shift templates … who approves: manager, HR and
- * other"). Each company has one Default, used for anyone not given another (`User.overtimeTemplateCode`).
+ * other"). Each company has one Default, used for anyone not given another (`User.overtimeTemplateCode`)
+ * and not at a location another template takes by default ([OvertimeTemplate.locations]).
  * Until this existed the two rules sat on the shift template; the first read makes a company's templates
  * from what each person's shift gave them, so nobody's rules change with the move
  * (services/overtimeTemplate.service.ts).
@@ -27,6 +28,12 @@ export interface OvertimeTemplate {
   backdateDays: number;
   /** Who their requests go to. */
   approver: OvertimeApproverChoice;
+  /**
+   * Offices this template takes by default (`User.location`, compared without case or outer spaces):
+   * anyone there who has not been given a template of their own is on it, so a new joiner needs no
+   * assigning (7 Dec 2026, HR: "make them automatic by default"). A location is on one template at most.
+   */
+  locations?: string[];
   /** The company's default: anyone without another is on it. Exactly one per org. */
   isDefault: boolean;
   createdAt: Date;

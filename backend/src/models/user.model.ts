@@ -323,8 +323,8 @@ export interface User {
    */
   overtimeEligible?: boolean;
   /**
-   * Their overtime template (rules and who approves; models/overtimeTemplate.model.ts). Absent: the
-   * company's Default.
+   * Their overtime template (rules and who approves; models/overtimeTemplate.model.ts), when HR gave
+   * them one. Absent: the template that takes their location by default, else the company's Default.
    */
   overtimeTemplateCode?: string;
   /**
