@@ -8,6 +8,9 @@
 import { applyImport, planImport, previewImport, type ImportPlan } from '../../services/employeeImport.service';
 import { sampleOf } from '../../services/sheetColumns';
 import { importRisks, ruleSummary, type ImportRisk } from '../importRisk';
+import { users } from '../../config/db';
+import { norm } from '../../services/sheetColumns';
+import { applyAnswer, missingTable, newPeople, openItems, setCell, stateOf, type RosterPerson } from '../importAsk';
 import { defineTools, SuwiContext } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 
@@ -86,53 +89,157 @@ defineTools(
     area: 'people',
     acts: true,
     label: () => 'Prepared: import the attached sheet',
-    description: 'Prepare importing the spreadsheet HR attached, exactly as People › Import does: new rows add employees, matched rows (by Employee ID or work email) update only the columns the sheet has. ONE card for the whole sheet with the risk lines and a row-by-row table; HR confirms once. Use for "add these employees", "import these 30 joiners", "upload this sheet" or "update everyone\'s designation from this sheet". The sheet can be in ANY layout: a vendor or HRMS export, any header wording, title rows above the header, First and Last Name in two columns, dates in any format; Suwi converts it, so never ask HR to rename columns, reformat the file or use the template. If the result has unreadColumns that clearly hold a field in fieldKeys, call again with mapping for them. In the reply say which columns were read as what in one line, and what could not be read. It may also be a form (a field\'s name beside its value, one person per tab): it is read as one row per person. A new employee with no work email signs in with their personal email when the sheet has one: say so in one line. If rows are still not imported for want of an email or a Full Name, say exactly what is missing for whom and ask HR for it. Changes nothing until Confirm; applying is refused if anyone in it changed in between (attach again). Cannot be undone. For one new person without a sheet use prepare_add_employee.',
-    input_schema: INPUT,
+    description: [
+      'Add or update employees from the spreadsheet HR attached, as People › Import does: new rows add employees, matched rows (by Employee ID or work email) update only the columns the sheet has. Use for "add these employees", "import these joiners", "upload this sheet", a sheet of people who are not employees yet, or "update everyone\'s designation from this sheet".',
+      'The sheet can be in ANY layout (a vendor or HRMS export, any header wording, title rows, First and Last Name apart, a form with one person per tab): never ask HR to rename columns, reformat the file or use the template. If the result has unreadColumns that clearly hold a field in fieldKeys, call again with mapping.',
+      'Before any card it asks HR for what is missing, one short question at a time (the email each new person signs in with, then employee ID, reporting manager, employee type, joining date), each with choices; nobody is added without an email, everything else can be skipped. When the result has `say`, reply with exactly that text and nothing else.',
+      'HR\'s reply to such a question: call again with `answer` = their words as typed. If the result says it was not understood, pass it as usePersonalEmail / skip / fill / fillAll / leaveOut instead.',
+      'ONE card for the whole sheet once nothing is open; HR confirms once. Cannot be undone. Never mention salary, bank, tax or payroll here. For one new person without a sheet use prepare_add_employee.',
+    ].join(' '),
+    input_schema: {
+      type: 'object',
+      properties: {
+        ...INPUT.properties,
+        answer: { type: 'string', description: 'HR\'s reply to the question Suwi last asked about this sheet, as typed ("yes", "skip", "E101, E102", "Demo Admin", "Full-time")' },
+        usePersonalEmail: { type: 'boolean', description: 'HR said yes (true) or no (false) to signing new people in with their personal email where there is no work email' },
+        skip: { type: 'array', items: { type: 'string', enum: ['employeeId', 'manager', 'employeeType', 'joiningDate', 'cells', 'all'] }, description: 'What HR said to skip (left empty); "all" = everything that can be skipped' },
+        fill: { type: 'array', items: { type: 'object', properties: { who: { type: 'string', description: 'The person\'s name as in the table, or their sheet row number' }, field: { type: 'string', enum: ['email', 'employeeId', 'manager', 'employeeType', 'joiningDate'] }, value: { type: 'string' } }, required: ['who', 'field', 'value'] }, description: 'Values HR gave in chat for single people' },
+        fillAll: { type: 'object', description: 'One value for everyone it is missing for: { manager: "name or employee ID", employeeType: "Full-time", joiningDate: "YYYY-MM-DD" }' },
+        leaveOut: { type: 'array', items: { type: 'string' }, description: 'People HR said not to add (names as in the table, or row numbers)' },
+      },
+    },
     api: { method: 'POST', path: '/admin/employees/import/x/apply' },
     async run(ctx, i) {
       if (ctx.user.dashboardAdmin !== true) throw new Error('Only a dashboard admin can import employee details');
-      const { file, rows } = sheetRows(ctx);
-      const skipRows = rowsOf(i.skipRows);
-      const preview = await previewImport(ctx.userId, { fileName: file, rows, emptyRemoves: i.emptyRemoves === true, mapping: mappingOf(i.mapping) });
-      const { importId, ...plan } = preview;
+      const { file } = sheetRows(ctx);
+      const sheet = ctx.sheet!;
+      const st = stateOf(sheet);
+      const first = st.asked === undefined;
+      const map = mappingOf(i.mapping);
+      if (map) st.mapping = { ...st.mapping, ...map };
+      const emptyRemoves = i.emptyRemoves === true;
+      const planNow = async () => (await planImport(ctx.userId, { rows: sheet.records, emptyRemoves, mapping: st.mapping, noPersonalEmail: st.usePersonalEmail === false })).plan;
+      const people = (await users().find({ org: ctx.org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] }, hiddenFromDirectory: { $ne: true } } as never, { projection: { _id: 0, name: 1, employeeId: 1, email: 1 } }).sort({ name: 1 }).limit(500).toArray()) as unknown as RosterPerson[];
+      let plan = await planNow();
+      const rowOf = (who: unknown) => {
+        const n = Number(who);
+        if (Number.isInteger(n) && plan.rows.some((r) => r.row === n)) return n;
+        const k = norm(who);
+        const hits = plan.rows.filter((r) => norm(r.name) === k);
+        return (hits.length === 1 ? hits : plan.rows.filter((r) => k && norm(r.name).split(' ')[0] === k)).map((r) => r.row)[0];
+      };
+      for (const r of rowsOf(i.skipRows)) if (!st.leftOut.includes(r)) st.leftOut.push(r);
+      for (const w of Array.isArray(i.leaveOut) ? i.leaveOut : []) { const r = rowOf(w); if (r && !st.leftOut.includes(r)) st.leftOut.push(r); }
+      // What HR answered, as the model passed it.
+      let changed = false;
+      if (typeof i.usePersonalEmail === 'boolean') { st.usePersonalEmail = i.usePersonalEmail; changed = true; }
+      for (const k of Array.isArray(i.skip) ? i.skip.map(String) : []) { const key = k === 'all' ? '*' : k; if (!st.skip.includes(key)) st.skip.push(key); }
+      const FIELDS = ['email', 'employeeId', 'manager', 'employeeType', 'joiningDate'] as const;
+      for (const f of Array.isArray(i.fill) ? i.fill as { who?: unknown; field?: unknown; value?: unknown }[] : []) {
+        const field = FIELDS.find((x) => x === f.field), row = rowOf(f.who);
+        if (field && row && typeof f.value === 'string' && f.value.trim()) { setCell(sheet, plan, row, field, f.value.trim()); changed = true; }
+      }
+      const all = i.fillAll && typeof i.fillAll === 'object' ? i.fillAll as Record<string, unknown> : {};
+      for (const field of FIELDS) {
+        const value = typeof all[field] === 'string' ? (all[field] as string).trim() : '';
+        const item = value ? openItems(plan, { ...st, skip: [] }, people).find((x) => x.key === field || (field === 'email' && x.key.startsWith('email'))) : undefined;
+        if (item) { for (const row of item.rows) setCell(sheet, plan, row, field, value); changed = true; }
+      }
+      // HR's own words, read against the question that was asked.
+      const answer = typeof i.answer === 'string' ? i.answer.trim() : '';
+      if (answer && st.asked) {
+        const item = openItems(plan, st, people).find((x) => x.key === st.asked);
+        const understood = item ? applyAnswer(answer, item, sheet, plan, st, people) : false;
+        if (understood) changed = true;
+        else if (!changed) return { data: { understood: false, asked: item?.question ?? null, note: 'That was not read as an answer to the question. If HR did answer it, call again with usePersonalEmail / skip / fill / fillAll / leaveOut; if they asked something else, answer that.' } };
+      }
+      // "No" to personal emails in a sheet with no work email column: there is one now, empty, for HR's answers.
+      if (st.usePersonalEmail === false && !(sheet.records ?? []).some((r) => Object.keys(r).some((h) => /^(work|official|company|office) e?-?mail( id| address)?$/i.test(h.trim())))) {
+        for (const r of sheet.records ?? []) r['Work Email'] = '';
+        sheet.headers = [...(sheet.headers ?? []), 'Work Email'];
+        changed = true;
+      }
+      if (changed) plan = await planNow();
+
+      const skipRows = st.leftOut;
       const risks = importRisks(plan);
       const facts = planFacts(plan, risks, skipRows);
-      if (facts.blocked) return { data: { prepared: false, ...facts, note: 'Not prepared yet. If a column in unreadColumns holds the Employee ID or Work Email, call again with mapping for it. Otherwise tell HR what is missing, naming the sheet\'s columns, and ask which one to use.' } };
+      const open = openItems(plan, st, people);
+      const readable = facts.newEmployees + facts.updated > 0 || open.length > 0;
+      // A sheet whose columns were not read (no way to tell who a row is): back to the model, which can map them.
+      // HR's own answers left nobody to add (everyone left out): said in one line.
+      if (!facts.blocked && !readable && (!first || skipRows.length)) {
+        st.asked = undefined;
+        return { data: { prepared: false, note: 'Reply with `say` exactly and nothing else.' }, say: `Nothing to import from ${file}: nobody in it would be added or changed${skipRows.length ? ` (left out: row${skipRows.length === 1 ? '' : 's'} ${skipRows.join(', ')})` : ''}.`, followUps: [] };
+      }
+      if (facts.blocked || !readable) {
+        return { data: { prepared: false, ...layoutOf(ctx), ...facts, note: facts.blocked || facts.notImported.length ? 'Not prepared. If a column in unreadColumns holds what is missing (the name, the Employee ID or the email), call again with mapping for it. Otherwise tell HR in one line what is missing, naming the sheet\'s columns, and ask which one to use.' : 'Nothing in this sheet would change anyone.' } };
+      }
+      if (open.length) {
+        const ask = open[0];
+        st.asked = ask.key;
+        const fresh = newPeople(plan, st);
+        const intro = first
+          ? `${[fresh && `${plural(fresh, 'new person', 'new people')}`, facts.updated && `${plural(facts.updated, 'person', 'people')} already here`].filter(Boolean).join(' and ') || 'Nobody new'} in ${file}. Missing: ${open.map((o) => `${o.title} (${o.rows.length})`).join(', ')}.\n\n`
+          : '';
+        return {
+          data: { prepared: false, asking: ask.question, options: ask.options, stillMissing: open.map((o) => o.title), note: 'Reply with `say` exactly, in the person\'s language, and nothing else. HR sees who is missing what in the table.' },
+          tables: [missingTable(file, plan, open)],
+          say: `${intro}${ask.question}`,
+          followUps: ask.options,
+        };
+      }
+
+      st.asked = undefined;
+      const preview = await previewImport(ctx.userId, { fileName: file, rows: sheet.records, emptyRemoves, mapping: st.mapping, noPersonalEmail: st.usePersonalEmail === false });
+      const { importId, ...stored } = preview;
       const skip = new Set(skipRows);
       const willAdd = facts.newEmployees, willUpdate = facts.updated;
-      if (!willAdd && !willUpdate) return { data: { prepared: false, ...facts, note: facts.notImported.length ? 'No row could be imported: say why (notImported), and if a column in unreadColumns holds what is missing, call again with mapping for it.' : 'Nothing in this sheet would change anyone.' } };
+      if (!willAdd && !willUpdate) {
+        const why = facts.notImported.slice(0, 2).map((r) => `row ${r.row}: ${r.why}`).join('; ');
+        return { data: { prepared: false, note: 'Reply with `say` exactly and nothing else.' }, say: `Nothing to import from ${file}: nobody in it would be added or changed.${why ? ` (${why}.)` : ''}`, followUps: [] };
+      }
       const title = `Import ${file}: ${[willAdd && plural(willAdd, 'new employee'), willUpdate && `${plural(willUpdate, 'person', 'people')} updated`].filter(Boolean).join(', ')}`;
       const serious = risks.filter((r) => r.level === 'high');
+      // What stays empty because HR skipped it, said once and short.
+      const fresh = stored.newEmployees.filter((n) => !skip.has(n.row));
+      const lacking = (field: string) => { const l = stored.columns.find((c) => c.field === field)?.label; return fresh.filter((n) => !l || !n.values[l]).length; };
+      const leftEmpty = [['employee ID', lacking('employeeId')], ['reporting manager', lacking('manager')]].filter(([, n]) => n).map(([what, n]) => `${what} (${n})`);
+      const personal = (stored.signInFromPersonal?.rows ?? []).filter((r) => !skip.has(r)).length;
+      const cells = stored.skippedCells.filter((c) => !skip.has(c.row)).length;
+      const covered = new Set(['new_no_manager', 'new_no_id', 'rows_not_imported', 'cells_skipped']);
       const proposalId = await propose(ctx, {
         kind: 'people_import', area: 'people', title,
-        summary: facts.riskSummary,
+        summary: [willAdd && `Adds ${plural(willAdd, 'new employee')}`, willUpdate && `updates ${plural(willUpdate, 'person', 'people')}`].filter(Boolean).join(' and ').replace(/^./, (c) => c.toUpperCase()) + '.',
         lines: [
-          ...(willAdd ? [{ text: `Adds ${plural(willAdd, 'new employee')} (status Onboarding; each can sign in with the email read for them).` }] : []),
-          ...(willUpdate ? [{ text: `Updates ${plural(willUpdate, 'person', 'people')}: only the columns in the sheet are written${i.emptyRemoves === true ? '; an empty cell removes the value they have' : '; empty cells leave values as they are'}.` }] : []),
-          { text: `Columns read: ${plan.columns.map((c) => `${c.from} as ${c.label}`).join(', ') || 'none'}.${plan.ignoredColumns.length ? ` Ignored: ${plan.ignoredColumns.join(', ')}.` : ''}`, tone: 'info' },
-          ...risks.filter((r) => r.level !== 'info').map((r) => ({ text: `${r.text}${r.people.length ? ` (${r.people.join(', ')}${r.count > r.people.length ? '…' : ''})` : ''}.`, tone: 'warn' as const })),
-          ...risks.filter((r) => r.level === 'info').map((r) => ({ text: `${r.text}.`, tone: 'info' as const })),
-          ...plan.notes.map((n) => ({ text: n, tone: 'info' as const })),
-          ...(skipRows.length ? [{ text: `Left out at your request: row${skipRows.length === 1 ? '' : 's'} ${skipRows.join(', ')}.`, tone: 'info' as const }] : []),
-          { text: 'No Undo: an import cannot be reversed from Suwi. If anyone in it is changed before you confirm, the import is refused and the sheet has to be attached again.', tone: 'warn' },
+          ...(willAdd ? [{ text: `${plural(willAdd, 'new employee')}, added as Onboarding.${personal ? ` ${personal === willAdd ? 'They sign' : `${personal} sign`} in with their personal email.` : ''}` }] : []),
+          ...(willUpdate ? [{ text: `${plural(willUpdate, 'person', 'people')} updated: only the sheet's columns${emptyRemoves ? '; an empty cell removes the value they have' : ''}.` }] : []),
+          { text: `Read from the sheet: ${stored.columns.map((c) => c.label).join(', ') || 'nothing'}.${stored.ignoredColumns.length ? ` Not used: ${stored.ignoredColumns.map((h) => h.trim()).join(', ')}.` : ''}`, tone: 'info' },
+          ...(leftEmpty.length ? [{ text: `Left empty: ${leftEmpty.join(', ')}.${lacking('manager') ? ' Without a reporting manager they can\'t apply for leave.' : ''}`, tone: 'warn' as const }] : []),
+          ...(cells ? [{ text: `${plural(cells, 'value')} from the sheet not used (in the table below).`, tone: 'info' as const }] : []),
+          ...risks.filter((r) => r.level !== 'info' && !covered.has(r.key)).map((r) => ({ text: `${r.text}${r.people.length ? ` (${r.people.join(', ')}${r.count > r.people.length ? '…' : ''})` : ''}.`, tone: 'warn' as const })),
+          ...(skipRows.length ? [{ text: `Left out: row${skipRows.length === 1 ? '' : 's'} ${skipRows.join(', ')}.`, tone: 'info' as const }] : []),
+          ...(facts.notImported.length ? [{ text: `${plural(facts.notImported.length, 'row')} not imported (in the table below).`, tone: 'info' as const }] : []),
+          { text: 'No Undo: an import can\'t be reversed from Suwi.', tone: 'warn' },
         ],
         effectiveFrom: ctx.today, undoable: false,
         ...(serious.length ? { typeToConfirm: String(willAdd + willUpdate) } : {}),
         preview: {
           field: 'Import',
-          rows: plan.rows.filter((r) => !skip.has(r.row) && (r.status === 'new' || r.status === 'updated')).slice(0, 300)
-            .map((r) => ({ name: `Row ${r.row}: ${r.name || '—'}`, current: r.status === 'new' ? 'Not on the roll' : 'On the roll', next: r.status === 'new' ? `New employee${r.detail ? ` (${r.detail})` : ''}` : `Changes ${changedFields(plan, r.row)}` })),
+          rows: stored.rows.filter((r) => !skip.has(r.row) && (r.status === 'new' || r.status === 'updated')).slice(0, 300)
+            .map((r) => ({ name: `Row ${r.row}: ${r.name || '—'}`, current: r.status === 'new' ? 'Not on the roll' : 'On the roll', next: r.status === 'new' ? `New employee${r.detail ? ` (${r.detail})` : ''}` : `Changes ${changedFields(stored, r.row)}` })),
           skipped: [
-            ...plan.errors.filter((e) => e.row > 0 && !skip.has(e.row)).map((e) => ({ who: `Row ${e.row}`, reason: e.message })),
-            ...plan.skippedCells.filter((c) => !skip.has(c.row)).map((c) => ({ who: `Row ${c.row}: ${c.name}`, reason: `${c.label} ${c.message}` })),
+            ...stored.errors.filter((e) => e.row > 0 && !skip.has(e.row)).map((e) => ({ who: `Row ${e.row}`, reason: e.message })),
+            ...stored.skippedCells.filter((c) => !skip.has(c.row)).map((c) => ({ who: `Row ${c.row}: ${c.name}`, reason: `${c.label} ${c.message}` })),
           ].slice(0, 100),
         },
         payload: { byUserId: ctx.userId, importId, skipRows },
       });
       return {
-        data: { prepared: true, title, ...layoutOf(ctx), ...facts, ...(serious.length ? { typeToConfirm: String(willAdd + willUpdate) } : {}), note: 'Nothing is saved until HR presses Confirm on the card. HR sees every row on the card: do not list them.' },
+        data: { prepared: true, title, ...layoutOf(ctx), newEmployees: willAdd, updated: willUpdate, ...(serious.length ? { typeToConfirm: String(willAdd + willUpdate) } : {}), note: 'Reply with `say` exactly and nothing else. Nothing is saved until HR presses Confirm on the card.' },
         proposalId,
-        links: [{ label: 'Open Import employees', view: 'employeeimport' }],
+        say: `Ready: ${[willAdd && plural(willAdd, 'new employee'), willUpdate && `${plural(willUpdate, 'person', 'people')} updated`].filter(Boolean).join(', ')} on the card.${leftEmpty.length ? ` Left empty: ${leftEmpty.join(', ')}.` : ''} Check it and press Confirm.`,
+        followUps: [],
       };
     },
   },
