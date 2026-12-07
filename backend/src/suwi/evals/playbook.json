@@ -3752,7 +3752,7 @@
   {
    "id": "import-people-any-layout",
    "area": "People",
-   "task": "Add or update people from a sheet in any layout (a vendor or HRMS export, other column names, First and Last Name apart, title rows, any date format)",
+   "task": "Add or update people from a sheet in any layout (a vendor or HRMS export, other column names, First and Last Name apart, title rows, any date format, or a form with a field's name beside its value and one person per tab)",
    "who": "HR (dashboard admins)",
    "status": "does",
    "tools": [
@@ -3762,14 +3762,15 @@
    "examples": [
     "this is our old HRMS export, add everyone in it",
     "convert this sheet to your format and import it",
-    "vendor ki sheet hai, columns alag hain, employees add kar do"
+    "vendor ki sheet hai, columns alag hain, employees add kar do",
+    "add these employees (a form, one tab per person, no work email)"
    ],
    "reply": "I read {columns} from your sheet. It adds {new} new people and changes {updated}; {skipped} rows are left out.\nCheck the card, then Confirm.\n[Confirm] [Show skipped rows]",
    "notAllowed": {
     "manager": "Only HR can do this. I can show your own team’s people and attendance. [Show my team]",
     "hrNoTab": "Only a dashboard admin can do this. You can still see the plan for a sheet. [Ask an admin]"
    },
-   "notes": "Never ask HR to rename columns, reformat the file or use the template: Suwi converts it, maps a column the tool left unread herself (mapping) and says which column was read as what. A personal email is never taken as the work email unless HR says so. People the sheet marks as left are not added. Same for leave balance sheets and Bulk assign sheets."
+   "notes": "Never ask HR to rename columns, reformat the file or use the template: Suwi converts it, maps a column the tool left unread herself (mapping) and says which column was read as what. A personal email is never taken as the work email unless HR says so. People the sheet marks as left are not added. Same for leave balance sheets and Bulk assign sheets. A form (a field beside its value, one tab or block per person) is read as one row per person. Where the work email is missing, the personal email is the email the person signs in with (owner, 7 Dec 2026): say so in one line; ask only when there is no email at all."
   },
   {
    "id": "import-template",

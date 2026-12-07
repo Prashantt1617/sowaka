@@ -21,6 +21,8 @@ function sheetRows(ctx: SuwiContext) {
   return { file: s.file, rows: s.records };
 }
 
+/** How the file was laid out, when it was not a plain table, so "Row 2" can be explained. */
+const layoutOf = (ctx: SuwiContext) => (ctx.sheet?.form ? { layout: `A form (a field's name beside its value)${ctx.sheet.form.tabs.length > 1 ? `, one person per tab: ${ctx.sheet.form.tabs.slice(0, 12).join(', ')}` : ''}. Read as one row per person; "Row 2" is the first person.` } : {});
 const mappingOf = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, string> : undefined);
 const rowsOf = (v: unknown) => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []);
 
@@ -73,7 +75,7 @@ defineTools(
       const { plan } = await planImport(ctx.userId, { rows, emptyRemoves: i.emptyRemoves === true, mapping: mappingOf(i.mapping) });
       const facts = planFacts(plan, importRisks(plan), rowsOf(i.skipRows));
       return {
-        data: { file, ...facts, note: 'Nothing is saved. HR sees each row in the table: do not list them.' },
+        data: { file, ...layoutOf(ctx), ...facts, note: 'Nothing is saved. HR sees each row in the table: do not list them.' },
         tables: [{ title: `${file}: what each row would do`, columns: ['Row', 'Who', 'Result', 'Detail'], rows: plan.rows.map((r) => [r.row, r.name || '—', STATUS[r.status], r.status === 'updated' ? changedFields(plan, r.row) : r.detail || '']) }],
         links: [{ label: 'Open Import employees', view: 'employeeimport' }],
       };
@@ -84,7 +86,7 @@ defineTools(
     area: 'people',
     acts: true,
     label: () => 'Prepared: import the attached sheet',
-    description: 'Prepare importing the spreadsheet HR attached, exactly as People › Import does: new rows add employees, matched rows (by Employee ID or work email) update only the columns the sheet has. ONE card for the whole sheet with the risk lines and a row-by-row table; HR confirms once. Use for "add these employees", "import these 30 joiners", "upload this sheet" or "update everyone\'s designation from this sheet". The sheet can be in ANY layout: a vendor or HRMS export, any header wording, title rows above the header, First and Last Name in two columns, dates in any format; Suwi converts it, so never ask HR to rename columns, reformat the file or use the template. If the result has unreadColumns that clearly hold a field in fieldKeys, call again with mapping for them. In the reply say which columns were read as what in one line, and what could not be read. If blocked or rows are not imported for want of a Work Email or Full Name, say exactly which column is missing and ask HR which column to use. Changes nothing until Confirm; applying is refused if anyone in it changed in between (attach again). Cannot be undone. For one new person without a sheet use prepare_add_employee.',
+    description: 'Prepare importing the spreadsheet HR attached, exactly as People › Import does: new rows add employees, matched rows (by Employee ID or work email) update only the columns the sheet has. ONE card for the whole sheet with the risk lines and a row-by-row table; HR confirms once. Use for "add these employees", "import these 30 joiners", "upload this sheet" or "update everyone\'s designation from this sheet". The sheet can be in ANY layout: a vendor or HRMS export, any header wording, title rows above the header, First and Last Name in two columns, dates in any format; Suwi converts it, so never ask HR to rename columns, reformat the file or use the template. If the result has unreadColumns that clearly hold a field in fieldKeys, call again with mapping for them. In the reply say which columns were read as what in one line, and what could not be read. It may also be a form (a field\'s name beside its value, one person per tab): it is read as one row per person. A new employee with no work email signs in with their personal email when the sheet has one: say so in one line. If rows are still not imported for want of an email or a Full Name, say exactly what is missing for whom and ask HR for it. Changes nothing until Confirm; applying is refused if anyone in it changed in between (attach again). Cannot be undone. For one new person without a sheet use prepare_add_employee.',
     input_schema: INPUT,
     api: { method: 'POST', path: '/admin/employees/import/x/apply' },
     async run(ctx, i) {
@@ -128,7 +130,7 @@ defineTools(
         payload: { byUserId: ctx.userId, importId, skipRows },
       });
       return {
-        data: { prepared: true, title, ...facts, ...(serious.length ? { typeToConfirm: String(willAdd + willUpdate) } : {}), note: 'Nothing is saved until HR presses Confirm on the card. HR sees every row on the card: do not list them.' },
+        data: { prepared: true, title, ...layoutOf(ctx), ...facts, ...(serious.length ? { typeToConfirm: String(willAdd + willUpdate) } : {}), note: 'Nothing is saved until HR presses Confirm on the card. HR sees every row on the card: do not list them.' },
         proposalId,
         links: [{ label: 'Open Import employees', view: 'employeeimport' }],
       };
