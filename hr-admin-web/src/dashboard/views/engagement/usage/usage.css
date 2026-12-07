@@ -139,3 +139,17 @@
 .ua-userow:hover td { background: var(--surface-2); }
 .ua-chev { display: inline-block; width: 14px; color: var(--ink-3); transition: transform .15s; }
 .ua-chev.on { transform: rotate(90deg); }
+
+/* Time on the app, day by day: one column per day, the person's column stays put while the days scroll. */
+.ua-days { overflow-x: auto; background: var(--surface); border-radius: 12px; }
+.ua-days table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 13px; }
+.ua-days th, .ua-days td { padding: 9px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.ua-days th { font-size: 12px; font-weight: 500; color: var(--ink-3); background: var(--surface-2); }
+.ua-days th small { display: block; font-size: 11px; font-weight: 400; }
+.ua-days th.we { color: var(--ink-4, var(--ink-3)); }
+.ua-days th:first-child, .ua-days td:first-child { position: sticky; left: 0; z-index: 1; text-align: left; background: var(--surface); min-width: 220px; box-shadow: 1px 0 0 var(--line); }
+.ua-days th:first-child { background: var(--surface-2); }
+.ua-days td.tot, .ua-days th.tot { font-weight: 600; color: var(--ink); }
+.ua-days tr.all td { font-weight: 600; background: var(--surface-2); }
+.ua-days td.none { color: var(--ink-3); }
+.ua-days tbody tr:last-child td { border-bottom: 0; }

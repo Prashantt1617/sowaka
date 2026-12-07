@@ -340,6 +340,45 @@ async function estimatedUntilOf(org: string): Promise<string | null> {
   return last?.day ?? null;
 }
 
+// ── time on the app, day by day ───────────────────────────────────────────
+
+export type UsageTimeDays = {
+  from: string;
+  to: string;
+  /** One row per person per day that has time: [userId, day, seconds on the app, seconds of it on games]. */
+  rows: [string, string, number, number][];
+};
+
+/**
+ * App usage › Time on the app, day by day: each person's seconds on the app
+ * and on games for each day in the range, as two plain reads side by side.
+ * Only days that have time are sent; the page lays them out against the
+ * people it already has, so department and location filters need no new ask.
+ */
+export async function usageTimeByDay(org: string, input: { from?: unknown; to?: unknown }): Promise<UsageTimeDays> {
+  const { from, to } = readRange(input);
+  return cachedEngagement(org, 'usage-time-days', { from, to, today: istToday() }, async () => {
+    const [app, games] = await Promise.all([
+      appActivity()
+        .find({ org, day: { $gte: from, $lte: to }, seconds: { $gt: 0 } }, { projection: { _id: 0, userId: 1, day: 1, seconds: 1 }, ...ONE_BATCH })
+        .toArray(),
+      gameTime().aggregate<{ _id: { u: string; d: string }; secs: number }>([
+        { $match: { org, day: { $gte: from, $lte: to } } },
+        { $group: { _id: { u: '$userId', d: '$day' }, secs: { $sum: '$seconds' } } },
+      ], ONE_BATCH).toArray(),
+    ]);
+    const cells = new Map<string, [string, string, number, number]>();
+    for (const a of app) cells.set(`${a.userId}|${a.day}`, [a.userId, a.day, a.seconds ?? 0, 0]);
+    for (const g of games) {
+      const key = `${g._id.u}|${g._id.d}`;
+      const cell = cells.get(key);
+      if (cell) cell[3] = g.secs;
+      else if (g.secs > 0) cells.set(key, [g._id.u, g._id.d, 0, g.secs]);
+    }
+    return { from, to, rows: [...cells.values()] };
+  });
+}
+
 /** Seconds each person had a game's page on screen on days in the range, every game together. */
 async function gameSecondsIn(org: string, from: string, to: string): Promise<Map<string, number>> {
   const rows = await gameTime().aggregate<{ _id: string; secs: number }>([

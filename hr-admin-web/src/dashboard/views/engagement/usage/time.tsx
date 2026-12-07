@@ -6,14 +6,16 @@
 // by the game's page while it is on screen. Both start on the day they
 // shipped: earlier days have no time, which is not the same as none spent.
 import { useMemo, useState } from 'react';
-import { StatusTabs } from '../../../ui';
+import { getUsageTime } from '../../../../services/engagement-usage';
+import { useLoad } from '../../../useLoad';
+import { LoadError, SearchInput, StatusTabs } from '../../../ui';
 import { IconDownload } from '../../../icons';
 import { downloadCsv } from '../../../export';
 import { Td, Th } from '../../lookUi';
 import * as L from '../../look';
-import { Card, Kpis, PeopleList } from './parts';
+import { Card, Kpis, PeopleList, Who } from './parts';
 import type { Col, Person } from './parts';
-import { dur, pct, plural, sd } from './format';
+import { addDays, dur, durShort, istToday, pct, plural, sd } from './format';
 import type { TabCtx } from './tabs';
 
 const perDay = (p: Person) => (p.timedDays ? p.secs / p.timedDays : 0);
@@ -25,8 +27,127 @@ const COLS: Col[] = [
   ['On games', (p) => (p.gameSecs ? dur(p.gameSecs) : <span className="ua-muted">—</span>)],
 ];
 
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const dowOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
+
+/**
+ * Day by day: a row per person, a column per day (newest first), each cell
+ * that person's time that day, on the app or on games. The first row adds
+ * everyone up. Asked for only when this view is opened.
+ */
+function DayGrid({ people, from, to, nameOf }: { people: Person[]; from: string; to: string; nameOf: (id: string) => string }) {
+  const [what, setWhat] = useState<'app' | 'games'>('app');
+  const [q, setQ] = useState('');
+  const [all, setAll] = useState(false);
+  const load = useLoad(() => getUsageTime(from, to), [from, to]);
+  const at = what === 'app' ? 2 : 3;
+
+  const days = useMemo(() => {
+    const out: string[] = [];
+    const last = to < istToday() ? to : istToday();
+    for (let d = last; d >= from && out.length < 370; d = addDays(d, -1)) out.push(d);
+    return out;
+  }, [from, to]);
+  const cells = useMemo(() => {
+    const m = new Map<string, Map<string, [number, number]>>();
+    for (const [id, day, app, games] of load.data?.rows ?? []) {
+      let mine = m.get(id);
+      if (!mine) m.set(id, (mine = new Map()));
+      mine.set(day, [app, games]);
+    }
+    return m;
+  }, [load.data]);
+  const of = (p: Person, day: string) => cells.get(p.id)?.get(day)?.[at - 2] ?? 0;
+  const totalOf = (p: Person) => days.reduce((n, d) => n + of(p, d), 0);
+
+  const needle = q.trim().toLowerCase();
+  const list = needle ? people.filter((p) => p.name.toLowerCase().includes(needle)) : people;
+  const shown = all ? list : list.slice(0, 10);
+  const everyone = days.map((d) => people.reduce((n, p) => n + of(p, d), 0));
+
+  const exportCsv = () => {
+    const rows: { p: Person; day: string; app: number; games: number }[] = [];
+    for (const p of list) for (const day of [...days].reverse()) {
+      const cell = cells.get(p.id)?.get(day);
+      if (cell) rows.push({ p, day, app: cell[0], games: cell[1] });
+    }
+    downloadCsv(`time-on-app-day-by-day-${from}-to-${to}.csv`, [
+      { header: 'Person', value: (r) => r.p.name },
+      { header: 'Department', value: (r) => r.p.dept },
+      { header: 'Location', value: (r) => r.p.loc },
+      { header: 'Manager', value: (r) => (r.p.mgr ? nameOf(r.p.mgr) : '') },
+      { header: 'Date', value: (r) => r.day },
+      { header: 'Time on the app (minutes)', value: (r) => Math.round(r.app / 60) },
+      { header: 'On games (minutes)', value: (r) => Math.round(r.games / 60) },
+    ], rows);
+  };
+
+  return (
+    <div className="ua-list" style={{ borderTop: 0 }}>
+      <div className="ua-ptb">
+        <SearchInput value={q} onChange={setQ} placeholder="Search a name" width={240} />
+        <StatusTabs options={['app', 'games']} active={what} onSelect={setWhat} labels={{ app: 'On the app', games: 'On games' }} />
+        <span className="sp" />
+        {load.data && list.length > 0 && (
+          <button type="button" className="lk-btn" style={L.btnSm} onClick={exportCsv}><IconDownload size={14} stroke="currentColor" />Export</button>
+        )}
+      </div>
+      {load.state === 'error' ? (
+        <LoadError onRetry={load.retry} />
+      ) : !load.data ? (
+        <p className="ua-muted" style={{ margin: 0, fontSize: 13 }}>Loading…</p>
+      ) : !list.length ? (
+        <p className="ua-muted" style={{ margin: 0, fontSize: 13 }}>{needle ? 'Nobody by that name.' : 'Nobody here.'}</p>
+      ) : (
+        <>
+          <div className="ua-days">
+            <table>
+              <thead>
+                <tr>
+                  <th>Person</th>
+                  <th className="tot">Total</th>
+                  {days.map((d) => (
+                    <th key={d} className={dowOf(d) === 0 || dowOf(d) === 6 ? 'we' : undefined}><small>{DOW[dowOf(d)]}</small>{sd(d)}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {!needle && (
+                  <tr className="all">
+                    <td>Everyone · {people.length}</td>
+                    <td className="tot">{durShort(everyone.reduce((n, v) => n + v, 0)) || '—'}</td>
+                    {everyone.map((v, i) => <td key={days[i]} className={v ? undefined : 'none'}>{durShort(v) || '—'}</td>)}
+                  </tr>
+                )}
+                {shown.map((p) => (
+                  <tr key={p.id}>
+                    <td><Who p={p} /></td>
+                    <td className="tot">{durShort(totalOf(p)) || '—'}</td>
+                    {days.map((d) => {
+                      const v = of(p, d);
+                      return <td key={d} className={v ? undefined : 'none'}>{durShort(v) || '—'}</td>;
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {list.length > 10 && (
+            <div style={{ marginTop: 10 }}>
+              <button type="button" className="lk-ghost" style={L.btnGhost} onClick={() => setAll((v) => !v)}>
+                {all ? 'Show fewer' : `Show all ${list.length}`}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function TimeTab({ c }: { c: TabCtx }) {
   const [by, setBy] = useState<'dept' | 'loc' | 'mgr'>('dept');
+  const [view, setView] = useState<'total' | 'days'>('total');
   const { from, to, timeSince } = c.summary;
   const P = c.people;
   const timed = useMemo(() => P.filter((p) => p.timedDays > 0).sort((a, b) => b.secs - a.secs), [P]);
@@ -117,16 +238,23 @@ export function TimeTab({ c }: { c: TabCtx }) {
       </div>
 
       <div className="ua-sec">
-        <h4>People · {timed.length}<small>Most time first · names are shown to HR admins</small></h4>
+        <h4>
+          People · {timed.length}
+          <StatusTabs options={['total', 'days']} active={view} onSelect={setView} labels={{ total: 'Total', days: 'Day by day' }} />
+        </h4>
         <div style={{ border: '1px solid var(--line)', borderRadius: 'var(--r)', overflow: 'hidden' }}>
-          <PeopleList
-            people={timed}
-            nameOf={c.nameOf}
-            cols={COLS}
-            action={(shown) => (
-              <button type="button" className="lk-btn" style={L.btnSm} onClick={() => exportCsv(shown)}><IconDownload size={14} stroke="currentColor" />Export</button>
-            )}
-          />
+          {view === 'days' ? (
+            <DayGrid people={timed} from={from < timeSince ? timeSince : from} to={to} nameOf={c.nameOf} />
+          ) : (
+            <PeopleList
+              people={timed}
+              nameOf={c.nameOf}
+              cols={COLS}
+              action={(shown) => (
+                <button type="button" className="lk-btn" style={L.btnSm} onClick={() => exportCsv(shown)}><IconDownload size={14} stroke="currentColor" />Export</button>
+              )}
+            />
+          )}
         </div>
       </div>
     </Card>
