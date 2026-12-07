@@ -114,6 +114,8 @@ export async function computeWorkingDays(_org: string | undefined, range: Period
 export interface EmployeePeriodInputs {
   approvedLeaveDays: number;
   approvedOtHours: number;
+  /** The same approved, paid overtime counted as claimed: a full day 1, a half day ½ (what a per-day rule pays). */
+  approvedOtDays: number;
   reimbursementsPaise: number;
   reimbursementClaimIds: string[];
 }
@@ -129,14 +131,15 @@ export async function getEmployeePeriodInputs(
     reservedClaimIds?: Set<string>;
   } = {},
 ): Promise<EmployeePeriodInputs> {
-  const [approvedLeaveDays, approvedOtHours, reimb] = await Promise.all([
+  const [approvedLeaveDays, overtime, reimb] = await Promise.all([
     countApprovedLeaveDays(userId, range),
-    sumApprovedOtHours(userId, range),
+    sumApprovedOvertime(userId, range),
     collectApprovedReimbursements(userId, range, claims.billCategories ?? [], claims.reservedClaimIds ?? new Set()),
   ]);
   return {
     approvedLeaveDays,
-    approvedOtHours,
+    approvedOtHours: overtime.hours,
+    approvedOtDays: overtime.days,
     reimbursementsPaise: reimb.paise,
     reimbursementClaimIds: reimb.ids,
   };
@@ -174,14 +177,17 @@ async function countApprovedLeaveDays(userId: string, range: PeriodRange): Promi
   return days;
 }
 
-async function sumApprovedOtHours(userId: string, range: PeriodRange): Promise<number> {
+async function sumApprovedOvertime(userId: string, range: PeriodRange): Promise<{ hours: number; days: number }> {
   // Only overtime given as pay is paid. Comp-off is leave, credited to the
   // Comp-off balance, and so is every request from before the choice existed:
   // overtime was always comp-off until then.
   const rows = await overtimeRequests()
     .find({ userId, status: 'approved', workDate: { $gte: range.start, $lte: range.end }, ...OVERTIME_PAID_IN_PAYROLL })
     .toArray();
-  return rows.reduce((sum, row) => sum + (row.hours ?? 0), 0);
+  // The day claimed is what the person chose on the form. A record from before it was stored has only hours:
+  // eight or more is a full day.
+  const dayOf = (row: (typeof rows)[number]) => (row.duration === 'half_day' ? 0.5 : row.duration === 'full_day' ? 1 : (row.hours ?? 0) >= 8 ? 1 : (row.hours ?? 0) > 0 ? 0.5 : 0);
+  return { hours: rows.reduce((sum, row) => sum + (row.hours ?? 0), 0), days: rows.reduce((sum, row) => sum + dayOf(row), 0) };
 }
 
 async function collectApprovedReimbursements(

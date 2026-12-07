@@ -43,9 +43,12 @@ export interface TemplateStatutoryWages {
  * - hourly_multiple: (monthly Basic or Gross ÷ (working days × hours a day)) × multiplier per hour
  *   (the Factories Act pays twice the ordinary rate: multiplier 2).
  * - flat_per_hour: a fixed amount per hour.
+ * - per_day: by the day claimed, not the hours (7 Dec 2026, Convrse: every request is a full or a half day and
+ *   carries the same hours either way): a full-day request pays (monthly Basic or Gross ÷ the period's days)
+ *   × multiplier, a half-day request half of that.
  */
 export interface OvertimePayRule {
-  mode: 'hourly_multiple' | 'flat_per_hour';
+  mode: 'hourly_multiple' | 'flat_per_hour' | 'per_day';
   base?: 'basic' | 'gross';
   multiplier?: number;
   hoursPerDay?: number;

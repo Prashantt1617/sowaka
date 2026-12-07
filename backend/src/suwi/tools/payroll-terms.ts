@@ -188,6 +188,7 @@ export async function companySetting(ctx: SuwiContext, key: string): Promise<Set
             template: t.name,
             rule: !t.overtimePay ? 'HR types the overtime amount on the run'
               : t.overtimePay.mode === 'flat_per_hour' ? `${rupees(t.overtimePay.flatPerHourPaise ?? 0)} an hour`
+              : t.overtimePay.mode === 'per_day' ? `by the day claimed: a full day pays ${t.overtimePay.multiplier ?? 1}× one day of monthly ${t.overtimePay.base ?? 'gross'} (÷ the days in the pay period), a half day half of that`
                 : `${t.overtimePay.multiplier ?? 1}× the hourly rate from monthly ${t.overtimePay.base ?? 'basic'} (${t.overtimePay.hoursPerDay ?? 8}-hour day)`,
           })),
         },

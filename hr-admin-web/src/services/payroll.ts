@@ -427,9 +427,9 @@ export type SalaryTemplateDTO = {
   active: boolean;
   updatedAt: string;
 };
-/** How approved overtime hours become pay; null = HR types it on the run. */
+/** How approved overtime becomes pay (by the hour, or by the full or half day claimed); null = HR types it on the run. */
 export type OvertimePayRule = {
-  mode: 'hourly_multiple' | 'flat_per_hour';
+  mode: 'hourly_multiple' | 'flat_per_hour' | 'per_day';
   base?: 'basic' | 'gross';
   multiplier?: number;
   hoursPerDay?: number;
@@ -615,6 +615,10 @@ export type PayslipDTO = {
     arrears?: PayslipArrearsDTO;
     approvedLeaveDays: number;
     approvedOtHours: number;
+    /** The approved, paid overtime as claimed: a full day 1, a half day ½. */
+    approvedOtDays?: number;
+    /** The template's rule paid it by the day, not the hour. */
+    overtimeByDay?: true;
     overtimePaise: number;
     reimbursementsPaise: number;
     reimbursementClaimIds: string[];

@@ -167,6 +167,40 @@ const inr = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { min
   await recomputeRun('hr', created.run.id, {});
   ok('rule off: approved hours alone pay nothing', (await slip('asha')).inputs.overtimePaise === 0);
 
+  console.log('by the day: a full-day request pays a day\'s pay, a half-day request half, whatever hours it carries');
+  ok('a multiplier over 5 is refused for the day rule too (400)', (await refusal(() => save({ mode: 'per_day', base: 'gross', multiplier: 6 }))).status === 400);
+  const byDaySaved = await save({ mode: 'per_day' });
+  ok('saved with its defaults: a day of Gross, once over', JSON.stringify(byDaySaved.overtimePay) === JSON.stringify({ mode: 'per_day', base: 'gross', multiplier: 1 }), byDaySaved.overtimePay);
+  await recomputeRun('hr', created.run.id, {});
+  const dayPay = (monthlyPaise: number, days: number, times = 1) => Math.round(((monthlyPaise / BASE_DAYS) * times * days) / 100) * 100;
+  asha = await slip('asha');
+  ok(`Asha's two approved half days (3 h and 2 h) are one day: Gross ÷ 31 = ${inr(dayPay(grossFull, 1))}`, asha.inputs.overtimePaise === dayPay(grossFull, 1) && asha.inputs.approvedOtDays === 1 && asha.inputs.overtimeByDay === true && !asha.inputs.overtimeEnteredByHr, asha.inputs);
+  ok('…in gross on top of the earnings, as before', asha.grossPaise === earnedPaid(asha) + dayPay(grossFull, 1), { gross: asha.grossPaise, earned: earnedPaid(asha) });
+  chitra = await slip('chitra');
+  ok(`Chitra's one half day as pay: half a day, ${inr(dayPay(grossFull, 0.5))}; her comp-off claims are not days paid`, chitra.inputs.overtimePaise === dayPay(grossFull, 0.5) && chitra.inputs.approvedOtDays === 0.5, chitra.inputs);
+  const gitaByDay = await slip('gita');
+  ok('requests from before the choice still pay nothing, and no days are counted', gitaByDay.inputs.overtimePaise === 0 && gitaByDay.inputs.approvedOtDays === undefined && gitaByDay.inputs.overtimeByDay === true, gitaByDay.inputs);
+  ok('someone with no overtime: none', (await slip('bala')).inputs.overtimePaise === 0);
+  // Convrse's requests: "Full day" and "Half day" both carry about 4.5 hours. The day claimed decides, not the hours.
+  const lastOfCycle = { userId: 'asha', status: 'approved' as const, hours: 2 };
+  ok('one of Asha\'s 2-hour requests becomes a full-day claim', (await overtimeRequests().updateOne(lastOfCycle, { $set: { duration: 'full_day' } })).modifiedCount === 1);
+  await recomputeRun('hr', created.run.id, {});
+  asha = await slip('asha');
+  ok(`a full day and a half day, still 5 hours: 1.5 days, ${inr(dayPay(grossFull, 1.5))}`, asha.inputs.overtimePaise === dayPay(grossFull, 1.5) && asha.inputs.approvedOtDays === 1.5 && asha.inputs.approvedOtHours === HOURS, asha.inputs);
+  await save({ mode: 'per_day', base: 'basic', multiplier: 1.5 });
+  await recomputeRun('hr', created.run.id, {});
+  ok(`HR changes it to 1.5× a day of Basic: ${inr(dayPay(basicFull, 1.5, 1.5))}`, (await slip('asha')).inputs.overtimePaise === dayPay(basicFull, 1.5, 1.5), (await slip('asha')).inputs.overtimePaise);
+  await recomputeRun('hr', created.run.id, { overtimePaise: { asha: 777_00 } });
+  asha = await slip('asha');
+  ok('HR types ₹777 on the run: that, not the rule, and the line no longer says it was paid by the day', asha.inputs.overtimePaise === 777_00 && asha.inputs.overtimeEnteredByHr === true && asha.inputs.overtimeByDay === undefined, asha.inputs);
+  await recomputeRun('hr', created.run.id, { overtimePaise: { asha: null } });
+  ok('cleared: back to the day rule', (await slip('asha')).inputs.overtimePaise === dayPay(basicFull, 1.5, 1.5));
+  await overtimeRequests().updateOne(lastOfCycle, { $set: { duration: 'half_day' } });
+  await save({ mode: 'hourly_multiple', base: 'gross', multiplier: 1.5, hoursPerDay: 9 });
+  await recomputeRun('hr', created.run.id, {});
+  asha = await slip('asha');
+  ok('back on an hourly rule: the hours pay again, and nothing says "by the day"', asha.inputs.overtimePaise === byGross && asha.inputs.overtimeByDay === undefined, asha.inputs);
+
   await save({ mode: 'hourly_multiple', base: 'basic', multiplier: 2, hoursPerDay: 8 });
   // Released with two days' loss of pay typed by HR, so the payslip has both.
   await recomputeRun('hr', created.run.id, { lopDays: { asha: 2 } });

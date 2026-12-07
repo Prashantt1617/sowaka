@@ -291,6 +291,12 @@ function parseOvertimePay(raw: unknown): OvertimePayRule | undefined {
     if (!Number.isInteger(flat) || flat <= 0) throw new SalaryTemplateError(400, 'Enter the overtime amount per hour');
     return { mode: 'flat_per_hour', flatPerHourPaise: flat };
   }
+  if (raw.mode === 'per_day') {
+    // A day's pay from Gross unless Basic is asked for (a consultant has no Basic), once over unless a multiple is set.
+    const multiplier = raw.multiplier === undefined ? 1 : Number(raw.multiplier);
+    if (!(multiplier > 0 && multiplier <= 5)) throw new SalaryTemplateError(400, 'Overtime multiplier must be more than 0 and at most 5');
+    return { mode: 'per_day', base: raw.base === 'basic' ? 'basic' : 'gross', multiplier: Math.round(multiplier * 100) / 100 };
+  }
   if (raw.mode !== 'hourly_multiple') throw new SalaryTemplateError(400, 'Overtime pay is invalid');
   const base = raw.base === 'gross' ? 'gross' : 'basic';
   const multiplier = raw.multiplier === undefined ? 2 : Number(raw.multiplier);

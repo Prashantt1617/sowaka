@@ -265,7 +265,7 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
         if (v !== '' && !(Number(v) >= 0)) return flash(`${p.employeeName}: amounts must be 0 or more`, 'error');
         (componentAmounts[p.userId] ??= {})[code] = v === '' ? null : rupeesToPaise(v);
       }
-      if (e?.paidDays !== undefined) {
+      if (e?.paidDays !== undefined && e.paidDays !== '') {
         const paid = Number(e.paidDays);
         if (!Number.isFinite(paid) || paid < 0 || paid > p.inputs.workingDays) return flash(`${p.employeeName}: paid days must be 0 to ${p.inputs.workingDays}`, 'error');
         lopDays[p.userId] = Math.round((p.inputs.workingDays - paid) * 2) / 2;
@@ -370,7 +370,7 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
           <button onClick={() => void onAct(() => recallRun(run.id), 'Reopened as a draft')} disabled={busy} className="lk-btn" style={{ ...ghostBtn, color: 'var(--ink-2)' }}>Reopen for changes</button>
         )}
         <span style={{ color: 'var(--ink-3)', fontSize: 12, lineHeight: 1.5 }}>
-          {run.status === 'paid' ? '✓ Submitted: payslips are with employees.' : 'LOP comes from attendance: click a person’s LOP days to see or change the days. Submit is final.'}
+          {run.status === 'paid' ? '✓ Submitted: payslips are with employees.' : 'LOP comes from attendance: click a person’s LOP days to see or change the days, or type the days to pay under Days. Submit is final.'}
         </span>
       </div>
 
@@ -400,6 +400,9 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
               const employed = employedDaysOf(p.inputs);
               const lopDays = lossOfPayDaysOf(p.inputs);
               const notEmployed = notEmployedNote(p);
+              // Days to pay typed in the Days box and not saved yet: what loss of pay becomes.
+              const typedPaid = e.paidDays !== undefined && e.paidDays !== '' ? Number(e.paidDays) : NaN;
+              const typedLop = Number.isFinite(typedPaid) && typedPaid >= 0 && typedPaid <= p.inputs.workingDays ? Math.max(0, Math.round((employed - typedPaid) * 2) / 2) : undefined;
               const expanded = open === p.userId;
               return (
                 <FragmentRows key={p.userId}>
@@ -409,11 +412,19 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
                       <div style={L.cellName}>{p.employeeName}</div>
                       <div style={L.cellSub}>{[p.employeeId, p.department].filter(Boolean).join(' · ') || '—'}</div>
                     </Td>
-                    <Td right mono>{employed}</Td>
+                    <Td right mono>
+                      {/* The days to pay, typed over (7 Dec 2026, HR: "if I type 15 there, 16 becomes LOP"): whatever the calendar or the
+                          paid-days template says, the rest of the days employed become loss of pay once saved. */}
+                      {isDraft ? (
+                        <input type="number" min={0} max={p.inputs.workingDays} step={0.5} value={e.paidDays ?? String(p.inputs.lopEnteredByHr ? p.inputs.payableDays : employed)}
+                          onChange={(ev) => setEdit(p.userId, { paidDays: ev.target.value })} title="Type the days to pay: the rest become loss of pay" aria-label={`Days to pay, ${p.employeeName}`}
+                          className="lk-in" style={{ ...cellInput, width: 64, borderColor: e.paidDays !== undefined ? 'var(--accent)' : 'var(--line-2)' }} />
+                      ) : employed}
+                    </Td>
                     <Td right>
-                      <button type="button" onClick={() => { setLopChanged(false); setLopFor(p); }} title="See the days in the calendar, and change them" style={{ ...lopLink, fontSize: 14, fontWeight: 500, color: lopDays > 0 ? 'var(--bad)' : 'var(--ok)' }}>{lopDays}</button>
+                      <button type="button" onClick={() => { setLopChanged(false); setLopFor(p); }} title="See the days in the calendar, and change them" style={{ ...lopLink, fontSize: 14, fontWeight: 500, color: (typedLop ?? lopDays) > 0 ? 'var(--bad)' : 'var(--ok)' }}>{typedLop ?? lopDays}</button>
                       <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 2 }}>
-                        {p.inputs.lopEnteredByHr ? (
+                        {typedLop !== undefined ? `of ${employed} · ${e.paidDays} paid once saved` : p.inputs.lopEnteredByHr ? (
                           <>Typed earlier · calendar {p.inputs.workingDays - fromAttendance}{isDraft && <button type="button" onClick={() => void recalc({ userId: p.userId, what: 'lop' })} style={linkBtn}>use calendar</button>}</>
                         ) : `of ${employed} · ${p.inputs.payableDays} paid`}
                       </div>
@@ -546,7 +557,9 @@ function ThisMonthOnly({ p, items, edit, onChange, saving, onSave, pending }: { 
   const value = (code: string) => edit.amounts?.[code] ?? (saved[code] !== undefined ? String(saved[code] / 100) : '');
   const ot = edit.overtime ?? (p.inputs.overtimePaise ? String(p.inputs.overtimePaise / 100) : '');
   const OT = '__overtime';
-  const otHint = p.inputs.approvedOtHours ? `${p.inputs.approvedOtHours} h approved${!p.inputs.overtimeEnteredByHr && p.inputs.overtimePaise > 0 ? ' · paid by the template’s rule' : ''}` : 'earning';
+  // Approved overtime as the rule read it: days when the template pays by the day, hours otherwise.
+  const otApproved = p.inputs.overtimeByDay ? `${p.inputs.approvedOtDays ?? 0} ${p.inputs.approvedOtDays === 1 ? 'day' : 'days'} approved` : `${p.inputs.approvedOtHours} h approved`;
+  const otHint = p.inputs.approvedOtHours ? `${otApproved}${!p.inputs.overtimeEnteredByHr && p.inputs.overtimePaise > 0 ? ' · paid by the template’s rule' : ''}` : 'earning';
   // LOP days (30 Nov 2026, HR): HR types days; the run deducts that many days' pay at the monthly rate as a line
   // of its own, without touching the calendar or paid days.
   const LOP = '__lop_days';
@@ -642,7 +655,7 @@ function ThisMonthOnly({ p, items, edit, onChange, saving, onSave, pending }: { 
                           onMouseEnter={(ev) => { ev.currentTarget.style.background = 'var(--surface-2)'; }}
                           onMouseLeave={(ev) => { ev.currentTarget.style.background = 'transparent'; }}>
                           <span>{x.label}</span>
-                          {x.code === OT && p.inputs.approvedOtHours ? <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{p.inputs.approvedOtHours} h approved</span> : null}
+                          {x.code === OT && p.inputs.approvedOtHours ? <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{otApproved}</span> : null}
                         </button>
                       ))}
                     </div>
