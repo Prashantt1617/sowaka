@@ -3738,7 +3738,9 @@
    "examples": [
     "import this sheet",
     "update everyone's designations from the attached excel",
-    "ye sheet upload kar do"
+    "ye sheet upload kar do",
+    "add these employees",
+    "is excel se employees add kar do"
    ],
    "reply": "This sheet adds {new} new people and changes {updated}; {skipped} rows are skipped.\nCheck the card, then Confirm to import.\n[Confirm] [Show skipped rows]",
    "notAllowed": {
@@ -3746,6 +3748,28 @@
     "hrNoTab": "Only a dashboard admin can do this. You can still see the plan for a sheet. [Ask an admin]"
    },
    "notes": "People › Import is admin-only on the dashboard."
+  },
+  {
+   "id": "import-people-any-layout",
+   "area": "People",
+   "task": "Add or update people from a sheet in any layout (a vendor or HRMS export, other column names, First and Last Name apart, title rows, any date format)",
+   "who": "HR (dashboard admins)",
+   "status": "does",
+   "tools": [
+    "people_import_plan",
+    "prepare_people_import"
+   ],
+   "examples": [
+    "this is our old HRMS export, add everyone in it",
+    "convert this sheet to your format and import it",
+    "vendor ki sheet hai, columns alag hain, employees add kar do"
+   ],
+   "reply": "I read {columns} from your sheet. It adds {new} new people and changes {updated}; {skipped} rows are left out.\nCheck the card, then Confirm.\n[Confirm] [Show skipped rows]",
+   "notAllowed": {
+    "manager": "Only HR can do this. I can show your own team’s people and attendance. [Show my team]",
+    "hrNoTab": "Only a dashboard admin can do this. You can still see the plan for a sheet. [Ask an admin]"
+   },
+   "notes": "Never ask HR to rename columns, reformat the file or use the template: Suwi converts it, maps a column the tool left unread herself (mapping) and says which column was read as what. A personal email is never taken as the work email unless HR says so. People the sheet marks as left are not added. Same for leave balance sheets and Bulk assign sheets."
   },
   {
    "id": "import-template",

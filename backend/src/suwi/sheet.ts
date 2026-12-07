@@ -8,6 +8,8 @@
 // stays available to the same person for half an hour, so a follow-up like
 // "now set their department too" still has it.
 
+import { FIRST_NAME, LAST_NAME, footerRow, headerKey, looseField, nameParts, parseDate } from '../services/sheetColumns';
+
 export const SHEET_FIELDS = ['shift', 'attendance_source', 'reporting_manager', 'department', 'kpi_template', 'paid_days_template'] as const;
 export type SheetField = (typeof SHEET_FIELDS)[number];
 
@@ -32,12 +34,23 @@ export interface ParsedSheet {
   fieldColumns: Partial<Record<SheetField, string>>;
   /** Every row as the sheet has it, by header (and `__row`, its row number): People › Import reads these. */
   records?: Record<string, string>[];
+  /** Every header of the table, as written. */
+  headers?: string[];
   /** The sheet reads as a salary register (a Basic column and a gross or net pay column). */
   salaryRegister?: boolean;
 }
 
-/** CSV with quoted fields, doubled quotes and line breaks inside quotes. */
+/** The separator a block of text is written with: a comma, or a semicolon, tab or bar when its first lines use that instead. */
+function separatorOf(text: string): string {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim()).slice(0, 10);
+  const count = (ch: string) => lines.reduce((n, l) => n + (l.replace(/"[^"]*"/g, '').split(ch).length - 1), 0);
+  const commas = count(',');
+  return ['\t', ';', '|'].find((ch) => count(ch) > commas && count(ch) >= lines.length) ?? ',';
+}
+
+/** CSV with quoted fields, doubled quotes and line breaks inside quotes; semicolon, tab and bar separated files too. */
 function csvRows(text: string): string[][] {
+  const sep = separatorOf(text);
   const out: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -49,7 +62,7 @@ function csvRows(text: string): string[][] {
       else if (ch === '"') quoted = false;
       else cell += ch;
     } else if (ch === '"') quoted = true;
-    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === sep) { row.push(cell); cell = ''; }
     else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
       row.push(cell); out.push(row); row = []; cell = '';
@@ -59,7 +72,7 @@ function csvRows(text: string): string[][] {
   return out.map((r) => r.map((c) => c.trim()));
 }
 
-const key = (h: string) => h.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const key = (h: string) => headerKey(h);
 const ID = /^(emp|employee|staff|emp no|employee no|employee number|employee code|emp code|emp id|employee id|staff id|id|code|empcode|empid|empno|employeecode|employeeid|staffid|staff code|staff no|ecode|e code)$/;
 const EMAIL = /\b(e ?mail|work email|email id)\b/;
 const NAME = /^(name|full name|employee name|employee|staff name)$/;
@@ -69,58 +82,112 @@ const FIELD_HEADERS: [SheetField, RegExp][] = [
   ['attendance_source', /attendance source|punch (format|mode|type)|^source$/],
   ['reporting_manager', /manager|reports to|reporting/],
   ['shift', /^shift( template| name)?$/],
-  ['department', /^(department|dept|team)$/],
+  ['department', /^(department|dept|deptt|team|department name|dept name)$/],
 ];
+// Words a header row carries besides people's own details: pay, leave and attendance sheets.
+const OTHER_HEADERS = /^(basic|hra|gross|net pay|netpay|net salary|gross salary|ctc|pf|esi|tds|pt|lop|lwf|days|paid days|present|absent|leave|leaves|casual|sick|earned|cl|sl|el|pl|balance|sr no|s no|sl no|sno|serial no|status|remarks|amount|date|month|bank name|ifsc|account number|pan|uan|salary|shift)\b/;
 
-/** Reads the first block of the CSV that identifies people; null when none does. */
+/** What a header cell tells: whose row it is (employee ID, email, name), or some other column a sheet's header has. */
+const idHeader = (h: string) => ID.test(key(h)) || looseField(h) === 'employeeId';
+const emailHeader = (h: string) => (EMAIL.test(key(h)) && looseField(h) !== 'manager' && !/\b(personal|private|alternate|manager|reporting)\b/.test(key(h))) || looseField(h) === 'email';
+const nameHeader = (h: string) => NAME.test(key(h)) || looseField(h) === 'name';
+const known = (h: string) => idHeader(h) || emailHeader(h) || nameHeader(h) || looseField(h) !== undefined || FIRST_NAME.test(key(h)) || LAST_NAME.test(key(h)) || FIELD_HEADERS.some(([, re]) => re.test(key(h))) || OTHER_HEADERS.test(key(h));
+/** A cell that is a value, not a header: a number, a date, an email. */
+const valueLike = (c: string) => /^[\d.,\s₹%-]+$/.test(c) || c.includes('@') || parseDate(c) !== null;
+
+type Block = { tab: string; all: string[][]; top: number; score: number };
+
+/**
+ * Where a sheet's table starts: of the first 30 rows, the one naming the most columns Suwi knows, made of words
+ * only (a title, a company name or a note above it scores nothing; a row of values is not a header). With no
+ * known word anywhere, the first row of two or more words that has rows under it.
+ */
+function headerOf(all: string[][]): { top: number; score: number } | null {
+  const first = all.findIndex((r) => r.some(Boolean));
+  if (first < 0) return null;
+  let best = { top: -1, score: 0 };
+  let plain = -1;
+  for (let i = first; i < Math.min(all.length, first + 30); i++) {
+    const cells = all[i].filter(Boolean);
+    // A row of values is not a header, unless it names who the rows are about twice over
+    // ("Emp ID, Name, 1, 2, … 31" on an attendance sheet). A one-column list ("Employee ID") has a one-cell header.
+    const who = cells.filter((c) => idHeader(c) || nameHeader(c) || emailHeader(c)).length;
+    if ((cells.length < 2 && !who) || !all.slice(i + 1).some((r) => r.some(Boolean))) continue;
+    if (cells.filter(valueLike).length > cells.length * 0.2 && who < 2) continue;
+    if (plain < 0) plain = i;
+    const score = cells.filter(known).length;
+    if (score > best.score) best = { top: i, score };
+  }
+  // One known word further down is as likely a value ("Manager") as a header: the first row of words wins then.
+  if (best.top >= 0 && (best.score >= 2 || best.top === plain)) return best;
+  return plain >= 0 ? { top: plain, score: 0 } : null;
+}
+
+/**
+ * Reads the attached file's table: the tab whose header names the most known columns (the first on a tie), in
+ * whatever layout it has. `rows` are the people it names (empty when no column says who a row is about);
+ * `records` are every row by header, for the import tools. null when the file has no table at all.
+ */
 export function parseSheet(file: string, text: string): ParsedSheet | null {
-  const blocks = text.includes('--- Sheet: ')
-    ? text.split(/^--- Sheet: (.*?) ---$/m).slice(1).reduce<{ tab: string; csv: string }[]>((acc, part, i, all) => (i % 2 === 0 ? [...acc, { tab: part, csv: all[i + 1] ?? '' }] : acc), [])
-    : [{ tab: '', csv: text }];
+  const clean = text.replace(/^﻿/, '');
+  const blocks = clean.includes('--- Sheet: ')
+    ? clean.split(/^--- Sheet: (.*?) ---$/m).slice(1).reduce<{ tab: string; csv: string }[]>((acc, part, i, all) => (i % 2 === 0 ? [...acc, { tab: part, csv: (all[i + 1] ?? '').replace(/^\r?\n/, '') }] : acc), [])
+    : [{ tab: '', csv: clean }];
+  let pick: Block | null = null;
   for (const { tab, csv } of blocks) {
     // Blank rows still count, so "Row 7" is row 7 in the spreadsheet.
-    const all = csvRows(csv.replace(/^\s*\n/, '').trimEnd());
-    const first = all.findIndex((r) => r.some(Boolean));
-    if (first < 0) continue;
-    // The header is the first row that names who each row is about: a sheet may open with a title or a note
-    // (a salary register's "Salary register Sep–Nov 2026" lines) before it.
-    const names = (r: string[]) => r.filter(Boolean).length >= 2 && r.some((h) => ID.test(key(h)) || NAME.test(key(h)) || EMAIL.test(key(h)));
-    const header = all.slice(first, first + 15).findIndex(names);
-    const top = header < 0 ? first : first + header;
-    const headers = all[top];
-    const rows = all.slice(top).map((r, i) => ({ r, row: top + i + 1 })).filter((x, i) => i === 0 || x.r.some(Boolean));
-    if (rows.length < 2) continue;
-    const find = (re: RegExp) => headers.findIndex((h) => re.test(key(h)));
-    const id = find(ID);
-    const email = find(EMAIL);
-    // A "Reporting manager name" column is not the person's own name.
-    const name = headers.findIndex((h) => NAME.test(key(h)));
-    if (id < 0 && email < 0 && name < 0) continue;
-    const fields: Partial<Record<SheetField, number>> = {};
-    for (const [field, re] of FIELD_HEADERS) {
-      const at = headers.findIndex((h, i) => i !== id && i !== email && i !== name && re.test(key(h)) && !Object.values(fields).includes(i));
-      if (at >= 0) fields[field] = at;
-    }
-    const parsed: SheetRow[] = rows.slice(1).map(({ r, row }) => ({
-      row,
-      ...(id >= 0 && r[id] ? { employeeId: r[id] } : {}),
-      ...(email >= 0 && r[email] ? { email: r[email].toLowerCase() } : {}),
-      ...(name >= 0 && r[name] ? { name: r[name] } : {}),
-      values: Object.fromEntries(Object.entries(fields).map(([f, at]) => [f, r[at as number] ?? '']).filter(([, v]) => v)) as SheetRow['values'],
-    })).filter((r) => r.employeeId || r.email || r.name);
-    if (!parsed.length) continue;
-    const records = rows.slice(1, 2001).map(({ r, row }) => ({ __row: String(row), ...Object.fromEntries(headers.map((h, i) => [h, r[i] ?? '']).filter(([h]) => h)) }));
-    return {
-      file, ...(tab ? { tab } : {}), rows: parsed.slice(0, 2000),
-      ...(id >= 0 ? { idColumn: headers[id] } : {}),
-      ...(email >= 0 ? { emailColumn: headers[email] } : {}),
-      ...(name >= 0 ? { nameColumn: headers[name] } : {}),
-      fieldColumns: Object.fromEntries(Object.entries(fields).map(([f, at]) => [f, headers[at as number]])),
-      records,
-      ...(headers.some((h) => /^basic\b/.test(key(h))) && headers.some((h) => /^(gross|net) ?(pay|salary|earnings?)?$|^netpay$/.test(key(h))) ? { salaryRegister: true } : {}),
-    };
+    const all = csvRows(csv.trimEnd());
+    const h = headerOf(all);
+    if (h && (!pick || h.score > pick.score)) pick = { tab, all, ...h };
   }
-  return null;
+  if (!pick) return null;
+  const { tab, all, top } = pick;
+  // Headers as the tools key them: an empty one over a filled column is "Column N", a repeated one gets "(2)".
+  const width = Math.max(...all.slice(top).map((r) => r.length));
+  const seen = new Map<string, number>();
+  const headers = Array.from({ length: width }, (_, i) => {
+    const raw = all[top][i] ?? '';
+    const filled = all.slice(top + 1).some((r) => r[i]);
+    const h = raw || (filled ? `Column ${i + 1}` : '');
+    if (!h) return '';
+    const n = (seen.get(h) ?? 0) + 1; seen.set(h, n);
+    return n > 1 ? `${h} (${n})` : h;
+  });
+  const rows = all.slice(top + 1).map((r, i) => ({ r, row: top + i + 2 })).filter((x) => x.r.some(Boolean));
+  if (!rows.length) return null;
+  const id = headers.findIndex(idHeader);
+  const email = headers.findIndex((h, i) => i !== id && emailHeader(h));
+  // A "Reporting manager name" column is not the person's own name.
+  let name = headers.findIndex((h, i) => i !== id && i !== email && nameHeader(h));
+  // A name spread over First / Last Name columns.
+  const parts = name < 0 ? nameParts(headers.filter(Boolean)) : null;
+  const partAt = (parts ?? []).map((h) => headers.indexOf(h));
+  const fields: Partial<Record<SheetField, number>> = {};
+  for (const [field, re] of FIELD_HEADERS) {
+    const at = headers.findIndex((h, i) => i !== id && i !== email && i !== name && re.test(key(h)) && !Object.values(fields).includes(i));
+    if (at >= 0) fields[field] = at;
+  }
+  const nameIn = (r: string[]) => (name >= 0 ? r[name] ?? '' : partAt.map((i) => r[i] ?? '').filter(Boolean).join(' '));
+  // A total or a sign-off under the table is not one of the people.
+  const parsed: SheetRow[] = rows.filter(({ r }) => !(footerRow(r) && !(email >= 0 && r[email]) && !nameIn(r))).map(({ r, row }) => ({
+    row,
+    ...(id >= 0 && r[id] ? { employeeId: r[id] } : {}),
+    ...(email >= 0 && r[email] ? { email: r[email].toLowerCase() } : {}),
+    ...(nameIn(r) ? { name: nameIn(r) } : {}),
+    values: Object.fromEntries(Object.entries(fields).map(([f, at]) => [f, r[at as number] ?? '']).filter(([, v]) => v)) as SheetRow['values'],
+  })).filter((r) => r.employeeId || r.email || r.name);
+  if (name < 0 && partAt.length) name = partAt[0];
+  const records = rows.slice(0, 2000).map(({ r, row }) => ({ __row: String(row), ...Object.fromEntries(headers.map((h, i) => [h, r[i] ?? '']).filter(([h]) => h)) }));
+  return {
+    file, ...(tab ? { tab } : {}), rows: parsed.slice(0, 2000),
+    ...(id >= 0 ? { idColumn: headers[id] } : {}),
+    ...(email >= 0 ? { emailColumn: headers[email] } : {}),
+    ...(name >= 0 ? { nameColumn: parts && parts.length > 1 ? parts.join(' + ') : headers[name] } : {}),
+    fieldColumns: Object.fromEntries(Object.entries(fields).map(([f, at]) => [f, headers[at as number]])),
+    records,
+    headers: headers.filter(Boolean),
+    ...(headers.some((h) => /^basic\b/.test(key(h))) && headers.some((h) => /^(gross|net) ?(pay|salary|earnings?)?$|^netpay$/.test(key(h))) ? { salaryRegister: true } : {}),
+  };
 }
 
 const TTL_MS = 30 * 60_000;
@@ -142,5 +209,8 @@ export function lastSheet(userId: string): ParsedSheet | undefined {
 export function describeSheet(s: ParsedSheet): string {
   const by = [s.idColumn && `employee ID ("${s.idColumn}")`, s.emailColumn && `email ("${s.emailColumn}")`, s.nameColumn && `name ("${s.nameColumn}")`].filter(Boolean).join(', ');
   const per = Object.entries(s.fieldColumns).map(([f, h]) => `${f} ("${h}")`).join(', ');
-  return `"${s.file}"${s.tab ? `, tab ${s.tab}` : ''}: ${s.rows.length} ${s.salaryRegister ? 'rows of a salary register' : 'people'}, matched by ${by}${per ? `; a value per row for ${per}` : ''}`;
+  const columns = (s.headers ?? []).slice(0, 40).map((h) => h.slice(0, 30)).join(' | ');
+  const where = `"${s.file}"${s.tab ? `, tab ${s.tab}` : ''}`;
+  if (!s.rows.length) return `${where}: ${s.records?.length ?? 0} rows; no column was recognised as the employee ID, email or name. Its columns: ${columns}`;
+  return `${where}: ${s.rows.length} ${s.salaryRegister ? 'rows of a salary register' : 'people'}, matched by ${by}${per ? `; a value per row for ${per}` : ''}${columns ? `. Its columns: ${columns}` : ''}`;
 }

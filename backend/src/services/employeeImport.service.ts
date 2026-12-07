@@ -31,6 +31,9 @@ import { setPaymentDetails } from './employeePayment.service';
 import { currentPeriodFor, nextPeriod } from './cycle';
 import { detailChanges, detailsTitle, logActivity, nameOfUser, withActivityVia } from './employee-activity.service';
 import { followManagerChange } from './reporting.service';
+import { cleanPhone, employmentType, footerRow, headerKey, isEmpty, leftColumns, leftReason, looksEmail, looksPhone, looseField, monthFirstColumn, nameParts, norm, parseDate, properName, share } from './sheetColumns';
+
+export { headerKey, norm };
 
 type Field = 'employeeId' | 'name' | 'email' | 'phone' | 'gender' | 'birthday' | 'joiningDate' | 'designation' | 'department'
   | 'location' | 'state' | 'branch' | 'employeeType' | 'manager' | 'isDirector'
@@ -46,20 +49,20 @@ const BANK = ['payMode', 'bankName', 'accountHolder', 'accountType', 'accountNum
 
 /** The columns, by field: the header the template uses, the other spellings accepted, and what goes in it. */
 export const IMPORT_COLUMNS: { field: Field; header: string; aliases: string[]; hint: string }[] = [
-  { field: 'employeeId', header: 'Employee ID', aliases: ['employee id', 'employee no', 'employee number', 'emp id', 'emp no', 'emp code', 'employee code', 'staff id'], hint: 'Matches the person. Required for everyone who has one.' },
-  { field: 'name', header: 'Full Name', aliases: ['full name', 'name', 'employee name'], hint: 'Required for a new employee.' },
-  { field: 'email', header: 'Work Email', aliases: ['work email', 'email', 'email id', 'official email', 'official email id', 'official mail', 'official mail id', 'office email', 'company email', 'work mail', 'mail id'], hint: 'Matches the person when there is no Employee ID. Required for a new employee.' },
-  { field: 'phone', header: 'Mobile', aliases: ['mobile', 'mobile number', 'mobile no', 'phone', 'phone number', 'contact number', 'contact no'], hint: '' },
+  { field: 'employeeId', header: 'Employee ID', aliases: ['employee id', 'employee no', 'employee number', 'emp id', 'emp no', 'emp code', 'employee code', 'staff id', 'staff code', 'staff no', 'empid', 'empcode', 'empno', 'employeeid', 'employeecode', 'ecode', 'e code', 'emp number', 'associate id', 'personnel number', 'personnel no', 'payroll id', 'payroll no', 'member id'], hint: 'Matches the person. Required for everyone who has one.' },
+  { field: 'name', header: 'Full Name', aliases: ['full name', 'name', 'employee name', 'emp name', 'name of employee', 'name of the employee', 'employee full name', 'staff name', 'associate name', 'candidate name', 'member name', 'employees name', 'employee s name'], hint: 'Required for a new employee.' },
+  { field: 'email', header: 'Work Email', aliases: ['work email', 'email', 'email id', 'official email', 'official email id', 'official mail', 'official mail id', 'office email', 'company email', 'work mail', 'mail id', 'e mail', 'e mail id', 'email address', 'e mail address', 'official email address', 'work email id', 'work email address', 'company email id', 'company mail id', 'office mail id', 'office email id', 'corporate email', 'corporate email id', 'official e mail', 'official e mail id', 'emailid', 'login email'], hint: 'Matches the person when there is no Employee ID. Required for a new employee.' },
+  { field: 'phone', header: 'Mobile', aliases: ['mobile', 'mobile number', 'mobile no', 'phone', 'phone number', 'phone no', 'contact number', 'contact no', 'contact', 'mob', 'mob no', 'mob number', 'cell', 'cell number', 'cell no', 'personal mobile', 'personal mobile number', 'personal mobile no', 'mobile phone', 'whatsapp number', 'whatsapp no'], hint: '' },
   { field: 'gender', header: 'Gender', aliases: ['gender'], hint: '' },
-  { field: 'birthday', header: 'Date of Birth', aliases: ['date of birth', 'dob', 'birthday', 'birth date', 'birthday date'], hint: 'A date: DD/MM/YYYY, or MM/DD if the header says so.' },
-  { field: 'joiningDate', header: 'Date of Joining', aliases: ['date of joining', 'doj', 'joining date', 'joining'], hint: 'A date: DD/MM/YYYY, or MM/DD if the header says so, e.g. "DOJ (MM/DD/YY)".' },
-  { field: 'designation', header: 'Designation', aliases: ['designation', 'title', 'job title'], hint: '' },
-  { field: 'department', header: 'Department', aliases: ['department', 'team'], hint: '' },
-  { field: 'location', header: 'Work Location', aliases: ['work location', 'location', 'city'], hint: '' },
+  { field: 'birthday', header: 'Date of Birth', aliases: ['date of birth', 'dob', 'd o b', 'birthday', 'birth date', 'birthday date', 'birth day', 'born on'], hint: 'A date: DD/MM/YYYY, or MM/DD if the header says so.' },
+  { field: 'joiningDate', header: 'Date of Joining', aliases: ['date of joining', 'doj', 'd o j', 'joining date', 'joining', 'date of join', 'join date', 'joined on', 'joining dt', 'hire date', 'date of hire', 'start date', 'date of appointment', 'appointment date'], hint: 'A date: DD/MM/YYYY, or MM/DD if the header says so, e.g. "DOJ (MM/DD/YY)".' },
+  { field: 'designation', header: 'Designation', aliases: ['designation', 'title', 'job title', 'desig', 'position', 'role', 'job role', 'post', 'designation name'], hint: '' },
+  { field: 'department', header: 'Department', aliases: ['department', 'team', 'dept', 'deptt', 'dept name', 'department name', 'function', 'division'], hint: '' },
+  { field: 'location', header: 'Work Location', aliases: ['work location', 'location', 'city', 'office location', 'base location', 'job location', 'work city', 'place of posting', 'posting location'], hint: '' },
   { field: 'state', header: 'State', aliases: ['state', 'work state'], hint: 'Used for professional tax and minimum wage.' },
   { field: 'branch', header: 'Branch', aliases: ['branch', 'office'], hint: '' },
-  { field: 'employeeType', header: 'Employee Type', aliases: ['employee type', 'employment type', 'type'], hint: 'Full-time, Contract or Intern.' },
-  { field: 'manager', header: 'Reporting Manager', aliases: ['reporting manager', 'manager', 'reports to', 'reporting to', 'manager employee id', 'manager email'], hint: 'Their Employee ID, email or name (a first name works when only one person has it).' },
+  { field: 'employeeType', header: 'Employee Type', aliases: ['employee type', 'employment type', 'type', 'emp type', 'type of employment', 'nature of employment', 'employee category', 'emp category'], hint: 'Full-time, Contract or Intern.' },
+  { field: 'manager', header: 'Reporting Manager', aliases: ['reporting manager', 'manager', 'reports to', 'reporting to', 'manager employee id', 'manager email', 'reporting manager name', 'manager name', 'manager id', 'manager code', 'reporting manager id', 'reporting manager code', 'reporting manager email', 'reporting head', 'reporting person', 'reporting officer', 'line manager', 'supervisor', 'rm', 'l1 manager'], hint: 'Their Employee ID, email or name (a first name works when only one person has it).' },
   { field: 'isDirector', header: 'Director', aliases: ['director', 'director substantial interest', 'is director'], hint: 'Yes or No.' },
   { field: 'shiftTemplate', header: 'Shift Template', aliases: ['shift template', 'shift', 'shift name', 'shift policy', 'attendance template'], hint: 'The name of one of your shift templates. Starts tomorrow.' },
   { field: 'kpiTemplate', header: 'KPI Template', aliases: ['kpi template', 'kpi', 'kpis', 'parameters', 'parameter template', 'kpi parameters', 'performance template'], hint: 'The name of one of your KPI templates. Applies from the next review cycle.' },
@@ -71,16 +74,12 @@ export const IMPORT_COLUMNS: { field: Field; header: string; aliases: string[]; 
   { field: 'bankName', header: 'Bank Name', aliases: ['bank name', 'bank'], hint: 'Payroll access only.' },
   { field: 'accountHolder', header: 'Account Holder', aliases: ['account holder', 'account holder name', 'name as per bank', 'beneficiary name'], hint: 'Payroll access only.' },
   { field: 'accountType', header: 'Account Type', aliases: ['account type'], hint: 'Savings or Current. Payroll access only.' },
-  { field: 'accountNumber', header: 'Account Number', aliases: ['account number', 'account no', 'a c no', 'a c number', 'ac no', 'acc no', 'bank account', 'bank account number', 'bank account no'], hint: '9 to 18 digits; stored encrypted. Payroll access only.' },
+  { field: 'accountNumber', header: 'Account Number', aliases: ['account number', 'account no', 'a c no', 'a c number', 'ac no', 'acc no', 'bank account', 'bank account number', 'bank account no', 'bank a c no', 'bank a c number', 'bank ac no', 'bank ac number', 'salary account number', 'salary account no', 'account num'], hint: '9 to 18 digits; stored encrypted. Payroll access only.' },
   { field: 'ifsc', header: 'IFSC', aliases: ['ifsc', 'ifsc code', 'bank ifsc'], hint: 'Like HDFC0001234. Payroll access only.' },
   { field: 'pan', header: 'PAN', aliases: ['pan', 'pan number', 'pan no', 'pan card', 'pan card number', 'pan card no'], hint: 'Like ABCDE1234F; stored encrypted. Payroll access only.' },
   { field: 'uan', header: 'UAN', aliases: ['uan', 'uan number', 'uan no', 'pf uan'], hint: '12 digits; stored encrypted. Payroll access only.' },
 ];
-/** A header as compared: lower case, words only, anything in brackets dropped ("DOJ (MM/DD/YY)" is "doj"). */
-export const headerKey = (h: string) => norm(h.replace(/\([^)]*\)/g, ' '));
 const LABEL: Record<Field, string> = Object.fromEntries(IMPORT_COLUMNS.map((c) => [c.field, c.header])) as Record<Field, string>;
-// Matching never depends on case, spacing or punctuation.
-export const norm = (s: unknown) => String(s ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /** An Employee ID as matched: letters and digits only ("cs-2", "CS 2" and "CS2" are one ID). */
 export const idKey = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 /** An email as matched and stored: lower case, no spaces, no wrapping quotes, brackets or trailing punctuation. */
@@ -143,23 +142,6 @@ async function requireImporter(adminUserId: string): Promise<User & { org: strin
 
 // —— Values: what the sheet says, as stored, and as shown ——
 
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-/** A date cell to YYYY-MM-DD: ISO, DD/MM/YYYY, DD-MM-YYYY, "1 Oct 2024", or an Excel day number. */
-function parseDate(raw: string, monthFirst = false): string | null {
-  const s = raw.trim();
-  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) return iso(+m[1], +m[2], +m[3]);
-  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
-  if (m) { const y = m[3].length === 2 ? (+m[3] < 50 ? 2000 : 1900) + +m[3] : +m[3]; return monthFirst ? iso(y, +m[1], +m[2]) : iso(y, +m[2], +m[1]); }
-  m = s.match(/^(\d{1,2})[\s-]([A-Za-z]{3})[A-Za-z]*[\s,-]+(\d{4})$/);
-  if (m && MONTHS.includes(m[2].toLowerCase())) return iso(+m[3], MONTHS.indexOf(m[2].toLowerCase()) + 1, +m[1]);
-  if (/^\d{5}(\.\d+)?$/.test(s)) { const d = new Date(Math.round((Number(s) - 25569) * 864e5)); return d.toISOString().slice(0, 10); }
-  return null;
-}
-function iso(y: number, mo: number, d: number): string | null {
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? dt.toISOString().slice(0, 10) : null;
-}
 const TYPES: Record<string, User['employeeType']> = { 'full time': 'full_time', fulltime: 'full_time', permanent: 'full_time', 'full_time': 'full_time', contract: 'contract', contractor: 'contract', intern: 'intern', internship: 'intern' };
 const TYPE_LABEL: Record<string, string> = { full_time: 'Full-time', contract: 'Contract', intern: 'Intern' };
 const yesNo = (s: string) => (/^(y|yes|true|1)$/i.test(s.trim()) ? true : /^(n|no|false|0)$/i.test(s.trim()) ? false : null);
@@ -212,9 +194,10 @@ export async function importTemplate(adminUserId: string) {
 /** What a file would do, without saving anything. */
 export async function planImport(adminUserId: string, input: { rows?: unknown; emptyRemoves?: unknown; mapping?: unknown }) {
   const admin = await requireImporter(adminUserId);
-  const rows = Array.isArray(input.rows) ? (input.rows as unknown[]).filter((r) => r && typeof r === 'object') as Record<string, unknown>[] : [];
+  let rows = Array.isArray(input.rows) ? (input.rows as unknown[]).filter((r) => r && typeof r === 'object') as Record<string, unknown>[] : [];
   if (rows.length === 0) throw new AdminError(400, 'The file has no rows under its header');
   if (rows.length > MAX_ROWS) throw new AdminError(400, `At most ${MAX_ROWS} rows per import`);
+  const notes: string[] = [];
 
   // Empty cells remove the value only when HR asks for it; otherwise they leave it as it is.
   const emptyRemoves = input.emptyRemoves === true;
@@ -235,22 +218,73 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
       else skipHeaders.add(h);
     }
   }
+  const valuesOf = (h: string) => rows.map((r) => String(r[h] ?? '').trim());
+  /** Whether a column's values go with what its header was read as: a "Category" of General/OBC is not an employment type. */
+  const fits = (f: Field, h: string): boolean => {
+    const vals = valuesOf(h);
+    if (!vals.some((v) => !isEmpty(v))) return true; // an empty column says nothing against its header
+    switch (f) {
+      case 'email': return share(vals, looksEmail) >= 0.6;
+      case 'birthday': case 'joiningDate': return share(vals, (v) => parseDate(v) !== null || parseDate(v, true) !== null) >= 0.6;
+      case 'phone': return share(vals, looksPhone) >= 0.6;
+      case 'employeeType': return share(vals, (v) => employmentType(v) !== undefined) >= 0.6;
+      case 'gender': return share(vals, (v) => norm(v) in GENDERS) >= 0.6;
+      case 'designation': return share(vals, (v) => /^(mr|mrs|ms|miss|dr|shri|smt|sri|kumari|km)\.?$/i.test(v)) < 0.5;
+      case 'name': return share(vals, (v) => /[a-z]/i.test(v) && !v.includes('@')) >= 0.6;
+      case 'employeeId': return share(vals, (v) => v.length <= 30 && !v.includes('@')) >= 0.8;
+      case 'pan': return share(vals, (v) => /^[A-Z]{5}\d{4}[A-Z]$/i.test(v.replace(/[^a-z0-9]/gi, ''))) >= 0.6;
+      case 'ifsc': return share(vals, (v) => /^[A-Z]{4}0[A-Z0-9]{6}$/i.test(v.replace(/\s/g, ''))) >= 0.6;
+      case 'uan': return share(vals, (v) => /^\d{12}$/.test(v.replace(/\D/g, ''))) >= 0.6;
+      default: return true;
+    }
+  };
+  // Short headers that mean something else as often as not ("Title" of Mr/Ms, "Type", "Category"): only with values that fit.
+  const AMBIGUOUS = new Set(['title', 'type', 'category', 'contact', 'role', 'post', 'function']);
   for (const h of headers) {
     if (fieldOf.has(h) || skipHeaders.has(h)) continue;
     const k = headerKey(h);
     const col = IMPORT_COLUMNS.find((c) => c.aliases.includes(k) || norm(c.header) === k);
-    if (col && !taken().has(col.field)) fieldOf.set(h, col.field);
+    if (col && !taken().has(col.field) && (!AMBIGUOUS.has(k) || fits(col.field, h))) fieldOf.set(h, col.field);
+  }
+  // A name spread over First / Middle / Last Name columns is read as one Full Name.
+  // (When HR re-matches columns the page sends every column back, the parts as "not used": they still make the name,
+  // unless HR switched the joined column off or read one of the parts as something itself.)
+  const allParts = taken().has('name') ? null : nameParts(headers.filter((h) => !fieldOf.has(h)));
+  const joinedKey = (allParts ?? []).map((h) => h.trim()).join(' + ');
+  const parts = allParts && !(chosen && (chosen[joinedKey] === '' || chosen[joinedKey] === null)) ? allParts : null;
+  const nameFrom = new Set<string>();
+  if (parts && parts.length === 1) { if (!skipHeaders.has(parts[0])) fieldOf.set(parts[0], 'name'); }
+  else if (parts) {
+    const joined = joinedKey;
+    rows = rows.map((r) => ({ ...r, [joined]: parts.map((h) => String(r[h] ?? '').trim()).filter((v) => !isEmpty(v)).join(' ') }));
+    if (!headers.includes(joined)) headers.push(joined);
+    fieldOf.set(joined, 'name');
+    for (const h of parts) nameFrom.add(h);
+    notes.push(`Full Name is read from ${parts.map((h) => `"${h.trim()}"`).join(' + ')}.`);
   }
   for (const h of headers) {
-    if (fieldOf.has(h) || skipHeaders.has(h)) continue;
+    if (fieldOf.has(h) || skipHeaders.has(h) || nameFrom.has(h)) continue;
     const k = headerKey(h);
     const col = IMPORT_COLUMNS.find((c) => !taken().has(c.field) && [norm(c.header), ...c.aliases].some((a) => a.length >= 3 && k.startsWith(`${a} `)));
-    if (col) fieldOf.set(h, col.field);
+    if (col && fits(col.field, h)) fieldOf.set(h, col.field);
   }
-  let ignoredColumns = headers.filter((h) => !fieldOf.has(h));
+  // Headers worded some other way ("Emp. Name", "Official Mail ID", "Reporting Head"): read by what they mean,
+  // when the column's values go with it. Pay figures and salary templates are never read this way.
+  for (const h of headers) {
+    if (fieldOf.has(h) || skipHeaders.has(h) || nameFrom.has(h)) continue;
+    const f = looseField(h);
+    if (f && !taken().has(f) && fits(f, h)) fieldOf.set(h, f);
+  }
+  // Still no Work Email: the one unread column that holds email addresses and isn't someone's personal or manager's.
+  if (!taken().has('email')) {
+    const holding = headers.filter((h) => !fieldOf.has(h) && !skipHeaders.has(h) && share(valuesOf(h), looksEmail) >= 0.6);
+    const own = holding.filter((h) => !/\b(personal|private|alternate|alternative|secondary|other|home|manager|reporting|supervisor|hr|father|mother|spouse|emergency|nominee|reference)\b/.test(headerKey(h)));
+    if (own.length === 1) fieldOf.set(own[0], 'email');
+    else if (holding.length) notes.push(`No Work Email column was found. ${holding.map((h) => `"${h.trim()}"`).join(', ')} ${holding.length === 1 ? 'holds' : 'hold'} email addresses: match ${holding.length === 1 ? 'it' : 'one'} as the Work Email if people sign in with ${holding.length === 1 ? 'it' : 'those'}.`);
+  }
+  let ignoredColumns = headers.filter((h) => !fieldOf.has(h) && !nameFrom.has(h));
   // Every header of the file and what it is read as, for the "Match columns" step.
   let fileColumns = headers.map((h) => ({ header: h.trim(), key: h, field: fieldOf.get(h) ?? '' as Field | '', sample: String(rows.find((r) => String(r[h] ?? '').trim() !== '')?.[h] ?? '').trim().slice(0, 40) }));
-  const notes: string[] = [];
   // Salary and bank columns need payroll access; secrets also need the encryption key.
   if (!hasPayrollAccess(admin)) {
     const dropped = [...fieldOf].filter(([, f]) => PAYROLL.has(f));
@@ -261,9 +295,20 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
     for (const [h] of dropped) fieldOf.delete(h);
     if (dropped.length) notes.push(`Not read: ${dropped.map(([h]) => h.trim()).join(', ')} (bank details can't be stored securely on this server yet).`);
   }
-  const monthFirst = new Set([...fieldOf].filter(([h]) => /mm\s*[/.-]\s*dd/i.test(h)).map(([, f]) => f));
+  // A date column is month first when its header says so, or when its own values show it (04/25/2024).
+  const monthFirst = new Set<Field>();
+  for (const [h, f] of fieldOf) {
+    if (f !== 'birthday' && f !== 'joiningDate') continue;
+    if (/mm\s*[/.-]\s*dd/i.test(h)) monthFirst.add(f);
+    else if (!/dd\s*[/.-]\s*mm/i.test(h) && monthFirstColumn(valuesOf(h))) { monthFirst.add(f); notes.push(`"${h.trim()}" is read month first (MM/DD), as its dates are written.`); }
+  }
   const present = new Set(fieldOf.values());
-  ignoredColumns = headers.filter((h) => !fieldOf.has(h));
+  ignoredColumns = headers.filter((h) => !fieldOf.has(h) && !nameFrom.has(h));
+  // Someone marked as having left (a Status of Resigned, a leaving date in the past) is never added as a new employee.
+  const leftCols = leftColumns(headers.filter((h) => !fieldOf.has(h)));
+  const todayIst = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  const nobody: number[] = [];
+  let leftOut = 0, capitals = 0;
   fileColumns = fileColumns.map((c) => ({ ...c, field: fieldOf.get(c.key) ?? '' }));
   // No column to match people by: the preview still comes back, so HR can pick one in "Match columns".
   const noKey = !present.has('employeeId') && !present.has('email');
@@ -326,7 +371,13 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
     // "N/A", "-", "--", "nil" and the like are read as empty cells.
     for (const [h, f] of fieldOf) { const v = tidy(String(r[h] ?? '')); cells.set(f, /^(n\s*\/?\s*a|na|nil|none|null|not applicable|-+|—+|\.+)$/i.test(v) ? '' : v); }
     if ([...cells.values()].every((v) => v === '')) return; // a blank line
+    // The header again part-way down the sheet (a second page of a printout).
+    if ([...fieldOf].every(([h, f]) => cells.get(f) === '' || norm(cells.get(f)) === norm(h) || headerKey(cells.get(f) ?? '') === headerKey(h))) return;
     const id = tidy(cells.get('employeeId') ?? ''), idk = idKey(id), em = emailKey(cells.get('email'));
+    // No Employee ID, email or name: a total, a note or a signature line, not a person.
+    if (!idk && !em && !(cells.get('name') ?? '')) { nobody.push(row); return; }
+    // "Total, 42" under the table: a count sitting in the ID column is not an employee.
+    if (!em && !(cells.get('name') ?? '') && !byEmpId.has(idk) && footerRow(Object.entries(r).filter(([k]) => !/^__/.test(k)).map(([, v]) => v))) { nobody.push(row); return; }
     const byIdHit = idk ? byEmpId.get(idk) : undefined;
     const byEmailHit = em ? byEmail.get(em) : undefined;
     const label = byIdHit?.name ?? byEmailHit?.name ?? cells.get('name') ?? '';
@@ -340,6 +391,8 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
     if (em) seenEmails.add(em);
     if (byIdHit && byEmailHit && byIdHit.userId !== byEmailHit.userId) return fail(`Employee ID ${id} is ${byIdHit.name}, but ${em} is ${byEmailHit.name}`);
     const person = byIdHit ?? byEmailHit;
+    const left = person ? '' : leftReason(r, leftCols, todayIst);
+    if (left) { leftOut++; return fail(`${left}, so they are not added as a new employee`); }
 
     // Each present cell to the value stored; a cell that can't be read is skipped, the rest of the row goes on.
     const set: Partial<Record<Field, string>> = {};
@@ -355,7 +408,9 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
           else set.email = emailKey(raw);
           break;
         case 'birthday': case 'joiningDate': { const d = parseDate(raw, monthFirst.has(f)); if (!d) skip(f, 'not a date (use DD/MM/YYYY)'); else set[f] = d; break; }
-        case 'employeeType': { const t = TYPES[norm(raw)]; if (!t) skip(f, 'must be Full-time, Contract or Intern'); else set.employeeType = t; break; }
+        case 'employeeType': { const t = TYPES[norm(raw)] ?? employmentType(raw); if (!t) skip(f, 'must be Full-time, Contract or Intern'); else set.employeeType = t; break; }
+        case 'phone': { const ph = cleanPhone(raw); if (!ph) skip(f, 'not a phone number'); else set.phone = ph; break; }
+        case 'name': { const nm = properName(tidy(raw)).slice(0, 120); if (!person && nm !== tidy(raw)) capitals++; set.name = nm; break; }
         case 'isDirector': { const b = yesNo(raw); if (b === null) skip(f, 'must be Yes or No'); else set.isDirector = b ? 'yes' : 'no'; break; }
         case 'manager': {
           const k = [idKey(raw), emailKey(raw)].find((x) => x && newKeys.has(x));
@@ -415,7 +470,7 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
       const to = toShown(f);
       const from = nowShown(f);
       // A value that differs only in case, spacing or punctuation is the same value.
-      const same = EXTRA.has(f) ? x.same(person.userId, f, set[f]!) : f === 'manager' ? person.managerUserId === set.manager : f === 'email' ? emailKey(from) === emailKey(to) : norm(from) === norm(to);
+      const same = EXTRA.has(f) ? x.same(person.userId, f, set[f]!) : f === 'manager' ? person.managerUserId === set.manager : f === 'email' ? emailKey(from) === emailKey(to) : f === 'phone' ? from.replace(/\D/g, '').slice(-10) === to.replace(/\D/g, '').slice(-10) : norm(from) === norm(to);
       if (!same) changes.push({ field: f, label: LABEL[f], from, to, kind: from ? 'changed' : 'added' });
       else delete set[f];
     }
@@ -430,6 +485,10 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
     stamps[person.userId] = new Date(person.updatedAt ?? 0).toISOString();
   });
 
+  const rowList = (n: number[]) => (n.length > 6 ? `${n.slice(0, 6).join(', ')} and ${n.length - 6} more` : n.join(', '));
+  if (nobody.length) notes.push(`${nobody.length} row${nobody.length === 1 ? ' that is' : 's that are'} not a person (a total or a note, or no Employee ID, email or name) ${nobody.length === 1 ? 'was' : 'were'} left out (row${nobody.length === 1 ? '' : 's'} ${rowList(nobody)}).`);
+  if (leftOut) notes.push(`${leftOut} ${leftOut === 1 ? 'person' : 'people'} the sheet marks as having left ${leftOut === 1 ? 'is' : 'are'} not added.`);
+  if (capitals) notes.push(`${capitals} name${capitals === 1 ? '' : 's'} written all in capitals or small letters ${capitals === 1 ? 'is' : 'are'} saved as written normally (RAHUL SHARMA as Rahul Sharma).`);
   const newCount = plan.newEmployees.length;
   plan.accountLimit.afterImport = plan.accountLimit.used + newCount;
   if (plan.accountLimit.max !== null && plan.accountLimit.afterImport > plan.accountLimit.max) {
