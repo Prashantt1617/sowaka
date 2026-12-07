@@ -165,7 +165,24 @@ function registerCsv(opts: { rates: boolean }): string {
   console.log('Other shapes of register');
   const oct = data(await tool('salary_register_plan').run(ctx, { month: '2026-10' }));
   ok('another month of the same sheet can be asked for', oct.month === '2026-10' && oct.people === 6 && (oct.rules as string[]).some((r) => /6 of 6/.test(r)), oct.rules);
+  ctx.question = 'create salary templates from this register';
+  await tool('salary_register_plan').run(ctx, {}); // a new chat about the sheet: it is on the latest month
+  const guessed = data(await tool('salary_register_plan').run(ctx, { month: '2026-10' }));
+  ok('a month the model picked itself is dropped: the latest in the sheet is read', guessed.month === '2026-11', guessed.month);
+  ctx.question = 'now do the same for October';
+  ok('a month HR names is read', data(await tool('salary_register_plan').run(ctx, { month: '2026-10' })).month === '2026-10');
+  ctx.question = 'show me the plan again';
+  ok('a follow-up stays on the month this chat is on', data(await tool('salary_register_plan').run(ctx, { month: '2026-10' })).month === '2026-10');
+  ctx.question = undefined;
   ok('a month the sheet does not have is refused', await tool('salary_register_plan').run(ctx, { month: '2026-08' }).then(() => false, (e) => /not 2026-08/.test((e as Error).message)));
+  await payHeads().updateOne({ org: ORG, code: 'TRAVEL_ALLOWANCE' }, { $set: { name: 'Travel & Local Conveyance Allowances', payslipName: 'Travel & Local Conveyance Allowances' } });
+  const renamed = data(await tool('salary_register_plan').run(ctx, { names: { 'TRAVEL ALLOW': 'Travel & Conveyance Allowance' } }));
+  ok('the company\'s own component under a slightly different name is used, not made again', (renamed.componentsToAdd as string[]).length === 0 && (renamed.componentsAlreadyThere as string[]).includes('Travel & Local Conveyance Allowances'), [renamed.componentsToAdd, renamed.componentsAlreadyThere]);
+  // As on live: the component has another code and name than the register's column gives, and no name was passed.
+  await payHeads().updateOne({ org: ORG, code: 'TRAVEL_ALLOWANCE' }, { $set: { code: 'TLCA' } });
+  await payslips().updateMany({ org: ORG }, { $set: { 'earnings.$[e].code': 'TLCA', 'earnings.$[e].name': 'Travel & Local Conveyance Allowances' } }, { arrayFilters: [{ 'e.code': 'TRAVEL_ALLOWANCE' }] });
+  const still = data(await tool('payroll_register_check').run(ctx, {}));
+  ok('the check finds a payslip line whose name differs from the register\'s column', !(still.differences as { line: string }[]).some((d) => /travel/i.test(d.line)) && (still.matchingPerLine as Record<string, number>)['Travel & Local Conveyance Allowances'] === 2, [still.differences, still.matchingPerLine]);
   ctx.sheet = parseSheet('paid-only.csv', registerCsv({ rates: false }))!;
   const paidOnly = await tool('salary_register_plan').run(ctx, {});
   const table = paidOnly.tables?.[0].rows.find((r) => r[1] === 'R004');

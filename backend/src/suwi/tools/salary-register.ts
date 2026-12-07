@@ -27,7 +27,23 @@ function registerRows(ctx: SuwiContext) {
 }
 const mapOf = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, String(x)])) : undefined);
 const monthIn = (v: unknown) => (typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v.trim()) ? v.trim() : undefined);
-const optionsOf = (i: Record<string, unknown>) => ({ month: monthIn(i.month), mapping: mapOf(i.mapping), names: mapOf(i.names), templateName: str(i.templateName, 40) || undefined });
+const MONTH_WORDS = ['jan(uary)?', 'feb(ruary)?', 'mar(ch)?', 'apr(il)?', 'may', 'june?', 'july?', 'aug(ust)?', 'sep(t|tember)?', 'oct(ober)?', 'nov(ember)?', 'dec(ember)?'];
+/** The register month last worked on by each person, for a follow-up that does not name it ("now run it"). */
+const lastMonth = new Map<string, { month: string; at: number }>();
+const keepMonth = (ctx: SuwiContext, month: string) => { lastMonth.set(ctx.userId, { month, at: Date.now() }); return month; };
+/**
+ * The month to read. One HR named in the question, or the one this chat is already on, is taken; a month the
+ * model picked by itself is dropped, so the latest month in the sheet is read (5 Dec 2026: asked for "this
+ * register" with a file named "Sep-Nov 2026", it read September).
+ */
+function monthAsked(ctx: SuwiContext, v: unknown): string | undefined {
+  const month = monthIn(v);
+  if (!month || ctx.question === undefined) return month;
+  const named = new RegExp(`\\b(${MONTH_WORDS[Number(month.slice(5)) - 1]})\\b|${month}`, 'i').test(ctx.question);
+  const last = lastMonth.get(ctx.userId);
+  return named || (last && last.month === month && Date.now() - last.at < 30 * 60_000) ? month : undefined;
+}
+const optionsOf = (ctx: SuwiContext, i: Record<string, unknown>) => ({ month: monthAsked(ctx, i.month), mapping: mapOf(i.mapping), names: mapOf(i.names), templateName: str(i.templateName, 40) || undefined });
 
 const calcWords = (c: SalaryRegisterPlan['templates'][number]['components'][number], balancing?: string) =>
   c.payHeadCode === balancing ? 'what is left of CTC'
@@ -63,7 +79,7 @@ const peopleTable = (plan: SalaryRegisterPlan) => {
 const PLAN_INPUT = {
   type: 'object',
   properties: {
-    month: { type: 'string', description: 'YYYY-MM: which month of the sheet to read; default the latest in it' },
+    month: { type: 'string', description: 'YYYY-MM, ONLY when HR names a month. Otherwise omit it: the latest month in the sheet is read. Never take it from the file\'s name.' },
     templateName: { type: 'string', description: 'What to call the template; default "Standard"' },
     names: { type: 'object', description: 'Optional: the sheet\'s column label → the component\'s name in Sowaka, e.g. {"BOOKS & PERIOD. ALLOW": "Books & Periodicals Allowance"}' },
     mapping: { type: 'object', description: 'Optional, only when a column was read wrongly: header → employeeId | month | paidDays | lopDays | pf | esi | pt | lwf | incomeTax | gross | net | ignore | "rate:<component>" | "paid:<component>"' },
@@ -81,7 +97,8 @@ defineTools(
     api: { method: 'GET', path: '/admin/payroll/salary-templates' },
     async run(ctx, i) {
       const { file, rows } = registerRows(ctx);
-      const plan = await planSalaryRegister(ctx.userId, rows, optionsOf(i));
+      const plan = await planSalaryRegister(ctx.userId, rows, optionsOf(ctx, i));
+      keepMonth(ctx, plan.period);
       return { data: { ...facts(plan, file), next: 'prepare_salary_register_setup makes the card that saves this.' }, tables: [peopleTable(plan)], links: LINKS };
     },
   },
@@ -96,7 +113,8 @@ defineTools(
     api: { method: 'PUT', path: '/admin/payroll/salary-structures/x' },
     async run(ctx, i) {
       const { file, rows } = registerRows(ctx);
-      const plan = await planSalaryRegister(ctx.userId, rows, optionsOf(i));
+      const plan = await planSalaryRegister(ctx.userId, rows, optionsOf(ctx, i));
+      keepMonth(ctx, plan.period);
       const from = /^\d{4}-\d{2}-\d{2}$/.test(str(i.from)) ? str(i.from) : `${plan.period}-01`;
       const add = plan.components.filter((c) => !c.exists);
       const title = `Set up ${plural(plan.people.length, 'salary', 'salaries')} from ${file} (${plan.period})`;
@@ -132,7 +150,8 @@ defineTools(
     api: { method: 'POST', path: '/admin/payroll/runs' },
     async run(ctx, i) {
       const { file, rows } = registerRows(ctx);
-      const r = await registerRunInputs(ctx.userId, rows, { month: monthIn(i.month), mapping: mapOf(i.mapping) });
+      const r = await registerRunInputs(ctx.userId, rows, { month: monthAsked(ctx, i.month), mapping: mapOf(i.mapping) });
+      keepMonth(ctx, r.period);
       if (!r.people) return { data: { prepared: false, message: `No one in the sheet has a salary in Sowaka yet for ${r.period}: set up the salaries first (prepare_salary_register_setup).` } };
       if (r.run && r.run.status !== 'draft') return { data: { prepared: false, message: `${r.period}'s run is ${statusWords(r.run.status)}; only a draft can be calculated from the register.` } };
       const title = `${r.run ? 'Recalculate' : 'Calculate'} ${r.period}'s draft run from ${file}`;
@@ -160,7 +179,8 @@ defineTools(
     api: { method: 'GET', path: '/admin/payroll/runs' },
     async run(ctx, i) {
       const { file, rows } = registerRows(ctx);
-      const c = await checkRunAgainstRegister(ctx.userId, rows, { month: monthIn(i.month), mapping: mapOf(i.mapping) });
+      const c = await checkRunAgainstRegister(ctx.userId, rows, { month: monthAsked(ctx, i.month), mapping: mapOf(i.mapping) });
+      keepMonth(ctx, c.period);
       if (!c.run) return { data: { file, month: c.period, run: null, message: `There is no payroll run for ${c.period} yet. prepare_register_run makes the draft from the register.` } };
       return {
         data: {
