@@ -28,6 +28,7 @@ import { arrearsItemText, employedDaysOf, isNotEmployedLine, lossOfPayDaysOf, no
 import { EmployeeCalendar } from './EmployeeProfile';
 import { MissingSalaryNotice } from './MissingSalaryNotice';
 import { exportStatutory, type StatutoryExport } from './PayrollReports';
+import { BankFileDialog } from './BankFile';
 import { getSalaryRegister } from '../../services/payroll';
 import * as L from './look';
 import './look.css';
@@ -293,6 +294,8 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
   const [exporting, setExporting] = useState(false);
   // Export asks what to export first (30 Nov 2026, HR): PF, TDS, or both (one sheet each).
   const [exportAsk, setExportAsk] = useState(false);
+  // Bank file (7 Dec 2026, HR): the run's net pay in the bank's bulk-payment layout.
+  const [bankFileOpen, setBankFileOpen] = useState(false);
   const exportRun = async (choice: StatutoryExport) => {
     setExportAsk(false);
     setExporting(true);
@@ -361,6 +364,8 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
         )}
         <button onClick={() => setExportAsk(true)} disabled={exporting} className="lk-btn" style={ghostBtn}>{exporting ? 'Exporting…' : 'Export (Excel)'}</button>
         {exportAsk && <ExportChoice period={run.period} onPick={(c) => void exportRun(c)} onClose={() => setExportAsk(false)} />}
+        <button onClick={() => setBankFileOpen(true)} className="lk-btn" style={ghostBtn}>Bank file</button>
+        {bankFileOpen && <BankFileDialog runId={run.id} period={run.period} onClose={() => setBankFileOpen(false)} />}
         {run.status !== 'draft' && (
           <button onClick={() => void onAct(() => recallRun(run.id), 'Reopened as a draft')} disabled={busy} className="lk-btn" style={{ ...ghostBtn, color: 'var(--ink-2)' }}>Reopen for changes</button>
         )}
