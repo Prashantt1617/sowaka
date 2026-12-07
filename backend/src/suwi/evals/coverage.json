@@ -1760,7 +1760,7 @@
   {
    "id": "import-people-any-layout",
    "area": "People",
-   "task": "Add or update people from a sheet in any layout (a vendor or HRMS export, other column names, First and Last Name apart, title rows, any date format)",
+   "task": "Add or update people from a sheet in any layout (a vendor or HRMS export, other column names, First and Last Name apart, title rows, any date format, or a form with a field's name beside its value and one person per tab)",
    "handledBy": [
     "people_import_plan",
     "prepare_people_import"

@@ -36,6 +36,8 @@ export interface ParsedSheet {
   records?: Record<string, string>[];
   /** Every header of the table, as written. */
   headers?: string[];
+  /** The file was a form (a field's name beside its value, one person per tab or per block), read into one row per person. */
+  form?: { people: number; tabs: string[] };
   /** The sheet reads as a salary register (a Basic column and a gross or net pay column). */
   salaryRegister?: boolean;
 }
@@ -123,6 +125,53 @@ function headerOf(all: string[][]): { top: number; score: number } | null {
   return plain >= 0 ? { top: plain, score: 0 } : null;
 }
 
+/** A form's label as a header: "- Full name", "• Work email:", "Date of joining *" are "Full name", "Work email", "Date of joining". */
+const labelOf = (c: string) => c.replace(/^[\s\-–—•·*>]+/, '').replace(/[\s:*]+$/, '').trim();
+
+/**
+ * A form: fields named down a column with each value in the cell beside it ("- Full name | Ritika Solanki"), often
+ * in two or three sections side by side, one person per tab; or one field per row with a person per column. Found
+ * when a column holds three or more different known field names, one of them saying who the person is, and more of
+ * them than any single row has (a table's header row). Each label column's values are the columns to its right, up to
+ * the next label column; a field named a second time further down starts the next person.
+ */
+function formOf(all: string[][]): { score: number; people: Record<string, string>[] } | null {
+  const width = Math.max(0, ...all.map((r) => r.length));
+  const labelCols: number[] = [];
+  let score = 0, who = false;
+  for (let c = 0; c < width; c++) {
+    const cells = all.map((r) => r[c] ?? '').filter(Boolean);
+    const labels = new Set(cells.filter((x) => !valueLike(x) && known(labelOf(x))).map((x) => key(labelOf(x))));
+    if (labels.size < 3 || labels.size < cells.length * 0.4) continue;
+    labelCols.push(c);
+    score += labels.size;
+    if (cells.some((x) => { const l = labelOf(x); return idHeader(l) || nameHeader(l) || emailHeader(l) || FIRST_NAME.test(key(l)); })) who = true;
+  }
+  if (!labelCols.length || !who) return null;
+  const people: Record<string, string>[] = [];
+  const at = (group: number, j: number) => {
+    // Sections side by side belong to one person; a second person is a second value column, or a repeated field.
+    const i = group * 100 + j;
+    return (people[i] ??= {});
+  };
+  labelCols.forEach((c, n) => {
+    const end = labelCols[n + 1] ?? width;
+    const valueCols = Array.from({ length: end - c - 1 }, (_, k) => c + 1 + k).filter((v) => all.some((r) => r[c] && r[v]));
+    let group = 0;
+    const seen = new Set<string>();
+    for (const r of all) {
+      const label = labelOf(r[c] ?? '');
+      if (!label) continue;
+      if (seen.has(key(label))) { group++; seen.clear(); }
+      seen.add(key(label));
+      // A field nobody filled still names its column (an empty "Work email" is still the work email).
+      (valueCols.length ? valueCols : [c + 1]).forEach((v, j) => { at(group, j)[label] = r[v] ?? ''; });
+    }
+  });
+  const filled = people.filter((p) => p && Object.values(p).some(Boolean));
+  return filled.length ? { score, people: filled } : null;
+}
+
 /**
  * Reads the attached file's table: the tab whose header names the most known columns (the first on a tie), in
  * whatever layout it has. `rows` are the people it names (empty when no column says who a row is about);
@@ -139,6 +188,18 @@ export function parseSheet(file: string, text: string): ParsedSheet | null {
     const all = csvRows(csv.trimEnd());
     const h = headerOf(all);
     if (h && (!pick || h.score > pick.score)) pick = { tab, all, ...h };
+  }
+  // A form (a field's name beside its value) is turned into a table first: one row per person, across every tab.
+  const forms = blocks.map(({ tab, csv }) => ({ tab: tab.trim(), form: formOf(csvRows(csv.trimEnd())) })).filter((b): b is { tab: string; form: NonNullable<ReturnType<typeof formOf>> } => Boolean(b.form));
+  const formScore = Math.max(0, ...forms.map((b) => b.form.score));
+  let form: ParsedSheet['form'];
+  if (forms.length && formScore > (pick?.score ?? 0)) {
+    const people = forms.flatMap((b) => b.form.people);
+    // A field nobody filled is left out (a section's title, "Salary", is one too), except the ones that say who the
+    // person is: an empty "Work email" is still the work email.
+    const labels = [...new Set(people.flatMap((p) => Object.keys(p)))].filter((l) => people.some((p) => p[l]) || idHeader(l) || nameHeader(l) || emailHeader(l));
+    pick = { tab: '', all: [labels, ...people.map((p) => labels.map((l) => p[l] ?? ''))], top: 0, score: formScore };
+    form = { people: people.length, tabs: forms.map((b) => b.tab).filter(Boolean) };
   }
   if (!pick) return null;
   const { tab, all, top } = pick;
@@ -186,6 +247,7 @@ export function parseSheet(file: string, text: string): ParsedSheet | null {
     fieldColumns: Object.fromEntries(Object.entries(fields).map(([f, at]) => [f, headers[at as number]])),
     records,
     headers: headers.filter(Boolean),
+    ...(form ? { form } : {}),
     ...(headers.some((h) => /^basic\b/.test(key(h))) && headers.some((h) => /^(gross|net) ?(pay|salary|earnings?)?$|^netpay$/.test(key(h))) ? { salaryRegister: true } : {}),
   };
 }
@@ -210,7 +272,7 @@ export function describeSheet(s: ParsedSheet): string {
   const by = [s.idColumn && `employee ID ("${s.idColumn}")`, s.emailColumn && `email ("${s.emailColumn}")`, s.nameColumn && `name ("${s.nameColumn}")`].filter(Boolean).join(', ');
   const per = Object.entries(s.fieldColumns).map(([f, h]) => `${f} ("${h}")`).join(', ');
   const columns = (s.headers ?? []).slice(0, 40).map((h) => h.slice(0, 30)).join(' | ');
-  const where = `"${s.file}"${s.tab ? `, tab ${s.tab}` : ''}`;
+  const where = `"${s.file}"${s.tab ? `, tab ${s.tab}` : ''}${s.form ? ` (a form, a field's name beside its value${s.form.tabs.length > 1 ? `, one person per tab: ${s.form.tabs.slice(0, 12).join(', ')}` : ''}; read as one row per person, row 2 being the first)` : ''}`;
   if (!s.rows.length) return `${where}: ${s.records?.length ?? 0} rows; no column was recognised as the employee ID, email or name. Its columns: ${columns}`;
   return `${where}: ${s.rows.length} ${s.salaryRegister ? 'rows of a salary register' : 'people'}, matched by ${by}${per ? `; a value per row for ${per}` : ''}${columns ? `. Its columns: ${columns}` : ''}`;
 }

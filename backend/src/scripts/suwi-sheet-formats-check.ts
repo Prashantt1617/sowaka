@@ -139,9 +139,61 @@ const refused = async (fn: () => Promise<unknown>) => { try { await fn(); return
   ok('without a name the rows are not imported, and Suwi is told why', oddPlan.newEmployees === 0 && (oddPlan.notImported as { why: string }[]).every((r) => /needs a Full Name/.test(r.why)), oddPlan.notImported);
   const mapped = await run({ ...ctx, sheet: odd }, 'prepare_people_import', { mapping: { Karmchari: 'name', Pad: 'designation' } });
   ok('with Suwi\'s own mapping the same sheet is prepared', Boolean(mapped.proposalId) && data(mapped).newEmployees === 2, mapped.data);
+  console.log('No work email: the personal email signs in');
   const noMail = parseSheet('nomail.csv', 'Emp Code,Emp Name,Personal Email,Manager Email\nC-1,Zoya Khan,zoya@mail.test,dev@x.test\n')!;
   const noMailPlan = data(await run({ ...ctx, sheet: noMail }, 'people_import_plan', {}));
-  ok('a personal email is never taken as the work email without HR saying so', !(noMailPlan.columnsRead as string[]).some((c) => /Work Email/.test(c)) && (noMailPlan.notes as string[]).some((n) => /No Work Email column was found\. "Personal Email" holds email addresses/.test(n)) && (noMailPlan.columnsRead as string[]).includes('Manager Email → Reporting Manager'), noMailPlan);
+  ok('a sheet with only a personal email column: it is the sign-in email, and the card says so', (noMailPlan.columnsRead as string[]).includes('Personal Email → Work Email') && noMailPlan.newEmployees === 1 && (noMailPlan.notes as string[]).some((n) => /no Work Email column, so "Personal Email" is the email each person signs in with/.test(n)) && (noMailPlan.columnsRead as string[]).includes('Manager Email → Reporting Manager'), noMailPlan);
+  const mixed = parseSheet('mixed.csv', 'Emp Code,Name,Work Email,Personal Email\nD-1,Kia Roy,kia@x.test,kia@mail.test\nD-2,Lal Jha,,lal@mail.test\nE-ravi,Ravi,,ravi.home@mail.test\nD-4,Mo Ali,,\n')!;
+  const mixedPlan = data(await run({ ...ctx, sheet: mixed }, 'people_import_plan', {}));
+  ok('row by row: the work email where there is one, the personal email where there is none', mixedPlan.newEmployees === 2 && (mixedPlan.notes as string[]).some((n) => /1 new employee has no work email: their personal email \("Personal Email"\) is the email they sign in with/.test(n)), mixedPlan);
+  ok('the personal email column shows as used, not ignored', (mixedPlan.columnsRead as string[]).includes('Work Email, else Personal Email → Work Email') && !(mixedPlan.unreadColumns as { header: string }[]).some((c) => c.header === 'Personal Email'), [mixedPlan.columnsRead, mixedPlan.unreadColumns]);
+  ok('someone already here keeps their sign-in email; someone with no email at all is still asked for', mixedPlan.unchanged === 1 && (mixedPlan.notImported as { row: number; why: string }[]).length === 1 && (mixedPlan.notImported as { row: number }[])[0].row === 5, mixedPlan);
+  const mixedImp = await run({ ...ctx, sheet: mixed }, 'prepare_people_import', {});
+  await confirmProposal('founder', 'acme', mixedImp.proposalId!);
+  ok('Confirm: Kia signs in with the work email, Lal with the personal one, Ravi unchanged', Boolean(await users().findOne({ email: 'kia@x.test', employeeId: 'D-1' })) && Boolean(await users().findOne({ email: 'lal@mail.test', employeeId: 'D-2' })) && (await users().findOne({ userId: 'ravi' }))?.email === 'ravi@x.test');
+  const one = await run(ctx, 'prepare_add_employee', { name: 'Nia Paul', personalEmail: 'nia@mail.test', designation: 'Designer' });
+  const oneCard = await getProposal('founder', 'acme', one.proposalId!);
+  ok('adding one person with only a personal email: it is the sign-in email, said on the card', oneCard.lines.some((l) => /No work email was given, so their personal email \(nia@mail\.test\) is the email they sign in with/.test(l.text)), oneCard.lines);
+  await confirmProposal('founder', 'acme', one.proposalId!);
+  ok('Confirm adds Nia signing in with it', (await users().findOne({ email: 'nia@mail.test' }))?.name === 'Nia Paul');
+
+  console.log('A form: a field beside its value, one person per tab');
+  const formTab = (name: string, mail: string, mobile: string, doj: string, mgr: string) => [
+    'Employee profile,,,Work details,,,Salary,',
+    `- Employee ID,,,- Date of joining,${doj},,- Bank name,`,
+    `- Full name,${name},,- Designation,HR Executive,,- Account holder name,`,
+    '- Work email,,,- Department,Operations,,- Account type,',
+    `- Mobile number,${mobile},,- Employee type,Executive,,- Account number,`,
+    `- Personal email,${mail},,- Reporting manager,${mgr},,- IFSC,`,
+    '- Gender,Female,,- Director,Dev Malhotra,,- PAN,',
+    '- Date of birth,,,- Branch name,Jodhpur,,- UAN,',
+    '- Differently abled,,,- Office location,,,- PF applicable,',
+    '"- House / flat, street and area",,,- State,Rajasthan,,- ESI applicable,',
+    '- Landmark,,,,,,- Tax regime,',
+    '"- City, state and PIN code",,,,,,- Tax declarations,',
+  ].join('\n');
+  const formText = [['Rita', formTab('Rita Solan', 'rita@mail.test', '86900 01111', '2026-02-01', 'Dev Malhotra')], ['Kani', formTab('Kani Sen', 'kani@mail.test', '85200 02222', '2026-07-27', 'Dev Malhotra')], ['Musk ', formTab('Musk Sen', 'musk@mail.test', '9876500033', '2026-09-01', 'Nobody Here')]]
+    .map(([tab, csv]) => `--- Sheet: ${tab} ---\n${csv}`).join('\n\n');
+  const form = parseSheet('still to share.xlsx', formText)!;
+  ok('three tabs of a form are three people, one row each', form.form?.people === 3 && JSON.stringify(form.form.tabs) === '["Rita","Kani","Musk"]' && form.rows.length === 3 && form.rows[2].name === 'Musk Sen' && form.records?.[0].__row === '2', [form.form, form.rows]);
+  ok('the fields are the columns, bullets dropped, sections side by side kept together', form.records?.[1]['Full name'] === 'Kani Sen' && form.records[1]['Date of joining'] === '2026-07-27' && form.records[1].State === 'Rajasthan' && form.records[1]['Personal email'] === 'kani@mail.test' && form.records[1]['Work email'] === '' && !form.headers?.includes('Employee profile'), form.records?.[1]);
+  ok('the line for Suwi says it is a form', /a form, a field's name beside its value, one person per tab: Rita, Kani, Musk/.test(describeSheet(form)), describeSheet(form));
+  const fctx = { ...ctx, sheet: form };
+  const formImp = await run(fctx, 'prepare_people_import', {});
+  const fd = data(formImp);
+  ok('one card adds all three, signing in with their personal emails', Boolean(formImp.proposalId) && fd.newEmployees === 3 && (fd.notes as string[]).some((n) => /3 new employees have no work email: each one's personal email \("Personal email"\) is the email they sign in with/.test(n)) && /A form/.test(String(fd.layout)), fd);
+  ok('"Director" holding a name is not read as the Yes/No director switch; an unknown manager and "Executive" are named as skipped cells', !(fd.columnsRead as string[]).some((c) => /→ Director/.test(c)) && (fd.skippedCells as { column: string; row: number }[]).some((c) => c.column === 'Reporting manager' && c.row === 4) && (fd.skippedCells as { column: string }[]).filter((c) => c.column === 'Employee type').length === 3, [fd.columnsRead, fd.skippedCells]);
+  await confirmProposal('founder', 'acme', formImp.proposalId!);
+  const rita = await users().findOne({ email: 'rita@mail.test' });
+  ok('Confirm adds Rita from her tab: name, sign-in, phone, joining date, designation, department, branch, state, manager', rita?.name === 'Rita Solan' && rita.phone === '8690001111' && rita.joiningDate?.toISOString().slice(0, 10) === '2026-02-01' && rita.designation === 'HR Executive' && rita.department === 'Operations' && rita.branch === 'Jodhpur' && rita.state === 'Rajasthan' && rita.managerUserId === 'dev' && rita.gender === 'Female', rita);
+  ok('and the other two', Boolean(await users().findOne({ email: 'kani@mail.test' })) && (await users().findOne({ email: 'musk@mail.test' }))?.name === 'Musk Sen' && !(await users().findOne({ email: 'musk@mail.test' }))?.managerUserId, await users().findOne({ email: 'musk@mail.test' }));
+  const across = parseSheet('across.csv', 'Full name,Ila Roy,Jay Shah\nWork email,ila2@x.test,jay2@x.test\nDesignation,Designer,Lead\nDate of joining,2026-12-05,2026-12-08\n')!;
+  ok('a field per row with a person per column is read the same way', across.form?.people === 2 && across.rows[1].name === 'Jay Shah' && across.records?.[1].Designation === 'Lead', [across.form, across.records]);
+  const stacked = parseSheet('stacked.csv', 'Name:,Ila Roy\nEmail:,ila3@x.test\nDepartment:,Interiors\n,\nName:,Jay Shah\nEmail:,jay3@x.test\nDepartment:,Exterior\n')!;
+  ok('forms one under another: a field named again starts the next person', stacked.form?.people === 2 && stacked.rows[1].email === 'jay3@x.test' && stacked.records?.[0].Department === 'Interiors', [stacked.form, stacked.records]);
+  const table = parseSheet('roles.csv', 'Emp Code,Name,Designation\nE-1,Asha,Manager\nE-2,Ravi,Supervisor\nE-3,Tanu,Team Lead\nE-4,Dev,Employee\n')!;
+  ok('a plain table whose values happen to be field words is still a table', !table.form && table.rows.length === 4, table.form);
+
   const caste = parseSheet('cat.csv', 'Emp Code,Name,Email,Category,Title\nE-ravi,Ravi,ravi@x.test,OBC,Mr\n')!;
   const castePlan = data(await run({ ...ctx, sheet: caste }, 'people_import_plan', {}));
   ok('"Category" of General/OBC and "Title" of Mr/Ms are not read as employment type or designation', !(castePlan.columnsRead as string[]).some((c) => /Employee Type|Designation/.test(c)) && castePlan.unchanged === 1, castePlan);

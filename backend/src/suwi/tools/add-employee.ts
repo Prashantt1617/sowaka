@@ -24,11 +24,11 @@ defineTools({
   area: 'people',
   acts: true,
   label: (i) => `Prepared: add ${str(i.name) || 'a new employee'}`,
-  description: 'Prepare adding ONE new employee (People › Employees › Add user), e.g. "Add Ira Kapoor as a 3D Visualiser in Exterior from 1 Dec, reporting to Dev". Inputs: name (required), email = their WORK email (required by the form: never invent or guess one; if HR did not give it, call without it and ask HR for it), joiningDate YYYY-MM-DD, designation, department, manager (name, employee ID or userId of the reporting manager), location, branch, employeeType (full_time, contract, intern), employeeId, mobile, gender, birthday YYYY-MM-DD, personalEmail. Changes nothing: the card lists every field it sets and what is still missing (shift template, salary, bank details, KPI template...). For many joiners from a spreadsheet use prepare_people_import instead.',
+  description: 'Prepare adding ONE new employee (People › Employees › Add user), e.g. "Add Ira Kapoor as a 3D Visualiser in Exterior from 1 Dec, reporting to Dev". Inputs: name (required), email = their WORK email (never invent or guess one; if HR gave only a personal email, pass it as personalEmail and it becomes the email they sign in with; if HR gave no email at all, call without it and ask HR for one), joiningDate YYYY-MM-DD, designation, department, manager (name, employee ID or userId of the reporting manager), location, branch, employeeType (full_time, contract, intern), employeeId, mobile, gender, birthday YYYY-MM-DD, personalEmail. Changes nothing: the card lists every field it sets and what is still missing (shift template, salary, bank details, KPI template...). For many joiners from a spreadsheet use prepare_people_import instead.',
   input_schema: {
     type: 'object',
     properties: {
-      name: { type: 'string' }, email: { type: 'string', description: 'Work email (required; ask HR, never guess)' },
+      name: { type: 'string' }, email: { type: 'string', description: 'Work email (ask HR, never guess). Left out when HR gave only a personal email.' },
       joiningDate: { type: 'string', description: 'YYYY-MM-DD; today when left out' }, designation: { type: 'string' }, department: { type: 'string' },
       manager: { type: 'string', description: 'Reporting manager: name, employee ID or userId' }, location: { type: 'string' }, branch: { type: 'string' },
       employeeType: { type: 'string', enum: ['full_time', 'contract', 'intern'] }, employeeId: { type: 'string' }, mobile: { type: 'string' },
@@ -40,8 +40,10 @@ defineTools({
   async run(ctx, i) {
     const name = str(i.name, 120).replace(/\s+/g, ' ');
     if (!name) throw new Error('Give the new employee\'s full name');
-    const email = str(i.email, 254).toLowerCase();
     const personalEmail = str(i.personalEmail, 254).toLowerCase();
+    // The owner's rule (7 Dec 2026): with no work email, the personal email is the one they sign in with.
+    const viaPersonal = !str(i.email) && Boolean(personalEmail);
+    const email = viaPersonal ? personalEmail : str(i.email, 254).toLowerCase();
     const joiningDate = str(i.joiningDate) || ctx.today;
     if (!isDate(joiningDate)) throw new Error('joiningDate must be YYYY-MM-DD');
     const birthday = str(i.birthday);
@@ -74,7 +76,7 @@ defineTools({
       ...(birthday ? [['Date of birth', niceDate(birthday)] as [string, string]] : []), ...(personalEmail ? [['Personal email', personalEmail] as [string, string]] : []),
     ];
     if (!email) {
-      return { data: { prepared: false, needs: ['work email'], wouldSet: Object.fromEntries(set.filter(([k]) => k !== 'Work email')), note: 'The Add user form needs a work email. Ask HR for it (never make one up), then call again with email.' } };
+      return { data: { prepared: false, needs: ['work email'], wouldSet: Object.fromEntries(set.filter(([k]) => k !== 'Work email')), note: 'The Add user form needs an email to sign in with. Ask HR for the work email, or the personal email if there is no work email (never make one up), then call again.' } };
     }
     const shift = await defaultTemplateFor(ctx.org);
     const missing = [
@@ -99,6 +101,7 @@ defineTools({
       summary: `${name} is added to the company${joiningDate > ctx.today ? `, joining on ${niceDate(joiningDate)}` : ''}, with the details in the table. They can sign in to the app with ${email}.`,
       lines: [
         { text: `Sets: ${set.filter(([, v]) => v !== '—').map(([k, v]) => `${k} ${v}`).join('; ')}.` },
+        ...(viaPersonal ? [{ text: `No work email was given, so their personal email (${email}) is the email they sign in with. It can be changed to a work email later from their profile.`, tone: 'info' as const }] : []),
         { text: `They start as Onboarding: a recent joiner gets the company's onboarding journey and shows on the Onboarding board.`, tone: 'info' },
         ...(limit.max !== null ? [{ text: `Uses one account of your plan's ${limit.max} (${limit.used + 1} after this).`, tone: 'info' as const }] : []),
         ...(newLists.length ? [{ text: `New to the company's lists: ${newLists.join(' and ')}. Check the spelling.`, tone: 'warn' as const }] : []),

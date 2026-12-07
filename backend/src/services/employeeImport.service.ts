@@ -229,6 +229,7 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
       case 'phone': return share(vals, looksPhone) >= 0.6;
       case 'employeeType': return share(vals, (v) => employmentType(v) !== undefined) >= 0.6;
       case 'gender': return share(vals, (v) => norm(v) in GENDERS) >= 0.6;
+      case 'isDirector': return share(vals, (v) => yesNo(v) !== null) >= 0.6;
       case 'designation': return share(vals, (v) => /^(mr|mrs|ms|miss|dr|shri|smt|sri|kumari|km)\.?$/i.test(v)) < 0.5;
       case 'name': return share(vals, (v) => /[a-z]/i.test(v) && !v.includes('@')) >= 0.6;
       case 'employeeId': return share(vals, (v) => v.length <= 30 && !v.includes('@')) >= 0.8;
@@ -239,7 +240,7 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
     }
   };
   // Short headers that mean something else as often as not ("Title" of Mr/Ms, "Type", "Category"): only with values that fit.
-  const AMBIGUOUS = new Set(['title', 'type', 'category', 'contact', 'role', 'post', 'function']);
+  const AMBIGUOUS = new Set(['title', 'type', 'category', 'contact', 'role', 'post', 'function', 'director']);
   for (const h of headers) {
     if (fieldOf.has(h) || skipHeaders.has(h)) continue;
     const k = headerKey(h);
@@ -275,13 +276,24 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
     const f = looseField(h);
     if (f && !taken().has(f) && fits(f, h)) fieldOf.set(h, f);
   }
-  // Still no Work Email: the one unread column that holds email addresses and isn't someone's personal or manager's.
+  // Email columns nothing has been read from yet, leaving out other people's (a manager's, a nominee's).
+  const ABOUT_OTHERS = /\b(manager|reporting|supervisor|hr|father|mother|spouse|emergency|nominee|reference)\b/;
+  const PERSONAL = /\b(personal|private|alternate|alternative|secondary|other|home|gmail)\b/;
+  const emailCols = headers.filter((h) => !fieldOf.has(h) && !nameFrom.has(h) && !ABOUT_OTHERS.test(headerKey(h)) && share(valuesOf(h), looksEmail) >= 0.6);
+  // The owner's rule (7 Dec 2026): where the work email is missing, the personal email is the email the person signs
+  // in with, so they still get their app access. For a whole sheet with no work email column, and row by row.
+  let personalCol = emailCols.find((h) => PERSONAL.test(headerKey(h)));
   if (!taken().has('email')) {
-    const holding = headers.filter((h) => !fieldOf.has(h) && !skipHeaders.has(h) && share(valuesOf(h), looksEmail) >= 0.6);
-    const own = holding.filter((h) => !/\b(personal|private|alternate|alternative|secondary|other|home|manager|reporting|supervisor|hr|father|mother|spouse|emergency|nominee|reference)\b/.test(headerKey(h)));
+    // The one unread column that holds email addresses and isn't a personal one is the work email.
+    const own = emailCols.filter((h) => !skipHeaders.has(h) && !PERSONAL.test(headerKey(h)));
     if (own.length === 1) fieldOf.set(own[0], 'email');
-    else if (holding.length) notes.push(`No Work Email column was found. ${holding.map((h) => `"${h.trim()}"`).join(', ')} ${holding.length === 1 ? 'holds' : 'hold'} email addresses: match ${holding.length === 1 ? 'it' : 'one'} as the Work Email if people sign in with ${holding.length === 1 ? 'it' : 'those'}.`);
+    else if (!own.length && personalCol && !skipHeaders.has(personalCol)) {
+      fieldOf.set(personalCol, 'email');
+      notes.push(`There is no Work Email column, so "${personalCol.trim()}" is the email each person signs in with.`);
+      personalCol = undefined;
+    } else if (own.length > 1) notes.push(`No Work Email column was found. ${own.map((h) => `"${h.trim()}"`).join(', ')} hold email addresses: match one as the Work Email.`);
   }
+  let viaPersonal = 0;
   let ignoredColumns = headers.filter((h) => !fieldOf.has(h) && !nameFrom.has(h));
   // Every header of the file and what it is read as, for the "Match columns" step.
   let fileColumns = headers.map((h) => ({ header: h.trim(), key: h, field: fieldOf.get(h) ?? '' as Field | '', sample: String(rows.find((r) => String(r[h] ?? '').trim() !== '')?.[h] ?? '').trim().slice(0, 40) }));
@@ -373,7 +385,12 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
     if ([...cells.values()].every((v) => v === '')) return; // a blank line
     // The header again part-way down the sheet (a second page of a printout).
     if ([...fieldOf].every(([h, f]) => cells.get(f) === '' || norm(cells.get(f)) === norm(h) || headerKey(cells.get(f) ?? '') === headerKey(h))) return;
-    const id = tidy(cells.get('employeeId') ?? ''), idk = idKey(id), em = emailKey(cells.get('email'));
+    const id = tidy(cells.get('employeeId') ?? ''), idk = idKey(id);
+    let em = emailKey(cells.get('email'));
+    // No work email in this row: the personal email stands in for it.
+    const personal = !em && personalCol ? emailKey(String(r[personalCol] ?? '')) : '';
+    const fromPersonal = Boolean(personal) && looksEmail(personal);
+    if (fromPersonal) em = personal;
     // No Employee ID, email or name: a total, a note or a signature line, not a person.
     if (!idk && !em && !(cells.get('name') ?? '')) { nobody.push(row); return; }
     // "Total, 42" under the table: a count sitting in the ID column is not an employee.
@@ -391,6 +408,8 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
     if (em) seenEmails.add(em);
     if (byIdHit && byEmailHit && byIdHit.userId !== byEmailHit.userId) return fail(`Employee ID ${id} is ${byIdHit.name}, but ${em} is ${byEmailHit.name}`);
     const person = byIdHit ?? byEmailHit;
+    // Only for someone new: a person already here keeps the email they sign in with.
+    if (fromPersonal && !person && present.has('email')) { cells.set('email', em); viaPersonal++; }
     const left = person ? '' : leftReason(r, leftCols, todayIst);
     if (left) { leftOut++; return fail(`${left}, so they are not added as a new employee`); }
 
@@ -487,6 +506,13 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
 
   const rowList = (n: number[]) => (n.length > 6 ? `${n.slice(0, 6).join(', ')} and ${n.length - 6} more` : n.join(', '));
   if (nobody.length) notes.push(`${nobody.length} row${nobody.length === 1 ? ' that is' : 's that are'} not a person (a total or a note, or no Employee ID, email or name) ${nobody.length === 1 ? 'was' : 'were'} left out (row${nobody.length === 1 ? '' : 's'} ${rowList(nobody)}).`);
+  if (viaPersonal && personalCol) {
+    // The personal email column was used, so it is not "ignored": it shows beside the work email column it stood in for.
+    plan.ignoredColumns = plan.ignoredColumns.filter((h) => h !== personalCol);
+    const emailColumn = plan.columns.find((c) => c.field === 'email');
+    if (emailColumn) emailColumn.from = `${emailColumn.from}, else ${personalCol.trim()}`;
+  }
+  if (viaPersonal) notes.push(`${viaPersonal} new ${viaPersonal === 1 ? 'employee has' : 'employees have'} no work email: ${viaPersonal === 1 ? 'their' : 'each one\'s'} personal email ("${personalCol?.trim()}") is the email they sign in with.`);
   if (leftOut) notes.push(`${leftOut} ${leftOut === 1 ? 'person' : 'people'} the sheet marks as having left ${leftOut === 1 ? 'is' : 'are'} not added.`);
   if (capitals) notes.push(`${capitals} name${capitals === 1 ? '' : 's'} written all in capitals or small letters ${capitals === 1 ? 'is' : 'are'} saved as written normally (RAHUL SHARMA as Rahul Sharma).`);
   const newCount = plan.newEmployees.length;
