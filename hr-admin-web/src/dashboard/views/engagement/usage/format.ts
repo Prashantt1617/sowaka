@@ -34,3 +34,12 @@ export function dur(secs: number): string {
   const m = mins % 60;
   return m ? `${h} h ${m} min` : `${h} h`;
 }
+
+/** Seconds, short, for a cell in a grid: "<1m", "34m", "1h 05m". */
+export function durShort(secs: number): string {
+  if (!secs || secs < 1) return '';
+  if (secs < 60) return '<1m';
+  const mins = Math.round(secs / 60);
+  if (mins < 60) return `${mins}m`;
+  return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`;
+}

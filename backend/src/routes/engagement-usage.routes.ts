@@ -3,7 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { requireAuth } from '../middleware/auth.middleware';
 import { requireDashboardAccess, requireDashboardTabs } from '../middleware/admin.middleware';
 import { AdminError } from '../services/admin.service';
-import { remindPeople, usageSummary, usageTrend, usageWhen } from '../services/engagement-usage.service';
+import { remindPeople, usageSummary, usageTimeByDay, usageTrend, usageWhen } from '../services/engagement-usage.service';
 
 /** Dashboard › Engagement › Usage: mounted at /admin/engagement/usage. */
 export const engagementUsageRouter = Router();
@@ -30,6 +30,15 @@ engagementUsageRouter.get('/summary', async (req: Request, res: Response, next: 
 engagementUsageRouter.get('/when', async (req: Request, res: Response, next: NextFunction) => {
   try {
     res.status(200).json({ success: true, when: await usageWhen(callerOf(req).org, req.query) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/** Time on the app and on games, per person per day in the range. */
+engagementUsageRouter.get('/time', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.status(200).json({ success: true, time: await usageTimeByDay(callerOf(req).org, req.query) });
   } catch (error) {
     next(error);
   }

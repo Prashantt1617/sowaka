@@ -98,6 +98,12 @@ const qs = (params: Record<string, string>) => new URLSearchParams(params).toStr
 export const getUsageSummary = (from: string, to: string) =>
   api<{ summary: UsageSummaryDTO }>(`/admin/engagement/usage/summary?${qs({ from, to })}`).then((r) => r.summary);
 
+/** Time per person per day that has any: [person id, day, seconds on the app, seconds of it on games]. */
+export type UsageTimeDaysDTO = { from: string; to: string; rows: [string, string, number, number][] };
+
+export const getUsageTime = (from: string, to: string) =>
+  api<{ time: UsageTimeDaysDTO }>(`/admin/engagement/usage/time?${qs({ from, to })}`).then((r) => r.time);
+
 export const getUsageWhen = (from: string, to: string, dept: string, loc: string) =>
   api<{ when: UsageWhenDTO }>(`/admin/engagement/usage/when?${qs({ from, to, dept, loc })}`).then((r) => r.when);
 
