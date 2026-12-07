@@ -189,6 +189,8 @@ function OvertimeDrawerBody({ d }: { d: Overtime }) {
     d.preferredChoice ? (otChoiceBlocked(d, d.preferredChoice) ? 'pay' : d.preferredChoice) : '',
   );
   const preference = d.preference ? `${d.preference}${d.preferenceCredit ? `, ${d.preferenceCredit}` : ''}` : 'Not chosen (older app)';
+  // A manager sees their team's request that their overtime template sends to someone else, and leaves it to them.
+  const mayDecide = d.canDecide !== false;
   return (
     <DrawerShell onClose={close}>
       <DrawerHeader name={d.name} userId={d.submitterId} subtitle={`${d.team} · Applied ${d.appliedOn}`} onClose={close} />
@@ -215,7 +217,12 @@ function OvertimeDrawerBody({ d }: { d: Overtime }) {
           ]}
         />
         <RemarkBlock label="EMPLOYEE NOTE" text={d.eRemark || 'No note provided.'} filled={!!d.eRemark} marginBottom={16} />
-        {d.status === 'Pending' && (
+        {d.status === 'Pending' && !mayDecide && (
+          <div style={{ fontSize: 13, color: 'var(--ink-2)', marginBottom: 16 }}>
+            This request is with {d.manager && d.manager !== '—' ? d.manager : 'another approver'}, who approves overtime for the people on this person’s overtime template.
+          </div>
+        )}
+        {d.status === 'Pending' && mayDecide && (
           <div style={{ marginBottom: 16 }}>
             <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginBottom: 6 }}>Decision</div>
             <SelectBox value={choice} onChange={(v) => setChoice(v as OtChoice | '')}>
@@ -241,7 +248,7 @@ function OvertimeDrawerBody({ d }: { d: Overtime }) {
         )}
         <RemarkBlock label="MANAGER REMARK" text={d.mRemark || 'No remark yet.'} filled={!!d.mRemark} />
       </div>
-      {d.status === 'Pending' && (
+      {d.status === 'Pending' && mayDecide && (
         <DecisionFooter onDecline={() => s.otAsk(d.id, 'decline')} onApprove={() => s.otAsk(d.id, 'approve', choice || undefined)} approveLabel={choice === 'pay' ? 'Approve as pay' : choice ? 'Approve as comp-off' : 'Approve overtime'} />
       )}
     </DrawerShell>

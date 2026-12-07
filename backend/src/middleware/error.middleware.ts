@@ -32,6 +32,7 @@ import { PayrollConfigError } from '../services/payrollConfig.service';
 import { TdsConfigIncompleteError } from '../shared/payroll/tds';
 import { EmployeePayrollError } from '../services/employeePayroll.common';
 import { PaidDaysTemplateError } from '../services/paidDaysTemplate.service';
+import { OvertimeTemplateError } from '../services/overtimeTemplate.service';
 import { PayrollInputsError } from '../services/payroll-inputs.service';
 import { OrgSetupError } from '../services/orgSetup.service';
 import { KpiError } from '../services/kpi.service';
@@ -131,6 +132,7 @@ function getStatusCode(error: unknown): number {
     || error instanceof TdsConfigIncompleteError
     || error instanceof EmployeePayrollError
     || error instanceof PaidDaysTemplateError
+    || error instanceof OvertimeTemplateError
     || error instanceof PayrollInputsError
     || error instanceof OrgSetupError
     || error instanceof KpiError

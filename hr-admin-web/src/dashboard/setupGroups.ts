@@ -24,6 +24,7 @@ export const SETUP_GROUPS: SetupGroup[] = [
   ] },
   { key: 'attendance', title: 'Attendance', icon: 'shifttypes', items: [
     { view: 'shifttypes', label: 'Shift templates' },
+    { view: 'overtimetemplates', label: 'Overtime templates' },
     { view: 'holidaybank', label: 'Holiday bank' },
     { view: 'offices', label: 'Offices' },
   ] },

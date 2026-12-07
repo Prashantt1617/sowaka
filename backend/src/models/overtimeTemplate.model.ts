@@ -1,0 +1,42 @@
+/**
+ * Who decides the overtime of the people on a template: their reporting manager (HR when they have none),
+ * HR alone, or one named person in the company.
+ */
+export type OvertimeApproverChoice =
+  | { kind: 'manager' }
+  | { kind: 'hr' }
+  | { kind: 'person'; userId: string };
+
+/**
+ * A company's overtime rules for the people on it (7 Dec 2026, HR: "make it configurable as overtime
+ * template under attendance, take the OT rules out of shift templates … who approves: manager, HR and
+ * other"). Each company has one Default, used for anyone not given another (`User.overtimeTemplateCode`).
+ * Until this existed the two rules sat on the shift template; the first read makes a company's templates
+ * from what each person's shift gave them, so nobody's rules change with the move
+ * (services/overtimeTemplate.service.ts).
+ */
+export interface OvertimeTemplate {
+  org: string;
+  /** Unique per org, e.g. "DEFAULT". */
+  code: string;
+  name: string;
+  description?: string;
+  /** Whether the people on it may claim overtime at all. */
+  eligible: boolean;
+  /** How far back a claim may reach, in days. */
+  backdateDays: number;
+  /** Who their requests go to. */
+  approver: OvertimeApproverChoice;
+  /** The company's default: anyone without another is on it. Exactly one per org. */
+  isDefault: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** The rules a request is checked against and routed by. */
+export type OvertimeTemplateRules = Pick<OvertimeTemplate, 'code' | 'name' | 'eligible' | 'backdateDays' | 'approver'>;
+
+/** For a person with no company, or a company not yet read: overtime on, a week back, to the manager. */
+export const BUILT_IN_OVERTIME_RULES: OvertimeTemplateRules = {
+  code: 'DEFAULT', name: 'Default', eligible: true, backdateDays: 7, approver: { kind: 'manager' },
+};

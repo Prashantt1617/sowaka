@@ -52,6 +52,7 @@ async function orgFilterFor(adminUserId: string): Promise<{ org?: string; hidden
  *   records can carry inline profile photos.
  * - `alsoLookup` appends further `$lookup` stages over the same people; what
  *   they find stays on each employee under its `as`.
+ * - `alsoUserIds` adds named people to a team-scoped caller's list (still within the org).
  * - `rowMatch` filters the rows in the database (e.g. `{ status: 'pending' }`),
  *   so a caller that wants a few rows doesn't read everyone's whole history.
  *
@@ -66,10 +67,18 @@ export async function orgUsersWithRows<Row extends Document>(
     userFields?: string[];
     alsoLookup?: Document[];
     rowMatch?: Document;
+    /**
+     * People a team-scoped caller sees here though they are outside the team (those whose overtime is
+     * theirs to decide). Nothing changes for HR, who see the company anyway. The caller filters the rows.
+     */
+    alsoUserIds?: string[];
   } = {},
 ): Promise<{ employees: User[]; rows: WithId<Row>[] }> {
   const filter = await orgFilterFor(adminUserId);
   if (!filter) return { employees: [], rows: [] };
+  if (filter.userId && options.alsoUserIds?.length) {
+    filter.userId = { $in: [...new Set([...filter.userId.$in, ...options.alsoUserIds])] };
+  }
   const as = '__orgRows';
   const projection = options.userFields
     ? Object.fromEntries([['_id', 0], ...options.userFields.map((field) => [field, 1])])

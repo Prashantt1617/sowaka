@@ -59,6 +59,9 @@ const main = async () => {
   readCache.enableLifecycleReadCache(true);
   await raw.command({ profile: 2, slowms: 0 } as never);
   const bytesOf = async (fn: () => Promise<unknown>) => {
+    // The profiler stamps a read to the millisecond: one that finished just before this window (the
+    // warm-up's last) must not be counted in it.
+    await new Promise((r) => setTimeout(r, 5));
     const from = new Date();
     const t0 = Date.now();
     const value = await fn();

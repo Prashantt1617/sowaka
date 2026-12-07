@@ -1,5 +1,5 @@
-import { assertInTeam } from './manager-scope';
-import { activeManagerId } from './approver';
+import { assertInTeam, scopedUserIds } from './manager-scope';
+import { overtimeApproverFor, overtimeTemplateFor } from './overtimeTemplate.service';
 import { ObjectId } from 'mongodb';
 import { overtimeRequests, shiftAssignments, users } from '../config/db';
 import {
@@ -35,21 +35,16 @@ export async function createOvertimeRequest(
     note?: string;
   },
 ) {
-  const employee = await requireEmployeeWithManager(userId);
+  const { employee, template: overtimeRules, approver } = await requireEmployeeWithApprover(userId);
   const workDate = parseDateOnly(input.workDate, 'workDate');
   if (workDate >= startOfUtcDay(new Date())) {
     throw new OvertimeError(400, 'Overtime can only be submitted for a past date');
   }
-  // How far back a claim may reach is the org's call, from Policies › Overtime.
-  // It was configurable but never consulted, so a claim for a day six months
-  // ago was accepted.
+  // Whether overtime is offered to these people at all, and how far back a claim may reach: both from
+  // their overtime template (Setup › Attendance › Overtime templates; on the shift template until 7 Dec 2026).
   const policy = await policyForUser(userId);
-  const overtimeRules = policy.overtime;
-  // Whether overtime is offered to these people at all. It is set on their
-  // shift template, or on the org under Policies › Overtime — and until now it
-  // was saved and never read, so switching it off did nothing.
   if (overtimeRules.eligible === false) {
-    throw new OvertimeError(403, 'Overtime is not enabled for your shift');
+    throw new OvertimeError(403, 'Overtime is not enabled for you');
   }
   const daysBack = Math.round(
     (startOfUtcDay(new Date()).getTime() - workDate.getTime()) / 86_400_000,
@@ -119,7 +114,9 @@ export async function createOvertimeRequest(
   const now = new Date();
   const request: OvertimeRequest = {
     userId,
-    managerUserId: employee.managerUserId,
+    // Whoever their overtime template names: their manager, a named approver, or nobody (HR decides).
+    managerUserId: approver.approverUserId,
+    ...(approver.rule ? { approverRule: approver.rule } : {}),
     workDate,
     startTime,
     endTime,
@@ -298,6 +295,8 @@ async function recordDecision(
     approved: decision === 'approved',
     comment: managerNote ?? '',
     decidedByUserId: updated.decidedByUserId,
+    // Decided from the app by whoever the request was with: their manager, or their template's approver.
+    byApprover: decidedByRole === 'manager',
     requestId: String(updated._id),
   });
   return await toView(updated, employee, policy.minFullDayHours, compOffSetUp(policy));
@@ -316,9 +315,17 @@ export async function listAllOvertimeForAdmin(adminUserId: string, opts: { statu
   // would, rather than read person by person.
   const org = requestUserFor(adminUserId)?.org;
   const asOf = todayIso();
-  const [{ employees, rows }, setup] = await Promise.all([
+  // A manager on the dashboard sees their team's requests, and those that are theirs to decide as the
+  // approver an overtime template names, whoever raised them (7 Dec 2026, HR: "they should see it on app
+  // and their dashboard too"). HR (no team) sees the company's, as before.
+  const team = await scopedUserIds(adminUserId);
+  const theirsToDecide = team
+    ? await overtimeRequests().distinct('userId', { managerUserId: adminUserId, approverRule: 'person' })
+    : [];
+  const [{ employees, rows: found }, setup] = await Promise.all([
     orgUsersWithRows(adminUserId, overtimeRequests(), {
       onlyWithRows: true,
+      alsoUserIds: theirsToDecide,
       userFields: ['userId', 'org', 'name', 'department', 'designation', 'profilePhotoKey', 'profilePhotoUrl'],
       // Only these statuses, filtered in the database (Suwi's pending lists), when asked.
       ...(opts.status ? { rowMatch: { status: opts.status } } : {}),
@@ -337,6 +344,10 @@ export async function listAllOvertimeForAdmin(adminUserId: string, opts: { statu
     org ? orgPolicySetup([org]) : Promise.resolve(null),
   ]);
   if (employees.length === 0) return [];
+  // Of someone outside their team, only the requests that are theirs to decide.
+  const rows = team
+    ? found.filter((row) => team.has(row.userId) || (row.approverRule === 'person' && row.managerUserId === adminUserId))
+    : found;
   const assignments = sortLikeMongo(
     employees.flatMap((e) => ((e as { __assignments?: ShiftAssignment[] }).__assignments ?? [])),
     [['effectiveFrom', -1], ['createdAt', -1]],
@@ -350,13 +361,31 @@ export async function listAllOvertimeForAdmin(adminUserId: string, opts: { statu
     setup && employees.every((e) => e.org === org)
       ? resolvePolicies(employees, setup, assignments)
       : await policiesForPeople(employees, asOf);
+  // The named approvers' names, for the list's Manager column: read only where a request has one.
+  const approverIds = [...new Set(requests.filter((r) => r.approverRule === 'person' && r.managerUserId).map((r) => r.managerUserId!))];
+  const approverNames = new Map(
+    approverIds.length
+      ? (await users().find({ userId: { $in: approverIds } }, { projection: { _id: 0, userId: 1, name: 1 } }).toArray())
+          .map((u) => [u.userId, u.name] as const)
+      : [],
+  );
   return await Promise.all(
     requests.flatMap((request) => {
       const employee = employeeById.get(request.userId);
       const policy = policies.get(request.userId);
-      return employee
-        ? [toView(request, employee, policy?.minFullDayHours ?? 8, policy ? compOffSetUp(policy) : false)]
-        : [];
+      if (!employee) return [];
+      const byTemplate = Boolean(request.approverRule);
+      // Who it is with when their overtime template says someone other than the manager.
+      const approverName = request.approverRule === 'hr' ? 'HR' : byTemplate ? approverNames.get(request.managerUserId ?? '') : undefined;
+      return [
+        toView(request, employee, policy?.minFullDayHours ?? 8, policy ? compOffSetUp(policy) : false).then((view) => ({
+          ...view,
+          ...(approverName ? { approverName } : {}),
+          // Whether this caller may decide it: HR always; a manager their team's, but not one their
+          // template sends elsewhere unless they are the approver it names (adminDecideOvertime).
+          canDecide: !team || !byTemplate || request.managerUserId === adminUserId,
+        })),
+      ];
     }),
   );
 }
@@ -380,7 +409,16 @@ export async function adminDecideOvertime(
   const requestId = new ObjectId(requestIdInput);
   const request = await overtimeRequests().findOne({ _id: requestId });
   if (!request) throw new OvertimeError(404, 'Overtime request not found');
-  await assertInTeam(adminUserId, request.userId);
+  if (request.approverRule) {
+    // Their overtime template sends it to HR or to a named approver, not their manager: on the dashboard
+    // that approver decides it (whether or not the person is in their team), and HR. A manager's team
+    // scope does not reach it.
+    if ((await scopedUserIds(adminUserId)) && request.managerUserId !== adminUserId) {
+      throw new OvertimeError(403, "This request is with the approver on the person's overtime template");
+    }
+  } else {
+    await assertInTeam(adminUserId, request.userId);
+  }
   if (request.userId === adminUserId) {
     throw new OvertimeError(403, 'You cannot override your own request');
   }
@@ -450,11 +488,15 @@ async function toView(
   };
 }
 
-/** The employee, with the manager the request goes to (none: HR decides; approver.ts). */
-async function requireEmployeeWithManager(userId: string) {
+/**
+ * The employee, their overtime template, and who it sends their overtime to: their manager, a named
+ * approver, or nobody when HR decides (overtimeTemplate.service.ts).
+ */
+async function requireEmployeeWithApprover(userId: string) {
   const employee = await users().findOne({ userId });
   if (!employee) throw new OvertimeError(404, 'Employee not found');
-  return { ...employee, managerUserId: await activeManagerId(employee) };
+  const template = await overtimeTemplateFor(employee);
+  return { employee, template, approver: await overtimeApproverFor(employee, template) };
 }
 
 /**

@@ -16,6 +16,7 @@
  * (`estimatedUntil`) so the page can mark them.
  */
 import type { Document } from 'mongodb';
+import { overtimeTemplateResolver } from './overtimeTemplate.service';
 import {
   connectPosts,
   leaves,
@@ -148,7 +149,7 @@ function groupOf(format: PunchFormat | undefined): UsageGroup {
 
 type RosterRow = Pick<
   User,
-  'userId' | 'name' | 'org' | 'department' | 'location' | 'branch' | 'managerUserId' | 'lastLoginAt' | 'profilePhotoKey' | 'interests' | 'faceId' | 'overtimeEligible' | 'employeeId'
+  'userId' | 'name' | 'org' | 'department' | 'location' | 'branch' | 'managerUserId' | 'lastLoginAt' | 'profilePhotoKey' | 'interests' | 'faceId' | 'overtimeEligible' | 'overtimeTemplateCode' | 'employeeId'
 > & { hasLegacyPhoto?: boolean };
 
 /** A roster row with what grading attendance also reads, and whether the person is hidden from the directory. */
@@ -165,7 +166,7 @@ const BY_PERSON = { userId: 1, effectiveFrom: -1 };
 
 const ROSTER_FIELDS = {
   _id: 0, userId: 1, name: 1, org: 1, department: 1, location: 1, branch: 1, managerUserId: 1, lastLoginAt: 1,
-  profilePhotoKey: 1, interests: 1, overtimeEligible: 1, employeeId: 1,
+  profilePhotoKey: 1, interests: 1, overtimeEligible: 1, overtimeTemplateCode: 1, employeeId: 1,
   faceId: { $cond: [{ $ifNull: ['$faceId.faceId', false] }, { faceId: '$faceId.faceId' }, '$$REMOVE'] },
   // The legacy photo is an inline data URI hundreds of KB long: ask only whether it is there.
   hasLegacyPhoto: { $gt: [{ $strLenBytes: { $ifNull: ['$profilePhotoUrl', ''] } }, 0] },
@@ -267,6 +268,8 @@ async function buildUsageSummary(org: string, from: string, to: string, today: s
   const reports = new Map<string, number>();
   for (const u of roster) if (u.managerUserId) reports.set(u.managerUserId, (reports.get(u.managerUserId) ?? 0) + 1);
   const disabledDepts = new Set(company.overtimeDisabledDepartments);
+  // Whether each may claim overtime: their overtime template's answer (on the shift template until 7 Dec 2026).
+  const overtimeOf = await overtimeTemplateResolver(org);
   const has = (set: Set<string> | undefined, id: string) => set?.has(id) ?? false;
 
   const people: UsagePerson[] = roster.map((u) => {
@@ -303,7 +306,7 @@ async function buildUsageSummary(org: string, from: string, to: string, today: s
       hasManager,
       otEligible:
         hasManager &&
-        policy?.overtime?.eligible !== false &&
+        overtimeOf(u).eligible !== false &&
         u.overtimeEligible !== false &&
         !disabledDepts.has((u.department ?? '').trim()),
       leave: has(asked.sets.leave, u.userId),

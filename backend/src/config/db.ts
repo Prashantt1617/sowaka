@@ -42,6 +42,7 @@ import { StatutorySettings } from '../models/statutorySettings.model';
 import { SalaryStructure } from '../models/salaryStructure.model';
 import { SalaryTemplate } from '../models/salaryTemplate.model';
 import { PaidDaysTemplate } from '../models/paidDaysTemplate.model';
+import { OvertimeTemplate } from '../models/overtimeTemplate.model';
 import { PayrollRun, Payslip } from '../models/payrollRun.model';
 import { ExitSettlement } from '../models/exitSettlement.model';
 import { PayrollPeriodSetting } from '../models/payrollPeriod.model';
@@ -367,6 +368,10 @@ export function paidDaysTemplates(): Collection<PaidDaysTemplate> {
   return getDb().collection<PaidDaysTemplate>('paid_days_templates');
 }
 
+export function overtimeTemplates(): Collection<OvertimeTemplate> {
+  return getDb().collection<OvertimeTemplate>('overtime_templates');
+}
+
 export function payrollRuns(): Collection<PayrollRun> {
   return getDb().collection<PayrollRun>('payroll_runs');
 }
@@ -535,6 +540,7 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await database.collection('attendance_mark_removals').createIndex({ org: 1, userId: 1, workDate: 1 }, { unique: true });
   await database.collection('attendance_mark_removals').createIndex({ userId: 1, workDate: 1 });
   await database.collection('paid_days_templates').createIndex({ org: 1, code: 1 }, { unique: true });
+  await database.collection('overtime_templates').createIndex({ org: 1, code: 1 }, { unique: true });
   await database.collection('setup_items').createIndex({ org: 1, key: 1 }, { unique: true });
   // One national statutory row per financial year.
   await database.collection('payroll_statutory_configs').createIndex({ fy: 1 }, { unique: true });

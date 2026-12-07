@@ -66,6 +66,7 @@ export type View =
   | 'cycle'
   | 'reimbursementtypes'
   | 'policies'
+  | 'overtimetemplates'
   | 'shiftbulk'
   | 'appusage'
   | 'feed'
@@ -229,6 +230,7 @@ export const TITLES: Record<View, [string, string]> = {
   cycle: ['Cycle', 'Performance · the monthly review cycle'],
   reimbursementtypes: ['Reimbursement Types', 'Claims · what can be claimed, and the cap on each'],
   policies: ['Policies', 'What people read in the app under Policies'],
+  overtimetemplates: ['Overtime Templates', 'Attendance · who may claim overtime, how far back, and who approves it'],
   shiftbulk: ['Bulk Assign', 'Shifts · through Suwi'],
   appusage: ['App usage', 'Engagement · who uses the app, and for what'],
   feed: ['Feed', 'Engagement · the feed as employees see it, and reported posts'],

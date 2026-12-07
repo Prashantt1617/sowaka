@@ -75,7 +75,10 @@ export type Overtime = {
   hours: number;
   day: string;
   status: ReqStatus;
+  /** Who the request is with: their manager, or whoever their overtime template names (a person, or HR). */
   manager: string;
+  /** False when their overtime template sends it to someone else and the signed-in manager is not them. Absent: may decide. */
+  canDecide?: boolean;
   eRemark: string; // employee note / reason
   mRemark: string;
   ord: number;

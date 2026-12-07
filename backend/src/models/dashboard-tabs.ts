@@ -92,6 +92,9 @@ const RULES: Rule[] = [
   { path: /^\/admin\/leave-balances/, read: ['leave', 'employees'], write: ['employees'] },
   // Requests
   { path: /^\/admin\/leaves/, read: ['leave', 'overview'], write: ['leave', 'overview'] },
+  // Setup › Attendance › Overtime templates goes with Shift templates, where these rules were until
+  // 7 Dec 2026. Listed before the overtime requests' rule, which its path would otherwise match.
+  { path: /^\/admin\/overtime-templates/, read: ['shifttypes', 'shiftbulk'], write: ['shifttypes', 'shiftbulk'] },
   { path: /^\/admin\/overtime/, read: ['overtime', 'overview'], write: ['overtime', 'overview'] },
   { path: /^\/admin\/reimbursements/, read: ['reimbursements', 'overview'], write: ['reimbursements', 'overview'] },
   { path: /^\/admin\/regularizations/, read: ['attendance', 'overview'], write: ['attendance', 'overview'] },

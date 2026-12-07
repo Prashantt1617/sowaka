@@ -78,6 +78,8 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   }
   // Setup › Policies goes with Organisation settings, as the server decides it.
   if (view === 'policies') return canOpen(user, 'organisation');
+  // Setup › Attendance › Overtime templates goes with Shift templates, where its rules were until 7 Dec 2026 (as the server decides it).
+  if (view === 'overtimetemplates') return canOpen(user, 'shifttypes');
   // Setup is a page of links: open to whoever may open any of the pages on it.
   if (view === 'setup') return SETUP_VIEWS.some((v) => canOpen(user, v));
   if (view === 'bulkassign') return BULK_VIEWS.some((v) => canOpen(user, v));
