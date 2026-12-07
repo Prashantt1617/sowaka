@@ -1,6 +1,6 @@
 /**
- * Overtime pay end to end: HR sets the salary template's overtime rule (the
- * dashboard's save path), the run turns the pay period's approved overtime
+ * Overtime pay end to end: HR sets the paid days template's overtime rule (the
+ * dashboard's save path; it was on the salary template until 7 Dec 2026), the run turns the pay period's approved overtime
  * hours into pay through it (`overtimePayFor`), HR can still type the amount
  * on the run, and the released payslip shows it to the employee — the list
  * the app reads, the payslip HTML/PDF, and Payroll's home in the app.
@@ -23,7 +23,8 @@ import { applyForLeave, getMyLeaveBalance } from '../services/leave.service';
 import { adminDecideOvertime, createOvertimeRequest, decideOvertime, getManagerOvertimeInbox, getMyOvertimeRequests, listAllOvertimeForAdmin } from '../services/overtime.service';
 import { compensationNote, overtimeApprovedEmail } from '../services/request-notifications.service';
 import { createRun, myPayslipHtml, myPayslips, recomputeRun, submitRun } from '../services/payrollRun.service';
-import { getSalaryTemplate, updateSalaryTemplate } from '../services/salaryTemplate.service';
+import { listPaidDaysTemplates, updatePaidDaysTemplate } from '../services/paidDaysTemplate.service';
+import { getSalaryTemplate } from '../services/salaryTemplate.service';
 import { STATUTORY_SEED, TDS_SEED } from './payroll-config-seed-data';
 import { ZOHO_CATALOG, ZOHO_TEMPLATES } from './payroll-zoho-check';
 
@@ -118,14 +119,21 @@ const inr = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { min
   const CHITRA_PAID_HOURS = 4;
   const BASE_DAYS = 31;
 
-  console.log('HR sets the overtime rule on the salary template');
-  const view = await getSalaryTemplate('hr', CODE);
-  const save = (overtimePay: unknown) => updateSalaryTemplate('hr', CODE, { ...view, overtimePay });
+  console.log('HR sets the overtime rule on the paid days template');
+  // The rule is on the paid days template (the company's Default here), not the salary template.
+  const paidDaysView = async () => (await listPaidDaysTemplates('hr')).find((t) => t.isDefault)!;
+  const view = await paidDaysView();
+  const settings = { name: view.name, description: view.description, allDaysPaid: view.allDaysPaid, deductionRules: view.deductionRules, monthlyPaidLeaveDays: view.monthlyPaidLeaveDays };
+  const save = (overtimePay: unknown) => updatePaidDaysTemplate('hr', view.code, { ...settings, overtimePay });
+  ok('the salary template carries no overtime rule any more', !('overtimePay' in (await getSalaryTemplate('hr', CODE))));
   ok('no rule yet: HR types overtime on the run', view.overtimePay === null, view.overtimePay);
   ok('a multiplier over 5 is refused (400)', (await refusal(() => save({ mode: 'hourly_multiple', base: 'basic', multiplier: 6, hoursPerDay: 8 }))).status === 400);
   ok('a flat rate of nothing is refused (400)', (await refusal(() => save({ mode: 'flat_per_hour', flatPerHourPaise: 0 }))).status === 400);
   const saved = await save({ mode: 'hourly_multiple', base: 'basic', multiplier: 2, hoursPerDay: 8 });
   ok('2× the hourly rate from Basic, 8-hour day: saved as set', JSON.stringify(saved.overtimePay) === JSON.stringify({ mode: 'hourly_multiple', base: 'basic', multiplier: 2, hoursPerDay: 8 }), saved.overtimePay);
+
+  ok('a save that leaves the rule out (Suwi\'s card, an older page) keeps it', JSON.stringify((await updatePaidDaysTemplate('hr', view.code, settings)).overtimePay) === JSON.stringify(saved.overtimePay), (await paidDaysView()).overtimePay);
+  ok('the list shows it on the paid days template', JSON.stringify((await paidDaysView()).overtimePay) === JSON.stringify({ mode: 'hourly_multiple', base: 'basic', multiplier: 2, hoursPerDay: 8 }));
 
   console.log('the run pays the cycle\'s approved hours by the rule');
   const created = await createRun('hr', { period: PERIOD });

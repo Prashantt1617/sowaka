@@ -38,23 +38,6 @@ export interface TemplateStatutoryWages {
   esiComponents?: string[];
 }
 
-/**
- * Overtime pay from approved overtime hours.
- * - hourly_multiple: (monthly Basic or Gross ÷ (working days × hours a day)) × multiplier per hour
- *   (the Factories Act pays twice the ordinary rate: multiplier 2).
- * - flat_per_hour: a fixed amount per hour.
- * - per_day: by the day claimed, not the hours (7 Dec 2026, Convrse: every request is a full or a half day and
- *   carries the same hours either way): a full-day request pays (monthly Basic or Gross ÷ the period's days)
- *   × multiplier, a half-day request half of that.
- */
-export interface OvertimePayRule {
-  mode: 'hourly_multiple' | 'flat_per_hour' | 'per_day';
-  base?: 'basic' | 'gross';
-  multiplier?: number;
-  hoursPerDay?: number;
-  flatPerHourPaise?: number;
-}
-
 export interface SalaryTemplate {
   org: string; // -> Company.id
   name: string;
@@ -84,8 +67,6 @@ export interface SalaryTemplate {
   deductionRules?: SalaryDeductionRule[];
   /** Paid leave days a month that offset what the rules deduct (0 = none). */
   monthlyPaidLeaveDays?: number;
-  /** How approved overtime hours turn into pay. Absent = HR types the amount on the run. */
-  overtimePay?: OvertimePayRule;
   active: boolean;
   createdAt: Date;
   updatedAt: Date;

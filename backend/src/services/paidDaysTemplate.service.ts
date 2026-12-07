@@ -8,7 +8,7 @@
  */
 import { paidDaysTemplates, salaryStructures, salaryTemplates, users } from '../config/db';
 import { requestViewer } from '../middleware/request-viewer';
-import { PaidDaysTemplate } from '../models/paidDaysTemplate.model';
+import { OvertimePayRule, PaidDaysTemplate } from '../models/paidDaysTemplate.model';
 import { SalaryDeductionRule } from '../models/deduction.model';
 import { parseDeductionRules } from './salaryTemplate.service';
 import { logActivity } from './employee-activity.service';
@@ -103,6 +103,7 @@ function view(t: PaidDaysTemplate, people: number) {
     allDaysPaid: t.allDaysPaid,
     deductionRules: t.deductionRules,
     monthlyPaidLeaveDays: t.monthlyPaidLeaveDays,
+    overtimePay: t.overtimePay ?? null,
     isDefault: t.isDefault,
     people,
     updatedAt: t.updatedAt.toISOString(),
@@ -147,6 +148,32 @@ function parse(input: Record<string, unknown>): Omit<PaidDaysTemplate, 'org' | '
   return { name, description, allDaysPaid: Boolean(input.allDaysPaid), deductionRules, monthlyPaidLeaveDays: leave };
 }
 
+/** The overtime rule as sent: nothing, null or "off" means HR types the amount on the run. */
+function parseOvertimePay(raw: unknown): OvertimePayRule | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  if (typeof raw !== 'object') throw new PaidDaysTemplateError(400, 'Overtime pay is invalid');
+  const rule = raw as Record<string, unknown>;
+  if (rule.mode === 'off') return undefined;
+  if (rule.mode === 'flat_per_hour') {
+    const flat = Number(rule.flatPerHourPaise);
+    if (!Number.isInteger(flat) || flat <= 0) throw new PaidDaysTemplateError(400, 'Enter the overtime amount per hour');
+    return { mode: 'flat_per_hour', flatPerHourPaise: flat };
+  }
+  if (rule.mode === 'per_day') {
+    // A day's pay from Gross unless Basic is asked for (a consultant has no Basic), once over unless a multiple is set.
+    const multiplier = rule.multiplier === undefined ? 1 : Number(rule.multiplier);
+    if (!(multiplier > 0 && multiplier <= 5)) throw new PaidDaysTemplateError(400, 'Overtime multiplier must be more than 0 and at most 5');
+    return { mode: 'per_day', base: rule.base === 'basic' ? 'basic' : 'gross', multiplier: Math.round(multiplier * 100) / 100 };
+  }
+  if (rule.mode !== 'hourly_multiple') throw new PaidDaysTemplateError(400, 'Overtime pay is invalid');
+  const base = rule.base === 'gross' ? 'gross' : 'basic';
+  const multiplier = rule.multiplier === undefined ? 2 : Number(rule.multiplier);
+  const hoursPerDay = rule.hoursPerDay === undefined ? 8 : Number(rule.hoursPerDay);
+  if (!(multiplier > 0 && multiplier <= 5)) throw new PaidDaysTemplateError(400, 'Overtime multiplier must be more than 0 and at most 5');
+  if (!(hoursPerDay >= 1 && hoursPerDay <= 24)) throw new PaidDaysTemplateError(400, 'Hours a day must be 1 to 24');
+  return { mode: 'hourly_multiple', base, multiplier: Math.round(multiplier * 100) / 100, hoursPerDay: Math.round(hoursPerDay * 2) / 2 };
+}
+
 function codeFor(name: string, taken: Set<string>): string {
   const base = name.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'PAID_DAYS';
   let code = base;
@@ -162,7 +189,8 @@ export async function createPaidDaysTemplate(adminUserId: string, input: Record<
   if (all.some((t) => t.name.toLowerCase() === doc.name.toLowerCase())) throw new PaidDaysTemplateError(409, `A paid days template called "${doc.name}" already exists`);
   const code = codeFor(doc.name, new Set(all.map((t) => t.code)));
   const now = new Date();
-  await paidDaysTemplates().insertOne({ ...doc, org, code, isDefault: false, createdAt: now, updatedAt: now });
+  const overtimePay = parseOvertimePay(input.overtimePay);
+  await paidDaysTemplates().insertOne({ ...doc, ...(overtimePay ? { overtimePay } : {}), org, code, isDefault: false, createdAt: now, updatedAt: now });
   return (await listPaidDaysTemplates(adminUserId)).find((t) => t.code === code)!;
 }
 
@@ -171,7 +199,14 @@ export async function updatePaidDaysTemplate(adminUserId: string, code: string, 
   const doc = parse(input);
   const clash = await paidDaysTemplates().findOne({ org, code: { $ne: code }, name: { $regex: `^${doc.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } });
   if (clash) throw new PaidDaysTemplateError(409, `A paid days template called "${doc.name}" already exists`);
-  const result = await paidDaysTemplates().updateOne({ org, code }, { $set: { ...doc, updatedAt: new Date() } });
+  // The overtime rule changes only when it is sent: a caller that leaves it out (Suwi's cards, a page loaded
+  // before the rule moved here) keeps what is saved. null or "off" clears it.
+  const sendsOvertime = Object.prototype.hasOwnProperty.call(input, 'overtimePay') && input.overtimePay !== undefined;
+  const overtimePay = sendsOvertime ? parseOvertimePay(input.overtimePay) : undefined;
+  const result = await paidDaysTemplates().updateOne({ org, code }, {
+    $set: { ...doc, ...(overtimePay ? { overtimePay } : {}), updatedAt: new Date() },
+    ...(sendsOvertime && !overtimePay ? { $unset: { overtimePay: '' } } : {}),
+  });
   if (result.matchedCount === 0) throw new PaidDaysTemplateError(404, 'Paid days template not found');
   return (await listPaidDaysTemplates(adminUserId)).find((t) => t.code === code)!;
 }

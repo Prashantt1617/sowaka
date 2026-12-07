@@ -1,4 +1,4 @@
-import type { OvertimePayRule } from '../../models/salaryTemplate.model';
+import type { OvertimePayRule } from '../../models/paidDaysTemplate.model';
 
 /**
  * What approved overtime pays under a template's rule, in paise (0 without a rule). `hours` are the approved
