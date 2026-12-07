@@ -114,6 +114,10 @@ export interface ImportPlan {
   /** Every row of the file and what happens to it. */
   rows: { row: number; name: string; employeeId: string; status: 'new' | 'updated' | 'unchanged' | 'not imported'; detail: string }[];
   accountLimit: { max: number | null; used: number; afterImport: number };
+  /** New employees with no work email who sign in with their personal email (their sheet rows), and the column it came from. */
+  signInFromPersonal?: { rows: number[]; column: string };
+  /** Rows that would add someone new but have no email at all: nobody is created without one. */
+  noEmail?: { row: number; name: string }[];
 }
 
 interface StoredImport {
@@ -192,7 +196,7 @@ export async function importTemplate(adminUserId: string) {
 // —— Preview ——
 
 /** What a file would do, without saving anything. */
-export async function planImport(adminUserId: string, input: { rows?: unknown; emptyRemoves?: unknown; mapping?: unknown }) {
+export async function planImport(adminUserId: string, input: { rows?: unknown; emptyRemoves?: unknown; mapping?: unknown; noPersonalEmail?: unknown }) {
   const admin = await requireImporter(adminUserId);
   let rows = Array.isArray(input.rows) ? (input.rows as unknown[]).filter((r) => r && typeof r === 'object') as Record<string, unknown>[] : [];
   if (rows.length === 0) throw new AdminError(400, 'The file has no rows under its header');
@@ -282,7 +286,9 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
   const emailCols = headers.filter((h) => !fieldOf.has(h) && !nameFrom.has(h) && !ABOUT_OTHERS.test(headerKey(h)) && share(valuesOf(h), looksEmail) >= 0.6);
   // The owner's rule (7 Dec 2026): where the work email is missing, the personal email is the email the person signs
   // in with, so they still get their app access. For a whole sheet with no work email column, and row by row.
-  let personalCol = emailCols.find((h) => PERSONAL.test(headerKey(h)));
+  // HR may say no to it (Suwi asks): then only a work email will do.
+  let personalCol = input.noPersonalEmail === true ? undefined : emailCols.find((h) => PERSONAL.test(headerKey(h)));
+  let personalAsEmail = '';
   if (!taken().has('email')) {
     // The one unread column that holds email addresses and isn't a personal one is the work email.
     const own = emailCols.filter((h) => !skipHeaders.has(h) && !PERSONAL.test(headerKey(h)));
@@ -290,10 +296,13 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
     else if (!own.length && personalCol && !skipHeaders.has(personalCol)) {
       fieldOf.set(personalCol, 'email');
       notes.push(`There is no Work Email column, so "${personalCol.trim()}" is the email each person signs in with.`);
+      personalAsEmail = personalCol.trim();
       personalCol = undefined;
     } else if (own.length > 1) notes.push(`No Work Email column was found. ${own.map((h) => `"${h.trim()}"`).join(', ')} hold email addresses: match one as the Work Email.`);
   }
   let viaPersonal = 0;
+  const personalRows: number[] = [];
+  const noEmail: { row: number; name: string }[] = [];
   let ignoredColumns = headers.filter((h) => !fieldOf.has(h) && !nameFrom.has(h));
   // Every header of the file and what it is read as, for the "Match columns" step.
   let fileColumns = headers.map((h) => ({ header: h.trim(), key: h, field: fieldOf.get(h) ?? '' as Field | '', sample: String(rows.find((r) => String(r[h] ?? '').trim() !== '')?.[h] ?? '').trim().slice(0, 40) }));
@@ -409,7 +418,7 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
     if (byIdHit && byEmailHit && byIdHit.userId !== byEmailHit.userId) return fail(`Employee ID ${id} is ${byIdHit.name}, but ${em} is ${byEmailHit.name}`);
     const person = byIdHit ?? byEmailHit;
     // Only for someone new: a person already here keeps the email they sign in with.
-    if (fromPersonal && !person && present.has('email')) { cells.set('email', em); viaPersonal++; }
+    if (fromPersonal && !person && present.has('email')) { cells.set('email', em); viaPersonal++; personalRows.push(row); }
     const left = person ? '' : leftReason(r, leftCols, todayIst);
     if (left) { leftOut++; return fail(`${left}, so they are not added as a new employee`); }
 
@@ -467,10 +476,12 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
 
     if (!person) {
       const missing = [!set.name && 'a Full Name', !set.email && 'a Work Email'].filter(Boolean).join(' and ');
+      if (!set.email && set.name) noEmail.push({ row, name: set.name });
       if (missing) return fail(`${id ? `No employee has ID ${id} here, so this row would add someone new` : 'This row matches nobody, so it would add someone new'}, and a new employee needs ${missing}`);
       const values: Record<string, string> = {};
       for (const c of plan.columns) values[c.label] = set[c.field] !== undefined ? toShown(c.field) : '';
       plan.newEmployees.push({ row, values });
+      if (personalAsEmail) personalRows.push(row);
       writes.push({ row, set: seal(set), unset: [] });
       noteSkipped(set.name!);
       plan.rows.push({ row, name: set.name!, employeeId: id, status: 'new', detail: skipped.length ? `${skipped.length} cell${skipped.length > 1 ? 's' : ''} skipped` : '' });
@@ -506,6 +517,8 @@ export async function planImport(adminUserId: string, input: { rows?: unknown; e
 
   const rowList = (n: number[]) => (n.length > 6 ? `${n.slice(0, 6).join(', ')} and ${n.length - 6} more` : n.join(', '));
   if (nobody.length) notes.push(`${nobody.length} row${nobody.length === 1 ? ' that is' : 's that are'} not a person (a total or a note, or no Employee ID, email or name) ${nobody.length === 1 ? 'was' : 'were'} left out (row${nobody.length === 1 ? '' : 's'} ${rowList(nobody)}).`);
+  if (noEmail.length) plan.noEmail = noEmail;
+  if (personalRows.length) plan.signInFromPersonal = { rows: personalRows, column: personalAsEmail || personalCol?.trim() || '' };
   if (viaPersonal && personalCol) {
     // The personal email column was used, so it is not "ignored": it shows beside the work email column it stood in for.
     plan.ignoredColumns = plan.ignoredColumns.filter((h) => h !== personalCol);
@@ -635,7 +648,7 @@ async function applyExtras(adminUserId: string, userId: string, set: Partial<Rec
   return failed;
 }
 
-export async function previewImport(adminUserId: string, input: { fileName?: unknown; rows?: unknown; emptyRemoves?: unknown; mapping?: unknown }) {
+export async function previewImport(adminUserId: string, input: { fileName?: unknown; rows?: unknown; emptyRemoves?: unknown; mapping?: unknown; noPersonalEmail?: unknown }) {
   const { admin, plan, writes, stamps } = await planImport(adminUserId, input);
   const doc: StoredImport = { org: admin.org, createdByUserId: adminUserId, fileName: String(input.fileName ?? 'import').slice(0, 120), status: 'previewed', plan, writes, stamps, createdAt: new Date() };
   const { insertedId } = await imports().insertOne(doc);

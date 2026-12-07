@@ -40,6 +40,11 @@ export interface ParsedSheet {
   form?: { people: number; tabs: string[] };
   /** The sheet reads as a salary register (a Basic column and a gross or net pay column). */
   salaryRegister?: boolean;
+  /**
+   * Where an import of this sheet stands while Suwi asks HR for what is missing (tools/people-import.ts): what HR has
+   * decided so far and the question waiting on an answer. What HR typed in is written into `records` themselves.
+   */
+  importState?: { usePersonalEmail?: boolean; skip: string[]; leftOut: number[]; asked?: string; mapping?: Record<string, string> };
 }
 
 /** The separator a block of text is written with: a comma, or a semicolon, tab or bar when its first lines use that instead. */

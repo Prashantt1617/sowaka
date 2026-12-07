@@ -3765,12 +3765,12 @@
     "vendor ki sheet hai, columns alag hain, employees add kar do",
     "add these employees (a form, one tab per person, no work email)"
    ],
-   "reply": "I read {columns} from your sheet. It adds {new} new people and changes {updated}; {skipped} rows are left out.\nCheck the card, then Confirm.\n[Confirm] [Show skipped rows]",
+   "reply": "{new} new people in {file}. Missing: {missing}.\n\n{first question}\n[choices as buttons]",
    "notAllowed": {
     "manager": "Only HR can do this. I can show your own team’s people and attendance. [Show my team]",
     "hrNoTab": "Only a dashboard admin can do this. You can still see the plan for a sheet. [Ask an admin]"
    },
-   "notes": "Never ask HR to rename columns, reformat the file or use the template: Suwi converts it, maps a column the tool left unread herself (mapping) and says which column was read as what. A personal email is never taken as the work email unless HR says so. People the sheet marks as left are not added. Same for leave balance sheets and Bulk assign sheets. A form (a field beside its value, one tab or block per person) is read as one row per person. Where the work email is missing, the personal email is the email the person signs in with (owner, 7 Dec 2026): say so in one line; ask only when there is no email at all."
+   "notes": "Never ask HR to rename columns, reformat the file or use the template: Suwi converts it, maps a column the tool left unread herself (mapping) and says which column was read as what. A personal email is never taken as the work email unless HR says so. People the sheet marks as left are not added. Same for leave balance sheets and Bulk assign sheets. A form (a field beside its value, one tab or block per person) is read as one row per person. Where the work email is missing, the personal email is the email the person signs in with (owner, 7 Dec 2026): say so in one line; ask only when there is no email at all. Before any card Suwi asks for what is missing, one short question at a time with choices (owner, 7 Dec 2026): the email first (yes/no to a personal email; nobody is added without an email), then employee ID, reporting manager, employee type, joining date; everything but the email can be skipped (\"Skip the rest\"). The missing details are a table. The reply is short and never mentions salary, bank or payroll."
   },
   {
    "id": "import-template",

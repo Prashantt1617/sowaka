@@ -43,6 +43,8 @@ export interface SuwiContext {
   question?: string;
   /** The spreadsheet HR attached to this question, or in the last half hour, read into rows. */
   sheet?: ParsedSheet;
+  /** A line about that sheet for Suwi's instructions (its people are not employees yet: a list to add). */
+  sheetNote?: string;
 }
 
 export interface SuwiLink {
@@ -83,6 +85,13 @@ export interface ToolOutput {
   proposalId?: string;
   /** Several cards at once (a sheet with a different value per row: one card per value). */
   proposalIds?: string[];
+  /**
+   * The reply itself, word for word, when the tool knows exactly what to say (a question it needs answered, "the card
+   * is ready"): Suwi says this and nothing more, with no further model round.
+   */
+  say?: string;
+  /** The choices under that reply, as buttons; pressing one sends its words as the next message. */
+  followUps?: string[];
 }
 
 export interface SuwiTool {

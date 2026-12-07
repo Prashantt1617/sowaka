@@ -4,7 +4,7 @@
  * the answer with what was checked, buttons to open the records, and any
  * prepared action. Every question is written to the audit log.
  */
-import { companies } from '../config/db';
+import { companies, users } from '../config/db';
 import { asLlmTool, contextFor, defaultLinks, notifyActionsOn, payActionsOn, teamScoped, SUWI_AREAS, SuwiArea, SuwiContext, SuwiLink, SuwiTable, SuwiTool, toolByName, toolAllowed, toolsFor } from './tools';
 import { instantAnswer } from './instant';
 import { keepAttention, planFor, preparedAttention, runPlan } from './planner';
@@ -18,7 +18,7 @@ import './registry';
 import { describeSheet, lastSheet, parseSheet, rememberSheet } from './sheet';
 import { reviewChat } from './reviewChat';
 import { ObjectId } from 'mongodb';
-import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, replyIn, streamable, voiceOn, VOICE_RULES, withoutTypedTables, dayHint } from './voice';
+import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, replyIn, replyLanguage, streamable, voiceOn, VOICE_RULES, withoutTypedTables, dayHint } from './voice';
 import { describeMemory, peopleIn, recall, remember } from './memory';
 import { lessonInstant } from './lessons';
 
@@ -145,7 +145,7 @@ This question:
 - Company: ${companyName}
 - Today: ${ctx.today} (India time)
 - Asking: ${ctx.user.name}${ctx.user.dashboardAdmin ? ', a dashboard admin' : ''}${ctx.payroll ? ', with payroll access' : ', without payroll access'}${teamScoped(ctx.user) ? `\n- ${ctx.user.name} is a MANAGER, not HR: they see only their own team (everyone below them in the reporting line), and your tools return only those people. Never answer about anyone else. To write a review of one of their direct reports, tell them to say "give review to <name>" (or just "fill feedback") and Suwi will take them through each KPI; they can also paste every score and comment in one message. They may see and decide their team's leave, attendance corrections and out-of-location check-ins, and cancel their team's leave (never their own requests); overtime is decided on the Overtime page, not through you.` : ''}
-- Page: ${page || 'overview'}${switchedOff(ctx)}${ctx.sheet ? `\n- Sheet loaded: ${describeSheet(ctx.sheet)}. To assign to the people in it, call prepare_bulk_assign with fromSheet: true; never copy IDs out of it. When the sheet has a column for what is being assigned, leave value empty and each row's own value is used (one card per value). Rows that can't be matched come back as skipped with their row number: tell HR each one. To ADD or UPDATE the employees in it ("add these", "upload this", "import"): prepare_people_import; leave balances: prepare_leave_balance_import. The sheet may be in any layout or wording: the tools convert it, and you pass mapping for a column they left unread that clearly holds a field. Never ask HR to rename columns, reformat the file or use a template.` : ''}${ctx.sheet?.salaryRegister ? `\n- The sheet is a SALARY REGISTER. Salary templates or salaries from it: salary_register_plan, then prepare_salary_register_setup (one card for the components, templates and everyone's salary; never one card per person or per template). Running its month: prepare_register_run. Whether a run matches it: payroll_register_check. Never read out anyone's pay.` : ''}${page.startsWith('bulk') ? `
+- Page: ${page || 'overview'}${switchedOff(ctx)}${ctx.sheet ? `\n- Sheet loaded: ${describeSheet(ctx.sheet)}. To assign to the people in it, call prepare_bulk_assign with fromSheet: true; never copy IDs out of it. When the sheet has a column for what is being assigned, leave value empty and each row's own value is used (one card per value). Rows that can't be matched come back as skipped with their row number: tell HR each one. To ADD or UPDATE the employees in it ("add these", "upload this", "import"): prepare_people_import; leave balances: prepare_leave_balance_import. The sheet may be in any layout or wording: the tools convert it, and you pass mapping for a column they left unread that clearly holds a field. Never ask HR to rename columns, reformat the file or use a template. When a tool result has "say", your reply is exactly that text.${ctx.sheetNote ?? ''}` : ''}${ctx.sheet?.salaryRegister ? `\n- The sheet is a SALARY REGISTER. Salary templates or salaries from it: salary_register_plan, then prepare_salary_register_setup (one card for the components, templates and everyone's salary; never one card per person or per template). Running its month: prepare_register_run. Whether a run matches it: payroll_register_check. Never read out anyone's pay.` : ''}${page.startsWith('bulk') ? `
 - HR opened Bulk assign: use prepare_bulk_assign for any "assign X to Y" request, one card per thing assigned. If they attached a sheet, pass every Employee ID in it. If they haven't said what or who, ask in one short question.` : ''}${ctx.user.dashboardAdmin ? `
 - Suwi budget this month: $${budget.spentUsd.toFixed(2)} of $${budget.monthlyUsd} used (only dashboard admins are told this)` : ''}`;
 }
@@ -221,7 +221,8 @@ async function askOnward(
   // follow-up (the history changes what the question means), and only while Suwi is on.
   const history = Array.isArray(input.history) ? input.history : [];
   const askId = new ObjectId();
-  const cacheable = !attachment && history.length === 0 && !opts.eval;
+  // (Nor while a sheet is in play: "yes" or "skip" then answers Suwi's question about that sheet.)
+  const cacheable = !attachment && history.length === 0 && !opts.eval && !lastSheet(user.userId);
   const version = cacheable ? await suwiVersion(user.org!) : null;
   const today = istToday();
   const cacheKey = version ? `ans:${user.org}:${version}:${hashOf(user.userId, normalQuestion(question), page, today)}` : '';
@@ -287,6 +288,32 @@ async function answer(
   if (parsedSheet) rememberSheet(ctx.userId, parsedSheet);
   const sheet = parsedSheet ?? (attachment ? undefined : lastSheet(ctx.userId));
   if (sheet) ctx.sheet = sheet;
+  // Suwi asked HR something about the sheet being imported ("Use their personal emails?", "Skip employee IDs?"): the
+  // reply goes straight to the import tool, which reads it against that question. No model call; if it is not an
+  // answer to it (HR asked something else), the question is answered as usual below.
+  if (!attachment && ctx.sheet?.importState?.asked && !prepare && !evalRun && (!voice || replyLanguage(question) === 'english')) {
+    const t = toolByName('prepare_people_import');
+    const t0 = Date.now();
+    const out = t && toolAllowed(ctx, t) ? await t.run(ctx, { answer: question }).catch(() => null) : null;
+    if (t && out?.say) {
+      const proposals = out.proposalId ? [await getProposal(ctx.userId, ctx.org, out.proposalId)] : [];
+      const label = t.label({});
+      await record({
+        org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: out.say, status: 'answered',
+        ...(proposals.length ? { proposalIds: proposals.map((p) => p.id) } : {}),
+        tools: [{ name: t.name, label, ms: Date.now() - t0, ok: true }], model: 'none', costUsd: 0, timing: { path: 'instant', totalMs: Date.now() - started } satisfies Timing,
+      });
+      return { answer: { text: out.say, checked: [label], links: (out.links ?? []).slice(0, 6), proposals, costUsd: 0, ...(out.tables?.length ? { tables: out.tables } : {}), path: 'instant', followUps: out.followUps ?? [] }, live: false };
+    }
+  }
+  // Whether the sheet's people are employees already: a sheet of people who are not is a list to ADD, not to assign to.
+  if (ctx.sheet?.rows.length) {
+    const ids = ctx.sheet.rows.map((r) => r.employeeId).filter((x): x is string => Boolean(x)).slice(0, 500);
+    const emails = ctx.sheet.rows.map((r) => r.email).filter((x): x is string => Boolean(x)).slice(0, 500);
+    const names = ctx.sheet.rows.map((r) => r.name).filter((x): x is string => Boolean(x)).slice(0, 500);
+    const here = await users().countDocuments({ org: ctx.org, $or: [{ employeeId: { $in: ids } }, { email: { $in: emails } }, { name: { $in: names } }] } as never).catch(() => -1);
+    if (here === 0) ctx.sheetNote = `\n- None of the ${ctx.sheet.rows.length} people in the sheet are employees here yet: it is a list of NEW people. Adding them is prepare_people_import (also when the message only says to look at the sheet); never prepare_bulk_assign for them.`;
+  }
   // The common lookups straight from the kept data, no model (instant.ts); anything else goes on below.
   if (!attachment && process.env.SUWI_INSTANT !== '0') {
     const quick = await instantAnswer(ctx, question).catch(() => null);
@@ -400,6 +427,8 @@ async function answer(
   const tables: SuwiTable[] = [];
   let live = false;
   const rounds: { ms: number; input: number; output: number; model?: string; step?: string }[] = [];
+  // A tool that knows exactly what to say (a question it needs answered, "the card is ready"): its words are the reply.
+  let said: { text: string; followUps: string[] } | null = null;
   let firstTextMs: number | undefined;
   const onText = (soFar: string) => {
     if (firstTextMs === undefined && soFar.trim()) firstTextMs = Date.now() - started;
@@ -431,6 +460,7 @@ async function answer(
       onProgress?.(label);
       try {
         const out = await t.run(ctx, c.input ?? {});
+        if (out.say) said = { text: out.say, followUps: out.followUps ?? [] };
         if (!t.acts) lookups.unshift({ tool: t.name, args: (c.input ?? {}) as Record<string, unknown> });
         toolLog.push({ name: t.name, label, ms: Date.now() - started, ok: true });
         if (!checked.includes(label)) checked.push(label);
@@ -448,6 +478,8 @@ async function answer(
         return { type: 'tool_result', tool_use_id: c.id, content: `Error: ${(e as Error).message}`, is_error: true };
       }
     }));
+    // Said as it is when the reply is in English; in another language the model says it in that language, next round.
+    if (said && (!voice || replyLanguage(question) === 'english')) { text = (said as { text: string }).text; onText(text); break; }
     messages.push({ role: 'user', content: results });
     if (round === MAX_ROUNDS - 2) incomplete = true;
   }
@@ -455,10 +487,12 @@ async function answer(
   if (!text) text = 'That needed more steps than I can take at once. Try a narrower question.';
   let followUps: string[] = [];
   if (voice) ({ text, followUps } = finish(text));
+  const fixed = said as { text: string; followUps: string[] } | null;
+  if (fixed) followUps = fixed.followUps;
   // A change asked for and nothing prepared (switched off, or not possible): the lookups behind the "can't" are not shown
   // as tables (30 Nov 2026: "make his basic 50lpa" drew his salary, the template's components and everyone on it).
   // Only when the answer says it can't (1 Dec 2026: "summary … to send to the CEO" lost its department table on "send").
-  if (!proposalIds.length && (asksForChange(ctx, question) || DO_IT.test(question)) && /\b(can[’']?t|cannot|not able|switched off|isn[’']?t possible)\b/i.test(text)) tables.length = 0;
+  if (!fixed && !proposalIds.length && (asksForChange(ctx, question) || DO_IT.test(question)) && /\b(can[’']?t|cannot|not able|switched off|isn[’']?t possible)\b/i.test(text)) tables.length = 0;
   if (voice && tables.length) text = withoutTypedTables(text);
   // Data read but no button back (and nothing prepared): point at the report the numbers came from.
   if (!proposalIds.length) links.push(...defaultLinks(ctx, toolLog.filter((t) => t.ok).map((t) => t.name), links));
@@ -477,5 +511,5 @@ async function answer(
     tools: toolLog, model: SUWI_MODEL, costUsd: total, tokens,
     timing: { path: 'model', totalMs: Date.now() - started, ...(firstTextMs !== undefined ? { firstTextMs } : {}), rounds, live } satisfies Timing,
   });
-  return { answer: { text: text || "I couldn't find an answer to that.", checked, links: links.slice(0, 6), proposals, costUsd: total, ...(tables.length ? { tables: tablesAsked(question, tables) } : {}), path: 'model', ...(voice ? { followUps } : {}) }, live };
+  return { answer: { text: text || "I couldn't find an answer to that.", checked, links: links.slice(0, 6), proposals, costUsd: total, ...(tables.length ? { tables: tablesAsked(question, tables) } : {}), path: 'model', ...(voice || fixed ? { followUps } : {}) }, live };
 }
