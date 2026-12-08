@@ -45,6 +45,12 @@ const TTL_MS = 30 * 60_000;
 export async function propose(ctx: SuwiContext, p: Omit<SuwiProposal, '_id' | 'org' | 'userId' | 'status' | 'createdAt'>): Promise<string> {
   if (!EXECUTORS.has(p.kind)) throw new Error(`No executor for ${p.kind}`);
   assertGates(EXECUTORS.get(p.kind), ctx.org);
+  // One card per change: a card for the same thing that is still waiting is replaced by this one (7 Dec 2026: a second
+  // card for the same import was confirmed after the first, and ran the import again). "The same thing" is the change
+  // the card names (`replaces`), or else exactly the same payload. Never the title alone: "Bonus one-time pay for 3
+  // people" or "Approve 2 claims (₹900)" can be two different changes, and both must stay.
+  const same = p.replaces ? { replaces: p.replaces } : { title: p.title, payload: p.payload };
+  await proposalsCol().updateMany({ org: ctx.org, userId: ctx.userId, kind: p.kind, status: 'pending', ...same }, { $set: { status: 'cancelled', decidedAt: new Date(), message: 'Replaced by a newer card for the same change.' } });
   const { insertedId } = await proposalsCol().insertOne({ ...p, org: ctx.org, userId: ctx.userId, status: 'pending', createdAt: new Date() });
   return insertedId.toHexString();
 }
@@ -71,6 +77,7 @@ export async function getProposal(userId: string, org: string, id: string) {
 
 export async function confirmProposal(userId: string, org: string, id: string, typed?: unknown) {
   const p = await mine(userId, org, id);
+  if (p.status === 'cancelled' && /^Replaced by a newer card/.test(p.message ?? '')) throw new SuwiActionError(409, 'This card was replaced by a newer one for the same change. Use the newest card.');
   if (p.status !== 'pending') throw new SuwiActionError(409, `This action is already ${p.status}`);
   if (Date.now() - p.createdAt.getTime() > TTL_MS) {
     await proposalsCol().updateOne({ _id: p._id }, { $set: { status: 'expired' } });

@@ -264,6 +264,11 @@ export function rememberSheet(userId: string, sheet: ParsedSheet) {
   lastSheets.set(userId, { sheet, at: Date.now() });
 }
 
+/** Once a sheet's import is confirmed it is done with: a later message is not about it any more. */
+export function forgetSheet(userId: string) {
+  lastSheets.delete(userId);
+}
+
 /** The sheet this person attached in the last half hour, if any. */
 export function lastSheet(userId: string): ParsedSheet | undefined {
   const hit = lastSheets.get(userId);

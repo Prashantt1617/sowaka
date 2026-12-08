@@ -11,6 +11,7 @@ import { importRisks, ruleSummary, type ImportRisk } from '../importRisk';
 import { users } from '../../config/db';
 import { norm } from '../../services/sheetColumns';
 import { applyAnswer, missingTable, newPeople, openItems, setCell, stateOf, type RosterPerson } from '../importAsk';
+import { forgetSheet } from '../sheet';
 import { defineTools, SuwiContext } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 
@@ -209,7 +210,8 @@ defineTools(
       const cells = stored.skippedCells.filter((c) => !skip.has(c.row)).length;
       const covered = new Set(['new_no_manager', 'new_no_id', 'rows_not_imported', 'cells_skipped']);
       const proposalId = await propose(ctx, {
-        kind: 'people_import', area: 'people', title,
+        // One import per file at a time: a newer card for this file (a row left out, an answer changed) replaces the waiting one.
+        kind: 'people_import', area: 'people', title, replaces: `import:${file}`,
         summary: [willAdd && `Adds ${plural(willAdd, 'new employee')}`, willUpdate && `updates ${plural(willUpdate, 'person', 'people')}`].filter(Boolean).join(' and ').replace(/^./, (c) => c.toUpperCase()) + '.',
         lines: [
           ...(willAdd ? [{ text: `${plural(willAdd, 'new employee')}, added as Onboarding.${personal ? ` ${personal === willAdd ? 'They sign' : `${personal} sign`} in with their personal email.` : ''}` }] : []),
@@ -249,6 +251,7 @@ defineExecutor('people_import', {
   async run(p) {
     const { byUserId, importId, skipRows } = p.payload as { byUserId: string; importId: string; skipRows: number[] };
     const r = await applyImport(byUserId, importId, { skipRows });
+    forgetSheet(byUserId);
     const failed = r.failed.map((f) => `${f.row ? `row ${f.row}: ` : ''}${f.message}`);
     return { message: `Imported: ${plural(r.created, 'new employee')} added, ${plural(r.updated, 'person', 'people')} updated.${failed.length ? ` Not done: ${failed.slice(0, 5).join('; ')}${failed.length > 5 ? ` and ${failed.length - 5} more` : ''}.` : ''}` };
   },

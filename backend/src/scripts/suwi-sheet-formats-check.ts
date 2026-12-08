@@ -4,14 +4,16 @@
  * import through Suwi's tools, on a scratch database only:
  *   npm run suwi-sheet:check
  */
+import { ObjectId } from 'mongodb';
 import { companies, connectDb, getDb, users } from '../config/db';
 import type { User } from '../models/user.model';
 import { cleanPhone, employmentType, looseField, monthFirstColumn, parseDate, properName } from '../services/sheetColumns';
-import { confirmProposal, getProposal } from '../suwi/proposals';
+import { confirmProposal, getProposal, propose } from '../suwi/proposals';
 import '../suwi/registry';
 import { relevantTools } from '../suwi/areas';
 import { askSuwi } from '../suwi/agent';
-import { describeSheet, parseSheet, rememberSheet } from '../suwi/sheet';
+import { asksAboutCard, cardAnswer, cardsNote, recentCards } from '../suwi/cards';
+import { describeSheet, lastSheet, parseSheet, rememberSheet } from '../suwi/sheet';
 import { contextFor, SUWI_AREAS, toolByName, toolsFor, type SuwiArea, type SuwiContext, type SuwiLevel } from '../suwi/tools';
 
 let passed = 0;
@@ -261,6 +263,44 @@ const refused = async (fn: () => Promise<unknown>) => { try { await fn(); return
   ok('"Category" of General/OBC and "Title" of Mr/Ms are not read as employment type or designation', !(castePlan.columnsRead as string[]).some((c) => /Employee Type|Designation/.test(c)) && castePlan.unchanged === 1, castePlan);
   const same = parseSheet('same.csv', 'Emp Code,Mobile\nE-asha,9811122333\n')!;
   ok('the same phone written another way is not a change', data(await run({ ...ctx, sheet: same }, 'people_import_plan', {})).unchanged === 1);
+
+  console.log('What became of a card');
+  // Cards left unconfirmed by the checks above are out of the way: this is one chat with one card.
+  await db.collection('suwi_proposals').updateMany({ userId: 'founder', status: 'pending', _id: { $ne: new ObjectId(c2.proposals[0].id) } }, { $set: { status: 'cancelled' } });
+  const hist = [{ role: 'user', text: 'add these employees' }, { role: 'assistant', text: c2.text }];
+  const say = async (question: string) => askSuwi(founder, { question, page: 'employees', history: hist });
+  const notYet = await say('have you added them?');
+  ok('"have you added them?" before Confirm: not yet, press Confirm', notYet.path === 'instant' && /^Not yet\. The card "Import chat\.csv: 1 new employee" is waiting: press Confirm on it\.$/.test(notYet.text), notYet.text);
+  const typed = await say('i confirm').catch((e) => ({ text: `ERROR ${(e as Error).message}` }));
+  ok('"i confirm" typed in chat points at the button', /^Press Confirm on the card "Import chat\.csv: 1 new employee": nothing is saved until you do\.$/.test(typed.text), typed.text);
+  // The same card asked for again: the first is replaced, and its button says so.
+  rememberSheet('founder', chatSheet);
+  const second = await run({ ...ctx, sheet: chatSheet }, 'prepare_people_import', {});
+  ok('a second card for the same import replaces the first', second.proposalId !== c2.proposals[0].id && (await getProposal('founder', 'acme', c2.proposals[0].id)).status === 'cancelled', second.proposalId);
+  ok('pressing Confirm on the replaced card is refused, with the reason', /replaced by a newer one/.test(await refused(() => confirmProposal('founder', 'acme', c2.proposals[0].id))));
+  await confirmProposal('founder', 'acme', second.proposalId!);
+  const yes = await say('have you added them?');
+  ok('after Confirm: yes, with what was done', yes.path === 'instant' && yes.text === 'Yes. Imported: 1 new employee added, 0 people updated.', yes.text);
+  ok('"i confirm" after that: already done', (await say('i confirm')).text === 'Already done. Imported: 1 new employee added, 0 people updated.');
+  ok('the sheet is done with once its import is confirmed', lastSheet('founder') === undefined);
+  // After a confirmed card, a message that may be about something newer is not answered with the old card's result.
+  const doneCards = await recentCards('acme', 'founder');
+  ok('"go ahead" and "add them" with nothing waiting are left to the model', cardAnswer('go ahead', doneCards) === null && cardAnswer('add them', doneCards) === null && cardAnswer('yes, do it', doneCards) === null);
+  ok('with a new sheet attached and no card for it yet, the old card does not answer for it', cardAnswer('have you added them?', doneCards, true) === null && cardAnswer('i confirm', doneCards, true) === null && cardAnswer('have you added them?', doneCards, false) !== null);
+  ok('with a card waiting, "go ahead" still points at its button, sheet or not', /^Press Confirm on the card "X"/.test(cardAnswer('go ahead', [{ title: 'X', status: 'pending', at: new Date() }], true) ?? ''));
+  ok('other questions are not taken for questions about a card', !asksAboutCard('has Asha been added to the Night shift?') && !asksAboutCard('who is on leave today') && !asksAboutCard('confirm Ravi\'s leave for Friday') && asksAboutCard('is it done?') && asksAboutCard('ho gaya?'));
+  // The same file again with another row: its card has another title, and still replaces the one waiting.
+  const again1 = await run({ ...ctx, sheet: parseSheet('again.csv', 'Emp Code,Name,Personal Email,Reporting Manager,Date of Joining\nJ-7,Ila Sen,ila@mail.test,E-dev,2026-12-01\n')! }, 'prepare_people_import', { usePersonalEmail: true });
+  const again2 = await run({ ...ctx, sheet: parseSheet('again.csv', 'Emp Code,Name,Personal Email,Reporting Manager,Date of Joining\nJ-7,Ila Sen,ila@mail.test,E-dev,2026-12-01\nJ-8,Omi Rao,omi@mail.test,E-dev,2026-12-01\n')! }, 'prepare_people_import', { usePersonalEmail: true });
+  ok('a card for the same file with different rows replaces the waiting one', Boolean(again1.proposalId && again2.proposalId) && (await getProposal('founder', 'acme', again1.proposalId!)).status === 'cancelled' && (await getProposal('founder', 'acme', again2.proposalId!)).status === 'pending', `${again1.proposalId} ${again2.proposalId} ${again1.say ?? ''} ${again2.say ?? ''}`);
+  await db.collection('suwi_proposals').updateOne({ _id: new ObjectId(again2.proposalId!) }, { $set: { status: 'cancelled' } });
+  // Two different changes whose cards happen to read the same both stay; only the very same change is replaced.
+  const sameWords = (payload: Record<string, unknown>) => propose(ctx, { kind: 'people_import', area: 'people', title: 'Same words', summary: 's', lines: [], undoable: false, payload });
+  const dupA = await sameWords({ importId: 'a' }), dupB = await sameWords({ importId: 'b' }), dupB2 = await sameWords({ importId: 'b' });
+  ok('two different changes with the same title both stay waiting', (await getProposal('founder', 'acme', dupA)).status === 'pending');
+  ok('exactly the same change prepared twice leaves one card', (await getProposal('founder', 'acme', dupB)).status === 'cancelled' && (await getProposal('founder', 'acme', dupB2)).status === 'pending');
+  await db.collection('suwi_proposals').updateMany({ _id: { $in: [dupA, dupB2].map((x) => new ObjectId(x)) } }, { $set: { status: 'cancelled' } });
+  ok('the model is told what happened to each card', /"Import chat\.csv: 1 new employee": CONFIRMED by them \(\d\d:\d\d IST\), result: Imported: 1 new employee added/.test(cardsNote(await recentCards('acme', 'founder'))), cardsNote(await recentCards('acme', 'founder')));
 
   console.log('Bulk assign and tool choice');
   const bulkSheet = parseSheet('move.csv', 'Emp. Code,Dept.\nE-ravi,Exterior\nE-nobody,Exterior\n')!;

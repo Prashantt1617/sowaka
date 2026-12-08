@@ -64,6 +64,11 @@ export interface SuwiProposal {
   preview?: { field: string; rows: { name: string; current: string; next: string }[]; skipped: { who: string; reason: string }[] };
   /** Everything the executor needs; never shown to Claude after creation. */
   payload: Record<string, unknown>;
+  /**
+   * The change this card is for, when one change can come as cards that differ (an import of the same file after a
+   * row is left out): a newer card with the same value replaces one still waiting. See proposals.ts propose().
+   */
+  replaces?: string;
   /** Filled by the executor so Undo can put things back. */
   undo?: Record<string, unknown>;
   status: 'pending' | 'done' | 'failed' | 'cancelled' | 'undone' | 'expired';

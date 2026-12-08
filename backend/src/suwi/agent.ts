@@ -13,6 +13,7 @@ import { hashOf, keptGet, keptSet, normalQuestion, suwiVersion } from './kept';
 import { callModel, ContentBlock, costUsd, LlmMessage, SuwiLlmError, SUWI_MODEL } from './llm';
 import { auditCol, LEVEL_LABEL, settingsFor, spentThisMonthUsd } from './store';
 import { cancelProposal, getProposal } from './proposals';
+import { asksAboutCard, cardAnswer, cardsNote, recentCards } from './cards';
 import { User } from '../models/user.model';
 import './registry';
 import { describeSheet, lastSheet, parseSheet, rememberSheet } from './sheet';
@@ -222,7 +223,7 @@ async function askOnward(
   const history = Array.isArray(input.history) ? input.history : [];
   const askId = new ObjectId();
   // (Nor while a sheet is in play: "yes" or "skip" then answers Suwi's question about that sheet.)
-  const cacheable = !attachment && history.length === 0 && !opts.eval && !lastSheet(user.userId);
+  const cacheable = !attachment && history.length === 0 && !opts.eval && !lastSheet(user.userId) && !asksAboutCard(question);
   const version = cacheable ? await suwiVersion(user.org!) : null;
   const today = istToday();
   const cacheKey = version ? `ans:${user.org}:${version}:${hashOf(user.userId, normalQuestion(question), page, today)}` : '';
@@ -304,6 +305,14 @@ async function answer(
         tools: [{ name: t.name, label, ms: Date.now() - t0, ok: true }], model: 'none', costUsd: 0, timing: { path: 'instant', totalMs: Date.now() - started } satisfies Timing,
       });
       return { answer: { text: out.say, checked: [label], links: (out.links ?? []).slice(0, 6), proposals, costUsd: 0, ...(out.tables?.length ? { tables: out.tables } : {}), path: 'instant', followUps: out.followUps ?? [] }, live: false };
+    }
+  }
+  // "Have you added them?", "I confirm": answered from what became of the cards Suwi made (cards.ts), with no model.
+  if (!attachment && !prepare && !evalRun && asksAboutCard(question)) {
+    const about = cardAnswer(question, await recentCards(ctx.org, ctx.userId).catch(() => []), Boolean(ctx.sheet));
+    if (about) {
+      await record({ org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: about, status: 'answered', tools: [{ name: 'instant:cards', label: 'What happened to the card', ms: Date.now() - started, ok: true }], model: 'none', costUsd: 0, timing: { path: 'instant', totalMs: Date.now() - started } satisfies Timing });
+      return { answer: { text: about, checked: ['What happened to the card'], links: [], proposals: [], costUsd: 0, path: 'instant', followUps: [] }, live: false };
     }
   }
   // Whether the sheet's people are employees already: a sheet of people who are not is a list to ADD, not to assign to.
@@ -408,7 +417,9 @@ async function answer(
   const asked = attachment?.table
     ? `${question}\n\n[Attached spreadsheet "${attachment.name}", as CSV, one block per sheet]\n${tableShown}`
     : attachment?.image ? `${question}\n\n[Attached image "${attachment.name}"]` : question;
-  const memNote = describeMemory(mem);
+  // What became of the cards made in this chat, so the model never contradicts a Confirm it could not see.
+  const cardNote = prepare || evalRun ? '' : cardsNote(await recentCards(ctx.org, ctx.userId).catch(() => []));
+  const memNote = [describeMemory(mem), cardNote].filter(Boolean).join('\n');
   const day = dayHint(question, ctx.today);
   const askedIn = `${asked}${day ? `\n\n[${day}]` : ''}${voice ? `\n\n[${replyIn(question)}]` : ''}`;
   const messages: LlmMessage[] = [...history, { role: 'user', content: memNote ? `${askedIn}\n\n[${memNote}]` : askedIn, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
