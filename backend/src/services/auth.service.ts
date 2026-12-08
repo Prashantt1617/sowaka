@@ -136,6 +136,34 @@ export async function verifyLoginOtp(
   return { token, user: signedIn.user };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A session in use is kept going: the first time it is used on a new day it
+ * runs for the full lifetime again from then. Until 8 Dec 2026 every session
+ * ended 30 days after sign-in however much it was used, and the app (1.4.4)
+ * then kept showing its last screen with "Session expired or invalid" on
+ * every action instead of going back to sign-in. Renewing here keeps anyone
+ * who uses the app signed in with no app release; a session left unused for
+ * the whole lifetime still ends, and sign-out and offboarding still end one
+ * at once.
+ *
+ * Only sessions made with the full lifetime are renewed: the short ones
+ * check scripts and bots make keep their end. Null when nothing is due.
+ */
+export function renewedSessionExpiry(
+  session: Pick<AuthSessionDocument, 'createdAt' | 'expiresAt'>,
+  now = Date.now(),
+): Date | null {
+  const lifetime = env.authSessionTtlDays * DAY_MS;
+  const expires = new Date(session.expiresAt).getTime();
+  const created = new Date(session.createdAt).getTime();
+  if (!Number.isFinite(expires) || !Number.isFinite(created)) return null;
+  if (expires - created < lifetime - DAY_MS) return null;
+  if (expires - now > lifetime - DAY_MS) return null;
+  return new Date(now + lifetime);
+}
+
 export async function revokeSession(token: string): Promise<void> {
   if (token) {
     forgetAuthToken(hashSessionToken(token));
