@@ -498,6 +498,8 @@ async function toAuthUser(
       sowakaLogo: company?.features?.sowakaLogo === true,
       // The app opens on the Actions tab instead of Connect: only where switched on.
       homeActions: company?.features?.homeActions === true,
+      // The new Performance pages (Setup › Performance › Templates, Performance reviews): only where switched on.
+      performanceV2: company?.features?.performanceV2 === true,
     },
   };
 }

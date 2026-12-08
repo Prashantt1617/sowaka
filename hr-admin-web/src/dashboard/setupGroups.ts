@@ -40,6 +40,8 @@ export const SETUP_GROUPS: SetupGroup[] = [
     { view: 'statutorycomponents', label: 'Statutory & tax' },
   ] },
   { key: 'performance', title: 'Performance', icon: 'kpi', items: [
+    // Only where the company has features.performanceV2 (canOpen hides it elsewhere).
+    { view: 'perftemplates', label: 'Templates' },
     { view: 'kpi', label: 'KPI parameters' },
     { view: 'kpitemplates', label: 'KPI templates' },
     { view: 'cycle', label: 'Review cycle' },

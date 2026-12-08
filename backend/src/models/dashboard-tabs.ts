@@ -116,6 +116,9 @@ const RULES: Rule[] = [
   { path: /^\/admin\/company\/settings/, write: ['organisation', 'departments', 'designations', 'cycle'] },
   { path: /^\/admin\/feedback/, read: ['feedback', 'overview'] },
   { path: /^\/admin\/kpi/, write: ['kpi', 'kpitemplates', 'kpibulk', 'feedback', 'cycle'] },
+  // The new Performance pages (features.performanceV2): reviews with Performance Reviews, templates with KPI templates.
+  { path: /^\/admin\/perf2\/templates/, read: ['feedback', 'kpitemplates', 'kpi'], write: ['kpitemplates', 'kpi'] },
+  { path: /^\/admin\/perf2/, read: ['feedback', 'overview'], write: ['feedback'] },
   // Engagement
   { path: /^\/admin\/engagement\/usage/, read: ['appusage'], write: ['appusage'] },
   { path: /^\/admin\/engagement\/feed/, read: ['feed'], write: ['feed'] },

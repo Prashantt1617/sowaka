@@ -213,6 +213,12 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M3 9h18M9 9v11" />
     </svg>
   ),
+  perftemplates: (
+    <svg {...base(18, 'currentColor')}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 9h18M9 9v11" />
+    </svg>
+  ),
   overtimetemplates: (
     <svg {...base(18, 'currentColor')}>
       <circle cx="11" cy="13" r="7" />

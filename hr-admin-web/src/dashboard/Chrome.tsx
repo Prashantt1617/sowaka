@@ -63,6 +63,7 @@ const PEOPLE: NavItem[] = [
 const PERFORMANCE: NavItem[] = [
   { key: 'kpi', label: 'KPI Parameters', hidden: true },
   { key: 'kpitemplates', label: 'Templates', hidden: true },
+  { key: 'perftemplates', label: 'Review templates', hidden: true },
   { key: 'kpibulk', label: 'Bulk Assign', hidden: true },
   { key: 'feedback', label: 'Performance Reviews' },
   { key: 'cycle', label: 'Cycle', hidden: true },
@@ -510,6 +511,7 @@ export function Topbar() {
   const [viewTitle, fixedMeta] = TITLES[view];
   // A sub-page (Start an exit, Final settlement) names itself and brings its own way back.
   const title = head?.title ?? viewTitle;
+  const ownHead = view === 'perftemplates' || (view === 'feedback' && user?.features?.performanceV2 === true);
   // A company with Suwi turned off sees no Ask Suwi button (Settings › Suwi can turn it on).
   const suwiOff = useSuwiNotices().enabled === false;
   // The overview's line is today's date, in India time like the rest of the dashboard.
@@ -578,8 +580,8 @@ export function Topbar() {
         </button>
       </header>
 
-      {/* Page head: the section line above the page's title. */}
-      <div style={{ padding: '28px 4px 0', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+      {/* Page head: the section line above the page's title. The new Performance pages (features.performanceV2) bring their own. */}
+      {!ownHead && <div style={{ padding: '28px 4px 0', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 500, lineHeight: '18px', color: 'var(--hi)', letterSpacing: '.02em' }}>
             {meta && <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--hi)', boxShadow: '0 0 0 3px var(--hi-soft)', flexShrink: 0 }} />}
@@ -605,7 +607,7 @@ export function Topbar() {
         </div>
         {/* A view's own buttons land here (ui.tsx PageActions). */}
         <div id={PAGE_ACTIONS_ID} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} />
-      </div>
+      </div>}
     </>
   );
 }

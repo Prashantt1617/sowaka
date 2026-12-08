@@ -30,7 +30,7 @@ export function isTeamScope(user: AuthUser | null | undefined): boolean {
 const TEAM_NEVER: AccessKey[] = [
   'setup', 'suwi', 'suwitimings', 'suwilessons', 'overview', 'cuptv', 'usersroles', 'employeeimport', 'setuptracker', 'exits', 'exitsettings',
   SALARY_DETAILS, 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'support',
-  'kpi', 'kpitemplates', 'cycle', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
+  'kpi', 'kpitemplates', 'perftemplates', 'cycle', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
   // Hidden from managers too (24 Nov 2026, HR): People › Tasks and the whole Employee lifecycle.
   'peopletasks', 'onboarding', 'offboarding', 'exit_insights', 'preboarding',
 ];
@@ -63,6 +63,8 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   // Setup tracker is a company feature (on at Sowaka Test first); its answers change people's records for the
   // whole company, so it is a dashboard admin's, as the server decides it.
   if (view === 'setuptracker') return user.features?.setupTracker === true && user.dashboardAdmin === true;
+  // Setup › Performance › Templates (the new review templates): a company feature, then whoever has KPI templates.
+  if (view === 'perftemplates') return user.features?.performanceV2 === true && canOpen(user, 'kpitemplates');
   // How every push sounds and looks, for the whole company: an admin's, as the server decides it.
   // Hidden from every dashboard (17 Nov 2026): Sowaka sets each company's sounds and pictures directly.
   if (view === 'notificationlook') return false;
