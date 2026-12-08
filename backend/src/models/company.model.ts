@@ -201,6 +201,12 @@ export interface CompanyFeatures {
    * on. Set with `npm run form16:switch` (src/scripts/form16-switch.ts).
    */
   form16?: boolean;
+  /**
+   * The new Performance pages: Setup › Performance › Templates (review templates with
+   * feedback methods) and Performance › Performance reviews (progress, monthly check-ins,
+   * results, 9-box, upward feedback). Off: the old Performance pages. Sowaka Demo first (8 Dec 2026).
+   */
+  performanceV2?: boolean;
 }
 
 /** Versions by store: the App Store and Play Store builds ship separately. */

@@ -14,6 +14,7 @@ export type View =
   | 'feedback'
   | 'kpi'
   | 'kpitemplates'
+  | 'perftemplates'
   | 'kpibulk'
   | 'shifttypes'
   | 'holidaybank'
@@ -180,6 +181,7 @@ export const TITLES: Record<View, [string, string]> = {
   feedback: ['Performance Reviews', 'Performance · manager reviews & recognition'],
   kpi: ['KPI Parameters', 'Performance · define measurable KPIs'],
   kpitemplates: ['Templates', 'Performance · weighted sets of KPI parameters'],
+  perftemplates: ['Templates', 'Setup · Performance · review templates'],
   kpibulk: ['Bulk Assign', 'Performance · through Suwi'],
   shifttypes: ['Templates', 'Shifts · timings, breaks, segmentation & grace rules'],
   holidaybank: ['Holiday Bank', 'Shifts · master list of holidays, applied by location'],

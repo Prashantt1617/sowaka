@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { perf2Router } from './perf2.routes';
 import { adminRouter } from './admin.routes';
 import { authRouter } from './auth.routes';
 import { healthRouter } from './health.routes';
@@ -110,6 +111,8 @@ router.use('/face', faceRouter);
 router.use('/admin/reporting', reportingRouter);
 router.use('/admin/payroll', payrollRouter);
 router.use('/admin/kpi', kpiRouter);
+// The new Performance pages: only a company with features.performanceV2.
+router.use('/admin/perf2', perf2Router);
 router.use('/admin/relay', relayRouter);
 // The Diwali Cup on the office TV, and HR's void (see cup-bets.service).
 router.use('/admin/cup', cupAdminRouter);
