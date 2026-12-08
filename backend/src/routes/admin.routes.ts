@@ -9,6 +9,8 @@ import {
   attendanceReportHandler,
   employeeActivityHandler,
   accountLimit,
+  checkEmployeeIdHandler,
+  nextEmployeeIdHandler,
   createEmployee,
   decideLeave,
   decideLeaveCancellationHandler,
@@ -131,6 +133,9 @@ adminRouter.post('/employees/import/:importId/cancel', employeeImportCancel);
 adminRouter.get('/employees', listEmployees);
 adminRouter.post('/employees', createEmployee);
 adminRouter.get('/account-limit', accountLimit);
+// Add employee: the next employee ID after the company's highest, and whether a typed one is taken.
+adminRouter.get('/employee-id/next', nextEmployeeIdHandler);
+adminRouter.get('/employee-id/check', checkEmployeeIdHandler);
 // Per-employee overtime eligibility (HR-controlled)
 adminRouter.patch('/employees/:userId/overtime-eligibility', updateOvertimeEligibility);
 // Setup › Attendance › Overtime templates: the rules, who approves, and who is on each.
