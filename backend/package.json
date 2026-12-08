@@ -41,6 +41,7 @@
     "faces:check": "MONGODB_DB=face_photos_scratch NOTIFY_ORGS=facecheck EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/face-photos-check.ts",
     "notifications:look-check": "MONGODB_DB=notif_look_check NOTIFY_ORGS=notif-look-check EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/notification-look-check.ts",
     "auth-speed:check": "tsx src/scripts/auth-speed-check.ts",
+    "session-renew:check": "MONGODB_URI=${SESSION_RENEW_CHECK_MONGODB_URI:-mongodb://127.0.0.1:27133} MONGODB_DB=session_renew_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= REDIS_URL= tsx src/scripts/session-renew-check.ts",
     "hot-paths:check": "tsx src/scripts/hot-paths-check.ts",
     "image-fit:check": "tsx src/scripts/image-fit-check.ts",
     "media:backfill": "tsx src/scripts/media-copies-backfill.ts",
