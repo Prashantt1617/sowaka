@@ -11,6 +11,7 @@ import { detailChanges, detailsTitle, logActivity } from './employee-activity.se
 import { forgetFace } from './face-id.service';
 import { logger } from '../utils/logger';
 import { mayEditEmployees } from '../middleware/admin.middleware';
+import { employeeIdTaken, isEmployeeIdClash, nextEmployeeId } from './employeeId.service';
 
 export class AdminError extends Error {
   constructor(public statusCode: number, message: string) { super(message); }
@@ -144,7 +145,25 @@ export interface CreateEmployeeInput {
   onboardingTemplateId?: string;
 }
 
-export async function createEmployeeForAdmin(adminUserId: string, input: CreateEmployeeInput) {
+/** The ID Add employee opens with (the next after the company's highest), or null when there is none to follow. */
+export async function nextEmployeeIdForAdmin(adminUserId: string): Promise<{ employeeId: string | null }> {
+  const admin = await users().findOne({ userId: adminUserId }, { projection: { _id: 0, org: 1 } });
+  if (!admin) throw new AdminError(404, 'Admin user not found');
+  return { employeeId: await nextEmployeeId(admin.org) };
+}
+
+/** Whether an ID typed into Add employee is taken, with the next free one to offer when it is. */
+export async function checkEmployeeIdForAdmin(adminUserId: string, value: unknown): Promise<{ inUse: boolean; next: string | null }> {
+  const admin = await users().findOne({ userId: adminUserId }, { projection: { _id: 0, org: 1 } });
+  if (!admin) throw new AdminError(404, 'Admin user not found');
+  const employeeId = typeof value === 'string' ? value.trim().slice(0, 60) : '';
+  if (!employeeId) throw new AdminError(400, 'Employee ID is required');
+  const inUse = await employeeIdTaken(admin.org, employeeId);
+  return { inUse, next: inUse ? await nextEmployeeId(admin.org) : null };
+}
+
+/** `forJourneyId`: the joiner whose account this is, so the ID their own journey holds is not a clash. */
+export async function createEmployeeForAdmin(adminUserId: string, input: CreateEmployeeInput, opts: { forJourneyId?: string } = {}) {
   const admin = await users().findOne({ userId: adminUserId });
   if (!admin) throw new AdminError(404, 'Admin user not found');
   const name = input.name?.trim();
@@ -163,7 +182,7 @@ export async function createEmployeeForAdmin(adminUserId: string, input: CreateE
   // An employee id is what attendance records are keyed by, so a duplicate
   // would silently merge two people's punches.
   const employeeId = input.employeeId?.trim() || undefined;
-  if (employeeId && await users().findOne({ org: admin.org, employeeId })) {
+  if (employeeId && await employeeIdTaken(admin.org, employeeId, { journeyId: opts.forJourneyId })) {
     throw new AdminError(409, `Employee ID ${employeeId} is already in use`);
   }
   // The company's account limit, checked before and after the write: two
@@ -194,7 +213,13 @@ export async function createEmployeeForAdmin(adminUserId: string, input: CreateE
   const manager = employee.managerUserId
     ? await users().findOne({ userId: employee.managerUserId, ...(admin.org ? { org: admin.org } : {}) })
     : undefined;
-  await users().insertOne(employee);
+  try {
+    await users().insertOne(employee);
+  } catch (error) {
+    // Two people saved the same ID in the same moment: the unique index let one through.
+    if (isEmployeeIdClash(error)) throw new AdminError(409, `Employee ID ${employeeId} is already in use`);
+    throw error;
+  }
   void logActivity({ org: employee.org ?? '', userId: employee.userId, byUserId: adminUserId, kind: 'created', title: 'Added to the company' });
   if (limit !== null && (await countAccounts(admin.org!)) > limit) {
     await users().deleteOne({ userId: employee.userId });
@@ -313,7 +338,7 @@ export async function updateEmployeeDetailsForAdmin(editorUserId: string, employ
     const employeeId = text(input.employeeId);
     if (employeeId) {
       if (employeeId !== employee.employeeId
-        && await users().findOne({ org: employee.org, employeeId, userId: { $ne: employee.userId } })) {
+        && await employeeIdTaken(employee.org, employeeId, { userId: employee.userId })) {
         throw new AdminError(409, `Employee ID ${employeeId} is already in use`);
       }
       set.employeeId = employeeId;

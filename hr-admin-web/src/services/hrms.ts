@@ -593,6 +593,14 @@ export const endExitAccessNow = (userId: string) =>
 export const deleteEmployee = (userId: string, confirmName: string) =>
   api<{ deleted: boolean }>(`/admin/employees/${userId}`, { method: 'DELETE', body: { confirmName } });
 
+/** The ID Add employee opens with: one after the company's highest ("" when there is none to follow). */
+export const getNextEmployeeId = () =>
+  api<{ employeeId: string | null }>('/admin/employee-id/next').then((r) => r.employeeId ?? '');
+/** Whether a typed employee ID is taken, with the next free one when it is. */
+export const checkEmployeeId = (employeeId: string) =>
+  api<{ inUse: boolean; next: string | null }>(`/admin/employee-id/check?employeeId=${encodeURIComponent(employeeId)}`)
+    .then((r) => ({ inUse: r.inUse === true, next: r.next ?? '' }));
+
 export const createEmployee = (input: CreateEmployeeInput) =>
   api<{ employee: EmployeeDTO & { onboardingJourneyId?: string } }>('/admin/employees', { method: 'POST', body: input })
     .then((r) => r.employee);

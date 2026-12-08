@@ -21,6 +21,7 @@ import { employeePaymentDetails, getDb, kpiAssignments, kpiTemplates, paidDaysTe
 import { invalidateAttendanceSetup } from './attendance-report.service';
 import { User } from '../models/user.model';
 import { AdminError, accountLimitForAdmin, createEmployeeForAdmin } from './admin.service';
+import { employeeIdTaken } from './employeeId.service';
 import { decryptField, encryptField, fieldKeyConfigured } from './fieldCrypto';
 import { hasPayrollAccess } from './payrollAccess.service';
 import { upsertSalaryStructure } from './salaryStructure.service';
@@ -741,7 +742,7 @@ async function applyImportNow(adminUserId: string, importId: string, choices: { 
     if (Object.keys($set).length || Object.keys($unset).length) {
       try {
         if ($set.email && await users().findOne({ email: $set.email, userId: { $ne: userId } })) throw new Error(`${$set.email} is already used`);
-        if ($set.employeeId && await users().findOne({ org: admin.org, employeeId: $set.employeeId, userId: { $ne: userId } })) throw new Error(`Employee ID ${$set.employeeId} is already used`);
+        if ($set.employeeId && await employeeIdTaken(admin.org, String($set.employeeId), { userId })) throw new Error(`Employee ID ${$set.employeeId} is already used`);
         await users().updateOne({ userId, org: admin.org }, { $set: { ...$set, updatedAt: new Date() }, ...(Object.keys($unset).length ? { $unset } : {}) });
         touched = true;
         logImportedChange(admin.org ?? '', adminUserId, userId, beforeById.get(userId), $set, $unset);

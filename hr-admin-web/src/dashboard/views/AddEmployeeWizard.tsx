@@ -15,7 +15,7 @@ import { useStore } from '../store';
 import { SkeletonRows } from '../ui';
 import { IconClose, IconPlus } from '../icons';
 import {
-  addEmployeeDocument, assignShift, createEmployee, getCompanySettings, getShifts, removeEmployeeDocument, shiftHeadcount,
+  addEmployeeDocument, assignShift, checkEmployeeId, createEmployee, getCompanySettings, getNextEmployeeId, getShifts, removeEmployeeDocument, shiftHeadcount,
   EMPLOYEE_DOCUMENT_TYPES, type EmployeeDocumentDTO, type ShiftDTO,
 } from '../../services/hrms';
 import { assignKpis, listKpiParameters, listKpiTemplates } from '../../services/kpi';
@@ -94,6 +94,25 @@ export function AddEmployeeWizard({ onClose, prefill }: { onClose: () => void; p
   /** Set once the employee exists on the server; every later step needs it. */
   const [createdUserId, setCreatedUserId] = useState<string | null>(null);
 
+  // Employee ID (8 Dec): the form opens with the one after the company's highest (CS100 → CS101), which HR
+  // can change. A company with no numbered IDs yet gets an empty field, as before.
+  const [suggestedId, setSuggestedId] = useState('');
+  /** The ID the server said is taken, and the next free one it offered. */
+  const [idTaken, setIdTaken] = useState<{ id: string; next: string } | null>(null);
+  // Once HR has typed in the field, a suggestion that arrives late leaves it alone.
+  const idEdited = useRef(false);
+  const suggestId = () => {
+    idEdited.current = false;
+    getNextEmployeeId()
+      .then((id) => {
+        if (!id || idEdited.current) return;
+        setSuggestedId(id);
+        setBasic((b) => (b.employeeId.trim() ? b : { ...b, employeeId: id }));
+      })
+      .catch(() => undefined);
+  };
+  useEffect(suggestId, []);
+
   // Step 4 and 5 attach to the person created in step 1.
   const [shifts, setShifts] = useState<ShiftDTO[]>([]);
   // Departments and designations HR added before anyone held them.
@@ -141,7 +160,10 @@ export function AddEmployeeWizard({ onClose, prefill }: { onClose: () => void; p
     };
   }, [emps, cycle, savedNames, prefill?.managerUserId]);
 
-  const set = <K extends keyof Basic>(k: K, v: Basic[K]) => setBasic({ ...basic, [k]: v });
+  const set = <K extends keyof Basic>(k: K, v: Basic[K]) => {
+    if (k === 'employeeId') { idEdited.current = true; setIdTaken(null); }
+    setBasic({ ...basic, [k]: v });
+  };
 
   const missing = {
     firstName: !basic.firstName.trim(),
@@ -164,6 +186,17 @@ export function AddEmployeeWizard({ onClose, prefill }: { onClose: () => void; p
       setTouched(true);
       if (Object.values(missing).some(Boolean)) {
         setError('Fill the fields marked with an asterisk before continuing.');
+        return;
+      }
+      // A taken ID is said here, on the field, not after the invitation screen. If the check itself
+      // cannot be reached the form goes on: the server refuses a taken ID when the account is made.
+      const id = basic.employeeId.trim();
+      setSaving(true);
+      const taken = await checkEmployeeId(id).catch(() => null);
+      setSaving(false);
+      if (taken?.inUse) {
+        setIdTaken({ id, next: taken.next });
+        setError(`Employee ID ${id} is already in use.`);
         return;
       }
       setInvite(true);
@@ -231,6 +264,9 @@ export function AddEmployeeWizard({ onClose, prefill }: { onClose: () => void; p
   // Reset the whole wizard to add another employee from the success screen.
   const addAnother = () => {
     setBasic(EMPTY_BASIC);
+    setSuggestedId('');
+    setIdTaken(null);
+    suggestId();
     setStep(0);
     setInvite(false);
     setTouched(false);
@@ -326,7 +362,10 @@ export function AddEmployeeWizard({ onClose, prefill }: { onClose: () => void; p
             <div style={{ padding: '26px 40px', overflowY: 'auto', flex: 1, background: 'var(--surface)' }}>
               <div style={{ width: '100%', maxWidth: 1040, margin: '0 auto' }}>
                 {step === 0 ? (
-                  <BasicStep basic={basic} set={set} touched={touched} missing={missing} options={options} />
+                  <BasicStep basic={basic} set={set} touched={touched} missing={missing} options={options}
+                    idSuggested={Boolean(suggestedId) && basic.employeeId === suggestedId}
+                    idTaken={idTaken && idTaken.id === basic.employeeId.trim() ? idTaken : null}
+                    onUseId={(id) => { setError(''); set('employeeId', id); }} />
                 ) : step === 1 ? (
                   <PersonalStep userId={createdUserId} personalEmail={basic.personalEmail} />
                 ) : step === 2 ? (
@@ -608,12 +647,17 @@ function Progress({ step, onJump }: { step: number; onJump: (i: number) => void 
   );
 }
 
-function BasicStep({ basic, set, touched, missing, options }: {
+function BasicStep({ basic, set, touched, missing, options, idSuggested, idTaken, onUseId }: {
   basic: Basic;
   set: <K extends keyof Basic>(k: K, v: Basic[K]) => void;
   touched: boolean;
   missing: Record<string, boolean>;
   options: RosterOptions;
+  /** The field still holds the ID the form opened with. */
+  idSuggested: boolean;
+  /** The ID in the field is taken; `next` is the free one to offer. */
+  idTaken: { id: string; next: string } | null;
+  onUseId: (id: string) => void;
 }) {
   return (
     <div>
@@ -632,8 +676,20 @@ function BasicStep({ basic, set, touched, missing, options }: {
 
       {/* Employee ID + joining date */}
       <div style={grid2}>
-        <Field label="Employee ID" required error={touched && missing.employeeId}>
-          <input value={basic.employeeId} onChange={(e) => set('employeeId', e.target.value.toUpperCase())} placeholder="e.g. 1234" style={inputStyle} />
+        <Field label="Employee ID" required error={touched && missing.employeeId}
+          note={idTaken ? (
+            <span style={{ color: 'var(--bad)', fontWeight: 500 }}>
+              {idTaken.id} is already in use.
+              {idTaken.next && (
+                <button type="button" onClick={() => onUseId(idTaken.next)}
+                  style={{ border: 'none', background: 'none', padding: 0, marginLeft: 6, font: 'inherit', color: 'var(--accent)', cursor: 'pointer' }}>
+                  Use {idTaken.next}
+                </button>
+              )}
+            </span>
+          ) : idSuggested ? 'Next ID after the last one. You can change it.' : undefined}>
+          <input value={basic.employeeId} onChange={(e) => set('employeeId', e.target.value.toUpperCase())} placeholder="e.g. 1234"
+            style={idTaken ? { ...inputStyle, borderColor: 'var(--bad)' } : inputStyle} />
         </Field>
         <Field label="Date of Joining" required error={touched && missing.doj}>
           <input type="date" value={basic.doj} onChange={(e) => set('doj', e.target.value)} style={inputStyle} />
@@ -1481,7 +1537,7 @@ function PersonalStep({ userId, personalEmail }: { userId: string | null; person
 }
 
 // —— Small building blocks ————————————————————————————————————————————
-export function Field({ label, required, error, children }: { label: string; required?: boolean; error?: boolean; children: ReactNode }) {
+export function Field({ label, required, error, note, children }: { label: string; required?: boolean; error?: boolean; note?: ReactNode; children: ReactNode }) {
   return (
     <div style={{ marginBottom: 16 }}>
       <label style={{ display: 'block', fontSize: 11.5, fontWeight: 400, lineHeight: 1.5, marginBottom: 6, color: 'var(--ink-2)' }}>
@@ -1489,6 +1545,7 @@ export function Field({ label, required, error, children }: { label: string; req
       </label>
       {children}
       {error && <div style={{ fontSize: 12, color: 'var(--bad)', marginTop: 4, fontWeight: 500 }}>This field is required</div>}
+      {note && !error && <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 4 }}>{note}</div>}
     </div>
   );
 }

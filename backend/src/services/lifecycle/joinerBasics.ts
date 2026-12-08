@@ -12,6 +12,7 @@ import { journeys, offers, users } from '../../config/db';
 import type { Journey, OfferFields } from '../../models/lifecycle.model';
 import { mayEditEmployees } from '../../middleware/admin.middleware';
 import { AdminError, createEmployeeForAdmin } from '../admin.service';
+import { ENDED_JOURNEYS, employeeIdTaken } from '../employeeId.service';
 import { isDateKey } from './dueRules';
 import { companyDisplayName, companyOf, mails, sendLifecycleEmail } from './emails';
 import { moveTj } from './engine';
@@ -21,7 +22,7 @@ import { applyPendingSetup } from './pendingSetup';
 const EMPLOYEE_TYPES = ['full_time', 'intern', 'contract'] as const;
 type EmployeeType = (typeof EMPLOYEE_TYPES)[number];
 /** Journeys that no longer hold an employee ID or work email (the offer ended before joining). */
-const ENDED = ['declined', 'expired', 'not_joining'];
+const ENDED = ENDED_JOURNEYS;
 /** Basic details and app access are for someone still in pre-boarding. */
 const NOT_PREBOARDING = new Set(['joined', 'moved_to_app', 'confirmed', ...ENDED]);
 /** App access: once the candidate has accepted (a draft or a sent offer is not a joiner yet). */
@@ -36,12 +37,11 @@ async function latestOfferFields(journeyId: string): Promise<Partial<OfferFields
   return ([...versions].reverse().find((v) => v.status !== 'draft') ?? versions.at(-1))?.fields ?? {};
 }
 
-/** 400 when another person (an employee, or another live joiner) has this employee ID in the company. */
+/** 400 when another person (an employee, or another live joiner) has this employee ID: the rule Add employee uses. */
 async function assertEmployeeIdFree(journey: Journey, employeeId: string) {
-  const own = journey.appAccess?.userId;
-  const user = await users().findOne({ org: journey.org, employeeId, ...(own ? { userId: { $ne: own } } : {}) }, { projection: { _id: 0, name: 1 } });
-  const other = user ? null : await journeys().findOne({ org: journey.org, kind: 'onboarding', id: { $ne: journey.id }, employeeId, status: { $nin: ENDED } } as never, { projection: { _id: 0, id: 1 } });
-  if (user || other) throw new LifecycleOfferError(400, `Employee ID ${employeeId} is already in use`);
+  if (await employeeIdTaken(journey.org, employeeId, { userId: journey.appAccess?.userId, journeyId: journey.id })) {
+    throw new LifecycleOfferError(400, `Employee ID ${employeeId} is already in use`);
+  }
 }
 
 /** 400 when an account (any company, as Add employee checks) or another live joiner has this work email. */
@@ -119,7 +119,7 @@ export async function createJoinerAccount(hr: { userId: string }, journey: Journ
       name: journey.candidate?.name, email: account.workEmail, designation: journey.designation ?? f.designation, department: journey.department ?? f.department,
       location: journey.location ?? f.location, employeeType: journey.employeeType ?? f.employeeType, managerUserId: journey.managerUserId ?? f.managerUserId,
       joiningDate: journey.tj ?? f.tj, employeeId: account.employeeId, mobile: journey.candidate?.phone,
-    });
+    }, { forJourneyId: journey.id });
     userId = employee.userId;
   } catch (error) {
     if (error instanceof AdminError) throw new LifecycleOfferError(error.statusCode, error.message);
