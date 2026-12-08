@@ -15,6 +15,7 @@ import { useStore } from '../store';
 import { ApiError } from '../../services/http';
 import {
   DEDUCTION_TRIGGER_LABELS,
+  type LateByRule,
   type OvertimePayRule,
   createSalaryTemplate,
   deleteSalaryTemplate,
@@ -974,13 +975,16 @@ function CalendarNote() {
 export const ruleText = (rule: SalaryDeductionRule) =>
   `Every ${rule.every} → ${rule.deductDays} paid ${rule.deductDays === 1 ? 'day' : 'days'}`;
 
-export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, onPaidLeaveDays }: {
+export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, onPaidLeaveDays, lateBy, onLateBy }: {
   enabled: boolean;
   onEnabled: (v: boolean) => void;
   rules: SalaryDeductionRule[];
   onChange: (rules: SalaryDeductionRule[]) => void;
   paidLeaveDays: number;
   onPaidLeaveDays: (v: number) => void;
+  /** Late by a set time: shown only where the company has the feature (onLateBy given). Zeros = no such rule. */
+  lateBy?: LateByRule;
+  onLateBy?: (v: LateByRule) => void;
 }) {
   const [draft, setDraft] = useState<SalaryDeductionRule>({ trigger: 'late', every: 3, deductDays: 1, active: true });
   // Older templates may hold an absent / half-day rule; it was never applied.
@@ -1038,6 +1042,19 @@ export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, 
             <div><label style={fieldLabel}>Deduct</label><Suffixed value={draft.deductDays} onChange={(v) => setDraft({ ...draft, deductDays: v })} suffix="paid days" step="0.5" /></div>
             <button type="button" onClick={() => { if (draft.every > 0 && draft.deductDays > 0) onChange([...rules, draft]); }} style={primaryBtn}>+ Add rule</button>
           </div>
+          {onLateBy && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 20px', borderTop: '1px solid var(--line)', flexWrap: 'wrap' }}>
+              <div style={{ flex: 1, minWidth: 260 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--ink)' }}>Late by a set time</div>
+                <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>
+                  Each day someone comes in this late or later costs the paid days set here; a part of a day works too (0.25 is a quarter day).
+                  Counted after the shift's grace, and such a day is not counted again under Late arrivals. Leave both at 0 for no such rule.
+                </div>
+              </div>
+              <div style={{ width: 220 }}><label style={fieldLabel}>Late by</label><Suffixed value={lateBy?.minutes ?? 0} onChange={(v) => onLateBy({ minutes: Math.round(v), days: lateBy?.days ?? 0 })} suffix="minutes or more" step="5" /></div>
+              <div style={{ width: 200 }}><label style={fieldLabel}>Deduct, each time</label><Suffixed value={lateBy?.days ?? 0} onChange={(v) => onLateBy({ minutes: lateBy?.minutes ?? 0, days: v })} suffix="paid days" step="0.25" /></div>
+            </div>
+          )}
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 20px', borderTop: '1px solid var(--line)' }}>
             <div style={{ flex: 1, fontSize: 13.5, fontWeight: 400, color: 'var(--ink)' }}>Paid leave allowance per month</div>
             <div style={{ width: 200 }}><Suffixed value={paidLeaveDays} onChange={onPaidLeaveDays} suffix="paid days" step="0.5" /></div>

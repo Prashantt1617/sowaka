@@ -1,4 +1,4 @@
-import { SalaryDeductionRule } from './deduction.model';
+import { LateByRule, SalaryDeductionRule } from './deduction.model';
 
 /**
  * Overtime pay from approved overtime (7 Dec 2026: set on the paid days template, with the other rules for days;
@@ -33,6 +33,8 @@ export interface PaidDaysTemplate {
   allDaysPaid: boolean;
   /** Every N late arrivals / early leaves… cost M paid days, on top of the calendar's absences and half days. */
   deductionRules: SalaryDeductionRule[];
+  /** Each day late by this many minutes or more costs these paid days (a decimal). Absent = no such rule. */
+  lateBy?: LateByRule;
   /** Paid leave days a month that offset what the rules and calendar deduct (0 = none). */
   monthlyPaidLeaveDays: number;
   /** How approved overtime turns into pay for the people on this template. Absent = HR types the amount on the run. */

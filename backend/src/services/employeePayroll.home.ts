@@ -153,6 +153,10 @@ export function fromPayslip(slip: Payslip & { _id?: { toHexString(): string } })
     // From the earnings alone (the slip's gross has overtime in it, which would hide loss of pay),
     // what the not-paid days cost, split between the two in proportion to the days.
     lopPaise: lossOfPayPaiseOf(slip),
+    /** What a late-by rule docked (PaidDaysTemplate.lateBy), so an estimate can say it as itself and not as absences. */
+    lateByLines: (slip.inputs?.attendanceDeductions ?? [])
+      .filter((l) => l.trigger === 'late_by' && l.days > 0)
+      .map((l) => ({ label: l.label, count: l.count, days: l.days })),
     notEmployedDays: notEmployed.days,
     beforeJoiningDays: notEmployed.beforeJoining,
     afterLeavingDays: notEmployed.afterLeaving,

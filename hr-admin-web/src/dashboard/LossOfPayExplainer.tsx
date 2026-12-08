@@ -65,6 +65,8 @@ export function LossOfPayExplainer({ userId, payslip, onClose, window: known }: 
   }, [userId, payslip.period, known?.from, known?.to]);
   // The days before joining / after leaving are listed apart: not loss of pay, the person was not employed.
   const lines = (payslip.inputs.attendanceDeductions ?? []).filter((l) => l.days > 0 && !isNotEmployedLine(payslip.inputs, l));
+  // The minutes of the slip's late-by rule, when it has one (else no day is that late).
+  const lateByMinutes = (payslip.inputs.attendanceDeductions ?? []).find((l) => l.trigger === 'late_by')?.minutes ?? Infinity;
   const lopDays = lossOfPayDaysOf(payslip.inputs);
   const lopPaise = lossOfPayPaiseOf(payslip);
   const notEmployed = notEmployedOf(payslip.inputs);
@@ -98,15 +100,23 @@ export function LossOfPayExplainer({ userId, payslip, onClose, window: known }: 
           )}
           {lines.map((line) => {
             const trigger = line.trigger;
+            // Late by a set time: its own line, named with its minutes; the days are the present days that late.
+            const lateBy = trigger === 'late_by';
             // Named from the rule, not the slip: a label saved with an older run stays current.
-            const label = trigger ? DEDUCTION_TRIGGER_LABELS[trigger] : line.label;
-            const days = cal && trigger ? cal.days.filter(TRIGGER_DAY[trigger]) : null;
+            const label = trigger && trigger !== 'late_by' ? DEDUCTION_TRIGGER_LABELS[trigger] : line.label;
+            const days = !cal || !trigger ? null
+              : trigger === 'late_by' ? cal.days.filter((d) => d.status === 'present' && d.lateByMinutes >= lateByMinutes)
+              // A day docked by the late-by rule is not one of the "Late arrivals" the count rule took.
+              : trigger === 'late' ? cal.days.filter((d) => TRIGGER_DAY.late(d) && !(d.status === 'present' && d.lateByMinutes >= lateByMinutes))
+              : cal.days.filter(TRIGGER_DAY[trigger]);
             return (
               <div key={line.trigger ?? line.label} style={{ marginTop: 16 }}>
                 <div style={{ background: 'var(--warn-bg)', border: '1px solid var(--warn-line)', borderRadius: 14, padding: '12px 14px' }}>
                   <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)' }}>
                     {trigger === 'unpaid_leave'
                       ? `${label}: every day unpaid, a half day half · ${line.count} ${line.count === 1 ? 'day' : 'days'} taken`
+                      : lateBy
+                      ? `${label}: ${fmt(line.deductDays ?? 0)} paid ${line.deductDays === 1 ? 'day' : 'days'} each time · ${line.count} ${line.count === 1 ? 'day' : 'days'}`
                       : `${label}: every ${line.every ?? '—'} → ${line.deductDays ?? '—'} paid ${line.deductDays === 1 ? 'day' : 'days'}`}
                   </div>
                   <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--bad)', marginTop: 4 }}>
@@ -124,6 +134,7 @@ export function LossOfPayExplainer({ userId, payslip, onClose, window: known }: 
                         <tr key={d.date}>
                           <td style={{ padding: '10px 4px', borderBottom: '1px solid var(--line)', fontWeight: 400, width: 150 }}>{dayLabel(d.date)}</td>
                           <td style={{ padding: '10px 4px', borderBottom: '1px solid var(--line)', color: 'var(--ink-3)' }}>
+                            {trigger === 'late_by' && `In at ${clock(d.punchIn)} · late by ${mins(d.lateByMinutes)}`}
                             {trigger === 'late' && `In at ${clock(d.punchIn)} · late by ${mins(d.lateByMinutes)}`}
                             {trigger === 'early' && `Out at ${clock(d.punchOut)} · left ${mins(d.earlyByMinutes ?? 0)} early`}
                             {trigger === 'absent' && 'Absent'}
@@ -152,7 +163,8 @@ export function LossOfPayExplainer({ userId, payslip, onClose, window: known }: 
   );
 }
 
-const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+// To the hundredth, without trailing zeros: 1.5, 0.25.
+const fmt = (n: number) => String(Math.round(n * 100) / 100);
 
 function TotalRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (

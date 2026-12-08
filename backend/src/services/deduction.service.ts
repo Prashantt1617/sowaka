@@ -6,7 +6,7 @@
  * current month runs only up to today: a day that has not happened is not an
  * absence.
  */
-import { DEDUCTION_TRIGGER_LABELS, DeductionTrigger, SalaryDeductionRule, daysDeducted } from '../models/deduction.model';
+import { DEDUCTION_TRIGGER_LABELS, DeductionTrigger, LATE_BY_TRIGGER, LateByRule, SalaryDeductionRule, daysDeducted, lateByLabel } from '../models/deduction.model';
 import { users } from '../config/db';
 import { DayMark } from '../models/shift.model';
 import { attendanceReport, employeeDayStatuses, reportDaysOfPerson, reportOrgOf } from './attendance-report.service';
@@ -18,6 +18,8 @@ export type DeductionCounts = Record<DeductionTrigger, number> & {
   missedPunchLop: number;
   /** The days of leave without pay (`unpaid_leave` counts them), a half day as half. */
   unpaidLeaveLop: number;
+  /** How late each late arrival on a day graded present was, in minutes: what a late-by rule reads. */
+  lateMinutes?: number[];
 };
 
 export interface AttendanceDeductionLine {
@@ -25,10 +27,15 @@ export interface AttendanceDeductionLine {
   count: number;
   days: number;
   /** The rule behind the figure, so a slip can say why. */
-  trigger: DeductionTrigger;
+  trigger: DeductionTrigger | typeof LATE_BY_TRIGGER;
   every: number;
   deductDays: number;
+  /** The late-by line only: the minutes late that count. */
+  minutes?: number;
 }
+
+/** Day figures to the hundredth: a quarter day adds up without floating-point dust. */
+const days2 = (n: number) => Math.round(n * 100) / 100;
 
 const emptyCounts = (): DeductionCounts => ({ late: 0, early: 0, absent: 0, half_day: 0, leave: 0, missed_punch: 0, unpaid_leave: 0, missedPunchLopCount: 0, missedPunchLop: 0, unpaidLeaveLop: 0 });
 
@@ -76,6 +83,8 @@ export async function attendanceCountsForPeriod(adminUserId: string, period: str
     }
     // A single-punch day is already a missed punch; it is not also late or early.
     if (status !== 'missed_punch' && lateBy > 0) c.late += 1;
+    // For a late-by rule: only a day the calendar pays in full (it docks the others itself).
+    if (status === 'present' && lateBy > 0) (c.lateMinutes ??= []).push(lateBy);
     if (status !== 'missed_punch' && (earlyBy ?? 0) > 0) c.early += 1;
     counts.set(userId, c);
   }
@@ -116,11 +125,17 @@ async function missedPunchMarksFor(
  * for what the calendar does not take out by itself (late, early, leave,
  * missed punches); its absent and half-day rules would count those days a
  * second time, so they are not applied.
+ *
+ * A late-by rule docks each present day late by its minutes or more; those
+ * days then leave the "Late arrivals" count, so no day is docked twice.
  */
 export function payrollDeductions(
   rules: SalaryDeductionRule[] | undefined,
   counts: DeductionCounts | undefined,
+  lateBy?: LateByRule,
 ): { lines: AttendanceDeductionLine[]; days: number } {
+  const lateByCount = lateBy ? (counts?.lateMinutes ?? []).filter((minutes) => minutes >= lateBy.minutes).length : 0;
+  if (lateBy && counts && lateByCount > 0) counts = { ...counts, late: Math.max(0, counts.late - lateByCount) };
   const calendar: AttendanceDeductionLine[] = [
     { label: DEDUCTION_TRIGGER_LABELS.absent, count: counts?.absent ?? 0, days: counts?.absent ?? 0, trigger: 'absent', every: 1, deductDays: 1 },
     { label: DEDUCTION_TRIGGER_LABELS.half_day, count: counts?.half_day ?? 0, days: (counts?.half_day ?? 0) / 2, trigger: 'half_day', every: 2, deductDays: 1 },
@@ -133,7 +148,8 @@ export function payrollDeductions(
   const calendarDocksMissed = (counts?.missedPunchLopCount ?? 0) > 0;
   const extra = deductionsUnder((rules ?? []).filter((rule) => rule.trigger !== 'absent' && rule.trigger !== 'half_day' && !(calendarDocksMissed && rule.trigger === 'missed_punch')), counts);
   const lines = [...calendar, ...extra.lines];
-  return { lines, days: lines.reduce((total, line) => total + line.days, 0) };
+  if (lateBy) lines.push({ label: lateByLabel(lateBy), count: lateByCount, days: days2(lateByCount * lateBy.days), trigger: LATE_BY_TRIGGER, every: 1, deductDays: lateBy.days, minutes: lateBy.minutes });
+  return { lines, days: days2(lines.reduce((total, line) => total + line.days, 0)) };
 }
 
 /**

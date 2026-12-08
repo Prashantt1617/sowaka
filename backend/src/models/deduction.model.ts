@@ -35,6 +35,40 @@ export interface SalaryDeductionRule {
   active: boolean;
 }
 
+/**
+ * Late by a set time (8 Dec 2026, Sowaka Demo first; company feature `lateByDeduction`): each day someone
+ * arrives late by `minutes` or more costs `days` paid days, a decimal (0.25 = a quarter day). The minutes
+ * are the attendance calendar's own "late by", counted once the shift's grace is spent. Only a day graded
+ * present is docked: the calendar already docks an absent day, a half day and a missed punch. A day docked
+ * here is not counted again under a "Late arrivals" rule.
+ */
+export interface LateByRule {
+  minutes: number;
+  days: number;
+}
+
+/** The payslip line the late-by rule writes: not a rule a template counts in bundles, so not a DeductionTrigger. */
+export const LATE_BY_TRIGGER = 'late_by' as const;
+
+const hoursAndMinutes = (minutes: number) =>
+  minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}` : `${minutes} min`;
+
+/** "Late by 30 min or more", "Late by 1 h 30 min or more". */
+export const lateByLabel = (rule: Pick<LateByRule, 'minutes'>) => `Late by ${hoursAndMinutes(rule.minutes)} or more`;
+
+/** The rule as sent, validated; nothing, null or a zero means off. */
+export function parseLateByRule(raw: unknown): LateByRule | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  if (typeof raw !== 'object') throw new Error('The late-by rule is invalid');
+  const rule = raw as Record<string, unknown>;
+  const minutes = Number(rule.minutes ?? 0);
+  const days = Math.round(Number(rule.days ?? 0) * 100) / 100;
+  if (minutes === 0 && days === 0) return undefined;
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 720) throw new Error('Late by must be a whole number of minutes, 1 to 720');
+  if (!Number.isFinite(days) || days <= 0 || days > 31) throw new Error('Paid days deducted for a late arrival must be more than 0 and at most 31');
+  return { minutes, days };
+}
+
 /** Days deducted for `count` occurrences under a rule. */
 export function daysDeducted(rule: Pick<SalaryDeductionRule, 'every' | 'deductDays'>, count: number): number {
   if (rule.every <= 0 || count <= 0) return 0;
