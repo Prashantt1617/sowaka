@@ -6,7 +6,7 @@ import { payHeads } from '../../config/db';
 import { epfCeilingForPeriod } from '../../shared/payroll/statutory-config';
 import { statutoryConfigForPeriod } from '../../services/payrollConfig.service';
 import { CalculationBasis } from '../../models/payHead.model';
-import { DEDUCTION_TRIGGER_LABELS } from '../../models/deduction.model';
+import { DEDUCTION_TRIGGER_LABELS, lateByLabel } from '../../models/deduction.model';
 import { getStatutoryOverview, statutorySettingsFor } from '../../services/statutorySettings.service';
 import { listSalaryTemplates } from '../../services/salaryTemplate.service';
 import { listPaidDaysTemplates } from '../../services/paidDaysTemplate.service';
@@ -56,7 +56,10 @@ export async function companySetting(ctx: SuwiContext, key: string): Promise<Set
           paidDaysTemplates: t.map((x) => ({
             name: x.name, isDefault: x.isDefault, people: x.people,
             allDaysPaid: x.allDaysPaid,
-            extraRules: x.deductionRules.filter((r) => r.active).map((r) => `Every ${r.every} ${DEDUCTION_TRIGGER_LABELS[r.trigger].toLowerCase()} → ${r.deductDays} day${r.deductDays === 1 ? '' : 's'}`),
+            extraRules: [
+              ...x.deductionRules.filter((r) => r.active).map((r) => `Every ${r.every} ${DEDUCTION_TRIGGER_LABELS[r.trigger].toLowerCase()} → ${r.deductDays} day${r.deductDays === 1 ? '' : 's'}`),
+              ...(x.lateBy ? [`${lateByLabel(x.lateBy)} → ${x.lateBy.days} day${x.lateBy.days === 1 ? '' : 's'} each time`] : []),
+            ],
             paidLeaveAllowancePerMonth: x.monthlyPaidLeaveDays,
           })),
         },

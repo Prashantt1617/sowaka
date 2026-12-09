@@ -73,14 +73,18 @@ const periodLabel = (period: string) => `${monthName(period)} ${period.slice(0, 
 const shortDay = (day: string) => `${Number(day.slice(8, 10))} ${SHORT[Number(day.slice(5, 7)) - 1]}`;
 /** Whole rupees, Indian grouping: ₹1,24,000. */
 const inr = (paise: number) => `₹${Math.round(paise / 100).toLocaleString('en-IN')}`;
-/** 2 → "2 days", 1 → "1 day", 0.5 → "½ day", 2.5 → "2½ days". */
+/** 2 → "2 days", 1 → "1 day", 0.5 → "½ day", 2.5 → "2½ days"; a figure not in halves as it is: 0.25 → "0.25 day". */
 function dayCount(days: number): string {
+  if (!Number.isInteger(days * 2)) return `${Math.round(days * 100) / 100} ${days < 1 ? 'day' : 'days'}`;
   const whole = Math.floor(days);
   const half = days - whole >= 0.5;
   const n = half ? (whole === 0 ? '½' : `${whole}½`) : String(whole);
   return `${n} ${days === 1 || days === 0.5 ? 'day' : 'days'}`;
 }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** The template's own rule lines in words: "4 late arrivals (1 day)", "2 late by 30 min or more (0.5 day)". */
+const ruleWords = (lines: { label: string; count: number; days: number }[]) =>
+  lines.map((r) => `${plural(r.count, r.label.toLowerCase().replace(/s$/, ''), r.label.toLowerCase())} (${dayCount(r.days)})`);
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 function previousPeriod(period: string): string {
@@ -376,8 +380,7 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
       enteredByHr: inputs?.lopEnteredByHr === true,
     };
     // The template's own rules (late marks, early leaves…).
-    const extra = rows.filter((r) => ['late', 'early', 'leave'].includes(r.trigger ?? '') && r.days > 0)
-      .map((r) => `${plural(r.count, r.label.toLowerCase().replace(/s$/, ''), r.label.toLowerCase())} (${dayCount(r.days)})`);
+    const extra = ruleWords(rows.filter((r) => ['late', 'early', 'leave', 'late_by'].includes(r.trigger ?? '') && r.days > 0));
     const offset = (inputs?.paidLeaveDaysApplied ?? 0) > 0 ? `less ${dayCount(inputs!.paidLeaveDaysApplied!)} of paid leave` : null;
 
     const visible = released.earnings.filter((e) => !e.hidden).map((e) => ({ name: e.name, paise: e.fullPaise }));
@@ -474,7 +477,9 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
   const parts = lopFromCalendar(graded);
   // The estimate is the run's own count: a working day with no punches at all is absent there even
   // when the calendar shows it ungraded, so what the parts don't explain reads as absent days.
-  const explained = parts.absentDays + parts.halfDays * 0.5 + parts.missedPunchDays + parts.unpaidLeaveDays;
+  // What a late-by rule docked is said as itself, not as absences.
+  const ruleDays = s.lateByLines.reduce((t, l) => t + l.days, 0);
+  const explained = parts.absentDays + parts.halfDays * 0.5 + parts.missedPunchDays + parts.unpaidLeaveDays + ruleDays;
   if (s.lopDays > explained) parts.absentDays += Math.round((s.lopDays - explained) * 2) / 2;
   const lop: SalaryLop = {
     days: s.lopDays,
@@ -492,7 +497,7 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
   if (s.lopDays > 0) {
     lines.push({
       key: 'lop', label: `Loss of pay · ${dayCount(s.lopDays)}`, amountPaise: s.lopPaise, kind: 'lop',
-      explanation: lopExplanation(period, lop, s.grossPaise, range.baseDays, range.from, range.to, [], null),
+      explanation: lopExplanation(period, lop, s.grossPaise, range.baseDays, range.from, range.to, ruleWords(s.lateByLines), null),
     });
   }
   const notEmployedEstimate = notEmployedLine(s, period, range.baseDays, range.from, range.to);

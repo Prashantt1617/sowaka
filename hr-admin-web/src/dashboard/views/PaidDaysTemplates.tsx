@@ -4,6 +4,7 @@
 // month are paid days"). People are given a template on their Salary details.
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
+import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../../services/http';
 import {
   createPaidDaysTemplate,
@@ -18,16 +19,17 @@ import {
 import { Card, EmptyRow, ListPending } from '../ui';
 import type { LoadState } from '../ui';
 import { IconPlus } from '../icons';
-import { DEDUCTION_TRIGGER_LABELS } from '../../services/payroll';
+import { DEDUCTION_TRIGGER_LABELS, lateByLabel } from '../../services/payroll';
 import { getAllEmployees } from '../../services/hrms';
 import type { EmployeeDTO } from '../../services/hrms';
 import { downloadCsv } from '../export';
 import { dangerLink, Field, ghostBtn, input, OvertimeCard, primaryBtn, ruleText, RulesCard, tableStyle, Td, Th } from './SalaryTemplates';
 import * as L from './look';
 
-type Form = PaidDaysTemplateInput & { editingCode?: string; isDefault?: boolean };
+// The late-by rule is held as two numbers while editing: zeros are no rule.
+type Form = Omit<PaidDaysTemplateInput, 'lateBy'> & { lateBy: { minutes: number; days: number }; editingCode?: string; isDefault?: boolean };
 
-const EMPTY: Form = { name: '', description: '', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, overtimePay: null };
+const EMPTY: Form = { name: '', description: '', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, overtimePay: null, lateBy: { minutes: 0, days: 0 } };
 // Absent days and half days always come from the calendar; a rule on them was never applied.
 const CALENDAR_ONLY = new Set(['absent', 'half_day']);
 
@@ -40,16 +42,19 @@ export function overtimeSummary(rule: PaidDaysTemplateDTO['overtimePay']): strin
 }
 
 /** One line for the list: what the template does. */
-export function paidDaysSummary(t: Pick<PaidDaysTemplateDTO, 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'>): string {
+export function paidDaysSummary(t: Pick<PaidDaysTemplateDTO, 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'> & { lateBy?: PaidDaysTemplateDTO['lateBy'] }): string {
   if (t.allDaysPaid) return 'All days of the month are paid';
   const rules = t.deductionRules.filter((r) => r.active && !CALENDAR_ONLY.has(r.trigger));
   const parts = ['Attendance calendar', ...rules.map((r) => `${DEDUCTION_TRIGGER_LABELS[r.trigger]}: ${ruleText(r).toLowerCase()}`)];
+  if (t.lateBy) parts.push(`${lateByLabel(t.lateBy)}: ${t.lateBy.days} paid ${t.lateBy.days === 1 ? 'day' : 'days'} each time`);
   if (t.monthlyPaidLeaveDays > 0) parts.push(`${t.monthlyPaidLeaveDays} paid leave ${t.monthlyPaidLeaveDays === 1 ? 'day' : 'days'} a month`);
   return parts.join(' · ');
 }
 
 export function PaidDaysTemplates() {
   const { flash } = useStore();
+  // Late by a set time: only a company with the feature sees the setting, or sends it.
+  const lateByOn = useAuth().user?.features?.lateByDeduction === true;
 
   // The people a template applies to, as its count does: those given it, and for the Default
   // everyone with a salary who isn't given another (existing) template.
@@ -97,16 +102,18 @@ export function PaidDaysTemplates() {
 
   const open = (t: PaidDaysTemplateDTO) => {
     setConfirmDelete(false);
-    setForm({ editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, allDaysPaid: t.allDaysPaid, deductionRules: t.deductionRules, monthlyPaidLeaveDays: t.monthlyPaidLeaveDays, overtimePay: t.overtimePay ?? null });
+    setForm({ editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, allDaysPaid: t.allDaysPaid, deductionRules: t.deductionRules, monthlyPaidLeaveDays: t.monthlyPaidLeaveDays, overtimePay: t.overtimePay ?? null, lateBy: t.lateBy ?? { minutes: 0, days: 0 } });
   };
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
   const save = async () => {
     if (!form) return;
     if (!form.name.trim()) return flash('Enter a name');
+    const late = form.lateBy;
+    if (lateByOn && !form.allDaysPaid && (late.minutes > 0) !== (late.days > 0)) return flash('Late by a set time needs both the minutes and the paid days (or leave both at 0)', 'error');
     setSaving(true);
     try {
-      const body: PaidDaysTemplateInput = { name: form.name.trim(), description: form.description.trim(), allDaysPaid: form.allDaysPaid, deductionRules: form.deductionRules, monthlyPaidLeaveDays: form.monthlyPaidLeaveDays, overtimePay: form.overtimePay ?? null };
+      const body: PaidDaysTemplateInput = { name: form.name.trim(), description: form.description.trim(), allDaysPaid: form.allDaysPaid, deductionRules: form.deductionRules, monthlyPaidLeaveDays: form.monthlyPaidLeaveDays, overtimePay: form.overtimePay ?? null, ...(lateByOn ? { lateBy: late.minutes > 0 && late.days > 0 ? late : null } : {}) };
       if (form.editingCode) await updatePaidDaysTemplate(form.editingCode, body);
       else await createPaidDaysTemplate(body);
       flash(`"${body.name}" saved`);
@@ -174,6 +181,8 @@ export function PaidDaysTemplates() {
           onChange={(rules) => set('deductionRules', rules)}
           paidLeaveDays={form.monthlyPaidLeaveDays}
           onPaidLeaveDays={(v) => set('monthlyPaidLeaveDays', v)}
+          lateBy={form.lateBy}
+          onLateBy={lateByOn ? (v) => set('lateBy', v) : undefined}
         />
         <div style={{ marginTop: 20 }}>
           <OvertimeCard rule={form.overtimePay ?? null} onChange={(v) => set('overtimePay', v)} />

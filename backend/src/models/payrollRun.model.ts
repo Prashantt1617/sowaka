@@ -105,7 +105,7 @@ export interface PayslipInputs {
   /** Salary reimbursements this FY so far (this month included): paid, covered by approved bills, taxed. */
   reimbursementTax?: { paidPaise: number; exemptPaise: number; taxablePaise: number };
   /** What the template's attendance rules cost this month, one line per rule. */
-  attendanceDeductions?: { label: string; count: number; days: number; trigger?: string; every?: number; deductDays?: number }[];
+  attendanceDeductions?: { label: string; count: number; days: number; trigger?: string; every?: number; deductDays?: number; /** The late-by line: the minutes late that count. */ minutes?: number }[];
   /** Paid leave days from the template's monthly allowance that offset the docked days. */
   paidLeaveDaysApplied?: number;
   payableDays: number;

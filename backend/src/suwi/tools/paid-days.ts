@@ -4,7 +4,7 @@
 // a new template from a plain-words description, with a worked example on a
 // sample month. Confirm runs paidDaysTemplate.service as HR; Undo reverses.
 import { paidDaysTemplates, payrollRuns, salaryStructures } from '../../config/db';
-import { DEDUCTION_TRIGGER_LABELS, DEDUCTION_TRIGGERS, DeductionTrigger, SalaryDeductionRule } from '../../models/deduction.model';
+import { DEDUCTION_TRIGGER_LABELS, DEDUCTION_TRIGGERS, DeductionTrigger, LateByRule, SalaryDeductionRule, lateByLabel } from '../../models/deduction.model';
 import { DeductionCounts, payrollDeductions } from '../../services/deduction.service';
 import { assignPaidDaysTemplate, createPaidDaysTemplate, deletePaidDaysTemplate, ensurePaidDaysTemplates, listPaidDaysTemplates } from '../../services/paidDaysTemplate.service';
 import { parseDeductionRules } from '../../services/salaryTemplate.service';
@@ -20,12 +20,13 @@ const PLURAL: Record<DeductionTrigger, [string, string]> = {
 const ruleWords = (r: SalaryDeductionRule) => `every ${r.every === 1 ? PLURAL[r.trigger][0] : `${r.every} ${PLURAL[r.trigger][1]}`} cost${r.every === 1 ? 's' : ''} ${r.deductDays} paid day${r.deductDays === 1 ? '' : 's'}${r.active ? '' : ' (switched off)'}`;
 
 /** The template's rules in plain words. */
-export function paidDaysWords(t: { allDaysPaid: boolean; deductionRules: SalaryDeductionRule[]; monthlyPaidLeaveDays: number }): string[] {
+export function paidDaysWords(t: { allDaysPaid: boolean; deductionRules: SalaryDeductionRule[]; monthlyPaidLeaveDays: number; lateBy?: LateByRule | null }): string[] {
   if (t.allDaysPaid) return ['Every day of the month is paid; the attendance calendar is not read, except for leave without pay, which is always loss of pay.'];
   const ignored = t.deductionRules.filter((r) => r.trigger === 'absent' || r.trigger === 'half_day');
   return [
     'Loss of pay starts from the calendar: each absent day costs a paid day and each half day half a day (a missed punch costs what the shift says it counts as). The base is the days in the month.',
     t.deductionRules.filter((r) => !ignored.includes(r)).length ? `On top of that: ${t.deductionRules.filter((r) => !ignored.includes(r)).map(ruleWords).join('; ')}.` : 'No extra rules for lates, early leaves or missed punches.',
+    ...(t.lateBy ? [`${lateByLabel(t.lateBy)} (after the shift's grace) costs ${t.lateBy.days} paid day${t.lateBy.days === 1 ? '' : 's'} each time, on a day otherwise paid in full; such a day is not counted again as a late arrival.`] : []),
     ...(ignored.length ? ['Rules on absent days or half days are not applied again: the calendar already docks those.'] : []),
     t.monthlyPaidLeaveDays ? (t.monthlyPaidLeaveDays === 1 ? 'The first day docked each month is covered by paid leave.' : `The first ${t.monthlyPaidLeaveDays} days docked each month are covered by paid leave.`) : 'No paid-leave allowance offsets what is docked.',
     'Leave without pay is always loss of pay, a half day as half, and no allowance covers it.',

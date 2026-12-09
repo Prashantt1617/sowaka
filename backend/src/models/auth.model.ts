@@ -62,5 +62,5 @@ export interface AuthUser {
   /** Face ID: whether they have set it up, and whether their punches are checked. */
   faceId?: { enrolled: boolean; atPunch: boolean };
   /** Features this person's company has; see Company.features. */
-  features?: { placements: boolean; payroll: boolean; exits: boolean; lifecycle?: boolean; payrollLock?: boolean; sowakaLogo?: boolean; homeActions?: boolean; setupTracker?: boolean; performanceV2?: boolean };
+  features?: { placements: boolean; payroll: boolean; exits: boolean; lifecycle?: boolean; payrollLock?: boolean; sowakaLogo?: boolean; homeActions?: boolean; setupTracker?: boolean; performanceV2?: boolean; lateByDeduction?: boolean };
 }

@@ -528,6 +528,8 @@ async function toAuthUser(
       homeActions: company?.features?.homeActions === true,
       // The new Performance pages (Setup › Performance › Templates, Performance reviews): only where switched on.
       performanceV2: company?.features?.performanceV2 === true,
+      // Paid days templates: the "late by a set time" rule, only where switched on.
+      lateByDeduction: company?.features?.lateByDeduction === true,
     },
   };
 }

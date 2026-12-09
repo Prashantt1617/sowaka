@@ -6,10 +6,10 @@
  * carried until now (and a template for any salary template that differed,
  * given to the people on it), so no one's pay changes with the move.
  */
-import { paidDaysTemplates, salaryStructures, salaryTemplates, users } from '../config/db';
+import { companies, paidDaysTemplates, salaryStructures, salaryTemplates, users } from '../config/db';
 import { requestViewer } from '../middleware/request-viewer';
 import { OvertimePayRule, PaidDaysTemplate } from '../models/paidDaysTemplate.model';
-import { SalaryDeductionRule } from '../models/deduction.model';
+import { LateByRule, SalaryDeductionRule, parseLateByRule } from '../models/deduction.model';
 import { parseDeductionRules } from './salaryTemplate.service';
 import { logActivity } from './employee-activity.service';
 
@@ -104,6 +104,7 @@ function view(t: PaidDaysTemplate, people: number) {
     deductionRules: t.deductionRules,
     monthlyPaidLeaveDays: t.monthlyPaidLeaveDays,
     overtimePay: t.overtimePay ?? null,
+    lateBy: t.lateBy ?? null,
     isDefault: t.isDefault,
     people,
     updatedAt: t.updatedAt.toISOString(),
@@ -174,6 +175,23 @@ function parseOvertimePay(raw: unknown): OvertimePayRule | undefined {
   return { mode: 'hourly_multiple', base, multiplier: Math.round(multiplier * 100) / 100, hoursPerDay: Math.round(hoursPerDay * 2) / 2 };
 }
 
+/**
+ * The late-by rule as sent (see LateByRule): nothing, null or zeros means off. Only a company with the
+ * `lateByDeduction` feature may set one; clearing it is always allowed.
+ */
+async function parseLateBy(org: string, raw: unknown): Promise<LateByRule | undefined> {
+  let rule: LateByRule | undefined;
+  try {
+    rule = parseLateByRule(raw);
+  } catch (e) {
+    throw new PaidDaysTemplateError(400, (e as Error).message);
+  }
+  if (!rule) return undefined;
+  const company = await companies().findOne({ id: org }, { projection: { _id: 0, features: 1 } });
+  if (company?.features?.lateByDeduction !== true) throw new PaidDaysTemplateError(403, 'The late-by rule is not switched on for your company');
+  return rule;
+}
+
 function codeFor(name: string, taken: Set<string>): string {
   const base = name.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'PAID_DAYS';
   let code = base;
@@ -190,7 +208,8 @@ export async function createPaidDaysTemplate(adminUserId: string, input: Record<
   const code = codeFor(doc.name, new Set(all.map((t) => t.code)));
   const now = new Date();
   const overtimePay = parseOvertimePay(input.overtimePay);
-  await paidDaysTemplates().insertOne({ ...doc, ...(overtimePay ? { overtimePay } : {}), org, code, isDefault: false, createdAt: now, updatedAt: now });
+  const lateBy = await parseLateBy(org, input.lateBy);
+  await paidDaysTemplates().insertOne({ ...doc, ...(overtimePay ? { overtimePay } : {}), ...(lateBy ? { lateBy } : {}), org, code, isDefault: false, createdAt: now, updatedAt: now });
   return (await listPaidDaysTemplates(adminUserId)).find((t) => t.code === code)!;
 }
 
@@ -203,9 +222,13 @@ export async function updatePaidDaysTemplate(adminUserId: string, code: string, 
   // before the rule moved here) keeps what is saved. null or "off" clears it.
   const sendsOvertime = Object.prototype.hasOwnProperty.call(input, 'overtimePay') && input.overtimePay !== undefined;
   const overtimePay = sendsOvertime ? parseOvertimePay(input.overtimePay) : undefined;
+  // The late-by rule the same way: kept unless it is sent (Suwi's cards and a company without the feature never send it).
+  const sendsLateBy = Object.prototype.hasOwnProperty.call(input, 'lateBy') && input.lateBy !== undefined;
+  const lateBy = sendsLateBy ? await parseLateBy(org, input.lateBy) : undefined;
+  const unset = { ...(sendsOvertime && !overtimePay ? { overtimePay: '' as const } : {}), ...(sendsLateBy && !lateBy ? { lateBy: '' as const } : {}) };
   const result = await paidDaysTemplates().updateOne({ org, code }, {
-    $set: { ...doc, ...(overtimePay ? { overtimePay } : {}), updatedAt: new Date() },
-    ...(sendsOvertime && !overtimePay ? { $unset: { overtimePay: '' } } : {}),
+    $set: { ...doc, ...(overtimePay ? { overtimePay } : {}), ...(lateBy ? { lateBy } : {}), updatedAt: new Date() },
+    ...(Object.keys(unset).length ? { $unset: unset } : {}),
   });
   if (result.matchedCount === 0) throw new PaidDaysTemplateError(404, 'Paid days template not found');
   return (await listPaidDaysTemplates(adminUserId)).find((t) => t.code === code)!;

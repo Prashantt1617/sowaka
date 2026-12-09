@@ -600,7 +600,7 @@ async function buildRunPayslips(
     // A template can switch paid-days calculation off: every day is paid.
     const paidDays = paidDaysFor(structure.paidDaysTemplateCode);
     const paidDaysOn = !(paidDays?.allDaysPaid ?? false);
-    const docked = paidDaysOn ? payrollDeductions(paidDays?.deductionRules, attendance.get(structure.userId)) : { days: 0, lines: [] };
+    const docked = paidDaysOn ? payrollDeductions(paidDays?.deductionRules, attendance.get(structure.userId), paidDays?.lateBy) : { days: 0, lines: [] };
     // Leave without pay, on any template: the employee asked for it unpaid.
     const unpaidLeave = unpaidLeaveDeduction(attendance.get(structure.userId));
     // The template's paid-leave allowance covers the first days docked — not
