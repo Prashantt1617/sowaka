@@ -125,6 +125,7 @@
     "payroll:fbp-check": "MONGODB_DB=payroll_fbp_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/payroll-fbp-check.ts",
     "payroll:fbp-tab-check": "MONGODB_DB=payroll_fbp_tab_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/payroll-fbp-tab-check.ts",
     "form16:switch": "node dist/scripts/form16-switch.js",
+    "applicants:check": "MONGODB_DB=applicants_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/applicants-check.ts",
     "form16:check": "MONGODB_DB=form16_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/form16-check.ts",
     "payroll:employee-settings-seed": "tsx src/scripts/payroll-employee-settings-seed.ts",
     "payroll:late-by-check": "MONGODB_DB=payroll_late_by_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/payroll-late-by-check.ts",

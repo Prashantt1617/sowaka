@@ -24,6 +24,7 @@ import { BULK_VIEWS, SETUP_VIEWS } from './setupGroups';
 import { useLifecycleOn } from './lifecycleSwitch';
 import { TEAM_NAME, useOffboardingCount } from './views/lifecycle/offboarding/badge';
 import { useOnboardingBadge } from './onboardingBadge';
+import { useApplicantsBadge } from './applicantsBadge';
 
 /** `hidden`: not shown in the sidebar, but still part of its section's access (Accesses grants it). */
 export type NavItem = { key: View; label: string; hidden?: boolean };
@@ -126,6 +127,8 @@ const PLACEMENTS: NavItem[] = [
 // Offboarding replaces People › Exits.
 export const LIFECYCLE_SECTION = 'EMPLOYEE LIFECYCLE';
 const LIFECYCLE: NavItem[] = [
+  // Only where the company has features.appliedCandidates (canOpen hides it elsewhere).
+  { key: 'applicants', label: 'Applied candidates' },
   { key: 'onboarding', label: 'Onboarding' },
   { key: 'offboarding', label: 'Offboarding' },
   // Exit insights is hidden for every company (24 Nov 2026, HR): no menu entry, no access to give, no page.
@@ -318,6 +321,8 @@ export function Sidebar() {
   const fbpPending = useFbpBadge(canOpen(user, 'fbprequests'));
   // Onboarding: joiners who need HR now or are late (red), where the lifecycle is on.
   const onboardingPending = useOnboardingBadge(lifecycle === true && canOpen(user, 'onboarding'));
+  // Applied candidates: the ones still in New, where the company has the page.
+  const applicantsNew = useApplicantsBadge(lifecycle === true && canOpen(user, 'applicants'));
   // What Suwi noticed: requests waiting past the limit turn the Requests counts red (Claims already are).
   const overdue = useSuwiNotices().notices.some((n) => n.key === 'requests_overdue');
   // Offboarding: cards that need you, and late ones.
@@ -345,6 +350,8 @@ export function Sidebar() {
         return fbpPending === null ? null : <CountBadge value={fbpPending} danger={fbpPending > 0} />;
       case 'offboarding':
         return offboardingCount === null ? null : <CountBadge value={offboardingCount.count} danger={offboardingCount.count > 0} />;
+      case 'applicants':
+        return applicantsNew ? <CountBadge value={applicantsNew} /> : null;
       case 'onboarding':
         return onboardingPending === null ? null : <CountBadge value={onboardingPending} danger={onboardingPending > 0} />;
       default:

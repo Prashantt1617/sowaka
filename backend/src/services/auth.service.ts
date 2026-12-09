@@ -530,6 +530,8 @@ async function toAuthUser(
       performanceV2: company?.features?.performanceV2 === true,
       // Paid days templates: the "late by a set time" rule, only where switched on.
       lateByDeduction: company?.features?.lateByDeduction === true,
+      // Applied candidates (the apply link and its list, under Employee lifecycle): only where switched on.
+      appliedCandidates: company?.features?.appliedCandidates === true,
     },
   };
 }

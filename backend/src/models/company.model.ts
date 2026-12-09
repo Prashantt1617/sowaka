@@ -139,6 +139,11 @@ export interface Company {
   lifecyclePortal?: { logoUrl?: string; videoUrl?: string; videoTitle?: string };
   /** Features only some companies have; see CompanyFeatures. Absent is all off. */
   features?: CompanyFeatures;
+  /**
+   * Applied candidates (features.appliedCandidates): the apply link's first label
+   * (`<slug>.getsowaka.com/apply`; the company's id when absent) and the roles its form offers.
+   */
+  applyForm?: { slug?: string; roles?: string[] };
   /** Setup tracker: parts of the setup Sowaka marked as done with the company on the setup call (`call`), by area key. */
   setupStatus?: Record<string, 'call'>;
   createdAt?: number;
@@ -207,6 +212,12 @@ export interface CompanyFeatures {
    * results, 9-box, upward feedback). Off: the old Performance pages. Sowaka Demo first (8 Dec 2026).
    */
   performanceV2?: boolean;
+  /**
+   * Applied candidates (Employee lifecycle › Applied candidates): one apply link for every job
+   * post, its public form, and the list of whoever filled it (routes/applicants.routes.ts).
+   * Off: no page, and the form and its routes answer as if they did not exist. Sowaka Demo first (9 Dec 2026).
+   */
+  appliedCandidates?: boolean;
   /**
    * Paid days templates may dock a set part of a day for each arrival late by a set time
    * (PaidDaysTemplate.lateBy). Off: the setting is not shown and the server refuses it.
