@@ -74,6 +74,22 @@ function emailOrgList(raw: string | undefined): string[] {
 }
 
 /**
+ * The WhatsApp allowlist, which, like email, only an explicit `*` (or `all`)
+ * may lift. Unset or empty: Sowaka Test only. A WhatsApp message reaches a
+ * person's own phone and cannot be taken back, and local and production share
+ * one database, so the safe state must hold with no deployment config at all.
+ */
+const DEFAULT_WHATSAPP_ORGS = ['sowaka'];
+
+function whatsappOrgList(raw: string | undefined): string[] {
+  if (raw === undefined) return [...DEFAULT_WHATSAPP_ORGS];
+  const value = raw.trim().toLowerCase();
+  if (value === '*' || value === 'all') return [];
+  const orgs = orgList(raw);
+  return orgs.length > 0 ? orgs : [...DEFAULT_WHATSAPP_ORGS];
+}
+
+/**
  * The orgs whose dashboard admins may edit the national payroll rows
  * (statutory and income tax settings, one per FY, shared by every company).
  * Unset or empty: Sowaka's own org only. `*` is not honoured: these rows
@@ -189,6 +205,12 @@ export const env = {
    * `EMAIL_ORGS` to a list to change it, or to `*` to lift the restriction.
    */
   emailOrgs: emailOrgList(process.env.EMAIL_ORGS),
+  /**
+   * Orgs that may receive WhatsApp messages, from `WHATSAPP_ORGS`. Same rules
+   * as `EMAIL_ORGS`: unset means Sowaka Test only, `*` lifts it. A company also
+   * needs `features.whatsapp` switched on; both must allow a send.
+   */
+  whatsappOrgs: whatsappOrgList(process.env.WHATSAPP_ORGS),
   /** Orgs whose dashboard admins may edit the national payroll config rows, from `PAYROLL_CONFIG_ORGS`. */
   payrollConfigOrgs: payrollConfigOrgList(process.env.PAYROLL_CONFIG_ORGS),
   authSessionTtlDays: Number(process.env.AUTH_SESSION_TTL_DAYS ?? 30),
@@ -328,6 +350,20 @@ export const env = {
      * are added to the account, their profile's zoomUserId takes over.
      */
     hostUser: process.env.ZOOM_HOST_USER ?? '',
+  },
+  /**
+   * WhatsApp Cloud API (Meta), one Sowaka number for every company. Empty token
+   * or phone number id: nothing is sent, and each attempt is logged as
+   * "not configured". The token and app secret live only in `.env`.
+   */
+  whatsapp: {
+    token: (process.env.WHATSAPP_TOKEN ?? '').trim(),
+    appSecret: (process.env.WHATSAPP_APP_SECRET ?? '').trim(),
+    phoneNumberId: (process.env.WHATSAPP_PHONE_NUMBER_ID ?? '').trim(),
+    businessAccountId: (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID ?? '').trim(),
+    /** The word Meta echoes back once when the webhook address is saved in the app dashboard. */
+    verifyToken: (process.env.WHATSAPP_VERIFY_TOKEN ?? '').trim(),
+    graphVersion: (process.env.WHATSAPP_GRAPH_VERSION ?? 'v21.0').trim(),
   },
   zohoSmtp: {
     host: process.env.ZOHO_SMTP_HOST ?? 'smtp.zoho.com',

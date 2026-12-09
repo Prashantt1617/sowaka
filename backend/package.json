@@ -51,6 +51,7 @@
     "leave-without-pay:check": "tsx src/scripts/leave-without-pay-check.ts",
     "leave-cancel:check": "tsx src/scripts/leave-cancel-check.ts",
     "setup-tracker:check": "tsx src/scripts/setup-tracker-check.ts",
+    "whatsapp:check": "tsx src/scripts/whatsapp-check.ts",
     "employee-id:check": "MONGODB_DB=employee_id_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/employee-id-check.ts",
     "setup-tracker:items": "tsx src/scripts/setup-tracker-items.ts",
     "exits:check": "MONGODB_DB=exits_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/exits-check.ts",

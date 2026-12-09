@@ -224,6 +224,12 @@ export interface CompanyFeatures {
    * Sowaka Demo first (8 Dec 2026).
    */
   lateByDeduction?: boolean;
+  /**
+   * WhatsApp messages to this company's people from Sowaka's number
+   * (services/whatsapp.service.ts). Off: nothing is sent. The server's
+   * WHATSAPP_ORGS must also name the company. Sowaka Test first (9 Dec 2026).
+   */
+  whatsapp?: boolean;
 }
 
 /** Versions by store: the App Store and Play Store builds ship separately. */

@@ -50,6 +50,7 @@ import { suwiNoticesRouter } from '../suwi/routes.notices';
 import { forgetEngagement } from '../services/engagement-cache';
 import { lifecycleOffboardingAdminRouter, lifecycleOffboardingRouter } from './lifecycle-offboarding.routes';
 import { notificationLookRouter } from './notification-look.routes';
+import { whatsappRouter } from './whatsapp.routes';
 
 import { forgetReadsOnWrite } from '../services/lifecycle/readCache';
 
@@ -117,6 +118,8 @@ router.use('/admin/perf2', perf2Router);
 // Applied candidates: only a company with features.appliedCandidates. The form's own routes need no sign-in.
 router.use('/admin/applicants', applicantsAdminRouter);
 router.use('/apply', applyPublicRouter);
+// Meta's WhatsApp webhook: public, checked by Meta's signature (whatsapp.routes.ts).
+router.use('/whatsapp', whatsappRouter);
 router.use('/admin/relay', relayRouter);
 // The Diwali Cup on the office TV, and HR's void (see cup-bets.service).
 router.use('/admin/cup', cupAdminRouter);

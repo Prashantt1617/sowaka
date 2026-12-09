@@ -245,6 +245,13 @@ export interface User {
   /** Personal mobile, captured when HR adds the employee. */
   phone?: string;
   /**
+   * The person agreed to WhatsApp messages from Sowaka on `phone` (Meta requires
+   * it). Absent: no WhatsApp message is sent to them. Cleared by `whatsappOptOut`.
+   */
+  whatsappOptIn?: { at: Date; source: 'app' | 'hr' | 'whatsapp' | 'import'; byUserId?: string };
+  /** The person asked to stop WhatsApp messages (replied STOP, or switched it off); wins over an older opt-in. */
+  whatsappOptOut?: { at: Date; source: 'app' | 'hr' | 'whatsapp' };
+  /**
    * Personal (not work) email: the final settlement PDF goes here after they leave. Copied from the
    * offer for joiners who came through the lifecycle; HR can add it when emailing the settlement.
    */

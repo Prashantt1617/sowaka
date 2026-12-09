@@ -46,11 +46,14 @@ app.use('/suwi/ask', express.json({ limit: '8mb' }));
 app.use('/portal/letters', express.json({ limit: '2mb' }));
 // The final settlement PDF HR emails from the Offboarding board (base64, up to 10 MB).
 app.use('/admin/lifecycle/offboarding', express.json({ limit: '15mb' }));
+// Meta's WhatsApp webhook is signed over its exact bytes: kept raw here, so express.json leaves it alone.
+app.use('/whatsapp/webhook', express.raw({ type: '*/*', limit: '1mb' }));
 app.use(express.json());
 morgan.token('request-id', (req) => (req as Request).requestId ?? '-');
 // A Scribble page reloads itself with a credential in its query string
 // (`/play/scribble?ticket=…`); the access log must not keep it.
-morgan.token('url', (req) => redactTicket((req as Request).originalUrl ?? req.url ?? ''));
+// Nor the verify token Meta sends when the WhatsApp webhook is saved.
+morgan.token('url', (req) => redactTicket((req as Request).originalUrl ?? req.url ?? '').replace(/([?&]hub\.verify_token=)[^&#\s]*/gi, '$1[redacted]'));
 app.use(
   morgan(
     env.nodeEnv === 'production'

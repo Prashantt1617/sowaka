@@ -62,6 +62,7 @@ import { AppPage } from '../models/app-page.model';
 import { EmployeeActivity } from '../models/employee-activity.model';
 import { SetupItem } from '../models/setupTracker.model';
 import { FaceChallenge, FaceLivenessSession, FaceVerification } from '../models/face.model';
+import type { WhatsappMessage } from '../models/whatsapp.model';
 import { Placement, PlacementClient, PlacementCustomer } from '../models/placement.model';
 import type {
   CandidateAccount, CandidateDocument, CheckinAnswers, DateChangeRequest, HandoverItem, Journey, JourneyTask, Letter, LetterTemplate,
@@ -440,6 +441,9 @@ export function checkinAnswers(): Collection<CheckinAnswers> { return getDb().co
 export function surveyResponses(): Collection<SurveyResponse> { return getDb().collection<SurveyResponse>('lifecycle_survey_responses'); }
 export function resignations(): Collection<Resignation> { return getDb().collection<Resignation>('lifecycle_resignations'); }
 export function handoverItems(): Collection<HandoverItem> { return getDb().collection<HandoverItem>('lifecycle_handover_items'); }
+
+/** WhatsApp messages both ways, with Meta's delivery updates (models/whatsapp.model.ts). */
+export function whatsappMessages(): Collection<WhatsappMessage> { return getDb().collection<WhatsappMessage>('whatsapp_messages'); }
 
 export function kpiParameters(): Collection<KpiParameter> {
   return getDb().collection<KpiParameter>('kpi_parameters');
@@ -851,6 +855,10 @@ export async function ensureIndexes(database: Db): Promise<void> {
   const relayPresenceCollection = database.collection<RelayPresence>('relay_presence');
   await relayPresenceCollection.createIndex({ eventId: 1, userId: 1 }, { unique: true });
   await relayPresenceCollection.createIndex({ eventId: 1, teamId: 1 });
+  // WhatsApp: Meta's delivery updates and replies find their row by Meta's id; HR lists a company's newest first.
+  const whatsappCollection = database.collection('whatsapp_messages');
+  await whatsappCollection.createIndex({ waMessageId: 1 }, { sparse: true });
+  await whatsappCollection.createIndex({ org: 1, createdAt: -1 });
 }
 
 /**
