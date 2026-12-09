@@ -3,7 +3,7 @@
 //  - prepare_edit_paid_days_template: change a paid days template's rules, make one the Default, or delete
 //    one (PUT, POST …/:code/default, DELETE /admin/payroll/paid-days-templates/:code; paidDaysTemplate.service).
 import { paidDaysTemplates, salaryStructures } from '../../config/db';
-import { DEDUCTION_TRIGGERS, LateByRule, SalaryDeductionRule } from '../../models/deduction.model';
+import { DEDUCTION_TRIGGERS, LateByRule, SalaryDeductionRule, timeRulesOf } from '../../models/deduction.model';
 import { createPaidDaysTemplate, deletePaidDaysTemplate, ensurePaidDaysTemplates, makeDefaultPaidDaysTemplate, updatePaidDaysTemplate } from '../../services/paidDaysTemplate.service';
 import { parseDeductionRules } from '../../services/salaryTemplate.service';
 import { defineExecutor, propose } from '../proposals';
@@ -13,7 +13,7 @@ import { monthLabel } from './payroll-common';
 import { norm } from './people';
 
 const PD_LINK = { label: 'Open paid days templates', view: 'paiddays' };
-type Tpl = { code: string; name: string; description?: string; isDefault?: boolean; allDaysPaid: boolean; deductionRules: SalaryDeductionRule[]; monthlyPaidLeaveDays: number; overtimePay?: unknown; lateBy?: LateByRule | null };
+type Tpl = { code: string; name: string; description?: string; isDefault?: boolean; allDaysPaid: boolean; deductionRules: SalaryDeductionRule[]; monthlyPaidLeaveDays: number; overtimePay?: unknown; lateBy?: LateByRule | null; lateByRules?: LateByRule[]; earlyByRules?: LateByRule[] };
 
 async function pdTemplate(ctx: SuwiContext, ref: unknown) {
   await ensurePaidDaysTemplates(ctx.org);
@@ -129,7 +129,7 @@ defineExecutor('paid_days_delete', {
   async run(p) { const x = p.payload as { code: string; name: string }; await deletePaidDaysTemplate(p.userId, x.code); return { message: `Deleted ${x.name}.` }; },
   async undo(p) {
     const x = p.payload as { before: Tpl };
-    const made = await createPaidDaysTemplate(p.userId, { name: x.before.name, description: x.before.description ?? '', allDaysPaid: x.before.allDaysPaid, deductionRules: x.before.deductionRules, monthlyPaidLeaveDays: x.before.monthlyPaidLeaveDays, overtimePay: x.before.overtimePay ?? null, lateBy: x.before.lateBy ?? null });
+    const made = await createPaidDaysTemplate(p.userId, { name: x.before.name, description: x.before.description ?? '', allDaysPaid: x.before.allDaysPaid, deductionRules: x.before.deductionRules, monthlyPaidLeaveDays: x.before.monthlyPaidLeaveDays, overtimePay: x.before.overtimePay ?? null, lateByRules: timeRulesOf(x.before).late, earlyByRules: timeRulesOf(x.before).early });
     return `${made.name} is back (code ${made.code}).`;
   },
 });

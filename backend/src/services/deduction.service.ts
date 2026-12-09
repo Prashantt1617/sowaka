@@ -6,7 +6,7 @@
  * current month runs only up to today: a day that has not happened is not an
  * absence.
  */
-import { DEDUCTION_TRIGGER_LABELS, DeductionTrigger, LATE_BY_TRIGGER, LateByRule, SalaryDeductionRule, daysDeducted, lateByLabel } from '../models/deduction.model';
+import { DEDUCTION_TRIGGER_LABELS, DeductionTrigger, EARLY_BY_TRIGGER, LATE_BY_TRIGGER, LateByRule, SalaryDeductionRule, TimeRules, daysDeducted, timeRuleLabel } from '../models/deduction.model';
 import { users } from '../config/db';
 import { DayMark } from '../models/shift.model';
 import { attendanceReport, employeeDayStatuses, reportDaysOfPerson, reportOrgOf } from './attendance-report.service';
@@ -20,6 +20,8 @@ export type DeductionCounts = Record<DeductionTrigger, number> & {
   unpaidLeaveLop: number;
   /** How late each late arrival on a day graded present was, in minutes: what a late-by rule reads. */
   lateMinutes?: number[];
+  /** How early each early leave on a day graded present was, in minutes: what an early-by rule reads. */
+  earlyMinutes?: number[];
 };
 
 export interface AttendanceDeductionLine {
@@ -27,11 +29,12 @@ export interface AttendanceDeductionLine {
   count: number;
   days: number;
   /** The rule behind the figure, so a slip can say why. */
-  trigger: DeductionTrigger | typeof LATE_BY_TRIGGER;
+  trigger: DeductionTrigger | typeof LATE_BY_TRIGGER | typeof EARLY_BY_TRIGGER;
   every: number;
   deductDays: number;
-  /** The late-by line only: the minutes late that count. */
+  /** Late-by / early-by lines only: the minutes that count, up to the next rule's (absent = or more). */
   minutes?: number;
+  upToMinutes?: number;
 }
 
 /** Day figures to the hundredth: a quarter day adds up without floating-point dust. */
@@ -86,6 +89,7 @@ export async function attendanceCountsForPeriod(adminUserId: string, period: str
     // For a late-by rule: only a day the calendar pays in full (it docks the others itself).
     if (status === 'present' && lateBy > 0) (c.lateMinutes ??= []).push(lateBy);
     if (status !== 'missed_punch' && (earlyBy ?? 0) > 0) c.early += 1;
+    if (status === 'present' && (earlyBy ?? 0) > 0) (c.earlyMinutes ??= []).push(earlyBy!);
     counts.set(userId, c);
   }
   return counts;
@@ -132,10 +136,14 @@ async function missedPunchMarksFor(
 export function payrollDeductions(
   rules: SalaryDeductionRule[] | undefined,
   counts: DeductionCounts | undefined,
-  lateBy?: LateByRule,
+  timeRules?: TimeRules | LateByRule,
 ): { lines: AttendanceDeductionLine[]; days: number } {
-  const lateByCount = lateBy ? (counts?.lateMinutes ?? []).filter((minutes) => minutes >= lateBy.minutes).length : 0;
-  if (lateBy && counts && lateByCount > 0) counts = { ...counts, late: Math.max(0, counts.late - lateByCount) };
+  const tiers: TimeRules = !timeRules ? { late: [], early: [] } : 'minutes' in timeRules ? { late: [timeRules], early: [] } : timeRules;
+  const lateLines = tierLines('late', tiers.late, counts?.lateMinutes ?? []);
+  const earlyLines = tierLines('early', tiers.early, counts?.earlyMinutes ?? []);
+  const lateDocked = lateLines.reduce((t, l) => t + l.count, 0);
+  const earlyDocked = earlyLines.reduce((t, l) => t + l.count, 0);
+  if (counts && (lateDocked || earlyDocked)) counts = { ...counts, late: Math.max(0, counts.late - lateDocked), early: Math.max(0, counts.early - earlyDocked) };
   const calendar: AttendanceDeductionLine[] = [
     { label: DEDUCTION_TRIGGER_LABELS.absent, count: counts?.absent ?? 0, days: counts?.absent ?? 0, trigger: 'absent', every: 1, deductDays: 1 },
     { label: DEDUCTION_TRIGGER_LABELS.half_day, count: counts?.half_day ?? 0, days: (counts?.half_day ?? 0) / 2, trigger: 'half_day', every: 2, deductDays: 1 },
@@ -148,8 +156,25 @@ export function payrollDeductions(
   const calendarDocksMissed = (counts?.missedPunchLopCount ?? 0) > 0;
   const extra = deductionsUnder((rules ?? []).filter((rule) => rule.trigger !== 'absent' && rule.trigger !== 'half_day' && !(calendarDocksMissed && rule.trigger === 'missed_punch')), counts);
   const lines = [...calendar, ...extra.lines];
-  if (lateBy) lines.push({ label: lateByLabel(lateBy), count: lateByCount, days: days2(lateByCount * lateBy.days), trigger: LATE_BY_TRIGGER, every: 1, deductDays: lateBy.days, minutes: lateBy.minutes });
+  lines.push(...lateLines, ...earlyLines);
   return { lines, days: days2(lines.reduce((total, line) => total + line.days, 0)) };
+}
+
+/**
+ * One line per late-by (or early-by) rule: the days that fall under it, each day under the one rule with the
+ * most minutes it reaches ("late by 1 h → 0.25", "late by 2 h → 0.5": 2 h 10 min late costs 0.5, not 0.75).
+ */
+function tierLines(kind: 'late' | 'early', rules: LateByRule[], minutesByDay: number[]): AttendanceDeductionLine[] {
+  const sorted = [...rules].sort((a, b) => a.minutes - b.minutes);
+  return sorted.map((rule, i) => {
+    const upTo = sorted[i + 1]?.minutes;
+    const count = minutesByDay.filter((m) => m >= rule.minutes && (upTo === undefined || m < upTo)).length;
+    return {
+      label: timeRuleLabel(kind, rule.minutes, upTo), count, days: days2(count * rule.days),
+      trigger: kind === 'late' ? LATE_BY_TRIGGER : EARLY_BY_TRIGGER, every: 1, deductDays: rule.days, minutes: rule.minutes,
+      ...(upTo !== undefined ? { upToMinutes: upTo } : {}),
+    };
+  });
 }
 
 /**
