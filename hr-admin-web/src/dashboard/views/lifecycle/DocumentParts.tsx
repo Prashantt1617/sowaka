@@ -12,6 +12,8 @@ import type { AttachmentKind, LetterAttachment, LetterEmail, LetterKind, LetterV
 import { Field, Switch } from './shared';
 import { areaStyle, errText, inputStyle, shortDay } from './format';
 import { KIND_LABEL, LETTER_CSS, emailDraft, letterFileName } from './letterDoc';
+import { PagedLetter } from './PagedLetter';
+import type { LetterPaper } from './letterPaper';
 
 export type Person = { key: string; journeyId?: string; userId?: string; name: string; sub: string; managerUserId?: string; email?: string };
 export type MailOut = { to: string; cc?: string[]; subject: string; body: string; withPortalLink?: boolean; attachments?: LetterAttachment[] };
@@ -90,7 +92,7 @@ const EDIT_DOCUMENT_EVENT = 'lf-edit-document';
 export type DocEdit = { html: string; edited: boolean; onSave: (html: string) => void; onReset: () => void };
 
 /** The preview: the letter on a white page, inside a grey card with the template's name and Edit document. */
-export function PreviewCard({ templateName, html, loading, edit }: { templateName?: string; html: string; loading: boolean; edit?: DocEdit }) {
+export function PreviewCard({ templateName, html, loading, edit, paper }: { templateName?: string; html: string; loading: boolean; edit?: DocEdit; paper?: LetterPaper }) {
   const [editing, setEditing] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
@@ -126,6 +128,8 @@ export function PreviewCard({ templateName, html, loading, edit }: { templateNam
           <div ref={box} role="textbox" aria-multiline="true" aria-label="Edit this document" contentEditable suppressContentEditableWarning
             className="lf-doc-page" style={{ outline: '2px solid var(--accent)', outlineOffset: 2, cursor: 'text' }} dangerouslySetInnerHTML={{ __html: edit.html }} />
         </>
+      ) : paper ? (
+        <PagedLetter html={html} paper={paper} />
       ) : (
         <>
           <style>{LETTER_CSS}</style>
