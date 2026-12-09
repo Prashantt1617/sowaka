@@ -380,7 +380,7 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
       enteredByHr: inputs?.lopEnteredByHr === true,
     };
     // The template's own rules (late marks, early leaves…).
-    const extra = ruleWords(rows.filter((r) => ['late', 'early', 'leave', 'late_by'].includes(r.trigger ?? '') && r.days > 0));
+    const extra = ruleWords(rows.filter((r) => ['late', 'early', 'leave', 'late_by', 'early_by'].includes(r.trigger ?? '') && r.days > 0));
     const offset = (inputs?.paidLeaveDaysApplied ?? 0) > 0 ? `less ${dayCount(inputs!.paidLeaveDaysApplied!)} of paid leave` : null;
 
     const visible = released.earnings.filter((e) => !e.hidden).map((e) => ({ name: e.name, paise: e.fullPaise }));

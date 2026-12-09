@@ -47,14 +47,63 @@ export interface LateByRule {
   days: number;
 }
 
-/** The payslip line the late-by rule writes: not a rule a template counts in bundles, so not a DeductionTrigger. */
+/** The payslip lines these rules write: not rules a template counts in bundles, so not DeductionTriggers. */
 export const LATE_BY_TRIGGER = 'late_by' as const;
+export const EARLY_BY_TRIGGER = 'early_by' as const;
+
+/**
+ * Several late-by / early-by rules (9 Dec 2026): "late by 1 h → 0.25 day, late by 2 h → 0.5 day". Each day
+ * takes the one rule with the most minutes it reaches, never two. Stored on the template as `lateByRules` and
+ * `earlyByRules`; a template saved before then has a single `lateBy`, read as a list of one.
+ */
+export interface TimeRules {
+  late: LateByRule[];
+  early: LateByRule[];
+}
 
 const hoursAndMinutes = (minutes: number) =>
   minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}` : `${minutes} min`;
 
 /** "Late by 30 min or more", "Late by 1 h 30 min or more". */
 export const lateByLabel = (rule: Pick<LateByRule, 'minutes'>) => `Late by ${hoursAndMinutes(rule.minutes)} or more`;
+
+/** A rule's line, bounded by the next rule up when there is one: "Late by 1 h to 2 h", "Left early by 30 min or more". */
+export function timeRuleLabel(kind: 'late' | 'early', minutes: number, upToMinutes?: number): string {
+  const head = kind === 'late' ? 'Late by' : 'Left early by';
+  return upToMinutes ? `${head} ${hoursAndMinutes(minutes)} to ${hoursAndMinutes(upToMinutes)}` : `${head} ${hoursAndMinutes(minutes)} or more`;
+}
+
+/** The template's rules, lowest minutes first; an older template's single `lateBy` is a list of one. */
+export function timeRulesOf(t: { lateBy?: LateByRule | null; lateByRules?: LateByRule[] | null; earlyByRules?: LateByRule[] | null } | null | undefined): TimeRules {
+  const sort = (rules: LateByRule[]) => [...rules].sort((a, b) => a.minutes - b.minutes);
+  return {
+    late: sort(t?.lateByRules ?? (t?.lateBy ? [t.lateBy] : [])),
+    early: sort(t?.earlyByRules ?? []),
+  };
+}
+
+/** The rule a day this many minutes late (or early) falls under: the one with the most minutes it reaches. */
+export function ruleFor(rules: LateByRule[], minutes: number): LateByRule | undefined {
+  let hit: LateByRule | undefined;
+  for (const rule of rules) if (minutes >= rule.minutes && (!hit || rule.minutes > hit.minutes)) hit = rule;
+  return hit;
+}
+
+/** A list of rules as sent: each validated, empty ones dropped, lowest first; two with the same minutes refused. */
+export function parseTimeRules(raw: unknown, what: 'Late by' | 'Left early by'): LateByRule[] {
+  if (raw === undefined || raw === null || raw === '') return [];
+  if (!Array.isArray(raw)) throw new Error(`${what}: the rules are invalid`);
+  if (raw.length > 10) throw new Error(`${what}: at most 10 rules`);
+  const rules = raw.map((r) => {
+    try {
+      return parseLateByRule(r);
+    } catch (e) {
+      throw new Error((e as Error).message.replace(/^Late by/, what).replace('for a late arrival', what === 'Late by' ? 'for a late arrival' : 'for an early leave'));
+    }
+  }).filter((r): r is LateByRule => !!r).sort((a, b) => a.minutes - b.minutes);
+  for (let i = 1; i < rules.length; i++) if (rules[i].minutes === rules[i - 1].minutes) throw new Error(`${what}: two rules have ${hoursAndMinutes(rules[i].minutes)}`);
+  return rules;
+}
 
 /** The rule as sent, validated; nothing, null or a zero means off. */
 export function parseLateByRule(raw: unknown): LateByRule | undefined {

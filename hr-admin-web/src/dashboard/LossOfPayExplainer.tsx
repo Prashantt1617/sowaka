@@ -65,8 +65,11 @@ export function LossOfPayExplainer({ userId, payslip, onClose, window: known }: 
   }, [userId, payslip.period, known?.from, known?.to]);
   // The days before joining / after leaving are listed apart: not loss of pay, the person was not employed.
   const lines = (payslip.inputs.attendanceDeductions ?? []).filter((l) => l.days > 0 && !isNotEmployedLine(payslip.inputs, l));
-  // The minutes of the slip's late-by rule, when it has one (else no day is that late).
-  const lateByMinutes = (payslip.inputs.attendanceDeductions ?? []).find((l) => l.trigger === 'late_by')?.minutes ?? Infinity;
+  // The lowest minutes of the slip's late-by / early-by rules, when it has them (else no day is that late / early).
+  const lowest = (trigger: 'late_by' | 'early_by') => Math.min(...(payslip.inputs.attendanceDeductions ?? []).filter((l) => l.trigger === trigger).map((l) => l.minutes ?? Infinity));
+  const lateByMinutes = lowest('late_by');
+  const earlyByMinutes = lowest('early_by');
+  const inRule = (minutes: number, l: { minutes?: number; upToMinutes?: number }) => minutes >= (l.minutes ?? Infinity) && (l.upToMinutes === undefined || minutes < l.upToMinutes);
   const lopDays = lossOfPayDaysOf(payslip.inputs);
   const lopPaise = lossOfPayPaiseOf(payslip);
   const notEmployed = notEmployedOf(payslip.inputs);
@@ -101,16 +104,18 @@ export function LossOfPayExplainer({ userId, payslip, onClose, window: known }: 
           {lines.map((line) => {
             const trigger = line.trigger;
             // Late by a set time: its own line, named with its minutes; the days are the present days that late.
-            const lateBy = trigger === 'late_by';
+            const lateBy = trigger === 'late_by' || trigger === 'early_by';
             // Named from the rule, not the slip: a label saved with an older run stays current.
-            const label = trigger && trigger !== 'late_by' ? DEDUCTION_TRIGGER_LABELS[trigger] : line.label;
+            const label = trigger && !lateBy ? DEDUCTION_TRIGGER_LABELS[trigger as DeductionTrigger] : line.label;
             const days = !cal || !trigger ? null
-              : trigger === 'late_by' ? cal.days.filter((d) => d.status === 'present' && d.lateByMinutes >= lateByMinutes)
-              // A day docked by the late-by rule is not one of the "Late arrivals" the count rule took.
+              : trigger === 'late_by' ? cal.days.filter((d) => d.status === 'present' && inRule(d.lateByMinutes, line))
+              : trigger === 'early_by' ? cal.days.filter((d) => d.status === 'present' && inRule(d.earlyByMinutes ?? 0, line))
+              // A day docked by a late-by / early-by rule is not one of the "Late arrivals" / "Early leaves" the count rule took.
               : trigger === 'late' ? cal.days.filter((d) => TRIGGER_DAY.late(d) && !(d.status === 'present' && d.lateByMinutes >= lateByMinutes))
+              : trigger === 'early' ? cal.days.filter((d) => TRIGGER_DAY.early(d) && !(d.status === 'present' && (d.earlyByMinutes ?? 0) >= earlyByMinutes))
               : cal.days.filter(TRIGGER_DAY[trigger]);
             return (
-              <div key={line.trigger ?? line.label} style={{ marginTop: 16 }}>
+              <div key={`${line.trigger ?? ''}|${line.label}`} style={{ marginTop: 16 }}>
                 <div style={{ background: 'var(--warn-bg)', border: '1px solid var(--warn-line)', borderRadius: 14, padding: '12px 14px' }}>
                   <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)' }}>
                     {trigger === 'unpaid_leave'
@@ -135,6 +140,7 @@ export function LossOfPayExplainer({ userId, payslip, onClose, window: known }: 
                           <td style={{ padding: '10px 4px', borderBottom: '1px solid var(--line)', fontWeight: 400, width: 150 }}>{dayLabel(d.date)}</td>
                           <td style={{ padding: '10px 4px', borderBottom: '1px solid var(--line)', color: 'var(--ink-3)' }}>
                             {trigger === 'late_by' && `In at ${clock(d.punchIn)} · late by ${mins(d.lateByMinutes)}`}
+                            {trigger === 'early_by' && `Out at ${clock(d.punchOut)} · left ${mins(d.earlyByMinutes ?? 0)} early`}
                             {trigger === 'late' && `In at ${clock(d.punchIn)} · late by ${mins(d.lateByMinutes)}`}
                             {trigger === 'early' && `Out at ${clock(d.punchOut)} · left ${mins(d.earlyByMinutes ?? 0)} early`}
                             {trigger === 'absent' && 'Absent'}

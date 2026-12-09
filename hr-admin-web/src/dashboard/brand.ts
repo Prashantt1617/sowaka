@@ -75,6 +75,16 @@ const BRANDS: Record<string, Brand> = {
     splash: { image: '/backgrounds/maxima.jpg', background: '#000000' },
     emailHint: 'you@maximaapparel.com',
   },
+  credwise: {
+    // Credwise Advisors Private Limited (9 Dec 2026): the CW mark and logo cut from their letterhead.
+    name: 'Credwise Advisors',
+    icon: '/brand/credwise-icon.png',
+    // Their name is a heavy black capital beside the black-and-yellow mark.
+    wordmark: { text: 'CREDWISE', weight: 800, letterSpacing: '.01em', color: '#1F1F1F' },
+    logo: '/brand/credwise-logo.png',
+    logoHeight: 96,
+    emailHint: 'you@credwise.test',
+  },
   hrorgsol: {
     name: "HR Organization's Solutions",
     // The hand and person mark from their logo, cropped square.

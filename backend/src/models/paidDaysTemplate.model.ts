@@ -33,8 +33,12 @@ export interface PaidDaysTemplate {
   allDaysPaid: boolean;
   /** Every N late arrivals / early leaves… cost M paid days, on top of the calendar's absences and half days. */
   deductionRules: SalaryDeductionRule[];
-  /** Each day late by this many minutes or more costs these paid days (a decimal). Absent = no such rule. */
+  /** Before 9 Dec 2026 the one late-by rule; read as `lateByRules` of one (timeRulesOf). A save of the lists removes it. */
   lateBy?: LateByRule;
+  /** Each day late by a rule's minutes or more costs its paid days (a decimal); the highest rule reached applies. */
+  lateByRules?: LateByRule[];
+  /** The same for leaving before the shift's end (after its early-out grace). */
+  earlyByRules?: LateByRule[];
   /** Paid leave days a month that offset what the rules and calendar deduct (0 = none). */
   monthlyPaidLeaveDays: number;
   /** How approved overtime turns into pay for the people on this template. Absent = HR types the amount on the run. */

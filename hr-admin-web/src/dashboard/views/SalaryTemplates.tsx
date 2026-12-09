@@ -17,6 +17,7 @@ import {
   DEDUCTION_TRIGGER_LABELS,
   type LateByRule,
   type OvertimePayRule,
+  timeRuleLabel,
   createSalaryTemplate,
   deleteSalaryTemplate,
   getSalaryTemplate,
@@ -975,16 +976,19 @@ function CalendarNote() {
 export const ruleText = (rule: SalaryDeductionRule) =>
   `Every ${rule.every} → ${rule.deductDays} paid ${rule.deductDays === 1 ? 'day' : 'days'}`;
 
-export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, onPaidLeaveDays, lateBy, onLateBy }: {
+export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, onPaidLeaveDays, timeRules, onTimeRules }: {
   enabled: boolean;
   onEnabled: (v: boolean) => void;
   rules: SalaryDeductionRule[];
   onChange: (rules: SalaryDeductionRule[]) => void;
   paidLeaveDays: number;
   onPaidLeaveDays: (v: number) => void;
-  /** Late by a set time: shown only where the company has the feature (onLateBy given). Zeros = no such rule. */
-  lateBy?: LateByRule;
-  onLateBy?: (v: LateByRule) => void;
+  /**
+   * Late by / left early by a set time, several rules each: shown only where the company has the feature
+   * (onTimeRules given). A day takes the one rule with the most minutes it reaches.
+   */
+  timeRules?: { late: LateByRule[]; early: LateByRule[] };
+  onTimeRules?: (kind: 'late' | 'early', rules: LateByRule[]) => void;
 }) {
   const [draft, setDraft] = useState<SalaryDeductionRule>({ trigger: 'late', every: 3, deductDays: 1, active: true });
   // Older templates may hold an absent / half-day rule; it was never applied.
@@ -1042,13 +1046,9 @@ export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, 
             <div><label style={fieldLabel}>Deduct</label><Suffixed value={draft.deductDays} onChange={(v) => setDraft({ ...draft, deductDays: v })} suffix="paid days" step="0.5" /></div>
             <button type="button" onClick={() => { if (draft.every > 0 && draft.deductDays > 0) onChange([...rules, draft]); }} style={primaryBtn}>+ Add rule</button>
           </div>
-          {onLateBy && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 20px', borderTop: '1px solid var(--line)', flexWrap: 'wrap' }}>
-              <div style={{ flex: 1, minWidth: 200, fontSize: 13.5, fontWeight: 400, color: 'var(--ink)' }}>Late by a set time</div>
-              <div style={{ width: 220 }}><label style={fieldLabel}>Late by</label><Suffixed value={lateBy?.minutes ?? 0} onChange={(v) => onLateBy({ minutes: Math.round(v), days: lateBy?.days ?? 0 })} suffix="minutes or more" step="5" /></div>
-              <div style={{ width: 200 }}><label style={fieldLabel}>Deduct, each time</label><Suffixed value={lateBy?.days ?? 0} onChange={(v) => onLateBy({ minutes: lateBy?.minutes ?? 0, days: v })} suffix="paid days" step="0.25" /></div>
-            </div>
-          )}
+          {onTimeRules && timeRules && (['late', 'early'] as const).map((kind) => (
+            <TimeRulesRows key={kind} kind={kind} rules={timeRules[kind]} onChange={(list) => onTimeRules(kind, list)} />
+          ))}
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 20px', borderTop: '1px solid var(--line)' }}>
             <div style={{ flex: 1, fontSize: 13.5, fontWeight: 400, color: 'var(--ink)' }}>Paid leave allowance per month</div>
             <div style={{ width: 200 }}><Suffixed value={paidLeaveDays} onChange={onPaidLeaveDays} suffix="paid days" step="0.5" /></div>
@@ -1056,6 +1056,41 @@ export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, 
         </>
       )}
     </Card>
+  );
+}
+
+/**
+ * Late by (or left early by) a set time: one row per rule, "1 h → 0.25 day", "2 h → 0.5 day". A day takes only
+ * the rule with the most minutes it reaches, so someone 2 h 10 min late loses 0.5, not 0.75.
+ */
+function TimeRulesRows({ kind, rules, onChange }: { kind: 'late' | 'early'; rules: LateByRule[]; onChange: (rules: LateByRule[]) => void }) {
+  const title = kind === 'late' ? 'Late by a set time' : 'Left early by a set time';
+  const sorted = rules.map((rule, index) => ({ rule, index })).sort((a, b) => (a.rule.minutes || Infinity) - (b.rule.minutes || Infinity));
+  const nextUp = (minutes: number) => sorted.map((x) => x.rule.minutes).filter((m) => m > minutes).sort((a, b) => a - b)[0];
+  const update = (index: number, patch: Partial<LateByRule>) => onChange(rules.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  return (
+    <div style={{ padding: '14px 20px', borderTop: '1px solid var(--line)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--ink)' }}>{title}</div>
+          {rules.length > 1 && <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>Each day takes only the highest rule it reaches.</div>}
+        </div>
+        <button type="button" onClick={() => onChange([...rules, { minutes: 0, days: 0 }])} className="lk-btn" style={ghostBtn}>+ Add rule</button>
+      </div>
+      {sorted.map(({ rule, index }) => {
+        const upTo = rule.minutes > 0 ? nextUp(rule.minutes) : undefined;
+        return (
+          <div key={index} style={{ display: 'flex', alignItems: 'flex-end', gap: 14, marginTop: 12, flexWrap: 'wrap' }}>
+            <div style={{ width: 220 }}><label style={fieldLabel}>{kind === 'late' ? 'Late by' : 'Left early by'}</label><Suffixed value={rule.minutes} onChange={(v) => update(index, { minutes: Math.round(v) })} suffix="minutes or more" step="5" /></div>
+            <div style={{ width: 200 }}><label style={fieldLabel}>Deduct, each time</label><Suffixed value={rule.days} onChange={(v) => update(index, { days: v })} suffix="paid days" step="0.25" /></div>
+            <div style={{ flex: 1, minWidth: 140, fontSize: 12.5, color: 'var(--ink-3)', paddingBottom: 12 }}>
+              {rule.minutes > 0 && rule.days > 0 ? `${timeRuleLabel(kind, rule.minutes, upTo)} → ${rule.days} paid ${rule.days === 1 ? 'day' : 'days'}` : ''}
+            </div>
+            <button type="button" onClick={() => onChange(rules.filter((_, i) => i !== index))} style={{ ...dangerLink, paddingBottom: 12 }}>Delete</button>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

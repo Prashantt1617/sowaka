@@ -10,7 +10,7 @@
 import { attendanceRecords, companies, connectDb, getDb, payHeads, payslips, salaryStructures, salaryTemplates, statutoryConfigs, users } from '../config/db';
 import type { User } from '../models/user.model';
 import { AttendanceRecord } from '../models/attendance.model';
-import { parseLateByRule } from '../models/deduction.model';
+import { parseLateByRule, parseTimeRules, ruleFor } from '../models/deduction.model';
 import { payrollDeductions } from '../services/deduction.service';
 import { fromPayslip } from '../services/employeePayroll.home';
 import { createPaidDaysTemplate, listPaidDaysTemplates, updatePaidDaysTemplate } from '../services/paidDaysTemplate.service';
@@ -70,22 +70,32 @@ const person = (userId: string, org: string, extra: Partial<User> = {}): User =>
 
   console.log('saving it');
   const def = (await listPaidDaysTemplates('hr')).find((t) => t.isDefault)!;
-  ok('a template starts with no late-by rule', def.lateBy === null, def.lateBy);
+  ok('a template starts with no late-by rule', def.lateByRules.length === 0 && def.earlyByRules.length === 0, def);
+  const L = (t: { lateByRules: unknown }) => JSON.stringify(t.lateByRules);
   const settings = { name: def.name, description: def.description, allDaysPaid: false, deductionRules: [{ trigger: 'late', every: 2, deductDays: 0.5 }], monthlyPaidLeaveDays: 0 };
   const saved = await updatePaidDaysTemplate('hr', def.code, { ...settings, lateBy: { minutes: 30, days: 0.25 } });
-  ok('late by 30 minutes → a quarter day: saved as set', JSON.stringify(saved.lateBy) === JSON.stringify({ minutes: 30, days: 0.25 }), saved.lateBy);
-  ok('a save that leaves the rule out (Suwi\'s card, an older page) keeps it', JSON.stringify((await updatePaidDaysTemplate('hr', def.code, settings)).lateBy) === JSON.stringify({ minutes: 30, days: 0.25 }));
+  ok('late by 30 minutes → a quarter day (the older single field): saved as a list of one', L(saved) === JSON.stringify([{ minutes: 30, days: 0.25 }]), saved.lateByRules);
+  ok('a save that leaves the rule out (Suwi\'s card, an older page) keeps it', L(await updatePaidDaysTemplate('hr', def.code, settings)) === JSON.stringify([{ minutes: 30, days: 0.25 }]));
   ok('a rule that makes no sense is refused (400)', (await refusal(() => updatePaidDaysTemplate('hr', def.code, { ...settings, lateBy: { minutes: 30, days: -1 } }))).status === 400);
-  ok('null clears it', (await updatePaidDaysTemplate('hr', def.code, { ...settings, lateBy: null })).lateBy === null);
+  ok('null clears it', (await updatePaidDaysTemplate('hr', def.code, { ...settings, lateBy: null })).lateByRules.length === 0);
+  const tiered = await updatePaidDaysTemplate('hr', def.code, { ...settings, lateByRules: [{ minutes: 120, days: 0.5 }, { minutes: 60, days: 0.25 }], earlyByRules: [{ minutes: 30, days: 0.25 }] });
+  ok('several late rules and an early rule: saved lowest first', L(tiered) === JSON.stringify([{ minutes: 60, days: 0.25 }, { minutes: 120, days: 0.5 }]) && JSON.stringify(tiered.earlyByRules) === JSON.stringify([{ minutes: 30, days: 0.25 }]), tiered);
+  ok('two rules with the same minutes are refused (400)', (await refusal(() => updatePaidDaysTemplate('hr', def.code, { ...settings, lateByRules: [{ minutes: 60, days: 0.25 }, { minutes: 60, days: 0.5 }] }))).status === 400);
+  ok('an empty list clears just that list', (await updatePaidDaysTemplate('hr', def.code, { ...settings, earlyByRules: [] })).earlyByRules.length === 0);
   await updatePaidDaysTemplate('hr', def.code, { ...settings, lateBy: { minutes: 30, days: 0.25 } });
   const made = await createPaidDaysTemplate('hr', { name: 'Strict', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, lateBy: { minutes: 60, days: 0.5 } });
-  ok('a new template can carry one', JSON.stringify(made.lateBy) === JSON.stringify({ minutes: 60, days: 0.5 }), made.lateBy);
+  ok('a new template can carry one', L(made) === JSON.stringify([{ minutes: 60, days: 0.5 }]), made.lateByRules);
   const otherDef = (await listPaidDaysTemplates('otherhr')).find((t) => t.isDefault)!;
   const otherSettings = { name: otherDef.name, description: otherDef.description, allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0 };
   ok('a company without the feature is refused (403)', (await refusal(() => updatePaidDaysTemplate('otherhr', otherDef.code, { ...otherSettings, lateBy: { minutes: 30, days: 0.25 } }))).status === 403
-    && (await refusal(() => createPaidDaysTemplate('otherhr', { ...otherSettings, name: 'X', lateBy: { minutes: 30, days: 0.25 } }))).status === 403);
-  ok('…and still saves its template without one', (await updatePaidDaysTemplate('otherhr', otherDef.code, { ...otherSettings, lateBy: null })).lateBy === null);
+    && (await refusal(() => createPaidDaysTemplate('otherhr', { ...otherSettings, name: 'X', lateBy: { minutes: 30, days: 0.25 } }))).status === 403
+    && (await refusal(() => updatePaidDaysTemplate('otherhr', otherDef.code, { ...otherSettings, earlyByRules: [{ minutes: 30, days: 0.25 }] }))).status === 403);
+  ok('…and still saves its template without one', (await updatePaidDaysTemplate('otherhr', otherDef.code, { ...otherSettings, lateBy: null, lateByRules: [], earlyByRules: [] })).lateByRules.length === 0);
   ok('Suwi says the rule in words', paidDaysWords({ allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, lateBy: { minutes: 90, days: 0.5 } }).some((line) => /Late by 1 h 30 min or more .* costs 0\.5 paid days each time/.test(line)));
+
+  ok('the highest rule a day reaches is the one: 2 h 10 min late → the 2 h rule; 1 h 59 → the 1 h rule; 50 min → none',
+    ruleFor(parseTimeRules([{ minutes: 60, days: 0.25 }, { minutes: 120, days: 0.5 }], 'Late by'), 130)?.minutes === 120
+    && ruleFor([{ minutes: 60, days: 0.25 }, { minutes: 120, days: 0.5 }], 119)?.minutes === 60 && ruleFor([{ minutes: 60, days: 0.25 }], 50) === undefined);
 
   console.log('the sums');
   const counts = { late: 5, early: 0, absent: 0, half_day: 0, leave: 0, missed_punch: 0, unpaid_leave: 0, missedPunchLopCount: 0, missedPunchLop: 0, unpaidLeaveLop: 0, lateMinutes: [40, 30, 29, 10, 95] };
@@ -94,6 +104,16 @@ const person = (userId: string, org: string, extra: Partial<User> = {}): User =>
   ok('the other two are what "Late arrivals" counts: one bundle of 2 → 0.5', sums.lines.find((l) => l.trigger === 'late')?.count === 2 && sums.lines.find((l) => l.trigger === 'late')?.days === 0.5 && sums.days === 0.8, sums);
   const without = payrollDeductions([{ trigger: 'late', every: 2, deductDays: 0.5, active: true }], counts);
   ok('no late-by rule: all five lates count as before, and no late-by line', without.lines.find((l) => l.trigger === 'late')?.count === 5 && without.days === 1 && !without.lines.some((l) => l.trigger === 'late_by'), without);
+  const tiers = payrollDeductions([{ trigger: 'late', every: 2, deductDays: 0.5, active: true }, { trigger: 'early', every: 1, deductDays: 1, active: true }],
+    { ...counts, late: 6, lateMinutes: [40, 65, 119, 120, 200, 10], early: 2, earlyMinutes: [45, 5] },
+    { late: [{ minutes: 60, days: 0.25 }, { minutes: 120, days: 0.5 }], early: [{ minutes: 30, days: 0.1 }] });
+  const tl = (label: string) => tiers.lines.find((l) => l.label === label);
+  ok('tiers: 65 and 119 min are "Late by 1 h to 2 h" (2 × 0.25), 120 and 200 are "Late by 2 h or more" (2 × 0.5), never both',
+    tl('Late by 1 h to 2 h')?.count === 2 && tl('Late by 1 h to 2 h')?.days === 0.5 && tl('Late by 2 h or more')?.count === 2 && tl('Late by 2 h or more')?.days === 1
+    && tl('Late by 1 h to 2 h')?.upToMinutes === 120, tiers.lines);
+  ok('…the 40 and 10 min lates stay "Late arrivals": one bundle of 2 → 0.5', tiers.lines.find((l) => l.trigger === 'late')?.count === 2 && tiers.lines.find((l) => l.trigger === 'late')?.days === 0.5);
+  ok('early: 45 min early → "Left early by 30 min or more" 0.1; the 5 min one stays an early leave (every 1 → 1)',
+    tl('Left early by 30 min or more')?.count === 1 && tl('Left early by 30 min or more')?.trigger === 'early_by' && tiers.lines.find((l) => l.trigger === 'early')?.count === 1 && tiers.days === 0.5 + 1 + 0.5 + 0.1 + 1, tiers);
 
   console.log('a run');
   // 09:00–18:00, 10 minutes of grace, a full day at 8 hours. Sundays off.
