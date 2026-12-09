@@ -11,7 +11,7 @@ import { Field, NotSwitchedOn } from './shared';
 import { LETTER_TEMPLATE_OPEN_KEY, errText, inputStyle, readHandoff, shortDay } from './format';
 import { KIND_LABEL, LETTER_KINDS, LETTER_TITLE, fieldLabel, letterInner, placeholders, sanitizeHtml } from './letterDoc';
 import { LetterPreview } from './OfferDialogs';
-import { useCompanyName } from './hooks';
+import { useCompanyName, useLetterPaper } from './hooks';
 import '../people.css';
 
 /** The fields each letter usually needs (H3's table); the seeded templates add their own. */
@@ -132,6 +132,7 @@ const EDITOR_CSS = `
 `;
 
 function TemplateEditor({ kind, template, fields, company, onBack, onSaved }: { kind: LetterKind; template: LetterTemplateDTO | null; fields: string[]; company: string; onBack: () => void; onSaved: (t: LetterTemplateDTO) => void }) {
+  const paper = useLetterPaper();
   const [name, setName] = useState(template?.name ?? '');
   const [body, setBody] = useState(template?.body ?? '<p>Dear {{firstName}},</p><p></p><p>Warm regards,<br>HR</p>');
   const [isDefault, setIsDefault] = useState(template?.isDefault ?? false);
@@ -259,7 +260,7 @@ function TemplateEditor({ kind, template, fields, company, onBack, onSaved }: { 
         <section className="pd-card" style={{ flex: '1 1 420px', minWidth: 0, position: 'sticky', top: 16 }}>
           <h3 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 600 }}>How it reads</h3>
           <div style={{ fontSize: 12.5, color: 'var(--ink-2)', marginBottom: 12 }}>With sample details in place of the tags.</div>
-          <LetterPreview html={letterInner(body, sample, { company, title: LETTER_TITLE[kind] }, 'preview')} caption={false} />
+          <LetterPreview html={letterInner(body, sample, { company, title: LETTER_TITLE[kind], paper }, 'preview')} caption={false} paper={paper} />
         </section>
       </div>
     </div>

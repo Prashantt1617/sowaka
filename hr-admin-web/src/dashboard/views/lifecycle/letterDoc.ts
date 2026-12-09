@@ -5,6 +5,8 @@
 import type { LetterKind, SalaryBreakup } from '../../../services/lifecycle';
 import { htmlToPdfBlob } from '../../pdf';
 import { firstName, longDay, todayKey } from './format';
+import { paperPdf } from './letterPaper';
+import type { LetterPaper } from './letterPaper';
 
 export const KIND_LABEL: Record<LetterKind, string> = {
   offer: 'Offer letter',
@@ -123,8 +125,9 @@ export function withConfirmedStamp(body: string): string {
   return placeholders(body).includes('confirmedOn') ? body : `<p><strong>Confirmed on {{confirmedOn}}</strong></p>\n${body}`;
 }
 
-/** `logo`: the company's mark (an absolute URL, so the PDF can draw it); without one, its initials on a tile. */
-export type Letterhead = { company: string; address?: string; refNo?: string; date?: string; title: string; logo?: string };
+/** `logo`: the company's mark (an absolute URL, so the PDF can draw it); without one, its initials on a tile.
+ *  `paper`: the company's own letter paper (letterPaper.ts); the letter is then laid out page by page on it. */
+export type Letterhead = { company: string; address?: string; refNo?: string; date?: string; title: string; logo?: string; paper?: LetterPaper };
 
 /** "ACMT" for "ACMT Group of Colleges", "ST" for "Sowaka Test": the tile beside the name when there is no logo. */
 export function monogram(company: string): string {
@@ -136,6 +139,8 @@ export function monogram(company: string): string {
 
 /** The letterhead: the logo (or initials), the name and address; the reference and the date on the right. */
 function letterheadHtml(head: Letterhead): string {
+  // Letter paper already carries the name, the logo and the address: only the reference and the date are written.
+  if (head.paper) return `<div class="lf-head"><div class="lf-ref">${head.refNo ? `Ref ${esc(head.refNo)}` : ''}</div><div class="lf-ref">${esc(head.date ?? longDay(todayKey()))}</div></div>`;
   const mark = head.logo ? `<img class="lf-logo" src="${esc(head.logo)}" alt="">` : `<span class="lf-mono">${esc(monogram(head.company))}</span>`;
   return `<div class="lf-head">
     <div class="lf-brand">${mark}<div class="lf-co"><b>${esc(head.company)}</b>${head.address ? `<span>${esc(head.address)}</span>` : ''}</div></div>
@@ -182,6 +187,7 @@ export function letterDocument(body: string, values: Record<string, string>, hea
 }
 
 export async function letterPdf(body: string, values: Record<string, string>, head: Letterhead, filename: string, annex = ''): Promise<Blob> {
+  if (head.paper) return paperPdf(letterInner(body, values, head, 'pdf', annex), head.paper, LETTER_CSS);
   return htmlToPdfBlob(letterDocument(body, values, head, annex), filename);
 }
 
@@ -215,6 +221,12 @@ export function simpleDocument(head: Letterhead, inner: string): string {
   ${letterheadHtml(head)}
   ${inner}
 </div></body></html>`;
+}
+
+/** The same one-page document as a PDF: on the company's letter paper when it has one. */
+export async function simplePdf(head: Letterhead, inner: string, filename: string): Promise<Blob> {
+  if (head.paper) return paperPdf(`<div class="lf-page">${letterheadHtml(head)}${inner}</div>`, head.paper, LETTER_CSS);
+  return htmlToPdfBlob(simpleDocument(head, inner), filename);
 }
 
 /** The joining checklist: the documents to keep ready and what to bring on Day 1. */
