@@ -284,6 +284,14 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M7.5 21h9" />
     </svg>
   ),
+  // A person and a plus: someone who applied.
+  applicants: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M15.5 20v-1.5A3.5 3.5 0 0 0 12 15H6.5A3.5 3.5 0 0 0 3 18.5V20" />
+      <circle cx="9.25" cy="8" r="3.5" />
+      <path d="M19 8.5v6M22 11.5h-6" />
+    </svg>
+  ),
   // Employee lifecycle; the board's own item is `onboarding` (the sprout) above.
   lifecycle_documents: (
     <svg {...base(18, 'currentColor')}>

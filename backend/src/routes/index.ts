@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { perf2Router } from './perf2.routes';
+import { applicantsAdminRouter, applyPublicRouter } from './applicants.routes';
 import { adminRouter } from './admin.routes';
 import { authRouter } from './auth.routes';
 import { healthRouter } from './health.routes';
@@ -113,6 +114,9 @@ router.use('/admin/payroll', payrollRouter);
 router.use('/admin/kpi', kpiRouter);
 // The new Performance pages: only a company with features.performanceV2.
 router.use('/admin/perf2', perf2Router);
+// Applied candidates: only a company with features.appliedCandidates. The form's own routes need no sign-in.
+router.use('/admin/applicants', applicantsAdminRouter);
+router.use('/apply', applyPublicRouter);
 router.use('/admin/relay', relayRouter);
 // The Diwali Cup on the office TV, and HR's void (see cup-bets.service).
 router.use('/admin/cup', cupAdminRouter);

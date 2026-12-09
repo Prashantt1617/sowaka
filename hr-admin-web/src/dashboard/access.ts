@@ -32,7 +32,7 @@ const TEAM_NEVER: AccessKey[] = [
   SALARY_DETAILS, 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'support',
   'kpi', 'kpitemplates', 'perftemplates', 'cycle', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
   // Hidden from managers too (24 Nov 2026, HR): People › Tasks and the whole Employee lifecycle.
-  'peopletasks', 'onboarding', 'offboarding', 'exit_insights', 'preboarding',
+  'peopletasks', 'onboarding', 'offboarding', 'exit_insights', 'preboarding', 'applicants',
 ];
 
 /** Pages hidden for every company and every role (24 Nov 2026, HR: "hide the exit insights page completely"). */
@@ -63,6 +63,8 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   // Setup tracker is a company feature (on at Sowaka Test first); its answers change people's records for the
   // whole company, so it is a dashboard admin's, as the server decides it.
   if (view === 'setuptracker') return user.features?.setupTracker === true && user.dashboardAdmin === true;
+  // Employee lifecycle › Applied candidates: a company feature, then whoever has the Onboarding board (as the server decides it).
+  if (view === 'applicants') return user.features?.appliedCandidates === true && canOpen(user, 'onboarding');
   // Setup › Performance › Templates (the new review templates): a company feature, then whoever has KPI templates.
   if (view === 'perftemplates') return user.features?.performanceV2 === true && canOpen(user, 'kpitemplates');
   // How every push sounds and looks, for the whole company: an admin's, as the server decides it.

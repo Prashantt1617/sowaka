@@ -130,6 +130,8 @@ const RULES: Rule[] = [
   { path: /^\/admin\/(games|relay|cup)/, read: ['games'], write: ['games'] },
   // Placements: a placement agency's clients, candidates and placements, reading included.
   { path: /^\/admin\/placements/, read: ['placements'], write: ['placements'] },
+  // Applied candidates (features.appliedCandidates) goes with the Onboarding board.
+  { path: /^\/admin\/applicants/, read: ['onboarding'], write: ['onboarding'] },
   // Employee lifecycle. /settings is open to every dashboard user (it says which of these tabs they have).
   { path: /^\/admin\/lifecycle\/settings/ },
   { path: /^\/admin\/lifecycle\/templates/, read: ['lifecycle_templates', 'onboarding', 'offboarding'], write: ['lifecycle_templates'] },

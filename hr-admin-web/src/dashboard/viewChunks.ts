@@ -76,6 +76,7 @@ const LOADERS: Partial<Record<View, Loader>> = {
   placements: () => import('./views/Placements').then((m) => ({ default: m.Placements })),
   placementclients: () => import('./views/Placements').then((m) => ({ default: m.PlacementClients })),
   placementcustomers: () => import('./views/Placements').then((m) => ({ default: m.PlacementCustomers })),
+  applicants: () => import('./views/Applicants').then((m) => ({ default: m.Applicants })),
   onboarding: () => import('./views/lifecycle/OnboardingBoard').then((m) => ({ default: m.OnboardingBoard })),
   lifecycle_documents: () => import('./views/lifecycle/LifecycleDocuments').then((m) => ({ default: m.LifecycleDocuments })),
   lifecycle_templates: () => import('./views/lifecycle/Templates').then((m) => ({ default: m.LifecycleTemplates })),

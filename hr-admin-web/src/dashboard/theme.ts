@@ -26,6 +26,8 @@ export type View =
   | 'shiftswaps'
   | 'reimbursements'
   | 'onboarding'
+  // Applied candidates (behind companies.features.appliedCandidates): the apply link and whoever filled its form.
+  | 'applicants'
   // Employee lifecycle (behind companies.features.lifecycle): the board is `onboarding`.
   | 'lifecycle_documents'
   | 'lifecycle_templates'
@@ -193,6 +195,7 @@ export const TITLES: Record<View, [string, string]> = {
   shiftswaps: ['Swap Requests', 'Shifts · shift swap & change approvals'],
   reimbursements: ['Reimbursements', 'People'],
   onboarding: ['Onboarding', 'Employee lifecycle'],
+  applicants: ['Applied candidates', 'Employee lifecycle'],
   lifecycle_documents: ['Documents', 'Employee lifecycle'],
   lifecycle_templates: ['Templates', 'Employee lifecycle · the tasks every joiner and leaver gets'],
   lifecycle_letter_templates: ['Document templates', 'Employee lifecycle · the wording of every letter'],
