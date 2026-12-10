@@ -34,7 +34,7 @@ import {
   RelayTeamProgress,
 } from '../models/relay.model';
 import { AppNotification, DeviceToken } from '../models/notification.model';
-import { AttendanceMarkRemoval, AttendanceOverride, AttendanceRecord, AttendanceRegularization } from '../models/attendance.model';
+import { AttendanceDeviceKey, AttendanceMarkRemoval, AttendanceOverride, AttendanceRecord, AttendanceRegularization } from '../models/attendance.model';
 import { PayHead } from '../models/payHead.model';
 import { StateStatutoryRule } from '../models/statutoryRule.model';
 import { StatutoryConfigRow } from '../models/statutoryConfig.model';
@@ -301,6 +301,11 @@ export function notifications(): Collection<AppNotification> {
 
 export function attendanceRecords(): Collection<AttendanceRecord> {
   return getDb().collection<AttendanceRecord>('attendance_records');
+}
+
+/** Keys a company's own computer sends its attendance machine's punches with (device-punch.service.ts). */
+export function attendanceDeviceKeys(): Collection<AttendanceDeviceKey> {
+  return getDb().collection<AttendanceDeviceKey>('attendance_device_keys');
 }
 
 export function attendanceRegularizations(): Collection<AttendanceRegularization> {
@@ -745,6 +750,8 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await attendanceCollection.createIndex({ sourceKey: 1 }, { unique: true });
   await attendanceCollection.createIndex({ userId: 1, workDate: 1 });
   await attendanceCollection.createIndex({ employeeId: 1, workDate: 1 });
+  // A sender's key is looked up by its hash on every call.
+  await database.collection('attendance_device_keys').createIndex({ keyHash: 1 }, { unique: true });
   const regularizationsCollection =
     database.collection<AttendanceRegularization>('attendance_regularizations');
   await regularizationsCollection.createIndex({ userId: 1, workDate: 1, status: 1 });

@@ -206,3 +206,28 @@ export interface AttendanceMarkRemoval {
 
 /** How long after punching in a punch-out is accepted (app punches and the face-check fallback alike). The app hides the slider until then. */
 export const PUNCH_OUT_MIN_GAP_MINUTES = 30;
+
+/**
+ * A key a company's own computer sends its attendance machine's punches with
+ * (services/device-punch.service.ts). It can do one thing: add punches for
+ * people of its company. Only the key's SHA-256 is kept.
+ */
+export interface AttendanceDeviceKey {
+  org: string;
+  /** SHA-256 (hex) of the key; the key itself is shown once, when it is made. */
+  keyHash: string;
+  /** Which computer or site it is on, for whoever reads the list. */
+  label: string;
+  /** The machines' wall clock as an offset from UTC, e.g. "+05:30": their punches carry no zone. */
+  timezone: string;
+  createdAt: Date;
+  revokedAt?: Date;
+  /** The last call made with it: when, how many punches, how many belonged to someone here. */
+  lastSeenAt?: Date;
+  lastReceived?: number;
+  lastMatched?: number;
+  /** Machine IDs in the last call that are nobody's employee ID here (first 50). */
+  lastUnknownIds?: string[];
+  /** The newest punch it has ever sent. */
+  lastPunchAt?: Date;
+}
