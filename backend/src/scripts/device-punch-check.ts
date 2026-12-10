@@ -5,6 +5,8 @@
  *
  *   MONGODB_DB=device_punch_scratch npm run device-punch:check
  */
+export {};
+
 let failures = 0;
 const ok = (name: string, pass: boolean, detail = '') => {
   console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
