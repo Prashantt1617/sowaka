@@ -13,6 +13,7 @@ import { overtimeRouter } from './overtime.routes';
 import { reimbursementRouter } from './reimbursement.routes';
 import { notificationRouter } from './notification.routes';
 import { attendanceRouter } from './attendance.routes';
+import { devicePunchRouter } from './device-punch.routes';
 import { faceRouter } from './face.routes';
 import { mediaRouter } from './media.routes';
 import { facesRouter } from './faces.routes';
@@ -106,6 +107,8 @@ router.use('/manager', managerRouter);
 router.use('/overtime', overtimeRouter);
 router.use('/reimbursements', reimbursementRouter);
 router.use('/notifications', notificationRouter);
+// A company's attendance machine, sent by its own computer with a device key (no sign-in): before the signed-in routes.
+router.use('/attendance/punch/device', devicePunchRouter);
 router.use('/attendance', attendanceRouter);
 // Face ID: set up once, checked before a geotagged punch-in.
 router.use('/face', faceRouter);

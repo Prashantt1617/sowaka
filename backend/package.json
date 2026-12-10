@@ -11,6 +11,8 @@
     "seed:sysjini": "tsx src/scripts/seed-sysjini.ts",
     "attendance:seed": "tsx src/scripts/seed-attendance.ts",
     "attendance:import": "tsx src/scripts/import-attendance.ts",
+    "device-key": "tsx src/scripts/device-key.ts",
+    "device-punch:check": "MONGODB_DB=device_punch_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/device-punch-check.ts",
     "lint": "eslint \"src/**/*.ts\"",
     "format": "prettier --write \"src/**/*.ts\"",
     "face:calibrate": "tsx src/scripts/face-calibration.ts",
