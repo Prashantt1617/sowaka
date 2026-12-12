@@ -1163,6 +1163,22 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
       res = await access({ employeeId: 'SWT-201', workEmail: 'nia.profile@sowaka.test' });
       ok('…a second time: 409 with the existing account', res.status === 409 && errorOf(res) === 'They already have app access' && (res.body as Basic).appAccess?.userId === appUserId, res.body);
       ok('…the app finds their joining portal through it before Day 1', (await auth.portalJourneyForAppUser(appUserId, ORG))?.id === P);
+      // 12 Dec 2026: app access generated on the joining day started a second ("recent joiner") journey, and the
+      // joiner's answers in the app went to that one while HR read the first. One journey per joiner.
+      {
+        const recent = await import('../services/lifecycle/recentJoiners');
+        const adminSvc = await import('../services/admin.service');
+        const own = { org: ORG, kind: 'onboarding', $or: [{ userId: appUserId }, { 'appAccess.userId': appUserId }] } as never;
+        await db.users().updateOne({ userId: appUserId }, { $set: { joiningDate: new Date(`${today}T00:00:00.000Z`) } });
+        const second = await recent.ensureRecentJoinerJourney({ userId: appUserId, org: ORG });
+        const mine = await db.journeys().countDocuments(own);
+        ok('app access on the joining day: still one onboarding journey for them (no second "recent joiner" one)', second === null && mine === 1, { second, mine });
+        await db.users().updateOne({ userId: appUserId }, { $set: { joiningDate: appUser?.joiningDate } });
+        const made = await adminSvc.createEmployeeForAdmin('hr', { name: 'Joined Today', email: 'joined.today@sowaka.test', joiningDate: today }, { forJourneyId: P }) as { userId: string; onboardingJourneyId?: string };
+        ok('…an account made for a journey (app access, Mark joined) starts no journey of its own, even joining today',
+          !made.onboardingJourneyId && (await db.journeys().countDocuments({ org: ORG, userId: made.userId })) === 0, made);
+        await db.users().deleteOne({ userId: made.userId });
+      }
       const meNia = { userId: appUserId, name: 'Nia R Profile', org: ORG };
       const before = await appSvc.lifecycleMe(meNia) as { onboarding?: { journeyId?: string; stage?: string; portal?: boolean; tileVisible?: boolean } };
       const session = await auth.portalSessionForAppUser(meNia);
