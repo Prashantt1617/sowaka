@@ -227,7 +227,8 @@ export async function createEmployeeForAdmin(adminUserId: string, input: CreateE
   }
   // Joined within the last month (onboarding runs till the end of Month 1): they get the onboarding
   // journey on the company's template, so the app shows the Onboarding tab and HR sees them on the board.
-  const onboardingJourneyId = employee.org
+  // Not when the account is made for a journey that exists (app access, Mark joined): that journey is their onboarding.
+  const onboardingJourneyId = employee.org && !opts.forJourneyId
     ? await (await import('./lifecycle/recentJoiners')).ensureRecentJoinerJourney({ userId: employee.userId, org: employee.org }, new Date(), {
       byUserId: adminUserId, ...(input.onboardingTemplateId ? { templateId: input.onboardingTemplateId } : {}),
     })
