@@ -39,12 +39,22 @@ export function documentListFor(journey: Pick<Journey, 'templateSnapshot'>): Arr
 
 /** The journey's document rows, made from its template's list the first time. */
 export async function ensureJourneyDocuments(journey: Journey): Promise<CandidateDocument[]> {
-  const existing = await candidateDocuments().find({ journeyId: journey.id }, { projection: { _id: 0 } }).toArray();
+  const read = () => candidateDocuments().find({ journeyId: journey.id }, { projection: { _id: 0 } }).toArray();
+  const existing = await read();
   if (existing.length) return existing;
   const rows: CandidateDocument[] = documentListFor(journey).map((d) => ({
     id: randomUUID(), org: journey.org, journeyId: journey.id, docKey: d.key, label: d.label, required: d.required, fileIds: [], status: 'todo',
   }));
-  if (rows.length) await candidateDocuments().insertMany(rows.map((r) => ({ ...r })));
+  if (!rows.length) return rows;
+  // Two first reads at once (the joiner's profile and its documents load together) each found no rows and each
+  // wrote the list, so every document showed twice (12 Dec 2026). A row's _id is its journey and place in the
+  // list: the second writer is refused and reads the first one's rows.
+  try {
+    await candidateDocuments().insertMany(rows.map((r, i) => ({ ...r, _id: `${journey.id}:${i}:${r.docKey}` })) as never, { ordered: false });
+  } catch (error) {
+    if ((error as { code?: number } | null)?.code !== 11000) throw error;
+    return read();
+  }
   return rows;
 }
 
