@@ -26,11 +26,14 @@ import { KpiAssignModal } from './KpiAssign';
 import { STATUS_LABEL, type WorkspaceMember } from './TeamReviews';
 import { ReviewPage } from './ReviewPage';
 import { periodLabel, previousPeriod } from '../period';
-import { adaptFeedbackList } from '../adapters';
+import { adaptFeedbackList, fmtDay } from '../adapters';
+import type { FbEmp } from '../seed';
 import { ReviewCard } from './Feedback';
 import { ghostBtn, panelCard, smallBtn } from './kpiLook';
 
 type Workspace = { period: string; team: WorkspaceMember[] };
+/** One sent review of the signed-in manager, as GET /manager/feedback-snapshot lists them (what the app's Grow page reads). */
+type OwnReview = { period: string; overallScore: number; parameters: { name: string; score: number; note?: string }[]; sentAt?: string; managerName: string };
 
 export function TeamPerformance({ onExit }: { onExit?: () => void } = {}) {
   const { emps, flash, fbRaw, empRaw, reload, reviewPrefill, setReviewPrefill } = useStore();
@@ -82,6 +85,36 @@ export function TeamPerformance({ onExit }: { onExit?: () => void } = {}) {
   const fbBy = useMemo(() => new Map((fbView?.fbEmps ?? []).map((e) => [e.userId, e])), [fbView]);
   const [historyOf, setHistoryOf] = useState<string | null>(null);
   const historyEmp = historyOf ? fbBy.get(historyOf) : undefined;
+
+  // The manager's own review (8 Dec 2026, HR: "it was for him to see his own review"): the list below is
+  // only the people under them, so the reviews their own manager sent are read the way the app reads them,
+  // and open in the same card as anyone else's. Sent reviews only; a draft is not theirs to see.
+  const [own, setOwn] = useState<OwnReview[] | null>(null);
+  const [showOwn, setShowOwn] = useState(false);
+  useEffect(() => {
+    api<{ growthHistory?: OwnReview[] }>('/manager/feedback-snapshot').then((s) => setOwn(s.growthHistory ?? [])).catch(() => setOwn(null));
+  }, []);
+  // Opens on the cycle on screen if they were reviewed in it, else on their latest review (the live cycle's is
+  // usually not written yet); with none at all, on the live cycle, which lists what they will be reviewed on.
+  const ownCard = useMemo<{ emp: FbEmp; period: string } | null>(() => {
+    if (!own || !shownPeriod) return null;
+    const cycle = (r: OwnReview) => ({
+      period: r.period, overall: r.overallScore, date: r.sentAt ? fmtDay(r.sentAt) : '',
+      params: r.parameters.map((p) => ({ name: p.name, score: p.score, note: p.note ?? '' })), extra: '',
+    });
+    const at = own.some((r) => r.period === shownPeriod) ? shownPeriod : (own.at(-1)?.period ?? shownPeriod);
+    const now = own.find((r) => r.period === at);
+    const reviewer = own.at(-1)?.managerName ?? 'Your manager';
+    return {
+      period: at,
+      emp: {
+        userId: me, name: user?.name ?? 'You', team: '', designation: '', managerId: '', managerName: reviewer,
+        status: now ? 'sent' : 'none',
+        ...(now ? cycle(now) : { overall: 0, date: '', params: [], extra: '' }),
+        history: own.filter((r) => r.period !== at).map(cycle).reverse(),
+      },
+    };
+  }, [own, shownPeriod, me, user?.name]);
 
   const loadKpi = useCallback((userId: string) => {
     if (!period) return;
@@ -142,7 +175,15 @@ export function TeamPerformance({ onExit }: { onExit?: () => void } = {}) {
               : `${team.length} people in your team · reviews sent ${sent} of ${direct.length} direct reports`}
           </div>
         </div>
-        <SearchInput value={q} onChange={setQ} placeholder="Search your team" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {ownCard && (
+            <button type="button" style={ghostBtn} onClick={() => setShowOwn(true)}
+              title={ownCard.emp.status === 'sent' ? `Your review for ${periodLabel(ownCard.period)}` : 'What you will be reviewed on this cycle'}>
+              Your review{ownCard.emp.status === 'sent' ? ` · ${ownCard.emp.overall.toFixed(1)}` : ''}
+            </button>
+          )}
+          <SearchInput value={q} onChange={setQ} placeholder="Search your team" />
+        </div>
       </div>
       {err && <div style={{ color: 'var(--bad)', fontSize: 13, marginBottom: 10 }}>{err} <button type="button" style={ghostBtn} onClick={loadWorkspace}>Retry</button></div>}
       <Card style={{ ...panelCard, padding: 0, overflow: 'hidden' }}>
@@ -236,6 +277,10 @@ export function TeamPerformance({ onExit }: { onExit?: () => void } = {}) {
       <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 10 }}>You can set KPIs for anyone in your team, from the parameters and templates HR set up. Reviews are written by each person's own manager.</div>
       {historyEmp && shownPeriod && period && (
         <ReviewCard emp={historyEmp} period={shownPeriod} livePeriod={period} onClose={() => setHistoryOf(null)} />
+      )}
+      {showOwn && ownCard && period && (
+        <ReviewCard emp={ownCard.emp} period={ownCard.period} livePeriod={period} hideSummary
+          subtitle={`Your review · from ${ownCard.emp.managerName}`} onClose={() => setShowOwn(false)} />
       )}
       {who && period && (
         <KpiAssignModal userId={who.id} userName={who.name} userDesignation={who.role} period={period}
