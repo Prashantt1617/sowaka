@@ -1179,6 +1179,17 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
           !made.onboardingJourneyId && (await db.journeys().countDocuments({ org: ORG, userId: made.userId })) === 0, made);
         await db.users().deleteOne({ userId: made.userId });
       }
+      // 12 Dec 2026: a journey's document rows are made on the first read; two first reads at once made them twice.
+      {
+        const fresh = (await db.journeys().findOne({ id: draftJ }))!;
+        await db.candidateDocuments().deleteMany({ journeyId: draftJ });
+        const lists = await Promise.all([1, 2, 3, 4].map(() => docsSvc.ensureJourneyDocuments(fresh as never)));
+        const rows = await db.candidateDocuments().find({ journeyId: draftJ }).toArray();
+        const want = docsSvc.documentListFor(fresh as never).length;
+        ok('document rows made once, however many first reads arrive together (each reader gets the same rows)',
+          rows.length === want && new Set(rows.map((r) => r.docKey)).size === want && lists.every((l) => l.length === want && l.every((d) => rows.some((r) => r.id === d.id))),
+          { rows: rows.length, want, lists: lists.map((l) => l.length) });
+      }
       const meNia = { userId: appUserId, name: 'Nia R Profile', org: ORG };
       const before = await appSvc.lifecycleMe(meNia) as { onboarding?: { journeyId?: string; stage?: string; portal?: boolean; tileVisible?: boolean } };
       const session = await auth.portalSessionForAppUser(meNia);
