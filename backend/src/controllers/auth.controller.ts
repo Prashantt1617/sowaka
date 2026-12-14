@@ -9,11 +9,19 @@ import {
 
 export async function requestOtp(req: Request, res: Response, next: NextFunction) {
   try {
-    const email = String(req.body.email ?? '');
-    await requestLoginOtp(email);
+    // The work email, or a mobile number where the company signs in on
+    // WhatsApp. Apps send either in `email`.
+    const identifier = String(req.body.email ?? req.body.phone ?? '');
+    const { channel, mobileEnding } = await requestLoginOtp(identifier);
     res.status(200).json({
       success: true,
-      message: 'If the email is valid, a sign-in code has been sent.',
+      // Where the code went, so the app can say so: 'email' or 'whatsapp'
+      // (then with the last two digits of the mobile it went to).
+      channel,
+      ...(mobileEnding ? { mobileEnding } : {}),
+      message: channel === 'whatsapp'
+        ? 'Your sign-in code is on WhatsApp.'
+        : 'If the email is valid, a sign-in code has been sent.',
     });
   } catch (error) {
     next(error);
@@ -58,7 +66,7 @@ export async function teammates(req: Request, res: Response, next: NextFunction)
 
 export async function verifyOtp(req: Request, res: Response, next: NextFunction) {
   try {
-    const email = String(req.body.email ?? '');
+    const email = String(req.body.email ?? req.body.phone ?? '');
     const otp = String(req.body.otp ?? '');
     const result = await verifyLoginOtp(email, otp);
     res.status(200).json({ success: true, ...result });

@@ -7,6 +7,7 @@ import { AuthSessionDocument, AuthUser } from '../models/auth.model';
 import { User } from '../models/user.model';
 import { generateOtp, hashOtp, isValidEmail } from '../utils/otp.util';
 import { OtpDeliveryError, sendOtpEmail } from './email.service';
+import { peopleBySignInPhone, sendSignInCode, whatsappPhone, whatsappSignInMode } from './whatsapp.service';
 import { logger } from '../utils/logger';
 import { resolveProfilePhoto } from './s3-connect-media.service';
 import { Company, DEFAULT_APP_TABS } from '../models/company.model';
@@ -21,28 +22,71 @@ const defaultCompany = 'Sowaka';
 
 const maxAttempts = 5;
 
-export async function requestLoginOtp(emailInput: string): Promise<void> {
-  const email = normalizeEmail(emailInput);
-  if (!isValidEmail(email)) {
-    throw new AuthError(400, 'Please enter a valid work email');
+/** How long after one code on WhatsApp the next may be asked for: each one costs, and lands on a real phone. */
+const WHATSAPP_CODE_GAP_MS = 30_000;
+
+/**
+ * Sends a sign-in code to the person behind `identifier`: their work email, or
+ * (in a company with WhatsApp sign-in on) their mobile number.
+ *
+ * The code goes where they typed: an email gets the mail, a mobile number gets
+ * WhatsApp. A company with `whatsappSignInOnly` gets every code on WhatsApp.
+ * Resolves to where the person should look, with the end of the mobile number
+ * when that is WhatsApp.
+ */
+export async function requestLoginOtp(identifier: string): Promise<{ channel: 'email' | 'whatsapp'; mobileEnding?: string }> {
+  // Only whether they may sign in, their org for the mail gate and what the
+  // WhatsApp copy needs: the whole record carries the profile photo.
+  const { user, email, byPhone } = await signInPerson(identifier, {
+    _id: 0, email: 1, lifecycleStatus: 1, org: 1, userId: 1, name: 1, phone: 1, whatsappOptIn: 1, whatsappOptOut: 1,
+  });
+  // Nothing is read here for a company that does not use WhatsApp.
+  const mode = await whatsappSignInMode(user.org);
+  const whatsappFirst = byPhone || mode === 'only';
+  if (whatsappFirst) {
+    const last = await otpChallenges().findOne({ email }, { projection: { _id: 0, whatsappAt: 1 } });
+    if (last?.whatsappAt && Date.now() - last.whatsappAt < WHATSAPP_CODE_GAP_MS) {
+      throw new AuthError(429, 'A code was just sent. Please wait a few seconds before asking again.');
+    }
   }
-  // Only whether they may sign in, and their org for the mail gate: the whole
-  // record carries the profile photo.
-  const user = await requireEligibleUser(email, { _id: 0, lifecycleStatus: 1, org: 1 });
 
   const otp = generateOtp();
   const now = Date.now();
-  // The code is kept and mailed at the same time, not one after the other:
-  // the cluster is a round trip away and the mail is a second or so, and the
-  // person is watching a spinner. A mail that fails still ends in the 503; a
-  // code kept but never mailed is replaced by the next request.
-  const delivery = sendOtpEmail(email, otp, user).catch((error: unknown) => {
-    if (error instanceof OtpDeliveryError) {
-      throw new AuthError(503, "We couldn't send your sign-in code just now. Please try again in a minute.");
-    }
-    throw error;
-  });
-  await Promise.all([
+  const onWhatsapp = (): Promise<boolean> =>
+    sendSignInCode(user, otp, mode)
+      .then((result) => result?.status === 'sent')
+      .catch((error: unknown) => {
+        logger.warn('WhatsApp sign-in code failed', { org: user.org, error: error instanceof Error ? error.message : String(error) });
+        return false;
+      });
+  // A mail that fails ends in the 503, unless the company signs in on WhatsApp
+  // too and the code reaches the person there; a code kept but never delivered
+  // is replaced by the next request.
+  const byMail = (whatsappTried: boolean): Promise<'email' | 'whatsapp'> =>
+    sendOtpEmail(email, otp, user).then(
+      () => 'email' as const,
+      async (error: unknown) => {
+        if (!(error instanceof OtpDeliveryError)) throw error;
+        if (!whatsappTried && (await onWhatsapp())) return 'whatsapp' as const;
+        throw new AuthError(503, "We couldn't send your sign-in code just now. Please try again in a minute.");
+      },
+    );
+  let delivery: Promise<'email' | 'whatsapp'>;
+  if (byPhone) {
+    // They typed their mobile: the code goes there, or nowhere.
+    delivery = onWhatsapp().then((sent) => {
+      if (sent) return 'whatsapp' as const;
+      throw new AuthError(503, "We couldn't send your code on WhatsApp just now. Try again in a minute, or sign in with your work email.");
+    });
+  } else if (mode === 'only') {
+    delivery = onWhatsapp().then((sent) => (sent ? ('whatsapp' as const) : byMail(true)));
+  } else {
+    // The code is kept and mailed at the same time, not one after the other:
+    // the cluster is a round trip away and the mail is a second or so, and the
+    // person is watching a spinner.
+    delivery = byMail(false);
+  }
+  const [, channel] = await Promise.all([
     otpChallenges().updateOne(
       { email },
       {
@@ -52,28 +96,63 @@ export async function requestLoginOtp(emailInput: string): Promise<void> {
           expiresAt: now + env.otpTtlMinutes * 60 * 1000,
           attempts: 0,
           createdAt: now,
+          ...(whatsappFirst ? { whatsappAt: now } : {}),
         },
       },
       { upsert: true },
     ),
     delivery,
   ]);
+  // Two digits, as banks show it: enough to know which phone, no more.
+  const mobile = channel === 'whatsapp' ? whatsappPhone(user.phone) : null;
+  return { channel, ...(mobile ? { mobileEnding: mobile.slice(-2) } : {}) };
+}
+
+/**
+ * Who is signing in, from what they typed. An email is looked up as before. A
+ * mobile number signs in only a person of a company whose codes go on
+ * WhatsApp, and only when it is on exactly one such person's record.
+ */
+async function signInPerson(
+  identifier: string,
+  projection?: Record<string, 0 | 1>,
+): Promise<{ user: User; email: string; byPhone: boolean }> {
+  const typed = normalizeEmail(identifier);
+  const phone = typed.includes('@') ? null : whatsappPhone(typed);
+  if (!phone) {
+    if (!isValidEmail(typed)) throw new AuthError(400, 'Please enter a valid work email');
+    return { user: await requireEligibleUser(typed, projection), email: typed, byPhone: false };
+  }
+  const people = (await peopleBySignInPhone(phone, { _id: 0, email: 1, lifecycleStatus: 1 })).filter((u) => u.email);
+  const open = people.filter((u) => u.lifecycleStatus !== 'offboarded' && u.lifecycleStatus !== 'terminated');
+  if (open.length > 1) {
+    throw new AuthError(409, 'This mobile number is on more than one account. Please sign in with your work email');
+  }
+  const match = open[0] ?? people[0];
+  if (!match) throw new AuthError(403, 'This mobile number is not registered. Contact HR for access');
+  // The same read and the same refusals as an email sign-in (a closed account included).
+  const email = normalizeEmail(match.email);
+  return { user: await requireEligibleUser(email, projection), email, byPhone: true };
 }
 
 export async function verifyLoginOtp(
-  emailInput: string,
+  identifier: string,
   otpInput: string,
 ): Promise<{ token: string; user: AuthUser }> {
-  const email = normalizeEmail(emailInput);
+  const typed = normalizeEmail(identifier);
   const otp = otpInput.trim();
+  // A mobile number stands for the email of the one person it belongs to.
+  const byPhone = !typed.includes('@') && whatsappPhone(typed) !== null;
 
-  if (!isValidEmail(email) || !/^\d{6}$/.test(otp)) {
+  if ((!byPhone && !isValidEmail(typed)) || !/^\d{6}$/.test(otp)) {
     throw new AuthError(400, 'Invalid email or code');
   }
+  const person = byPhone ? await signInPerson(typed) : null;
+  const email = person?.email ?? typed;
 
   // The person and their code in one round trip rather than two.
   const [existingUser, challenge] = await Promise.all([
-    requireEligibleUser(email),
+    person?.user ?? requireEligibleUser(email),
     otpChallenges().findOne({ email }),
   ]);
   if (!challenge) {

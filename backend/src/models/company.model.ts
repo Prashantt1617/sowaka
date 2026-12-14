@@ -224,6 +224,27 @@ export interface CompanyFeatures {
    * Sowaka Demo first (8 Dec 2026).
    */
   lateByDeduction?: boolean;
+  /**
+   * WhatsApp messages to this company's people from Sowaka's number
+   * (services/whatsapp.service.ts). Off: nothing is sent. The server's
+   * WHATSAPP_ORGS must also name the company. Sowaka Test first (9 Dec 2026).
+   */
+  whatsapp?: boolean;
+  /**
+   * Signing in with a mobile number: a person of this company may type their
+   * mobile in place of their email, and that code goes on WhatsApp
+   * (auth.service.ts `requestLoginOtp`). A typed email still gets the mail; a
+   * mail that fails is sent on WhatsApp instead. Needs `whatsapp` on as well.
+   * Off: codes go by email only.
+   */
+  whatsappSignIn?: boolean;
+  /**
+   * With `whatsappSignIn`: every code goes on WhatsApp, whichever they typed.
+   * The mail is sent only when they typed their email and WhatsApp could not
+   * take it (no mobile on record, a STOP, a failed send). For a company whose
+   * inboxes our mail does not reach.
+   */
+  whatsappSignInOnly?: boolean;
 }
 
 /** Versions by store: the App Store and Play Store builds ship separately. */

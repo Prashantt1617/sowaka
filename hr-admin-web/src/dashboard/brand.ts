@@ -37,8 +37,6 @@ export type Brand = {
    * clear rim around a smoked-glass panel, white type, pill fields (3 Dec 2026, Maxima, from the owner's mock-up).
    */
   splash?: { image: string; background: string };
-  /** The sign-in field's example address, in their own domain. */
-  emailHint?: string;
 };
 
 const BRANDS: Record<string, Brand> = {
@@ -73,7 +71,6 @@ const BRANDS: Record<string, Brand> = {
     logoHeight: 72,
     // Their brand sheet (Maxima and its labels, white on black) behind a glass card (3 Dec 2026, the owner's mock-up).
     splash: { image: '/backgrounds/maxima.jpg', background: '#000000' },
-    emailHint: 'you@maximaapparel.com',
   },
   hrorgsol: {
     name: "HR Organization's Solutions",
