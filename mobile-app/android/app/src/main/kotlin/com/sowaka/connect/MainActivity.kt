@@ -30,6 +30,7 @@ class MainActivity : FlutterFragmentActivity() {
         "AppIconAcmt" to ".LauncherAcmt",
         "AppIconCde" to ".LauncherCde",
         "AppIconHrorgsol" to ".LauncherHrorgsol",
+        "AppIconMaxima" to ".LauncherMaxima",
     )
 
     /** The icon asked for, held until the app is in the background. */

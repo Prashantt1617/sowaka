@@ -129,7 +129,7 @@ class OrgBranding {
     ),
     // Maxima (Prime Garments Pvt Ltd): the MAXIMA wordmark in its box, black
     // on white (14 Dec 2026, replaced the Prime Garments logo). The icon on
-    // the phone stays Sowaka's.
+    // the phone is the same mark in white on black.
     'maxima': OrgBranding(
       org: 'maxima',
       wordmark: 'Maxima',
@@ -137,7 +137,7 @@ class OrgBranding {
       logoAsset: 'assets/images/maxima_logo.png',
       light: true,
       homeLogoAsset: 'assets/images/maxima_logo.png',
-      iosIconName: null,
+      iosIconName: 'AppIconMaxima',
     ),
     'hrorgsol': OrgBranding(
       org: 'hrorgsol',

@@ -175,6 +175,19 @@
                 <data android:scheme="sowaka" android:host="open"/>
             </intent-filter>
         </activity-alias>
+        <!-- The Maxima icon: the white MAXIMA mark on black, for a maxima
+             employee. -->
+        <activity-alias
+            android:name=".LauncherMaxima"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_maxima">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <!-- Downloaded notification sounds, for the channels made for them
              (NotificationSoundProvider, lib/services/notification_sounds.dart). -->
         <provider

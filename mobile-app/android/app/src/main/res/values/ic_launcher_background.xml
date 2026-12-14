@@ -7,4 +7,6 @@
     <color name="ic_launcher_cde_background">#FFFFFF</color>
     <!-- The cream the HR Organization's Solutions logo is drawn on. -->
     <color name="ic_launcher_hrorgsol_background">#FFFFF7</color>
+    <!-- The black the white MAXIMA mark sits on. -->
+    <color name="ic_launcher_maxima_background">#000000</color>
 </resources>
