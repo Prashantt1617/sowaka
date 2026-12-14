@@ -627,14 +627,16 @@ class _CodeStep extends StatelessWidget {
       ? "We've sent a 6-digit code on WhatsApp to"
       : "We've sent a 6-digit code to";
 
-  /// Where it went. On WhatsApp: the mobile by its last digits, as the server
-  /// gave them (they may have typed their email and still get it there).
+  /// Where it went. On WhatsApp: the ten-digit mobile with all but its last
+  /// digits starred (`********78`), from the digits the server gave (they may
+  /// have typed their email and still get it there).
   String get _sentTo {
     if (!sent.onWhatsapp) return _maskedEmail;
     final ending = sent.mobileEnding;
-    return ending == null || ending.isEmpty
-        ? 'your mobile number'
-        : 'your mobile number ending $ending';
+    if (ending == null || ending.isEmpty || ending.length >= 10) {
+      return 'your mobile number';
+    }
+    return '${'*' * (10 - ending.length)}$ending';
   }
 
   /// `ananya@sowaka.fit` → `an***@sowaka.fit`, matching the design.

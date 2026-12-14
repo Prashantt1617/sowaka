@@ -40,7 +40,7 @@ export function LoginScreen() {
   // Where the code went, as the server said: the mail, or WhatsApp.
   const [sent, setSent] = useState<OtpSent>({ channel: 'email' });
   const sentLine = sent.channel === 'whatsapp'
-    ? `We sent a 6-digit code on WhatsApp${sent.mobileEnding ? ` to your mobile ending ${sent.mobileEnding}` : ''}.`
+    ? `We sent a 6-digit code on WhatsApp${sent.mobileEnding ? ` to ${'*'.repeat(Math.max(0, 10 - sent.mobileEnding.length))}${sent.mobileEnding}` : ''}.`
     : `We sent a 6-digit code to ${email}.`;
 
   const submitEmail = async (e: FormEvent) => {
