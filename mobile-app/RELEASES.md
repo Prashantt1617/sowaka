@@ -20,6 +20,7 @@ sale, change its word to `live`.
 
 | version | build | commit | branch | status | notes |
 |---|---|---|---|---|---|
+| 1.4.5 | 101 | b7fc4c1c | release-1.4.5-101 | built | 100 + Maxima: MAXIMA logo (splash, home header) in place of Prime Garments, and its own phone icon (white MAXIMA on black, AppIconMaxima / LauncherMaxima); IPA ~/Downloads/Sowaka-1.4.5-101.ipa, AAB ~/Downloads/Sowaka-1.4.5-101.aab |
 | 1.4.5 | 100 | abb809ee | release-1.4.5-100 | built | 99 + main + sign in with an email or a mobile number (code screen says where the code went); a mobile number needs backend e9d4d227+ and the company's WhatsApp sign-in switch; IPA ~/Downloads/Sowaka-1.4.5-100.ipa, AAB ~/Downloads/Sowaka-1.4.5-100.aab |
 | 1.4.5 | 99 | 0d363041 | release-1.4.5-99 | built | 98 + the tour reports each run (#489); needs backend 8fda407f+ (live 7 Dec); IPA ~/Downloads/Sowaka-1.4.5-99.ipa, AAB ~/Downloads/Sowaka-1.4.5-99.aab |
 | 1.4.4 | 98 | 0e9be75e | release-1.4.4-98 | live | on both stores since 2–3 Dec 2026 |
