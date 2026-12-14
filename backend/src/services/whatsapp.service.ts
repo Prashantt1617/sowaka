@@ -1,13 +1,15 @@
 /**
- * WhatsApp through Meta's Cloud API: one Sowaka number for every company, the
- * company's name inside each message.
+ * WhatsApp from one Sowaka number for every company, the company's name inside
+ * each message. Sent through AiSensy (the provider the number is connected
+ * through) when AISENSY_API_KEY is set, straight to Meta's Cloud API otherwise.
  *
  * Every send passes the same gates, here and nowhere else:
  *   1. the company is in WHATSAPP_ORGS (env.whatsappOrgs; unset = Sowaka Test only),
  *   2. the company has features.whatsapp switched on,
  *   3. the person has a valid Indian mobile on their record,
- *   4. the person has agreed to WhatsApp messages and has not asked to stop,
- *   5. this server has a token and phone number id.
+ *   4. the person has agreed to WhatsApp messages and has not asked to stop
+ *      (a sign-in code they have just asked for needs no earlier agreement),
+ *   5. this server has AiSensy's API key, or Meta's token and phone number id.
  * A send that fails a gate is still written to whatsapp_messages as "skipped"
  * with the reason, so HR sees who did not get it and why.
  *
@@ -39,7 +41,7 @@ export function whatsappPhone(raw: string | undefined | null): string | null {
 
 // ── Gates ────────────────────────────────────────────────────────────────────
 
-type Recipient = Pick<User, 'userId' | 'org' | 'phone' | 'whatsappOptIn' | 'whatsappOptOut'>;
+type Recipient = Pick<User, 'userId' | 'org' | 'phone' | 'whatsappOptIn' | 'whatsappOptOut'> & { name?: string };
 
 /** Whether the person has agreed to WhatsApp and not asked to stop since. */
 export function hasOptedIn(user: Pick<User, 'whatsappOptIn' | 'whatsappOptOut'>): boolean {
@@ -48,20 +50,33 @@ export function hasOptedIn(user: Pick<User, 'whatsappOptIn' | 'whatsappOptOut'>)
   return new Date(user.whatsappOptIn.at).getTime() > new Date(user.whatsappOptOut.at).getTime();
 }
 
-/** Whether this server has what it needs to send. */
+/** Whether this server has what it needs to send: AiSensy's key, or Meta's token and phone number id. */
 export function whatsappConfigured(): boolean {
-  return Boolean(env.whatsapp.token && env.whatsapp.phoneNumberId);
+  return Boolean(env.whatsapp.aisensyApiKey || (env.whatsapp.token && env.whatsapp.phoneNumberId));
 }
 
-/** Why a message to this person may not be sent, or null when it may. */
-export async function whyNotSendable(user: Recipient, companyOn?: boolean): Promise<WhatsappSkipReason | null> {
-  if (env.whatsappOrgs.length > 0 && !env.whatsappOrgs.includes(user.org ?? '')) return 'org_not_allowed';
+/**
+ * Why a message to this person may not be sent, or null when it may.
+ * `requested`: the person has just asked for this message themselves (a sign-in
+ * code), which is their agreement to it; only a standing STOP holds it back.
+ */
+export async function whyNotSendable(user: Recipient, companyOn?: boolean, requested = false): Promise<WhatsappSkipReason | null> {
+  if (!orgAllowed(user.org)) return 'org_not_allowed';
   const on = companyOn ?? (await companyHasWhatsapp(user.org ?? ''));
   if (!on) return 'feature_off';
   if (!whatsappPhone(user.phone)) return 'no_phone';
-  if (!hasOptedIn(user)) return 'no_opt_in';
+  if (requested ? hasOptedOut(user) : !hasOptedIn(user)) return 'no_opt_in';
   if (!whatsappConfigured()) return 'not_configured';
   return null;
+}
+
+function orgAllowed(org: string | undefined): boolean {
+  return env.whatsappOrgs.length === 0 || env.whatsappOrgs.includes(org ?? '');
+}
+
+/** Whether the person asked to stop and has not agreed again since. */
+function hasOptedOut(user: Pick<User, 'whatsappOptIn' | 'whatsappOptOut'>): boolean {
+  return Boolean(user.whatsappOptOut) && !hasOptedIn(user);
 }
 
 export async function companyHasWhatsapp(org: string): Promise<boolean> {
@@ -79,6 +94,8 @@ export type WhatsappPayload = Record<string, unknown> & { type: 'template' | 'te
 export type WhatsappTransport = (
   phone: string,
   payload: WhatsappPayload,
+  /** The person's name: AiSensy files each number as a contact and will not send without one. */
+  to?: { name?: string },
 ) => Promise<{ ok: true; waMessageId: string } | { ok: false; error: { code?: number; title?: string; message?: string } }>;
 
 const graphTransport: WhatsappTransport = async (phone, payload) => {
@@ -105,11 +122,64 @@ const graphTransport: WhatsappTransport = async (phone, payload) => {
   }
 };
 
-let transport: WhatsappTransport = graphTransport;
-/** For checks only: send through `fake` instead of Meta. Returns a function that puts Meta back. */
+/**
+ * AiSensy's Campaign API. It sends templates only, and knows each one by an
+ * "API campaign" made in AiSensy's dashboard and set Live: the campaign must
+ * carry the same name as the template. Free text and reply buttons inside the
+ * 24 hours are not on this API, so those are refused here.
+ *
+ * Button values go in Meta's own shape. AiSensy's reference lists `buttons`
+ * without spelling the shape out: confirmed only by a real send.
+ */
+const aisensyTransport: WhatsappTransport = async (phone, payload, to) => {
+  if (payload.type !== 'template') {
+    return { ok: false, error: { title: 'Not supported', message: 'AiSensy sends approved templates only' } };
+  }
+  const template = payload.template as { name: string; components?: { type: string; sub_type?: string; index?: string; parameters: Record<string, unknown>[] }[] };
+  const body = template.components?.find((c) => c.type === 'body');
+  const buttons = (template.components ?? []).filter((c) => c.type === 'button');
+  try {
+    const res = await fetch(env.whatsapp.aisensyUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        apiKey: env.whatsapp.aisensyApiKey,
+        campaignName: template.name,
+        destination: `+${phone}`,
+        userName: (to?.name ?? '').trim().slice(0, 256) || phone,
+        source: 'sowaka',
+        templateParams: (body?.parameters ?? []).map((p) => String(p.text ?? '')),
+        ...(buttons.length ? { buttons } : {}),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      success?: string | boolean; submitted_message_id?: string;
+      errorCode?: number; errorMessage?: string; message?: string; name?: string; aisTraceId?: string;
+    };
+    if (res.ok && json.submitted_message_id) return { ok: true, waMessageId: json.submitted_message_id };
+    return {
+      ok: false,
+      error: {
+        code: json.errorCode ?? res.status,
+        title: json.name,
+        message: [json.errorMessage ?? json.message, json.aisTraceId && `trace ${json.aisTraceId}`].filter(Boolean).join(' · ') || undefined,
+      },
+    };
+  } catch (e) {
+    return { ok: false, error: { message: e instanceof Error ? e.message : String(e) } };
+  }
+};
+
+/** AiSensy when its key is set, Meta's Cloud API otherwise. */
+const liveTransport: WhatsappTransport = (phone, payload, to) =>
+  (env.whatsapp.aisensyApiKey ? aisensyTransport : graphTransport)(phone, payload, to);
+
+let transport: WhatsappTransport = liveTransport;
+/** For checks only: send through `fake` instead of the provider. Returns a function that puts the provider back. */
 export function useWhatsappTransport(fake: WhatsappTransport): () => void {
   transport = fake;
-  return () => { transport = graphTransport; };
+  return () => { transport = liveTransport; };
 }
 
 /** A button on a template, in the order the template defines them. */
@@ -138,6 +208,9 @@ export interface TemplateInput extends SendInput {
   buttons?: TemplateButton[];
 }
 
+/** What the caller already holds, so it is not read again; `requested` as in `whyNotSendable`. */
+type Known = { user?: Recipient; companyOn?: boolean; requested?: boolean };
+
 export interface SendResult {
   id: string;
   status: WhatsappStatus;
@@ -149,7 +222,7 @@ export interface SendResult {
  * Starts a conversation with an approved template. The only kind of message
  * Meta allows when the person has not written to us in the last 24 hours.
  */
-export function sendTemplate(input: TemplateInput, known?: { user?: Recipient; companyOn?: boolean }): Promise<SendResult> {
+export function sendTemplate(input: TemplateInput, known?: Known): Promise<SendResult> {
   const components: Record<string, unknown>[] = [];
   if (input.bodyParams?.length) {
     components.push({ type: 'body', parameters: input.bodyParams.map((text) => ({ type: 'text', text })) });
@@ -174,7 +247,7 @@ export function sendTemplate(input: TemplateInput, known?: { user?: Recipient; c
  */
 export function sendButtons(
   input: SendInput & { text: string; buttons: { id: string; title: string }[] },
-  known?: { user?: Recipient; companyOn?: boolean },
+  known?: Known,
 ): Promise<SendResult> {
   if (input.buttons.length < 1 || input.buttons.length > 3) throw new Error('WhatsApp reply buttons: one to three');
   const payload: WhatsappPayload = {
@@ -189,22 +262,51 @@ export function sendButtons(
 }
 
 /** Plain text, inside the 24 hours after the person last wrote or tapped. */
-export function sendText(input: SendInput & { text: string }, known?: { user?: Recipient; companyOn?: boolean }): Promise<SendResult> {
+export function sendText(input: SendInput & { text: string }, known?: Known): Promise<SendResult> {
   return send(input, 'text', { type: 'text', text: { body: input.text, preview_url: false } }, known);
+}
+
+/** The approved Authentication template: "{{1}} is your verification code." with a copy-code button. */
+export const SIGN_IN_TEMPLATE = 'sign_in_code';
+
+/**
+ * The sign-in code on WhatsApp, beside the email, for a company with
+ * features.whatsapp and features.whatsappSignIn on. Resolves to null, with
+ * nothing read or logged, when this server or the company does not use it:
+ * every sign-in of every company comes through here.
+ *
+ * The code itself is never kept: the log row says only that one was sent.
+ */
+export async function sendSignInCode(user: Recipient, code: string): Promise<SendResult | null> {
+  if (!whatsappConfigured() || !orgAllowed(user.org) || !user.org) return null;
+  const company = await companies().findOne({ id: user.org }, { projection: { _id: 0, features: 1 } });
+  if (company?.features?.whatsapp !== true || company.features.whatsappSignIn !== true) return null;
+  return sendTemplate(
+    {
+      userId: user.userId,
+      template: SIGN_IN_TEMPLATE,
+      bodyParams: [code],
+      // Meta's copy-code button takes the code as the variable end of its link.
+      buttons: [{ type: 'url', suffix: code }],
+      preview: 'Sign-in code',
+      context: { flow: 'sign_in' },
+    },
+    { user, companyOn: true, requested: true },
+  );
 }
 
 async function send(
   input: SendInput,
   kind: WhatsappMessage['kind'],
   payload: WhatsappPayload,
-  known: { user?: Recipient; companyOn?: boolean } | undefined,
+  known: Known | undefined,
   template?: string,
 ): Promise<SendResult> {
   const user =
     known?.user ??
     (await users().findOne(
       { userId: input.userId },
-      { projection: { _id: 0, userId: 1, org: 1, phone: 1, whatsappOptIn: 1, whatsappOptOut: 1 } },
+      { projection: { _id: 0, userId: 1, org: 1, phone: 1, name: 1, whatsappOptIn: 1, whatsappOptOut: 1 } },
     ));
   if (!user) throw new Error(`WhatsApp: no person ${input.userId}`);
   const now = new Date();
@@ -226,7 +328,7 @@ async function send(
     updatedAt: now,
   };
 
-  const skip = await whyNotSendable(user, known?.companyOn);
+  const skip = await whyNotSendable(user, known?.companyOn, known?.requested);
   if (skip) {
     row.status = 'skipped';
     row.skipReason = skip;
@@ -238,7 +340,7 @@ async function send(
 
   // Written before the call, so a crash mid-send still leaves a trace.
   await whatsappMessages().insertOne(row);
-  const result = await transport(phone, payload);
+  const result = await transport(phone, payload, { name: user.name });
   const at = new Date();
   if (result.ok) {
     await whatsappMessages().updateOne(

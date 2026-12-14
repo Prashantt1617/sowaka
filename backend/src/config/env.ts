@@ -364,6 +364,13 @@ export const env = {
     /** The word Meta echoes back once when the webhook address is saved in the app dashboard. */
     verifyToken: (process.env.WHATSAPP_VERIFY_TOKEN ?? '').trim(),
     graphVersion: (process.env.WHATSAPP_GRAPH_VERSION ?? 'v21.0').trim(),
+    /**
+     * AiSensy, the provider Sowaka's number is connected through. With its API
+     * key set, sends go through AiSensy's Campaign API in place of Meta's Cloud
+     * API (no Meta app, token or phone number id needed). Lives only in `.env`.
+     */
+    aisensyApiKey: (process.env.AISENSY_API_KEY ?? '').trim(),
+    aisensyUrl: (process.env.AISENSY_API_URL ?? 'https://backend.aisensy.com/campaign/t1/api/v2').trim(),
   },
   zohoSmtp: {
     host: process.env.ZOHO_SMTP_HOST ?? 'smtp.zoho.com',

@@ -230,6 +230,12 @@ export interface CompanyFeatures {
    * WHATSAPP_ORGS must also name the company. Sowaka Test first (9 Dec 2026).
    */
   whatsapp?: boolean;
+  /**
+   * Sign-in codes also go to the person's WhatsApp, beside the email
+   * (whatsapp.service.ts `sendSignInCode`). Needs `whatsapp` on as well. Off:
+   * codes go by email only. For a company whose mail server holds our mail.
+   */
+  whatsappSignIn?: boolean;
 }
 
 /** Versions by store: the App Store and Play Store builds ship separately. */

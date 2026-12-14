@@ -6,17 +6,29 @@
  * flow once (Meta retries), a reply from another number refused, and STOP.
  * Nothing leaves the machine.
  *
- *   MONGODB_URI=mongodb://127.0.0.1:27188 MONGODB_DB=whatsapp_scratch WHATSAPP_ORGS=wa,off \
+ * Then sign-in codes on WhatsApp (the same code as the stored one, never kept
+ * in the log, WhatsApp standing in when the mail fails) and the AiSensy sender
+ * against a stand-in for AiSensy on this machine.
+ *
+ *   MONGODB_URI=mongodb://127.0.0.1:27188 MONGODB_DB=whatsapp_scratch WHATSAPP_ORGS=wa,off,codes,mailed \
  *   WHATSAPP_TOKEN=fake WHATSAPP_PHONE_NUMBER_ID=100 WHATSAPP_APP_SECRET=s3cret WHATSAPP_VERIFY_TOKEN=vt \
- *   NOTIFY_ORGS=wa EMAIL_ORGS=nobody-scratch npm run whatsapp:check
+ *   AISENSY_API_KEY=ais-key AISENSY_API_URL=http://127.0.0.1:27190/campaign \
+ *   NOTIFY_ORGS=wa EMAIL_ORGS=mailed ZOHO_SMTP_HOST=127.0.0.1 ZOHO_SMTP_PORT=9 ZOHO_SMTP_SECURE=false \
+ *   ZOHO_SMTP_USER=x ZOHO_SMTP_PASS=y OTP_DEV_BYPASS=false AWS_S3_BUCKET= npm run whatsapp:check
+ * (the mail settings point at a closed port on purpose: mail to "mailed" must fail)
  */
 import { createHmac } from 'node:crypto';
+import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { companies, connectDb, closeDb, getDb, users, whatsappMessages } from '../config/db';
 import type { User } from '../models/user.model';
+import { AuthError, requestLoginOtp, verifyLoginOtp } from '../services/auth.service';
 import {
   onWhatsappReply,
+  sendSignInCode,
   sendTemplate,
+  sendText,
+  SIGN_IN_TEMPLATE,
   useWhatsappTransport,
   whatsappPhone,
   type WhatsappPayload,
@@ -150,8 +162,76 @@ const person = (userId: string, extra: Partial<User> = {}): User =>
   ok('STOP turns WhatsApp off for the person', asha?.whatsappOptOut?.source === 'whatsapp');
   ok('and the next send is skipped', (await t('asha')).skipReason === 'no_opt_in');
 
-  server.close();
+  console.log('Sign-in codes');
+  await companies().insertMany([
+    { id: 'codes', name: 'Codes Co', features: { whatsapp: true, whatsappSignIn: true } },
+    { id: 'mailed', name: 'Mailed Co', features: { whatsapp: true, whatsappSignIn: true } },
+  ] as never);
+  await users().insertMany([
+    person('c1', { org: 'codes', whatsappOptIn: undefined }),
+    person('c2', { org: 'codes', whatsappOptIn: undefined, whatsappOptOut: { at: new Date('2026-12-05T00:00:00Z'), source: 'whatsapp' } }),
+    person('c3', { org: 'codes', phone: undefined }),
+    person('m1', { org: 'mailed' }),
+    person('m2', { org: 'mailed', phone: undefined }),
+    person('plain', { whatsappOptIn: optedIn }),
+  ]);
+  const settle = async (want: number) => { for (let i = 0; i < 40 && sent.length < want; i += 1) await new Promise((r) => setTimeout(r, 50)); };
+  const codeOf = (i: number) => (sent[i]?.payload as { template?: { name: string; components: { type: string; sub_type?: string; parameters: { text?: string }[] }[] } }).template;
+
+  sent.length = 0;
+  const rowsBefore = await whatsappMessages().countDocuments({});
+  ok('a company without the sign-in switch gets nothing, and nothing is logged',
+    (await sendSignInCode((await users().findOne({ userId: 'plain' }))!, '111111')) === null && sent.length === 0 && (await whatsappMessages().countDocuments({})) === rowsBefore);
+
+  await requestLoginOtp('c1@x.test');
+  await settle(1);
+  const c1 = codeOf(0);
+  const code = c1?.components[0]?.parameters[0]?.text ?? '';
+  ok('asking for a code sends it on WhatsApp, with no earlier agreement needed', sent.length === 1 && c1?.name === SIGN_IN_TEMPLATE && /^\d{6}$/.test(code));
+  ok('the copy button carries the same code', c1?.components[1]?.sub_type === 'url' && c1.components[1].parameters[0]?.text === code);
+  const c1Row = await whatsappMessages().findOne({ userId: 'c1' });
+  ok('the log says a code was sent, not what it was', c1Row?.status === 'sent' && !JSON.stringify(c1Row).includes(code));
+  ok('and it is the code that signs them in', Boolean((await verifyLoginOtp('c1@x.test', code)).token));
+
+  await requestLoginOtp('c2@x.test');
+  await requestLoginOtp('c3@x.test');
+  for (let i = 0; i < 40 && (await whatsappMessages().countDocuments({ userId: { $in: ['c2', 'c3'] } })) < 2; i += 1) await new Promise((r) => setTimeout(r, 50));
+  ok('someone who replied STOP is not sent it', (await whatsappMessages().findOne({ userId: 'c2' }))?.skipReason === 'no_opt_in');
+  ok('someone with no mobile is skipped, and still asked for the mailed code', (await whatsappMessages().findOne({ userId: 'c3' }))?.skipReason === 'no_phone' && sent.length === 1);
+
+  await requestLoginOtp('m1@x.test');
+  const m1Code = codeOf(1)?.components[0]?.parameters[0]?.text ?? '';
+  ok('when the mail fails, the code on WhatsApp is enough', sent.length === 2 && Boolean((await verifyLoginOtp('m1@x.test', m1Code)).token));
+  const refused = await requestLoginOtp('m2@x.test').then(() => null, (e: unknown) => e);
+  ok('when the mail fails and there is no WhatsApp, they are told to try again', refused instanceof AuthError && refused.statusCode === 503, refused instanceof Error ? refused.message : refused);
+
+  console.log('AiSensy');
   restore();
+  const got: Record<string, unknown>[] = [];
+  let answer: { status: number; body: unknown } = { status: 200, body: { success: 'true', submitted_message_id: 'ais-1' } };
+  const aisensy = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; });
+    req.on('end', () => {
+      got.push(JSON.parse(raw));
+      res.writeHead(answer.status, { 'content-type': 'application/json' }).end(JSON.stringify(answer.body));
+    });
+  }).listen(27190);
+  const c1User = (await users().findOne({ userId: 'c1' }))!;
+  const viaAisensy = await sendSignInCode(c1User, '424242');
+  const g = got[0] as { apiKey?: string; campaignName?: string; destination?: string; userName?: string; templateParams?: string[]; buttons?: { sub_type?: string; parameters?: { text?: string }[] }[] };
+  ok('with AiSensy\'s key the send goes to AiSensy', viaAisensy?.status === 'sent' && got.length === 1 && g.apiKey === 'ais-key');
+  ok('as the campaign named like the template, to +91…, under the person\'s name', g.campaignName === SIGN_IN_TEMPLATE && g.destination === '+919812345678' && g.userName === 'c1');
+  ok('with the code as the template value and on the copy button', JSON.stringify(g.templateParams) === '["424242"]' && g.buttons?.[0]?.sub_type === 'url' && g.buttons[0].parameters?.[0]?.text === '424242');
+  ok('AiSensy\'s id is kept', (await whatsappMessages().findOne({ id: viaAisensy!.id }))?.waMessageId === 'ais-1');
+  answer = { status: 406, body: { name: 'ERR406', errorCode: 406, errorMessage: 'Campaign is Not Live', aisTraceId: 't-9' } };
+  const notLive = await sendSignInCode(c1User, '424242');
+  ok('a campaign that is not Live is a failed send with AiSensy\'s reason', notLive?.status === 'failed' && notLive.error?.code === 406 && /Not Live.*t-9/.test(notLive.error?.message ?? ''));
+  const freeText = await sendText({ userId: 'back', text: 'hello', preview: 'hello' });
+  ok('free text is refused: AiSensy\'s API sends templates only', freeText.status === 'failed' && got.length === 2);
+  aisensy.close();
+
+  server.close();
   await db.dropDatabase();
   await closeDb();
   console.log(`\n${passed} passed, ${failed} failed`);

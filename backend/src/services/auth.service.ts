@@ -7,6 +7,7 @@ import { AuthSessionDocument, AuthUser } from '../models/auth.model';
 import { User } from '../models/user.model';
 import { generateOtp, hashOtp, isValidEmail } from '../utils/otp.util';
 import { OtpDeliveryError, sendOtpEmail } from './email.service';
+import { sendSignInCode } from './whatsapp.service';
 import { logger } from '../utils/logger';
 import { resolveProfilePhoto } from './s3-connect-media.service';
 import { Company, DEFAULT_APP_TABS } from '../models/company.model';
@@ -26,18 +27,31 @@ export async function requestLoginOtp(emailInput: string): Promise<void> {
   if (!isValidEmail(email)) {
     throw new AuthError(400, 'Please enter a valid work email');
   }
-  // Only whether they may sign in, and their org for the mail gate: the whole
-  // record carries the profile photo.
-  const user = await requireEligibleUser(email, { _id: 0, lifecycleStatus: 1, org: 1 });
+  // Only whether they may sign in, their org for the mail gate and what the
+  // WhatsApp copy needs: the whole record carries the profile photo.
+  const user = await requireEligibleUser(email, {
+    _id: 0, lifecycleStatus: 1, org: 1, userId: 1, name: 1, phone: 1, whatsappOptIn: 1, whatsappOptOut: 1,
+  });
 
   const otp = generateOtp();
   const now = Date.now();
+  // The same code on WhatsApp, for a company that has it switched on (null
+  // otherwise). It never fails the request, and is not waited for unless the
+  // mail fails.
+  const onWhatsapp = sendSignInCode(user, otp)
+    .then((result) => result?.status === 'sent')
+    .catch((error: unknown) => {
+      logger.warn('WhatsApp sign-in code failed', { org: user.org, error: error instanceof Error ? error.message : String(error) });
+      return false;
+    });
   // The code is kept and mailed at the same time, not one after the other:
   // the cluster is a round trip away and the mail is a second or so, and the
-  // person is watching a spinner. A mail that fails still ends in the 503; a
-  // code kept but never mailed is replaced by the next request.
-  const delivery = sendOtpEmail(email, otp, user).catch((error: unknown) => {
+  // person is watching a spinner. A mail that fails still ends in the 503,
+  // unless the code reached their WhatsApp; a code kept but never delivered is
+  // replaced by the next request.
+  const delivery = sendOtpEmail(email, otp, user).catch(async (error: unknown) => {
     if (error instanceof OtpDeliveryError) {
+      if (await onWhatsapp) return;
       throw new AuthError(503, "We couldn't send your sign-in code just now. Please try again in a minute.");
     }
     throw error;
