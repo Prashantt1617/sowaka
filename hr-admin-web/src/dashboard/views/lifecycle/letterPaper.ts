@@ -19,16 +19,9 @@ export type LetterPaper = {
   nextTop: number; nextBottom: number;
 };
 
-const PAPERS: Record<string, LetterPaper> = {
-  // Credwise Advisors (9 Dec 2026; first tried on Sowaka Demo): "Letter Head with Continuation.pdf", US Letter,
-  // its two pages at 200 to the inch.
-  credwise: {
-    first: '/brand/letter/credwise-first.jpg',
-    next: '/brand/letter/credwise-next.jpg',
-    width: 816, height: 1056, widthPt: 612, heightPt: 792,
-    side: 72, firstTop: 174, firstBottom: 150, nextTop: 150, nextBottom: 150,
-  },
-};
+// Keyed by org id. A company gets its paper by adding its two page pictures under public/brand/letter/
+// and an entry here (page size, and the room its header and footer need). None is set up at the moment.
+const PAPERS: Record<string, LetterPaper> = {};
 
 /** The company's letter paper by org id, if it has one. */
 export function letterPaperOf(org: string | undefined): LetterPaper | undefined {
