@@ -35,6 +35,89 @@ export interface SalaryDeductionRule {
   active: boolean;
 }
 
+/**
+ * Late by a set time (8 Dec 2026, Sowaka Demo first; company feature `lateByDeduction`): each day someone
+ * arrives late by `minutes` or more costs `days` paid days, a decimal (0.25 = a quarter day). The minutes
+ * are the attendance calendar's own "late by", counted once the shift's grace is spent. Only a day graded
+ * present is docked: the calendar already docks an absent day, a half day and a missed punch. A day docked
+ * here is not counted again under a "Late arrivals" rule.
+ */
+export interface LateByRule {
+  minutes: number;
+  days: number;
+}
+
+/** The payslip lines these rules write: not rules a template counts in bundles, so not DeductionTriggers. */
+export const LATE_BY_TRIGGER = 'late_by' as const;
+export const EARLY_BY_TRIGGER = 'early_by' as const;
+
+/**
+ * Several late-by / early-by rules (9 Dec 2026): "late by 1 h → 0.25 day, late by 2 h → 0.5 day". Each day
+ * takes the one rule with the most minutes it reaches, never two. Stored on the template as `lateByRules` and
+ * `earlyByRules`; a template saved before then has a single `lateBy`, read as a list of one.
+ */
+export interface TimeRules {
+  late: LateByRule[];
+  early: LateByRule[];
+}
+
+const hoursAndMinutes = (minutes: number) =>
+  minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}` : `${minutes} min`;
+
+/** "Late by 30 min or more", "Late by 1 h 30 min or more". */
+export const lateByLabel = (rule: Pick<LateByRule, 'minutes'>) => `Late by ${hoursAndMinutes(rule.minutes)} or more`;
+
+/** A rule's line, bounded by the next rule up when there is one: "Late by 1 h to 2 h", "Left early by 30 min or more". */
+export function timeRuleLabel(kind: 'late' | 'early', minutes: number, upToMinutes?: number): string {
+  const head = kind === 'late' ? 'Late by' : 'Left early by';
+  return upToMinutes ? `${head} ${hoursAndMinutes(minutes)} to ${hoursAndMinutes(upToMinutes)}` : `${head} ${hoursAndMinutes(minutes)} or more`;
+}
+
+/** The template's rules, lowest minutes first; an older template's single `lateBy` is a list of one. */
+export function timeRulesOf(t: { lateBy?: LateByRule | null; lateByRules?: LateByRule[] | null; earlyByRules?: LateByRule[] | null } | null | undefined): TimeRules {
+  const sort = (rules: LateByRule[]) => [...rules].sort((a, b) => a.minutes - b.minutes);
+  return {
+    late: sort(t?.lateByRules ?? (t?.lateBy ? [t.lateBy] : [])),
+    early: sort(t?.earlyByRules ?? []),
+  };
+}
+
+/** The rule a day this many minutes late (or early) falls under: the one with the most minutes it reaches. */
+export function ruleFor(rules: LateByRule[], minutes: number): LateByRule | undefined {
+  let hit: LateByRule | undefined;
+  for (const rule of rules) if (minutes >= rule.minutes && (!hit || rule.minutes > hit.minutes)) hit = rule;
+  return hit;
+}
+
+/** A list of rules as sent: each validated, empty ones dropped, lowest first; two with the same minutes refused. */
+export function parseTimeRules(raw: unknown, what: 'Late by' | 'Left early by'): LateByRule[] {
+  if (raw === undefined || raw === null || raw === '') return [];
+  if (!Array.isArray(raw)) throw new Error(`${what}: the rules are invalid`);
+  if (raw.length > 10) throw new Error(`${what}: at most 10 rules`);
+  const rules = raw.map((r) => {
+    try {
+      return parseLateByRule(r);
+    } catch (e) {
+      throw new Error((e as Error).message.replace(/^Late by/, what).replace('for a late arrival', what === 'Late by' ? 'for a late arrival' : 'for an early leave'));
+    }
+  }).filter((r): r is LateByRule => !!r).sort((a, b) => a.minutes - b.minutes);
+  for (let i = 1; i < rules.length; i++) if (rules[i].minutes === rules[i - 1].minutes) throw new Error(`${what}: two rules have ${hoursAndMinutes(rules[i].minutes)}`);
+  return rules;
+}
+
+/** The rule as sent, validated; nothing, null or a zero means off. */
+export function parseLateByRule(raw: unknown): LateByRule | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  if (typeof raw !== 'object') throw new Error('The late-by rule is invalid');
+  const rule = raw as Record<string, unknown>;
+  const minutes = Number(rule.minutes ?? 0);
+  const days = Math.round(Number(rule.days ?? 0) * 100) / 100;
+  if (minutes === 0 && days === 0) return undefined;
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 720) throw new Error('Late by must be a whole number of minutes, 1 to 720');
+  if (!Number.isFinite(days) || days <= 0 || days > 31) throw new Error('Paid days deducted for a late arrival must be more than 0 and at most 31');
+  return { minutes, days };
+}
+
 /** Days deducted for `count` occurrences under a rule. */
 export function daysDeducted(rule: Pick<SalaryDeductionRule, 'every' | 'deductDays'>, count: number): number {
   if (rule.every <= 0 || count <= 0) return 0;

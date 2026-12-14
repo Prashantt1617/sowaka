@@ -13,6 +13,7 @@ import { G3WebTop } from './G3WebShell';
 import { FigField, FigIntro } from './FigUi';
 import { FigCheckCircle, FigCheckSmall, type Fig3DName } from './icons';
 import '../../styles/fig-g1.css';
+import { checkJobs, isBlankJob, type JobValues } from '../../lib/jobMonths';
 import { G2Steps, type G2Seg } from './G2Steps';
 import { G2DocUpload } from './G2Upload';
 import { G2MonthInput, G2PhotoTip, G2PrivacyNote } from './G2Profile';
@@ -83,6 +84,8 @@ function checkSection(k: ProfileSectionKey, v: Values, view?: ProfileView): Reco
     need('institution', 'Enter your college or university');
     if (!/^(19|20)\d{2}$/.test(str(v.year))) e.year = 'Enter the year as 4 digits, e.g. 2020';
     if (!v.worked) e.worked = 'Choose whether you have worked before';
+    // Each past job's company, role and months: said under the field, not only by the server at the foot of the page.
+    else if (v.worked !== 'No') Object.assign(e, checkJobs(Array.isArray(v.jobs) ? (v.jobs as JobValues[]) : [], new Date().toISOString().slice(0, 7)));
   } else if (k === 'ids') {
     const ids = view?.profile.ids;
     const aadhaar = str(v.aadhaar).replace(/\s/g, '');
@@ -105,12 +108,19 @@ export function G2SectionForm({ k }: { k: ProfileSectionKey }) {
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const typed = useRef(false);
+  const jump = useRef(false);
   useEffect(() => {
     // An approved (locked) section shows what was saved, never a draft typed on this device.
     portal.profile().then((pv) => { setView(pv); const isLocked = pv.sections.find((s) => s.key === k)?.locked === true; setV({ ...savedValues(k, pv), ...(isLocked ? {} : readDraft(k) ?? {}) }); }, (e: Error) => setError(e.message));
     portal.documents().then((r) => setDocs(r.documents), () => undefined);
   }, [k]);
   useEffect(() => { if (typed.current) writeDraft(k, v); }, [k, v]);
+  // Save found something to fix: bring the first marked field into view (it can be far above the button).
+  useEffect(() => {
+    if (!jump.current) return;
+    jump.current = false;
+    document.querySelector('.g2-sec .fig-field__error')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [errs]);
   const set = (patch: Values) => {
     typed.current = true;
     setV((cur) => ({ ...cur, ...patch }));
@@ -136,7 +146,7 @@ export function G2SectionForm({ k }: { k: ProfileSectionKey }) {
     setError('');
     const found = checkSection(k, v, view);
     setErrs(found);
-    if (Object.keys(found).length) { setError('Please fix the fields marked below.'); return; }
+    if (Object.keys(found).length) { jump.current = true; setError('Please fix the fields marked in red above.'); return; }
     setBusy(true);
     try {
       if (k === 'emergency') await portal.saveAbout({ emergencyContact: { name: String(v.name ?? ''), relation: v.relation as never, phone: String(v.phone ?? '') } });
@@ -145,7 +155,7 @@ export function G2SectionForm({ k }: { k: ProfileSectionKey }) {
         if (!v.hasUan) throw new Error('Choose whether you have a UAN from a previous job');
         await portal.saveProfile('bank', v);
         await portal.saveAbout({ pf: v.hasUan === 'No' ? { firstJob: true } : { firstJob: false, uan: String(v.uan ?? '') } });
-      } else if (k === 'education') await portal.saveProfile('education', { ...v, firstJob: v.worked === 'No' });
+      } else if (k === 'education') await portal.saveProfile('education', { ...v, jobs: (Array.isArray(v.jobs) ? (v.jobs as JobValues[]) : []).filter((j, n) => !isBlankJob(j, n)), firstJob: v.worked === 'No' });
       else if (k === 'ids') await portal.saveProfile(k, v);
       writeDraft(k, null);
       typed.current = false;
@@ -267,10 +277,10 @@ export function G2SectionForm({ k }: { k: ProfileSectionKey }) {
             {G('worked', 'Have you worked before?', [['Yes', 'Yes'], ['No', 'No, this is my first job']])}
             {v.worked !== 'No' && jobs.map((j, n) => (
               <div key={n} className={n ? 'g2-job g2-job--more' : 'g2-job'}>
-                {T(`job${n}.company`, n ? `Company ${n + 1}` : 'Last company', { ph: 'Company name', value: j.company, onChange: (s) => putJob(n, { company: s }) })}
-                {T(`job${n}.role`, 'Your role', { ph: 'e.g. Admissions counsellor', value: j.role, onChange: (s) => putJob(n, { role: s }) })}
-                <MonthField label="From" value={j.from ?? ''} onChange={(s) => putJob(n, { from: s })} />
-                <MonthField label="To" value={j.to ?? ''} onChange={(s) => putJob(n, { to: s })} />
+                {T(`jobs.${n}.company`, n ? `Company ${n + 1}` : 'Last company', { ph: 'Company name', value: j.company, onChange: (s) => putJob(n, { company: s }) })}
+                {T(`jobs.${n}.role`, 'Your role', { ph: 'e.g. Admissions counsellor', value: j.role, onChange: (s) => putJob(n, { role: s }) })}
+                <MonthField label="From" value={j.from ?? ''} error={errs[`jobs.${n}.from`]} onChange={(s) => putJob(n, { from: s })} />
+                <MonthField label="To" value={j.to ?? ''} error={errs[`jobs.${n}.to`]} onChange={(s) => putJob(n, { to: s })} />
                 {n > 0 && <button type="button" className="fig-link g2-linkbtn" onClick={() => set({ jobs: jobs.filter((_, m) => m !== n) })}>Remove this job</button>}
               </div>
             ))}
@@ -353,9 +363,9 @@ function SelectField({ label, value, options, onChange }: { label: string; value
   );
 }
 
-function MonthField({ label, value, onChange }: { label: string; value: string; onChange: (s: string) => void }) {
+function MonthField({ label, value, onChange, error }: { label: string; value: string; onChange: (s: string) => void; error?: string }) {
   const id = useId();
-  return <FigField label={label} id={id}><G2MonthInput id={id} value={value} onChange={onChange} /></FigField>;
+  return <FigField label={label} id={id} error={error}><G2MonthInput id={id} value={value} onChange={onChange} invalid={Boolean(error)} /></FigField>;
 }
 
 /** The photo for the ID card: the preview, the tips, and Take a photo / From gallery. */

@@ -55,7 +55,17 @@ function capped(tools: SuwiTool[], question: string, areas: Set<SuwiArea>): Suwi
   return tools.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s).slice(0, MAX_TOOLS).map((x) => x.t);
 }
 
-export function relevantTools(tools: SuwiTool[], question: string, page: string): SuwiTool[] {
+/** The tools that read an attached sheet: offered whenever one is loaded, whatever the message says ("add these", "upload this"). */
+const SHEET_TOOLS = new Set(['prepare_bulk_assign', 'people_import_plan', 'prepare_people_import', 'leave_balance_import_plan', 'prepare_leave_balance_import']);
+const REGISTER_TOOLS = new Set(['salary_register_plan', 'prepare_salary_register_setup', 'prepare_register_run', 'payroll_register_check']);
+
+export function relevantTools(tools: SuwiTool[], question: string, page: string, sheet?: { salaryRegister?: boolean }): SuwiTool[] {
+  if (sheet) {
+    const forSheet = (t: SuwiTool) => SHEET_TOOLS.has(t.name) || (sheet.salaryRegister === true && REGISTER_TOOLS.has(t.name));
+    const rest = relevantTools(tools.filter((t) => !forSheet(t)), question, page);
+    const mine = tools.filter(forSheet);
+    return [...mine, ...rest.slice(0, Math.max(0, MAX_TOOLS - mine.length))];
+  }
   const q = question.toLowerCase();
   const areas = new Set<SuwiArea>(AREA_WORDS.filter(([, re]) => re.test(q)).map(([a]) => a));
   if (!areas.size) return capped(tools, question, areas);

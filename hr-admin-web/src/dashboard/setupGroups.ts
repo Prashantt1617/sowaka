@@ -24,6 +24,7 @@ export const SETUP_GROUPS: SetupGroup[] = [
   ] },
   { key: 'attendance', title: 'Attendance', icon: 'shifttypes', items: [
     { view: 'shifttypes', label: 'Shift templates' },
+    { view: 'overtimetemplates', label: 'Overtime templates' },
     { view: 'holidaybank', label: 'Holiday bank' },
     { view: 'offices', label: 'Offices' },
   ] },
@@ -39,6 +40,8 @@ export const SETUP_GROUPS: SetupGroup[] = [
     { view: 'statutorycomponents', label: 'Statutory & tax' },
   ] },
   { key: 'performance', title: 'Performance', icon: 'kpi', items: [
+    // Only where the company has features.performanceV2 (canOpen hides it elsewhere).
+    { view: 'perftemplates', label: 'Templates' },
     { view: 'kpi', label: 'KPI parameters' },
     { view: 'kpitemplates', label: 'KPI templates' },
     { view: 'cycle', label: 'Review cycle' },

@@ -22,7 +22,7 @@
  */
 import { onRemoteDrop, publishDrop } from './cache-bus';
 
-export type EngagementKind = 'games' | 'usage-summary' | 'usage-when' | 'usage-trend' | 'contests' | 'plan';
+export type EngagementKind = 'games' | 'usage-summary' | 'usage-when' | 'usage-trend' | 'usage-time-days' | 'contests' | 'plan';
 
 export const ENGAGEMENT_TTL_MS = 5 * 60_000;
 /** A ceiling, not a working size: an org has a handful of keys at a time. */

@@ -15,14 +15,13 @@ import {
   uploadLetterPdf,
 } from '../../../services/lifecycle';
 import type { BoardTab, JoinerPick, LetterKind, LetterTemplateDTO, LetterView, SalaryBreakup } from '../../../services/lifecycle';
-import { htmlToPdfBlob } from '../../pdf';
 import { BlobPreview, FilePreview, Field, NotSwitchedOn, Pick } from './shared';
 import { DOCS_OPEN_KEY, LETTER_TEMPLATE_OPEN_KEY, errText, firstName, inputStyle, readHandoff } from './format';
 import {
   KIND_LABEL, LETTER_KINDS, LETTER_TITLE, annexureHtml, checklistHtml, fieldLabel, fillBody, filled, letterFileName, letterInner, letterPdf, missingFields, placeholders,
-  simpleDocument, takesAnnexure, valueName, sanitizeHtml,
+  simplePdf, takesAnnexure, valueName, sanitizeHtml,
 } from './letterDoc';
-import { pushDocState, replaceDocState, useCompanyName, useFormStash, useMailStep } from './hooks';
+import { pushDocState, replaceDocState, useCompanyName, useFormStash, useLetterPaper, useMailStep } from './hooks';
 import { AUTO_KEYS, DetailsHead, DocActions, downloadFile, showFirstMissing, logoSrc, EarlierLetters, EmailCard, FieldGrid, MailPanel, NEEDED, PreviewCard, missingInput } from './DocumentParts';
 import type { MailOut, Person } from './DocumentParts';
 import { OfferWorkbench, NEW_JOINER } from './OfferWorkbench';
@@ -149,6 +148,7 @@ function LetterWorkbench({ kind, person, people, onPerson, pay, company, logo, h
   const [pdf, setPdf] = useState<{ blob: Blob; key: string } | null>(null);
   const [busy, setBusy] = useState('');
   const [mailOpen, showMail, closeMail] = useMailStep();
+  const paper = useLetterPaper();
   const [preview, setPreview] = useState<{ blob?: Blob; fileId?: string; name: string } | null>(null);
   const [earlier, setEarlier] = useState<LetterView[]>([]);
   const [candidate, setCandidate] = useState<{ email?: string; managerUserId?: string; docs?: Array<{ label: string; required: boolean }>; bring?: string[]; tj?: string }>({});
@@ -220,7 +220,7 @@ function LetterWorkbench({ kind, person, people, onPerson, pay, company, logo, h
   const annex = withAnnex && breakup?.breakup ? annexureHtml(breakup.breakup, name) : '';
   const valuesKey = JSON.stringify([templateId, values, annex, bodyEdit]);
   const first = firstName(name);
-  const head = { company: values.companyName || company, address: values.companyAddress, refNo: letter?.refNo || values.refNo, title: LETTER_TITLE[kind], date: values.letterDate || undefined, logo: logoSrc(logo) };
+  const head = { company: values.companyName || company, address: values.companyAddress, refNo: letter?.refNo || values.refNo, title: LETTER_TITLE[kind], date: values.letterDate || undefined, logo: logoSrc(logo), paper };
   const fileName = letterFileName(kind, name);
   const pdfReady = Boolean(pdf && pdf.key === valuesKey);
   // What the preview shows: pay figures masked for someone without payroll access.
@@ -263,10 +263,10 @@ function LetterWorkbench({ kind, person, people, onPerson, pay, company, logo, h
     if (which === 'salary_breakup') {
       if (!breakup?.breakup) return null;
       const fileName = `Salary breakup (Annexure A) – ${name}.pdf`.replace(/[/\\:*?"<>|]/g, '');
-      return { blob: await htmlToPdfBlob(simpleDocument(docHead, annexureHtml(breakup.breakup, name)), fileName), name: fileName };
+      return { blob: await simplePdf(docHead, annexureHtml(breakup.breakup, name), fileName), name: fileName };
     }
     const fileName = `Joining checklist – ${name}.pdf`.replace(/[/\\:*?"<>|]/g, '');
-    return { blob: await htmlToPdfBlob(simpleDocument(docHead, checklistHtml(name, candidate.docs ?? [], candidate.bring ?? [], values.joiningDate)), fileName), name: fileName };
+    return { blob: await simplePdf(docHead, checklistHtml(name, candidate.docs ?? [], candidate.bring ?? [], values.joiningDate), fileName), name: fileName };
   };
   /** Makes the PDF and uploads it to the letter. */
   const generate = async (): Promise<boolean> => {
@@ -372,7 +372,7 @@ function LetterWorkbench({ kind, person, people, onPerson, pay, company, logo, h
           <EarlierLetters earlier={earlier} first={first} name={name} onView={(fileId, n) => setPreview({ fileId, name: n })} />
         </section>
 
-        <PreviewCard templateName={template?.name} loading={!template || !base}
+        <PreviewCard templateName={template?.name} loading={!template || !base} paper={paper}
           html={template ? letterInner(docBody, shown, head, 'preview', annex) : ''}
           edit={template ? { html: fillBody(docBody, values, 'pdf'), edited: bodyEdit !== null, onSave: (h) => setBodyEdit(sanitizeHtml(h)), onReset: () => setBodyEdit(null) } : undefined} />
       </div>

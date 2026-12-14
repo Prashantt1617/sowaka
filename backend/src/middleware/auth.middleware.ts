@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { authSessions, users } from '../config/db';
-import { accountClosedFor, hashSessionToken } from '../services/auth.service';
+import { accountClosedFor, hashSessionToken, renewedSessionExpiry } from '../services/auth.service';
 import { cachedAuth, rememberAuth } from '../services/auth-cache';
 import { redactTicket } from '../services/scribble-ticket.service';
 import { runAsRequestUser } from '../services/request-user';
@@ -86,6 +86,15 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
 
     if (!remembered) {
+      // Used today: run the full lifetime again (once a day at most, not
+      // waited on, so no request is slower for it).
+      const renewTo = renewedSessionExpiry(session);
+      if (renewTo) {
+        session.expiresAt = renewTo;
+        authSessions()
+          .updateOne({ tokenHash, expiresAt: { $lt: renewTo } }, { $set: { expiresAt: renewTo } })
+          .catch((error: unknown) => logger.warn('Session renewal failed', { userId: session.userId, error: String(error) }));
+      }
       const { user: _users, ...sessionOnly } = session;
       rememberAuth(tokenHash, sessionOnly as AuthSessionDocument, user);
     }

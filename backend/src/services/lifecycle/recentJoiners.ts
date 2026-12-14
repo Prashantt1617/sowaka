@@ -8,7 +8,7 @@
  * onboarding template, joined on that date, bound to their account, so the app shows the Onboarding tab
  * (until the end of Month 1) with the template's tasks, and HR sees them on the board. Only where the
  * company has the lifecycle switched on; never for someone offboarded, and never twice (any earlier
- * onboarding journey, open or closed, counts).
+ * onboarding journey, open or closed, counts; so does a pre-boarding journey whose app access is this account).
  *
  * `ensureRecentJoinerJourney` runs when HR adds someone through Add user with a joining date in that
  * window (POST /admin/employees, 24 Nov); `backfillRecentJoiners` does it for everyone at once.
@@ -44,9 +44,19 @@ export function recentJoiningDay(p: Pick<Person, 'joiningDate' | 'org' | 'lifecy
   return tj <= today && tj >= addDaysKey(today, -RECENT_JOINER_DAYS) ? tj : null;
 }
 
+/**
+ * Whether this account already has an onboarding journey: one bound to it (`userId`, from Mark joined), or
+ * one whose app access is this account (`appAccess.userId`: the account made before Mark joined, so the
+ * journey has no `userId` yet). 12 Dec 2026: app access generated on the joining day made a second journey,
+ * and what the joiner filled in the app went to that one while HR read the first.
+ */
+async function hasOnboardingJourney(org: string, userId: string): Promise<boolean> {
+  return Boolean(await journeys().findOne({ org, kind: 'onboarding', $or: [{ userId }, { 'appAccess.userId': userId }] }, { projection: { _id: 1 } }));
+}
+
 /** Makes the joined onboarding journey for one recent joiner; the journey's id, or null when not due. */
 async function makeJourney(p: Person, tj: string, now: Date, opts: { templateId?: string; byUserId?: string } = {}): Promise<string | null> {
-  if (await journeys().findOne({ org: p.org, userId: p.userId, kind: 'onboarding' }, { projection: { _id: 1 } })) return null;
+  if (await hasOnboardingJourney(p.org, p.userId)) return null;
   const email = p.personalEmail || p.email;
   if (!p.name || !email) return null;
   // The manager only when they are someone at this company (a stale link would refuse the journey).
@@ -100,7 +110,7 @@ export async function backfillRecentJoiners(opts: { apply: boolean; org?: string
     if (!enabled.get(p.org)) continue;
     const tj = recentJoiningDay(p, now);
     if (!tj) continue;
-    if (await journeys().findOne({ org: p.org, userId: p.userId, kind: 'onboarding' }, { projection: { _id: 1 } })) continue;
+    if (await hasOnboardingJourney(p.org, p.userId)) continue;
     if (!opts.apply) { out.push({ org: p.org, userId: p.userId, name: p.name ?? '', tj }); continue; }
     const journeyId = await makeJourney(p, tj, now);
     out.push({ org: p.org, userId: p.userId, name: p.name ?? '', tj, ...(journeyId ? { journeyId } : {}) });

@@ -14,6 +14,7 @@ export type View =
   | 'feedback'
   | 'kpi'
   | 'kpitemplates'
+  | 'perftemplates'
   | 'kpibulk'
   | 'shifttypes'
   | 'holidaybank'
@@ -25,6 +26,8 @@ export type View =
   | 'shiftswaps'
   | 'reimbursements'
   | 'onboarding'
+  // Applied candidates (behind companies.features.appliedCandidates): the apply link and whoever filled its form.
+  | 'applicants'
   // Employee lifecycle (behind companies.features.lifecycle): the board is `onboarding`.
   | 'lifecycle_documents'
   | 'lifecycle_templates'
@@ -66,6 +69,7 @@ export type View =
   | 'cycle'
   | 'reimbursementtypes'
   | 'policies'
+  | 'overtimetemplates'
   | 'shiftbulk'
   | 'appusage'
   | 'feed'
@@ -179,6 +183,7 @@ export const TITLES: Record<View, [string, string]> = {
   feedback: ['Performance Reviews', 'Performance · manager reviews & recognition'],
   kpi: ['KPI Parameters', 'Performance · define measurable KPIs'],
   kpitemplates: ['Templates', 'Performance · weighted sets of KPI parameters'],
+  perftemplates: ['Templates', 'Performance · review templates and feedback methods'],
   kpibulk: ['Bulk Assign', 'Performance · through Suwi'],
   shifttypes: ['Templates', 'Shifts · timings, breaks, segmentation & grace rules'],
   holidaybank: ['Holiday Bank', 'Shifts · master list of holidays, applied by location'],
@@ -190,6 +195,7 @@ export const TITLES: Record<View, [string, string]> = {
   shiftswaps: ['Swap Requests', 'Shifts · shift swap & change approvals'],
   reimbursements: ['Reimbursements', 'People'],
   onboarding: ['Onboarding', 'Employee lifecycle'],
+  applicants: ['Applied candidates', 'Employee lifecycle'],
   lifecycle_documents: ['Documents', 'Employee lifecycle'],
   lifecycle_templates: ['Templates', 'Employee lifecycle · the tasks every joiner and leaver gets'],
   lifecycle_letter_templates: ['Document templates', 'Employee lifecycle · the wording of every letter'],
@@ -229,6 +235,7 @@ export const TITLES: Record<View, [string, string]> = {
   cycle: ['Cycle', 'Performance · the monthly review cycle'],
   reimbursementtypes: ['Reimbursement Types', 'Claims · what can be claimed, and the cap on each'],
   policies: ['Policies', 'What people read in the app under Policies'],
+  overtimetemplates: ['Overtime Templates', 'Attendance · who may claim overtime, how far back, and who approves it'],
   shiftbulk: ['Bulk Assign', 'Shifts · through Suwi'],
   appusage: ['App usage', 'Engagement · who uses the app, and for what'],
   feed: ['Feed', 'Engagement · the feed as employees see it, and reported posts'],

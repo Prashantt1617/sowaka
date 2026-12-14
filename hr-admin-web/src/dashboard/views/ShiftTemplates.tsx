@@ -1,7 +1,7 @@
 // Shifts › Templates — the only place a shift is configured. Every rule a day
 // is graded by lives on a template: the window, how a half day is decided,
-// grace, week-offs, how punches arrive, overtime, corrections, approvals and
-// leave. One template is the org's default, and everyone not assigned to
+// grace, week-offs, how punches arrive, corrections, approvals and leave (overtime is on
+// the overtime template: OvertimeTemplates.tsx). One template is the org's default, and everyone not assigned to
 // another one follows it. A new template starts as a copy of the default.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
@@ -61,8 +61,9 @@ export function ShiftTemplates() {
   const [name, setName] = useState('');
   const [active, setActive] = useState(true);
   const [policy, setPolicy] = useState<ShiftPolicyDTO | null>(null);
-  // Every template says how its people punch and whether they may claim
-  // overtime — there is no org setting to inherit any more.
+  // Every template says how its people punch; there is no org setting to inherit any more.
+  // What it once said about overtime is sent back as saved and no longer read: overtime is on
+  // the overtime template now.
   const [punchFormat, setPunchFormat] = useState<PunchFormat>('Biometric');
   const [punchMode, setPunchMode] = useState<PunchMode>('Both punches');
   const [overtimeEligible, setOvertimeEligible] = useState<'yes' | 'no'>('yes');
@@ -214,7 +215,6 @@ export function ShiftTemplates() {
       { header: 'Early before (min)', value: () => (p.earlyMarkingEnabled === false ? 'Not marked' : p.earlyOutGraceMinutes) },
       { header: 'Punch format', value: () => shift.punchFormat || p.correction.punchFormat },
       { header: 'Leave approver', value: () => p.leave.approver },
-      { header: 'Overtime eligible', value: () => ((shift.overtimeEligible ?? p.overtime.eligible) === false ? 'No' : 'Yes') },
     ], rows);
   };
 
@@ -528,21 +528,8 @@ export function ShiftTemplates() {
         </div>
       </Section>
 
-      {/* Overtime is its own question: it is about what these people may
-          claim for hours already worked, not about how their day was recorded. */}
-      <Section title="Overtime">
-        <Field label="Eligible for overtime?">
-          <Select
-            value={overtimeEligible}
-            onChange={(v) => setOvertimeEligible(v as 'yes' | 'no')}
-            options={['yes', 'no'] as ('yes' | 'no')[]}
-            render={(choice) => (choice === 'yes' ? 'Yes' : 'No')}
-          />
-        </Field>
-        <Field label="How far back can overtime be claimed?">
-          <Num value={policy.overtime.backdateDays} onChange={(v) => patch({ overtime: { ...policy.overtime, backdateDays: v } })} suffix="days" width={260} />
-        </Field>
-      </Section>
+      {/* Overtime is not set here any more (7 Dec 2026): whether these people may claim it, how far back
+          and who approves are on their overtime template, under Setup › Attendance › Overtime templates. */}
 
       {/* Leave belongs to the template too: a team on unlimited leave and a
           team on twelve casual days a year are both right at the same time. */}

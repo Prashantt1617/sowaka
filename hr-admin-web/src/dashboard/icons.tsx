@@ -213,6 +213,18 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M3 9h18M9 9v11" />
     </svg>
   ),
+  perftemplates: (
+    <svg {...base(18, 'currentColor')}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 9h18M9 9v11" />
+    </svg>
+  ),
+  overtimetemplates: (
+    <svg {...base(18, 'currentColor')}>
+      <circle cx="11" cy="13" r="7" />
+      <path d="M11 9.5V13l2.2 1.3M18.5 3v5M16 5.5h5" />
+    </svg>
+  ),
   shifttypes: (
     <svg {...base(18, 'currentColor')}>
       <circle cx="12" cy="12" r="8" />
@@ -270,6 +282,14 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M12 12c0-4 2.5-6.5 7-6.5 0 4.2-2.6 6.5-7 6.5z" />
       <path d="M12 14.5C12 11.3 9.9 9.3 5.5 9.3c0 3.3 2.3 5.2 6.5 5.2z" />
       <path d="M7.5 21h9" />
+    </svg>
+  ),
+  // A person and a plus: someone who applied.
+  applicants: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M15.5 20v-1.5A3.5 3.5 0 0 0 12 15H6.5A3.5 3.5 0 0 0 3 18.5V20" />
+      <circle cx="9.25" cy="8" r="3.5" />
+      <path d="M19 8.5v6M22 11.5h-6" />
     </svg>
   ),
   // Employee lifecycle; the board's own item is `onboarding` (the sprout) above.

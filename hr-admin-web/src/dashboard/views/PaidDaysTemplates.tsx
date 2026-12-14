@@ -4,6 +4,7 @@
 // month are paid days"). People are given a template on their Salary details.
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
+import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../../services/http';
 import {
   createPaidDaysTemplate,
@@ -13,35 +14,51 @@ import {
   makeDefaultPaidDaysTemplate,
   updatePaidDaysTemplate,
   type PaidDaysTemplateDTO,
+  type LateByRule,
   type PaidDaysTemplateInput,
 } from '../../services/payroll';
 import { Card, EmptyRow, ListPending } from '../ui';
 import type { LoadState } from '../ui';
 import { IconPlus } from '../icons';
-import { DEDUCTION_TRIGGER_LABELS } from '../../services/payroll';
+import { DEDUCTION_TRIGGER_LABELS, timeRuleLabel } from '../../services/payroll';
 import { getAllEmployees } from '../../services/hrms';
 import type { EmployeeDTO } from '../../services/hrms';
 import { downloadCsv } from '../export';
-import { dangerLink, Field, ghostBtn, input, primaryBtn, ruleText, RulesCard, tableStyle, Td, Th } from './SalaryTemplates';
+import { dangerLink, Field, ghostBtn, input, OvertimeCard, primaryBtn, ruleText, RulesCard, tableStyle, Td, Th } from './SalaryTemplates';
 import * as L from './look';
 
-type Form = PaidDaysTemplateInput & { editingCode?: string; isDefault?: boolean };
+// The late-by rule is held as two numbers while editing: zeros are no rule.
+type Form = Omit<PaidDaysTemplateInput, 'lateByRules' | 'earlyByRules'> & { lateByRules: LateByRule[]; earlyByRules: LateByRule[]; editingCode?: string; isDefault?: boolean };
 
-const EMPTY: Form = { name: '', description: '', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0 };
+const EMPTY: Form = { name: '', description: '', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, overtimePay: null, lateByRules: [], earlyByRules: [] };
 // Absent days and half days always come from the calendar; a rule on them was never applied.
 const CALENDAR_ONLY = new Set(['absent', 'half_day']);
 
+/** One line for the list: how the template pays approved overtime. */
+export function overtimeSummary(rule: PaidDaysTemplateDTO['overtimePay']): string {
+  if (!rule) return 'Not set';
+  if (rule.mode === 'per_day') return `By the day · ${rule.multiplier ?? 1}× a day of ${rule.base === 'basic' ? 'Basic' : 'Gross'}`;
+  if (rule.mode === 'flat_per_hour') return `₹${((rule.flatPerHourPaise ?? 0) / 100).toLocaleString('en-IN')} an hour`;
+  return `${rule.multiplier ?? 2}× the hourly rate of ${rule.base === 'gross' ? 'Gross' : 'Basic'}`;
+}
+
 /** One line for the list: what the template does. */
-export function paidDaysSummary(t: Pick<PaidDaysTemplateDTO, 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'>): string {
+export function paidDaysSummary(t: Pick<PaidDaysTemplateDTO, 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'> & Partial<Pick<PaidDaysTemplateDTO, 'lateByRules' | 'earlyByRules'>>): string {
   if (t.allDaysPaid) return 'All days of the month are paid';
   const rules = t.deductionRules.filter((r) => r.active && !CALENDAR_ONLY.has(r.trigger));
   const parts = ['Attendance calendar', ...rules.map((r) => `${DEDUCTION_TRIGGER_LABELS[r.trigger]}: ${ruleText(r).toLowerCase()}`)];
+  for (const kind of ['late', 'early'] as const) {
+    const list = (kind === 'late' ? t.lateByRules : t.earlyByRules) ?? [];
+    list.forEach((r, i) => parts.push(`${timeRuleLabel(kind, r.minutes, list[i + 1]?.minutes)}: ${r.days} paid ${r.days === 1 ? 'day' : 'days'} each time`));
+  }
   if (t.monthlyPaidLeaveDays > 0) parts.push(`${t.monthlyPaidLeaveDays} paid leave ${t.monthlyPaidLeaveDays === 1 ? 'day' : 'days'} a month`);
   return parts.join(' · ');
 }
 
 export function PaidDaysTemplates() {
   const { flash } = useStore();
+  // Late by a set time: only a company with the feature sees the setting, or sends it.
+  const lateByOn = useAuth().user?.features?.lateByDeduction === true;
 
   // The people a template applies to, as its count does: those given it, and for the Default
   // everyone with a salary who isn't given another (existing) template.
@@ -89,16 +106,26 @@ export function PaidDaysTemplates() {
 
   const open = (t: PaidDaysTemplateDTO) => {
     setConfirmDelete(false);
-    setForm({ editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, allDaysPaid: t.allDaysPaid, deductionRules: t.deductionRules, monthlyPaidLeaveDays: t.monthlyPaidLeaveDays });
+    setForm({ editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, allDaysPaid: t.allDaysPaid, deductionRules: t.deductionRules, monthlyPaidLeaveDays: t.monthlyPaidLeaveDays, overtimePay: t.overtimePay ?? null, lateByRules: t.lateByRules ?? [], earlyByRules: t.earlyByRules ?? [] });
   };
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
   const save = async () => {
     if (!form) return;
     if (!form.name.trim()) return flash('Enter a name');
+    // A row left at 0 and 0 is dropped; half-filled is a mistake; two rows with the same minutes can't both apply.
+    const clean = (list: LateByRule[]) => list.filter((r) => r.minutes > 0 || r.days > 0).sort((a, b) => a.minutes - b.minutes);
+    const late = clean(form.lateByRules);
+    const early = clean(form.earlyByRules);
+    if (lateByOn && !form.allDaysPaid) {
+      for (const [what, list] of [['Late by a set time', late], ['Left early by a set time', early]] as const) {
+        if (list.some((r) => !(r.minutes > 0 && r.days > 0))) return flash(`${what}: each rule needs both the minutes and the paid days`, 'error');
+        if (list.some((r, i) => i > 0 && list[i - 1].minutes === r.minutes)) return flash(`${what}: two rules have the same minutes`, 'error');
+      }
+    }
     setSaving(true);
     try {
-      const body: PaidDaysTemplateInput = { name: form.name.trim(), description: form.description.trim(), allDaysPaid: form.allDaysPaid, deductionRules: form.deductionRules, monthlyPaidLeaveDays: form.monthlyPaidLeaveDays };
+      const body: PaidDaysTemplateInput = { name: form.name.trim(), description: form.description.trim(), allDaysPaid: form.allDaysPaid, deductionRules: form.deductionRules, monthlyPaidLeaveDays: form.monthlyPaidLeaveDays, overtimePay: form.overtimePay ?? null, ...(lateByOn ? { lateByRules: late, earlyByRules: early } : {}) };
       if (form.editingCode) await updatePaidDaysTemplate(form.editingCode, body);
       else await createPaidDaysTemplate(body);
       flash(`"${body.name}" saved`);
@@ -166,7 +193,12 @@ export function PaidDaysTemplates() {
           onChange={(rules) => set('deductionRules', rules)}
           paidLeaveDays={form.monthlyPaidLeaveDays}
           onPaidLeaveDays={(v) => set('monthlyPaidLeaveDays', v)}
+          timeRules={lateByOn ? { late: form.lateByRules, early: form.earlyByRules } : undefined}
+          onTimeRules={lateByOn ? (kind, list) => set(kind === 'late' ? 'lateByRules' : 'earlyByRules', list) : undefined}
         />
+        <div style={{ marginTop: 20 }}>
+          <OvertimeCard rule={form.overtimePay ?? null} onChange={(v) => set('overtimePay', v)} />
+        </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 20, flexWrap: 'wrap' }}>
           <button onClick={() => void save()} disabled={saving} className="lk-btn-p" style={primaryBtn}>{saving ? 'Saving…' : 'Save'}</button>
           <button onClick={() => setForm(null)} className="lk-btn" style={ghostBtn}>Cancel</button>
@@ -198,7 +230,7 @@ export function PaidDaysTemplates() {
         ) : (
           <table className="lk-t" style={tableStyle}>
             <thead>
-              <tr><Th>Template</Th><Th>Paid days</Th><Th>People</Th><Th>{''}</Th></tr>
+              <tr><Th>Template</Th><Th>Paid days</Th><Th>Overtime pay</Th><Th>People</Th><Th>{''}</Th></tr>
             </thead>
             <tbody>
               {templates.map((t) => (
@@ -211,6 +243,7 @@ export function PaidDaysTemplates() {
                     {t.description && <div style={L.cellSub}>{t.description}</div>}
                   </Td>
                   <Td muted>{paidDaysSummary(t)}</Td>
+                  <Td muted>{overtimeSummary(t.overtimePay)}</Td>
                   <Td>{t.people}</Td>
                   <td style={{ ...L.td, textAlign: 'right' }}>
                     <button

@@ -105,7 +105,7 @@ export interface PayslipInputs {
   /** Salary reimbursements this FY so far (this month included): paid, covered by approved bills, taxed. */
   reimbursementTax?: { paidPaise: number; exemptPaise: number; taxablePaise: number };
   /** What the template's attendance rules cost this month, one line per rule. */
-  attendanceDeductions?: { label: string; count: number; days: number; trigger?: string; every?: number; deductDays?: number }[];
+  attendanceDeductions?: { label: string; count: number; days: number; trigger?: string; every?: number; deductDays?: number; /** A late-by / early-by line: the minutes that count, up to the next rule's (absent = or more). */ minutes?: number; upToMinutes?: number }[];
   /** Paid leave days from the template's monthly allowance that offset the docked days. */
   paidLeaveDaysApplied?: number;
   payableDays: number;
@@ -118,6 +118,10 @@ export interface PayslipInputs {
   arrears?: PayslipArrears;
   approvedLeaveDays: number;
   approvedOtHours: number;
+  /** The approved, paid overtime counted as claimed (full day 1, half day ½); absent when there is none. */
+  approvedOtDays?: number;
+  /** The template's rule paid the overtime by the day (per_day), not by the hour. */
+  overtimeByDay?: true;
   overtimePaise: number;
   reimbursementsPaise: number;
   reimbursementClaimIds: string[];

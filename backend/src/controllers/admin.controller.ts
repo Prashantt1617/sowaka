@@ -30,6 +30,8 @@ import {
 import {
   AdminError,
   accountLimitForAdmin,
+  checkEmployeeIdForAdmin,
+  nextEmployeeIdForAdmin,
   addEmployeeDocument,
   createEmployeeForAdmin,
   removeEmployeeDocument,
@@ -255,6 +257,20 @@ export async function updateCompanySettingsHandler(req: Request, res: Response, 
 export async function accountLimit(req: Request, res: Response, next: NextFunction) {
   try {
     res.json({ success: true, ...(await accountLimitForAdmin(adminUserId(req))) });
+  } catch (error) { next(error); }
+}
+
+/** Add employee: the ID the form opens with. */
+export async function nextEmployeeIdHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    res.json({ success: true, ...(await nextEmployeeIdForAdmin(adminUserId(req))) });
+  } catch (error) { next(error); }
+}
+
+/** Add employee: whether the ID HR typed is taken (`?employeeId=`), before the account is made. */
+export async function checkEmployeeIdHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    res.json({ success: true, ...(await checkEmployeeIdForAdmin(adminUserId(req), req.query.employeeId)) });
   } catch (error) { next(error); }
 }
 

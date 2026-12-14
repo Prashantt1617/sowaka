@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { perf2Router } from './perf2.routes';
+import { applicantsAdminRouter, applyPublicRouter } from './applicants.routes';
 import { adminRouter } from './admin.routes';
 import { authRouter } from './auth.routes';
 import { healthRouter } from './health.routes';
@@ -11,6 +13,7 @@ import { overtimeRouter } from './overtime.routes';
 import { reimbursementRouter } from './reimbursement.routes';
 import { notificationRouter } from './notification.routes';
 import { attendanceRouter } from './attendance.routes';
+import { devicePunchRouter } from './device-punch.routes';
 import { faceRouter } from './face.routes';
 import { mediaRouter } from './media.routes';
 import { facesRouter } from './faces.routes';
@@ -104,12 +107,19 @@ router.use('/manager', managerRouter);
 router.use('/overtime', overtimeRouter);
 router.use('/reimbursements', reimbursementRouter);
 router.use('/notifications', notificationRouter);
+// A company's attendance machine, sent by its own computer with a device key (no sign-in): before the signed-in routes.
+router.use('/attendance/punch/device', devicePunchRouter);
 router.use('/attendance', attendanceRouter);
 // Face ID: set up once, checked before a geotagged punch-in.
 router.use('/face', faceRouter);
 router.use('/admin/reporting', reportingRouter);
 router.use('/admin/payroll', payrollRouter);
 router.use('/admin/kpi', kpiRouter);
+// The new Performance pages: only a company with features.performanceV2.
+router.use('/admin/perf2', perf2Router);
+// Applied candidates: only a company with features.appliedCandidates. The form's own routes need no sign-in.
+router.use('/admin/applicants', applicantsAdminRouter);
+router.use('/apply', applyPublicRouter);
 router.use('/admin/relay', relayRouter);
 // The Diwali Cup on the office TV, and HR's void (see cup-bets.service).
 router.use('/admin/cup', cupAdminRouter);

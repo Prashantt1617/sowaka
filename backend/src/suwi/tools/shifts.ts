@@ -48,7 +48,7 @@ export function policyLines(v: ReturnType<typeof shiftPolicyViewOf>): string[] {
     `Shift ${v.name}: ${v.startTime}–${v.endTime}, ${weeklyOffWords(v.weeklyOff)}.`,
     `${v.lateMarkingEnabled ? `Late after ${v.lateGraceMinutes} min grace` : 'Nobody is marked late'}; ${v.earlyMarkingEnabled ? `early if out more than ${v.earlyOutGraceMinutes} min before ${v.endTime}` : 'nobody is marked early'}; ${v.halfDay?.minFullDayEnabled ? `under ${v.minFullDayHours} h is a half day` : 'no minimum hours for a full day'}${v.halfDay?.minHalfDayEnabled ? `, under ${v.minHalfDayHours} h absent` : ''}.`,
     `Punches by ${v.correction.punchFormat} (${v.correction.punchMode}); ${missed}.`,
-    `Leave: ${v.leaveTypes.length ? v.leaveTypes.map((t) => t.name).join(', ') : 'no types'}; ${v.leaveBalanceTracked ? 'balances tracked' : 'unlimited, no balance'}; overtime ${v.overtimeEligible ? 'allowed' : 'not allowed'}.`,
+    `Leave: ${v.leaveTypes.length ? v.leaveTypes.map((t) => t.name).join(', ') : 'no types'}; ${v.leaveBalanceTracked ? 'balances tracked' : 'unlimited, no balance'}.`,
   ];
 }
 

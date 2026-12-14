@@ -10,7 +10,7 @@ import {
 import type { ConfirmationDecision, LetterView } from '../../../services/lifecycle';
 import { downloadFile, logoSrc } from './DocumentParts';
 import { errText, longDay } from './format';
-import { useCompanyName } from './hooks';
+import { useCompanyName, useLetterPaper } from './hooks';
 import { LETTER_TITLE, fieldLabel, letterFileName, letterPdf, missingFields, withConfirmedStamp } from './letterDoc';
 
 /** The sent confirmation letter: the decision's own, else the newest one sent. */
@@ -25,6 +25,7 @@ export function ConfirmationLetter({ journeyId, name, letters, decision, busy, s
   onView: (fileId: string, name: string) => void;
 }) {
   const company = useCompanyName();
+  const paper = useLetterPaper();
   const logo = useBrand().icon;
   const sent = sentConfirmationLetter(letters, decision);
   const fileName = letterFileName('confirmation', name);
@@ -41,7 +42,7 @@ export function ConfirmationLetter({ journeyId, name, letters, decision, busy, s
       const missing = missingFields(body, values, serverMissing);
       if (missing.length) throw new Error(`The letter is missing ${missing.map(fieldLabel).join(', ')}. Fill ${missing.length === 1 ? 'it' : 'them'} in on the employee’s profile, or make the letter in Documents.`);
       const letter = await createLetter({ kind: 'confirmation', journeyId, templateId: template.id, values });
-      const head = { company: values.companyName || company, address: values.companyAddress, refNo: letter.refNo, title: LETTER_TITLE.confirmation, date: values.letterDate || undefined, logo: logoSrc(logo) };
+      const head = { company: values.companyName || company, address: values.companyAddress, refNo: letter.refNo, title: LETTER_TITLE.confirmation, date: values.letterDate || undefined, logo: logoSrc(logo), paper };
       const blob = await letterPdf(body, values, head, fileName);
       await uploadLetterPdf(letter.id, blob, fileName);
       const r = await sendConfirmationLetter(letter.id);

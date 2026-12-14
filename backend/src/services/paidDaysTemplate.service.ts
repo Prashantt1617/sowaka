@@ -6,10 +6,10 @@
  * carried until now (and a template for any salary template that differed,
  * given to the people on it), so no one's pay changes with the move.
  */
-import { paidDaysTemplates, salaryStructures, salaryTemplates, users } from '../config/db';
+import { companies, paidDaysTemplates, salaryStructures, salaryTemplates, users } from '../config/db';
 import { requestViewer } from '../middleware/request-viewer';
-import { PaidDaysTemplate } from '../models/paidDaysTemplate.model';
-import { SalaryDeductionRule } from '../models/deduction.model';
+import { OvertimePayRule, PaidDaysTemplate } from '../models/paidDaysTemplate.model';
+import { LateByRule, SalaryDeductionRule, parseLateByRule, parseTimeRules, timeRulesOf } from '../models/deduction.model';
 import { parseDeductionRules } from './salaryTemplate.service';
 import { logActivity } from './employee-activity.service';
 
@@ -103,6 +103,9 @@ function view(t: PaidDaysTemplate, people: number) {
     allDaysPaid: t.allDaysPaid,
     deductionRules: t.deductionRules,
     monthlyPaidLeaveDays: t.monthlyPaidLeaveDays,
+    overtimePay: t.overtimePay ?? null,
+    lateByRules: timeRulesOf(t).late,
+    earlyByRules: timeRulesOf(t).early,
     isDefault: t.isDefault,
     people,
     updatedAt: t.updatedAt.toISOString(),
@@ -147,6 +150,54 @@ function parse(input: Record<string, unknown>): Omit<PaidDaysTemplate, 'org' | '
   return { name, description, allDaysPaid: Boolean(input.allDaysPaid), deductionRules, monthlyPaidLeaveDays: leave };
 }
 
+/** The overtime rule as sent: nothing, null or "off" means HR types the amount on the run. */
+function parseOvertimePay(raw: unknown): OvertimePayRule | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  if (typeof raw !== 'object') throw new PaidDaysTemplateError(400, 'Overtime pay is invalid');
+  const rule = raw as Record<string, unknown>;
+  if (rule.mode === 'off') return undefined;
+  if (rule.mode === 'flat_per_hour') {
+    const flat = Number(rule.flatPerHourPaise);
+    if (!Number.isInteger(flat) || flat <= 0) throw new PaidDaysTemplateError(400, 'Enter the overtime amount per hour');
+    return { mode: 'flat_per_hour', flatPerHourPaise: flat };
+  }
+  if (rule.mode === 'per_day') {
+    // A day's pay from Gross unless Basic is asked for (a consultant has no Basic), once over unless a multiple is set.
+    const multiplier = rule.multiplier === undefined ? 1 : Number(rule.multiplier);
+    if (!(multiplier > 0 && multiplier <= 5)) throw new PaidDaysTemplateError(400, 'Overtime multiplier must be more than 0 and at most 5');
+    return { mode: 'per_day', base: rule.base === 'basic' ? 'basic' : 'gross', multiplier: Math.round(multiplier * 100) / 100 };
+  }
+  if (rule.mode !== 'hourly_multiple') throw new PaidDaysTemplateError(400, 'Overtime pay is invalid');
+  const base = rule.base === 'gross' ? 'gross' : 'basic';
+  const multiplier = rule.multiplier === undefined ? 2 : Number(rule.multiplier);
+  const hoursPerDay = rule.hoursPerDay === undefined ? 8 : Number(rule.hoursPerDay);
+  if (!(multiplier > 0 && multiplier <= 5)) throw new PaidDaysTemplateError(400, 'Overtime multiplier must be more than 0 and at most 5');
+  if (!(hoursPerDay >= 1 && hoursPerDay <= 24)) throw new PaidDaysTemplateError(400, 'Hours a day must be 1 to 24');
+  return { mode: 'hourly_multiple', base, multiplier: Math.round(multiplier * 100) / 100, hoursPerDay: Math.round(hoursPerDay * 2) / 2 };
+}
+
+/**
+ * The late-by and early-by rules as sent (see TimeRules): a list each (`lateByRules`, `earlyByRules`), or the
+ * older single `lateBy`. A list that is not sent is left out (kept on a save); an empty one clears. Only a company
+ * with the `lateByDeduction` feature may set any; clearing is always allowed.
+ */
+async function parseTimeRuleInput(org: string, input: Record<string, unknown>): Promise<{ late?: LateByRule[]; early?: LateByRule[] }> {
+  const sends = (key: string) => Object.prototype.hasOwnProperty.call(input, key) && input[key] !== undefined;
+  const out: { late?: LateByRule[]; early?: LateByRule[] } = {};
+  try {
+    if (sends('lateByRules')) out.late = parseTimeRules(input.lateByRules, 'Late by');
+    else if (sends('lateBy')) { const one = parseLateByRule(input.lateBy); out.late = one ? [one] : []; }
+    if (sends('earlyByRules')) out.early = parseTimeRules(input.earlyByRules, 'Left early by');
+  } catch (e) {
+    throw new PaidDaysTemplateError(400, (e as Error).message);
+  }
+  if (out.late?.length || out.early?.length) {
+    const company = await companies().findOne({ id: org }, { projection: { _id: 0, features: 1 } });
+    if (company?.features?.lateByDeduction !== true) throw new PaidDaysTemplateError(403, 'Late-by and early-by rules are not switched on for your company');
+  }
+  return out;
+}
+
 function codeFor(name: string, taken: Set<string>): string {
   const base = name.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'PAID_DAYS';
   let code = base;
@@ -162,7 +213,13 @@ export async function createPaidDaysTemplate(adminUserId: string, input: Record<
   if (all.some((t) => t.name.toLowerCase() === doc.name.toLowerCase())) throw new PaidDaysTemplateError(409, `A paid days template called "${doc.name}" already exists`);
   const code = codeFor(doc.name, new Set(all.map((t) => t.code)));
   const now = new Date();
-  await paidDaysTemplates().insertOne({ ...doc, org, code, isDefault: false, createdAt: now, updatedAt: now });
+  const overtimePay = parseOvertimePay(input.overtimePay);
+  const time = await parseTimeRuleInput(org, input);
+  await paidDaysTemplates().insertOne({
+    ...doc, ...(overtimePay ? { overtimePay } : {}),
+    ...(time.late?.length ? { lateByRules: time.late } : {}), ...(time.early?.length ? { earlyByRules: time.early } : {}),
+    org, code, isDefault: false, createdAt: now, updatedAt: now,
+  });
   return (await listPaidDaysTemplates(adminUserId)).find((t) => t.code === code)!;
 }
 
@@ -171,7 +228,27 @@ export async function updatePaidDaysTemplate(adminUserId: string, code: string, 
   const doc = parse(input);
   const clash = await paidDaysTemplates().findOne({ org, code: { $ne: code }, name: { $regex: `^${doc.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } });
   if (clash) throw new PaidDaysTemplateError(409, `A paid days template called "${doc.name}" already exists`);
-  const result = await paidDaysTemplates().updateOne({ org, code }, { $set: { ...doc, updatedAt: new Date() } });
+  // The overtime rule changes only when it is sent: a caller that leaves it out (Suwi's cards, a page loaded
+  // before the rule moved here) keeps what is saved. null or "off" clears it.
+  const sendsOvertime = Object.prototype.hasOwnProperty.call(input, 'overtimePay') && input.overtimePay !== undefined;
+  const overtimePay = sendsOvertime ? parseOvertimePay(input.overtimePay) : undefined;
+  // The late-by / early-by rules the same way: kept unless sent (Suwi's cards and a company without the feature
+  // never send them). Sending the late list retires the older single `lateBy`.
+  const time = await parseTimeRuleInput(org, input);
+  const unset = {
+    ...(sendsOvertime && !overtimePay ? { overtimePay: '' as const } : {}),
+    ...(time.late ? { lateBy: '' as const } : {}),
+    ...(time.late && !time.late.length ? { lateByRules: '' as const } : {}),
+    ...(time.early && !time.early.length ? { earlyByRules: '' as const } : {}),
+  };
+  const result = await paidDaysTemplates().updateOne({ org, code }, {
+    $set: {
+      ...doc, ...(overtimePay ? { overtimePay } : {}),
+      ...(time.late?.length ? { lateByRules: time.late } : {}), ...(time.early?.length ? { earlyByRules: time.early } : {}),
+      updatedAt: new Date(),
+    },
+    ...(Object.keys(unset).length ? { $unset: unset } : {}),
+  });
   if (result.matchedCount === 0) throw new PaidDaysTemplateError(404, 'Paid days template not found');
   return (await listPaidDaysTemplates(adminUserId)).find((t) => t.code === code)!;
 }

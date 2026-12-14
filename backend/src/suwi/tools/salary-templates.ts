@@ -86,7 +86,7 @@ async function buildTemplate(ctx: SuwiContext, i: Record<string, unknown>) {
   const input = {
     name, code, description: i.description === undefined ? base?.description ?? undefined : str(i.description),
     components: [...comps.values()], balancingComponentCode: balancing && comps.has(balancing) ? balancing : undefined,
-    epfApplyCeiling: base?.epfApplyCeiling, statutoryWages: base?.statutoryWages, overtimePay: base?.overtimePay, active: base?.active ?? true,
+    epfApplyCeiling: base?.epfApplyCeiling, statutoryWages: base?.statutoryWages, active: base?.active ?? true,
   };
   return { input, existing, source, missing, byCode };
 }
@@ -387,8 +387,8 @@ defineExecutor('salary_template', {
       return 'Deleted the template; nobody was on it.';
     }
     if (!previous) throw new Error('The earlier template was not kept; change it back on Salary Templates.');
-    const { name, description, components, balancingComponentCode, epfApplyCeiling, statutoryWages, overtimePay, active } = previous;
-    await updateSalaryTemplate(byUserId, code, { name, description: description ?? undefined, components, balancingComponentCode, epfApplyCeiling, statutoryWages: statutoryWages ?? null, overtimePay: overtimePay ?? null, active });
+    const { name, description, components, balancingComponentCode, epfApplyCeiling, statutoryWages, active } = previous;
+    await updateSalaryTemplate(byUserId, code, { name, description: description ?? undefined, components, balancingComponentCode, epfApplyCeiling, statutoryWages: statutoryWages ?? null, active });
     return `${name} is back as it was; it applies from the next run calculated.`;
   },
 });

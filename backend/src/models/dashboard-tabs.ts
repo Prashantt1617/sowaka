@@ -92,6 +92,9 @@ const RULES: Rule[] = [
   { path: /^\/admin\/leave-balances/, read: ['leave', 'employees'], write: ['employees'] },
   // Requests
   { path: /^\/admin\/leaves/, read: ['leave', 'overview'], write: ['leave', 'overview'] },
+  // Setup › Attendance › Overtime templates goes with Shift templates, where these rules were until
+  // 7 Dec 2026. Listed before the overtime requests' rule, which its path would otherwise match.
+  { path: /^\/admin\/overtime-templates/, read: ['shifttypes', 'shiftbulk'], write: ['shifttypes', 'shiftbulk'] },
   { path: /^\/admin\/overtime/, read: ['overtime', 'overview'], write: ['overtime', 'overview'] },
   { path: /^\/admin\/reimbursements/, read: ['reimbursements', 'overview'], write: ['reimbursements', 'overview'] },
   { path: /^\/admin\/regularizations/, read: ['attendance', 'overview'], write: ['attendance', 'overview'] },
@@ -113,6 +116,9 @@ const RULES: Rule[] = [
   { path: /^\/admin\/company\/settings/, write: ['organisation', 'departments', 'designations', 'cycle'] },
   { path: /^\/admin\/feedback/, read: ['feedback', 'overview'] },
   { path: /^\/admin\/kpi/, write: ['kpi', 'kpitemplates', 'kpibulk', 'feedback', 'cycle'] },
+  // The new Performance pages (features.performanceV2): reviews with Performance Reviews, templates with KPI templates.
+  { path: /^\/admin\/perf2\/templates/, read: ['feedback', 'kpitemplates', 'kpi'], write: ['kpitemplates', 'kpi'] },
+  { path: /^\/admin\/perf2/, read: ['feedback', 'overview'], write: ['feedback'] },
   // Engagement
   { path: /^\/admin\/engagement\/usage/, read: ['appusage'], write: ['appusage'] },
   { path: /^\/admin\/engagement\/feed/, read: ['feed'], write: ['feed'] },
@@ -124,6 +130,8 @@ const RULES: Rule[] = [
   { path: /^\/admin\/(games|relay|cup)/, read: ['games'], write: ['games'] },
   // Placements: a placement agency's clients, candidates and placements, reading included.
   { path: /^\/admin\/placements/, read: ['placements'], write: ['placements'] },
+  // Applied candidates (features.appliedCandidates) goes with the Onboarding board.
+  { path: /^\/admin\/applicants/, read: ['onboarding'], write: ['onboarding'] },
   // Employee lifecycle. /settings is open to every dashboard user (it says which of these tabs they have).
   { path: /^\/admin\/lifecycle\/settings/ },
   { path: /^\/admin\/lifecycle\/templates/, read: ['lifecycle_templates', 'onboarding', 'offboarding'], write: ['lifecycle_templates'] },

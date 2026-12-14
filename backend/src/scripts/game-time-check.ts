@@ -11,7 +11,8 @@
  *     no more than the clock allows, and answers an image;
  *   - the app's time: sittings from the gaps between signs, written in a
  *     batch, fed by app requests and by game reports alike;
- *   - the dashboard's two reads carry it (Games overview, App usage summary).
+ *   - the dashboard's reads carry it (Games overview, App usage summary and
+ *     its day-by-day table).
  *
  *   MONGODB_URI=mongodb://127.0.0.1:27133 MONGODB_DB=game_time_check npx tsx src/scripts/game-time-check.ts
  *
@@ -26,7 +27,7 @@ import type { User } from '../models/user.model';
 import { hashSessionToken } from '../services/auth.service';
 import { GAP_MS, LONE_MS, appActivity, creditFor, flushAppTime, noteAppTime, resetAppTime } from '../services/app-activity.service';
 import { gamesOverview } from '../services/engagement-games.service';
-import { usageSummary } from '../services/engagement-usage.service';
+import { usageSummary, usageTimeByDay } from '../services/engagement-usage.service';
 import { resetRate, REPORTS_PER_MINUTE } from '../services/game-progress.service';
 import { MAX_REPORT_SECONDS, SLACK_SECONDS, addGameTime, gameTime, mintTimeTicket, parseSeconds, readTimeTicket, withGameTime } from '../services/game-time.service';
 import { mintTicket } from '../services/scribble-ticket.service';
@@ -315,6 +316,14 @@ async function main() {
     check('a day opened before time was kept has no time, not zero days', person('gt-u2')?.secs === 0 && person('gt-u2')?.days === 1 && person('gt-u2')?.timedDays === 0);
     check('someone who never opened it: nothing', person('gt-u3')?.secs === 0 && person('gt-u3')?.days === 0);
     check('and the first day time was kept, apart from when opens were', summary.timeSince === d1 && summary.trackingSince !== null && summary.trackingSince < d1);
+    const byDay = await usageTimeByDay(ORG, { from: d1, to: today });
+    const cell = (u: string, d: string) => byDay.rows.find((r) => r[0] === u && r[1] === d);
+    check('Day by day: a person’s day carries its app time and its game time', cell('gt-u1', d1)?.[2] === 1200 && cell('gt-u1', d1)?.[3] === 600 && cell('gt-u1', today)?.[2] === 300 && cell('gt-u1', today)?.[3] === 120);
+    check('a day with game time but no app time kept still shows (games only); a day with neither is not sent', cell('gt-u2', today)?.[2] === 0 && cell('gt-u2', today)?.[3] === 1200 && !cell('gt-u3', today) && byDay.rows.length === 3, JSON.stringify(byDay.rows));
+    check('this company only, and only days in the range', byDay.rows.every((r) => r[0] !== 'zz' && r[1] >= d1 && r[1] <= today) && (await usageTimeByDay(ORG, { from: today, to: today })).rows.every((r) => r[1] === today));
+    let refused = false;
+    try { await usageTimeByDay(ORG, { from: 'x', to: today }); } catch { refused = true; }
+    check('dates that are not dates are refused', refused);
   } finally {
     resetAppTime();
     if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));

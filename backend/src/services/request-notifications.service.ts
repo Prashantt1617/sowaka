@@ -23,6 +23,7 @@ import { notifications } from '../config/db';
 import { notifyUsers } from './notification.service';
 import { claimOnce } from './scribble-store';
 import { emitRequestsChanged } from './connect-realtime.service';
+import { overtimeApproverFor } from './overtimeTemplate.service';
 import { leaveTypeLabel } from '../models/shift.model';
 import { approvalRulesFor, managerMayDecide, policiesForPeople, policyForUser, ResolvedShiftPolicy } from './shift.service';
 import { dateRange, dayLabel, days, istParts, shortDate, tueThuDueFor } from './notification-time';
@@ -84,7 +85,10 @@ async function hrOf(org: string | undefined, except: string): Promise<User[]> {
 
 /** Who acts on this employee's request: their manager, or HR when there is none or the policy names HR. */
 export async function approversFor(employee: User, kind: RequestKind): Promise<User[]> {
-  const found = employee.managerUserId ? await users().findOne({ userId: employee.managerUserId }) : null;
+  // Overtime goes to whoever their overtime template names (overtimeTemplate.service.ts): the manager, a
+  // named approver, or nobody (HR) when it says HR or there is no manager.
+  const approverId = kind === 'overtime' ? (await overtimeApproverFor(employee)).approverUserId : employee.managerUserId;
+  const found = approverId ? await users().findOne({ userId: approverId }) : null;
   // A manager who has left counts as none: HR gets the request (approver.ts).
   const manager = found && !['offboarded', 'terminated'].includes(String(found.lifecycleStatus ?? '')) ? found : null;
   let managerDecides = Boolean(manager);
@@ -424,6 +428,8 @@ export async function notifyOvertimeDecided(input: {
   compensation?: string;
   /** The employee's preference, in words, only when the decision differs from it. */
   preferred?: string;
+  /** Decided by whoever the request was with (their manager, or their overtime template's approver), not HR. */
+  byApprover?: boolean;
 }) {
   const employee = await users().findOne({ userId: input.employeeUserId });
   if (!employee) return;
@@ -436,7 +442,7 @@ export async function notifyOvertimeDecided(input: {
       ? `${approver} approved your ${input.duration.toLowerCase().replace(' ', '-')} overtime on ${date}${compensationNote(input.compensation, input.preferred)}`
       : quoted(approver, input.comment) || `${approver} didn't approve your overtime on ${date}`,
     ...(input.decidedByUserId ? { actorUserId: input.decidedByUserId } : {}),
-    data: { type: 'overtime', view: 'mine', requestId: input.requestId ?? '', from: decidedBy(employee, input.decidedByUserId) },
+    data: { type: 'overtime', view: 'mine', requestId: input.requestId ?? '', from: input.byApprover ? 'manager' : decidedBy(employee, input.decidedByUserId) },
     email: input.approved
       ? overtimeApprovedEmail(employee, input.duration, longDate(input.workDate), input.compensation, input.preferred)
       : overtimeDeclinedEmail(employee, longDate(input.workDate), input.comment),
@@ -666,25 +672,29 @@ export async function pendingFor(approver: User, now: Date): Promise<{ leave: nu
   };
   // A manager acts on their team's requests unless the policy sends them to HR;
   // HR acts on those of people with no manager and those the policy sends to HR.
-  const mayAct = async (userId: string, kind: 'leave' | 'correction' | 'overtime') => {
+  const mayAct = async (userId: string, kind: 'leave' | 'correction') => {
     const person = byId.get(userId);
     if (!person) return false;
     const team = onTeam(person);
     const noManager = !person.managerUserId;
     const asHr = forHr(person);
-    if (kind === 'overtime') return team || (asHr && noManager);
     if (!team && !asHr) return false;
     if (!team && noManager) return true;
     const named = await hrNamed(userId, kind);
     return (team && !named) || (asHr && (noManager || named));
   };
-  const keep = async <T extends { userId: string }>(rows: T[], kind: 'leave' | 'correction' | 'overtime') => {
+  const keep = async <T extends { userId: string }>(rows: T[], kind: 'leave' | 'correction') => {
     const ok = await Promise.all(rows.map((row) => mayAct(row.userId, kind)));
     return rows.filter((_, i) => ok[i]);
   };
-  const [usefulLeave, overtimeRows, correctionRows] = await Promise.all([
+  // Overtime waits on whoever the request is with, as their inbox lists it: the manager it was raised to,
+  // or their overtime template's approver. HR acts on one that is with nobody, or with someone who has left.
+  const overtimeRows = pendingOvertime.filter((row) =>
+    row.managerUserId && here.has(row.managerUserId)
+      ? row.managerUserId === approver.userId
+      : forHr(row));
+  const [usefulLeave, correctionRows] = await Promise.all([
     keep(usefulPending, 'leave'),
-    keep(pendingOvertime, 'overtime'),
     keep(pendingCorrections, 'correction'),
   ]);
   const created = [
@@ -706,13 +716,25 @@ export async function sendPendingRequestReminders(now = new Date()): Promise<num
   const approvers = new Map<string, User>();
   const pendingOwners = new Set<string>();
   for (const row of await leaves().find(LEAVE_AWAITING_DECISION, { projection: { userId: 1 } }).toArray()) pendingOwners.add(row.userId);
-  for (const row of await overtimeRequests().find({ status: 'pending' }, { projection: { userId: 1 } }).toArray()) pendingOwners.add(row.userId);
+  // Whoever a pending overtime request is with is reminded too: an overtime template's named approver
+  // is not the manager of the people whose overtime they decide.
+  const overtimeWith = new Set<string>();
+  for (const row of await overtimeRequests().find({ status: 'pending' }, { projection: { userId: 1, managerUserId: 1 } }).toArray()) {
+    pendingOwners.add(row.userId);
+    if (row.managerUserId) overtimeWith.add(row.managerUserId);
+  }
   for (const row of await attendanceRegularizations().find({ status: 'pending' }, { projection: { userId: 1 } }).toArray()) pendingOwners.add(row.userId);
   if (!pendingOwners.size) return 0;
   const owners = await users().find({ userId: { $in: [...pendingOwners] }, lifecycleStatus: { $nin: ['offboarded', 'terminated'] } }).toArray();
   for (const owner of owners) {
     for (const kind of ['leave', 'correction'] as const) {
       for (const approver of await approversFor(owner, kind)) approvers.set(approver.userId, approver);
+    }
+  }
+  const missing = [...overtimeWith].filter((userId) => !approvers.has(userId));
+  if (missing.length) {
+    for (const approver of await users().find({ userId: { $in: missing }, lifecycleStatus: { $nin: ['offboarded', 'terminated'] } }).toArray()) {
+      approvers.set(approver.userId, approver);
     }
   }
   let sent = 0;

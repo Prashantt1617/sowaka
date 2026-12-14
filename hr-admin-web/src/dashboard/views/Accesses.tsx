@@ -50,7 +50,8 @@ const LIFECYCLE_HINTS: Partial<Record<AccessKey, string>> = {
   lifecycle_templates: 'Onboarding and offboarding templates (Setup)',
 };
 const SECTION_UNITS: Unit[] = SECTIONS.flatMap((s) => {
-  const items = s.items.filter((i) => i.key !== 'usersroles' && i.key !== 'support' && i.key !== 'cuptv');
+  // Applied candidates is no tab of its own: it comes with Onboarding (as access.ts and the server decide it).
+  const items = s.items.filter((i) => i.key !== 'usersroles' && i.key !== 'support' && i.key !== 'cuptv' && i.key !== 'applicants');
   const tabs = items.filter((i) => !RIDES_ALONG.has(i.key)).map((i) => i.key);
   // A section all of whose pages come with another (Tax uploads, with Payroll) is not given on its own.
   if (items.length === 0 || tabs.length === 0) return [];

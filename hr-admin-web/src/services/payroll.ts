@@ -384,6 +384,18 @@ export const DEDUCTION_TRIGGER_LABELS: Record<DeductionTrigger, string> = {
   missed_punch: 'Missed punches',
   unpaid_leave: 'Leave without pay',
 };
+/**
+ * Late by a set time (company feature `lateByDeduction`): each day someone arrives late by `minutes` or
+ * more costs `days` paid days, a decimal. On the payslip it is a line of its own, trigger 'late_by'.
+ */
+export type LateByRule = { minutes: number; days: number };
+const hoursAndMinutes = (minutes: number) =>
+  minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}` : `${minutes} min`;
+/** "Late by 30 min or more", "Late by 1 h 30 min or more". */
+export const lateByLabel = (rule: Pick<LateByRule, 'minutes'>) => `Late by ${hoursAndMinutes(rule.minutes)} or more`;
+/** A rule bounded by the next one up: "Late by 1 h to 2 h", "Left early by 30 min or more". Each day takes the highest rule it reaches. */
+export const timeRuleLabel = (kind: 'late' | 'early', minutes: number, upToMinutes?: number) =>
+  `${kind === 'late' ? 'Late by' : 'Left early by'} ${hoursAndMinutes(minutes)}${upToMinutes ? ` to ${hoursAndMinutes(upToMinutes)}` : ' or more'}`;
 /** Every `every` occurrences in a month cost `deductDays` paid days. */
 export type SalaryDeductionRule = { trigger: DeductionTrigger; every: number; deductDays: number; active: boolean };
 
@@ -423,13 +435,12 @@ export type SalaryTemplateDTO = {
   statutoryWages?: TemplateStatutoryWages | null;
   deductionRules: SalaryDeductionRule[];
   monthlyPaidLeaveDays: number;
-  overtimePay?: OvertimePayRule | null;
   active: boolean;
   updatedAt: string;
 };
-/** How approved overtime hours become pay; null = HR types it on the run. */
+/** How approved overtime becomes pay (by the full or half day claimed, or by the hour), set on the paid days template; null = no rule yet, so it pays nothing unless HR types an amount on the run. */
 export type OvertimePayRule = {
-  mode: 'hourly_multiple' | 'flat_per_hour';
+  mode: 'hourly_multiple' | 'flat_per_hour' | 'per_day';
   base?: 'basic' | 'gross';
   multiplier?: number;
   hoursPerDay?: number;
@@ -449,7 +460,6 @@ export type SalaryTemplateInput = {
   statutoryWages?: TemplateStatutoryWages | null;
   deductionRules?: SalaryDeductionRule[];
   monthlyPaidLeaveDays?: number;
-  overtimePay?: OvertimePayRule | null;
   active?: boolean;
 };
 
@@ -486,12 +496,18 @@ export type PaidDaysTemplateDTO = {
   allDaysPaid: boolean;
   deductionRules: SalaryDeductionRule[];
   monthlyPaidLeaveDays: number;
+  /** How approved overtime is paid for the people on it. */
+  overtimePay: OvertimePayRule | null;
+  /** Each day late by a rule's minutes or more costs its paid days; a day takes the highest rule it reaches. Lowest first. */
+  lateByRules: LateByRule[];
+  /** The same for leaving early. */
+  earlyByRules: LateByRule[];
   isDefault: boolean;
   /** People it applies to (for the Default: everyone with a salary not given another). */
   people: number;
   updatedAt: string;
 };
-export type PaidDaysTemplateInput = Pick<PaidDaysTemplateDTO, 'name' | 'description' | 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'>;
+export type PaidDaysTemplateInput = Pick<PaidDaysTemplateDTO, 'name' | 'description' | 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'> & { overtimePay?: OvertimePayRule | null; /** Sent only by a company with the feature; left out, the saved rules stay. */ lateByRules?: LateByRule[]; earlyByRules?: LateByRule[] };
 
 export const listPaidDaysTemplates = () =>
   api<{ templates: PaidDaysTemplateDTO[] }>('/admin/payroll/paid-days-templates').then((r) => r.templates);
@@ -606,7 +622,7 @@ export type PayslipDTO = {
     componentAmounts?: Record<string, number>;
     /** How the TDS engine reached the income tax, when HR didn't type it. */
     tds?: TdsResultDTO & { proofs?: string };
-    attendanceDeductions?: { label: string; count: number; days: number; trigger?: DeductionTrigger; every?: number; deductDays?: number }[];
+    attendanceDeductions?: { label: string; count: number; days: number; trigger?: DeductionTrigger | 'late_by' | 'early_by'; every?: number; deductDays?: number; /** Late-by / early-by lines: the minutes that count, up to the next rule's. */ minutes?: number; upToMinutes?: number }[];
     paidLeaveDaysApplied?: number;
     payableDays: number;
     /** The period paid on more than one salary (a CTC revision took effect inside it). */
@@ -615,6 +631,10 @@ export type PayslipDTO = {
     arrears?: PayslipArrearsDTO;
     approvedLeaveDays: number;
     approvedOtHours: number;
+    /** The approved, paid overtime as claimed: a full day 1, a half day ½. */
+    approvedOtDays?: number;
+    /** The template's rule paid it by the day, not the hour. */
+    overtimeByDay?: true;
     overtimePaise: number;
     reimbursementsPaise: number;
     reimbursementClaimIds: string[];

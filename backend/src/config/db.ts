@@ -34,7 +34,7 @@ import {
   RelayTeamProgress,
 } from '../models/relay.model';
 import { AppNotification, DeviceToken } from '../models/notification.model';
-import { AttendanceMarkRemoval, AttendanceOverride, AttendanceRecord, AttendanceRegularization } from '../models/attendance.model';
+import { AttendanceDeviceKey, AttendanceMarkRemoval, AttendanceOverride, AttendanceRecord, AttendanceRegularization } from '../models/attendance.model';
 import { PayHead } from '../models/payHead.model';
 import { StateStatutoryRule } from '../models/statutoryRule.model';
 import { StatutoryConfigRow } from '../models/statutoryConfig.model';
@@ -42,6 +42,7 @@ import { StatutorySettings } from '../models/statutorySettings.model';
 import { SalaryStructure } from '../models/salaryStructure.model';
 import { SalaryTemplate } from '../models/salaryTemplate.model';
 import { PaidDaysTemplate } from '../models/paidDaysTemplate.model';
+import { OvertimeTemplate } from '../models/overtimeTemplate.model';
 import { PayrollRun, Payslip } from '../models/payrollRun.model';
 import { ExitSettlement } from '../models/exitSettlement.model';
 import { PayrollPeriodSetting } from '../models/payrollPeriod.model';
@@ -302,6 +303,11 @@ export function attendanceRecords(): Collection<AttendanceRecord> {
   return getDb().collection<AttendanceRecord>('attendance_records');
 }
 
+/** Keys a company's own computer sends its attendance machine's punches with (device-punch.service.ts). */
+export function attendanceDeviceKeys(): Collection<AttendanceDeviceKey> {
+  return getDb().collection<AttendanceDeviceKey>('attendance_device_keys');
+}
+
 export function attendanceRegularizations(): Collection<AttendanceRegularization> {
   return getDb().collection<AttendanceRegularization>('attendance_regularizations');
 }
@@ -365,6 +371,10 @@ export function salaryTemplates(): Collection<SalaryTemplate> {
 
 export function paidDaysTemplates(): Collection<PaidDaysTemplate> {
   return getDb().collection<PaidDaysTemplate>('paid_days_templates');
+}
+
+export function overtimeTemplates(): Collection<OvertimeTemplate> {
+  return getDb().collection<OvertimeTemplate>('overtime_templates');
 }
 
 export function payrollRuns(): Collection<PayrollRun> {
@@ -535,6 +545,7 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await database.collection('attendance_mark_removals').createIndex({ org: 1, userId: 1, workDate: 1 }, { unique: true });
   await database.collection('attendance_mark_removals').createIndex({ userId: 1, workDate: 1 });
   await database.collection('paid_days_templates').createIndex({ org: 1, code: 1 }, { unique: true });
+  await database.collection('overtime_templates').createIndex({ org: 1, code: 1 }, { unique: true });
   await database.collection('setup_items').createIndex({ org: 1, key: 1 }, { unique: true });
   // One national statutory row per financial year.
   await database.collection('payroll_statutory_configs').createIndex({ fy: 1 }, { unique: true });
@@ -739,6 +750,8 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await attendanceCollection.createIndex({ sourceKey: 1 }, { unique: true });
   await attendanceCollection.createIndex({ userId: 1, workDate: 1 });
   await attendanceCollection.createIndex({ employeeId: 1, workDate: 1 });
+  // A sender's key is looked up by its hash on every call.
+  await database.collection('attendance_device_keys').createIndex({ keyHash: 1 }, { unique: true });
   const regularizationsCollection =
     database.collection<AttendanceRegularization>('attendance_regularizations');
   await regularizationsCollection.createIndex({ userId: 1, workDate: 1, status: 1 });

@@ -1,4 +1,5 @@
 import { forgetCorrectionsListOf } from './timeOfficeDrop';
+import { overtimeTemplateFor, withOvertimeRules } from './overtimeTemplate.service';
 import { activeManagerId } from './approver';
 import { ObjectId, type WithId } from 'mongodb';
 import { attendanceRecords, attendanceRegularizations, companies, offices, users } from '../config/db';
@@ -806,7 +807,8 @@ export async function getTeamMemberAttendance(
   // grace and hour bands, whether one punch makes the day, whether they are
   // marked present without punching at all. The whole policy goes with the
   // month so the reader's calendar is a copy of the employee's own.
-  const shift = await shiftPolicyFor(employeeUserId);
+  // The overtime fields are the employee's overtime template's answer (on the shift template until 7 Dec 2026).
+  const shift = withOvertimeRules(await shiftPolicyFor(employeeUserId), await overtimeTemplateFor(employee));
   return {
     ...attendance,
     singlePunch: shift.correction.punchMode === 'Single punch',

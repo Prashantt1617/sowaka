@@ -1,4 +1,22 @@
-import { SalaryDeductionRule } from './deduction.model';
+import { LateByRule, SalaryDeductionRule } from './deduction.model';
+
+/**
+ * Overtime pay from approved overtime (7 Dec 2026: set on the paid days template, with the other rules for days;
+ * it was on the salary template until then).
+ * - hourly_multiple: (monthly Basic or Gross ÷ (working days × hours a day)) × multiplier per hour
+ *   (the Factories Act pays twice the ordinary rate: multiplier 2).
+ * - flat_per_hour: a fixed amount per hour.
+ * - per_day: by the day claimed, not the hours (7 Dec 2026, Convrse: every request is a full or a half day and
+ *   carries the same hours either way): a full-day request pays (monthly Basic or Gross ÷ the period's days)
+ *   × multiplier, a half-day request half of that.
+ */
+export interface OvertimePayRule {
+  mode: 'hourly_multiple' | 'flat_per_hour' | 'per_day';
+  base?: 'basic' | 'gross';
+  multiplier?: number;
+  hoursPerDay?: number;
+  flatPerHourPaise?: number;
+}
 
 /**
  * How attendance turns into paid days for the people on it, kept apart from
@@ -15,8 +33,16 @@ export interface PaidDaysTemplate {
   allDaysPaid: boolean;
   /** Every N late arrivals / early leaves… cost M paid days, on top of the calendar's absences and half days. */
   deductionRules: SalaryDeductionRule[];
+  /** Before 9 Dec 2026 the one late-by rule; read as `lateByRules` of one (timeRulesOf). A save of the lists removes it. */
+  lateBy?: LateByRule;
+  /** Each day late by a rule's minutes or more costs its paid days (a decimal); the highest rule reached applies. */
+  lateByRules?: LateByRule[];
+  /** The same for leaving before the shift's end (after its early-out grace). */
+  earlyByRules?: LateByRule[];
   /** Paid leave days a month that offset what the rules and calendar deduct (0 = none). */
   monthlyPaidLeaveDays: number;
+  /** How approved overtime turns into pay for the people on this template. Absent = HR types the amount on the run. */
+  overtimePay?: OvertimePayRule;
   /** The company's default: anyone without another is on it. Exactly one per org. */
   isDefault: boolean;
   createdAt: Date;

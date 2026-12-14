@@ -1,10 +1,16 @@
 import { Router } from 'express';
+import {
+  assignOvertimeTemplateHandler, createOvertimeTemplateHandler, deleteOvertimeTemplateHandler, listOvertimeTemplatePeopleHandler,
+  listOvertimeTemplatesHandler, makeDefaultOvertimeTemplateHandler, updateOvertimeTemplateHandler,
+} from '../controllers/overtimeTemplate.controller';
 import { employeePayslipsHandler } from '../controllers/payrollRun.controller';
 import {
   addEmployeeDocumentHandler,
   attendanceReportHandler,
   employeeActivityHandler,
   accountLimit,
+  checkEmployeeIdHandler,
+  nextEmployeeIdHandler,
   createEmployee,
   decideLeave,
   decideLeaveCancellationHandler,
@@ -127,8 +133,19 @@ adminRouter.post('/employees/import/:importId/cancel', employeeImportCancel);
 adminRouter.get('/employees', listEmployees);
 adminRouter.post('/employees', createEmployee);
 adminRouter.get('/account-limit', accountLimit);
+// Add employee: the next employee ID after the company's highest, and whether a typed one is taken.
+adminRouter.get('/employee-id/next', nextEmployeeIdHandler);
+adminRouter.get('/employee-id/check', checkEmployeeIdHandler);
 // Per-employee overtime eligibility (HR-controlled)
 adminRouter.patch('/employees/:userId/overtime-eligibility', updateOvertimeEligibility);
+// Setup › Attendance › Overtime templates: the rules, who approves, and who is on each.
+adminRouter.get('/overtime-templates', listOvertimeTemplatesHandler);
+adminRouter.get('/overtime-templates/people', listOvertimeTemplatePeopleHandler);
+adminRouter.post('/overtime-templates', createOvertimeTemplateHandler);
+adminRouter.put('/overtime-templates/:code', updateOvertimeTemplateHandler);
+adminRouter.delete('/overtime-templates/:code', deleteOvertimeTemplateHandler);
+adminRouter.post('/overtime-templates/:code/default', makeDefaultOvertimeTemplateHandler);
+adminRouter.put('/overtime-templates/:code/people', assignOvertimeTemplateHandler);
 // Profile details, by someone given the right (User.canEditEmployeeDetails): their own and their reports'.
 adminRouter.patch('/employees/:userId', updateEmployeeDetails);
 // Exits: record (or change) one, withdraw it before it takes effect, end access at once; the company's list.

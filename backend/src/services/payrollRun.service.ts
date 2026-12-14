@@ -11,6 +11,7 @@ import {
   employeePaymentDetails,
 } from '../config/db';
 import { requestViewer } from '../middleware/request-viewer';
+import { timeRulesOf } from '../models/deduction.model';
 import { logger } from '../utils/logger';
 import {
   Payslip,
@@ -600,7 +601,7 @@ async function buildRunPayslips(
     // A template can switch paid-days calculation off: every day is paid.
     const paidDays = paidDaysFor(structure.paidDaysTemplateCode);
     const paidDaysOn = !(paidDays?.allDaysPaid ?? false);
-    const docked = paidDaysOn ? payrollDeductions(paidDays?.deductionRules, attendance.get(structure.userId)) : { days: 0, lines: [] };
+    const docked = paidDaysOn ? payrollDeductions(paidDays?.deductionRules, attendance.get(structure.userId), timeRulesOf(paidDays)) : { days: 0, lines: [] };
     // Leave without pay, on any template: the employee asked for it unpaid.
     const unpaidLeave = unpaidLeaveDeduction(attendance.get(structure.userId));
     // The template's paid-leave allowance covers the first days docked — not
@@ -646,12 +647,12 @@ async function buildRunPayslips(
       }));
     }
 
-    // Overtime: what HR typed on the run, else the template's rule applied to
-    // the month's approved overtime hours.
+    // Overtime: what HR typed on the run, else the paid days template's rule
+    // applied to the period's approved overtime (its hours, or its days).
     const overtimeEnteredByHr = otOverrides[structure.userId] !== undefined && otOverrides[structure.userId] !== null;
     const overtimePaise = overtimeEnteredByHr
       ? nonNegInt(otOverrides[structure.userId])
-      : overtimePayFor(template.overtimePay ?? undefined, periodInputs.approvedOtHours, {
+      : overtimePayFor(paidDays?.overtimePay ?? undefined, { hours: periodInputs.approvedOtHours, days: periodInputs.approvedOtDays }, {
         basicPaise: base.earnings.filter((l) => l.componentType === 'basic').reduce((t, l) => t + l.monthlyPaise, 0),
         grossPaise: base.earnings.filter((l) => !l.oneTime).reduce((t, l) => t + l.monthlyPaise, 0),
       }, workingDays);
@@ -800,6 +801,9 @@ async function buildRunPayslips(
         ...(arrears ? { arrears } : {}),
         approvedLeaveDays: periodInputs.approvedLeaveDays,
         approvedOtHours: periodInputs.approvedOtHours,
+        // Kept when there is any; `overtimeByDay` says the template's rule paid by these days, not the hours.
+        ...(periodInputs.approvedOtDays > 0 ? { approvedOtDays: periodInputs.approvedOtDays } : {}),
+        ...(paidDays?.overtimePay?.mode === 'per_day' && !overtimeEnteredByHr ? { overtimeByDay: true as const } : {}),
         overtimePaise,
         reimbursementsPaise: periodInputs.reimbursementsPaise,
         reimbursementClaimIds: periodInputs.reimbursementClaimIds,

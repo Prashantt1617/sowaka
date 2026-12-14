@@ -30,9 +30,9 @@ export function isTeamScope(user: AuthUser | null | undefined): boolean {
 const TEAM_NEVER: AccessKey[] = [
   'setup', 'suwi', 'suwitimings', 'suwilessons', 'overview', 'cuptv', 'usersroles', 'employeeimport', 'setuptracker', 'exits', 'exitsettings',
   SALARY_DETAILS, 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'support',
-  'kpi', 'kpitemplates', 'cycle', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
+  'kpi', 'kpitemplates', 'perftemplates', 'cycle', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
   // Hidden from managers too (24 Nov 2026, HR): People › Tasks and the whole Employee lifecycle.
-  'peopletasks', 'onboarding', 'offboarding', 'exit_insights', 'preboarding',
+  'peopletasks', 'onboarding', 'offboarding', 'exit_insights', 'preboarding', 'applicants',
 ];
 
 /** Pages hidden for every company and every role (24 Nov 2026, HR: "hide the exit insights page completely"). */
@@ -63,6 +63,10 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   // Setup tracker is a company feature (on at Sowaka Test first); its answers change people's records for the
   // whole company, so it is a dashboard admin's, as the server decides it.
   if (view === 'setuptracker') return user.features?.setupTracker === true && user.dashboardAdmin === true;
+  // Employee lifecycle › Applied candidates: a company feature, then whoever has the Onboarding board (as the server decides it).
+  if (view === 'applicants') return user.features?.appliedCandidates === true && canOpen(user, 'onboarding');
+  // Setup › Performance › Templates (the new review templates): a company feature, then whoever has KPI templates.
+  if (view === 'perftemplates') return user.features?.performanceV2 === true && canOpen(user, 'kpitemplates');
   // How every push sounds and looks, for the whole company: an admin's, as the server decides it.
   // Hidden from every dashboard (17 Nov 2026): Sowaka sets each company's sounds and pictures directly.
   if (view === 'notificationlook') return false;
@@ -78,6 +82,8 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   }
   // Setup › Policies goes with Organisation settings, as the server decides it.
   if (view === 'policies') return canOpen(user, 'organisation');
+  // Setup › Attendance › Overtime templates goes with Shift templates, where its rules were until 7 Dec 2026 (as the server decides it).
+  if (view === 'overtimetemplates') return canOpen(user, 'shifttypes');
   // Setup is a page of links: open to whoever may open any of the pages on it.
   if (view === 'setup') return SETUP_VIEWS.some((v) => canOpen(user, v));
   if (view === 'bulkassign') return BULK_VIEWS.some((v) => canOpen(user, v));

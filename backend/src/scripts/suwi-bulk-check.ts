@@ -35,7 +35,8 @@ const person = (userId: string, extra: Partial<User> = {}): User => ({
   const tabs = parseSheet('book.xlsx', '--- Sheet: Notes ---\nSomething,Else\nx,y\n\n--- Sheet: Staff ---\nEmail,Reporting Manager\nA@X.test,Founder\n');
   ok('uses the first tab that names people', tabs?.tab === 'Staff' && tabs.rows[0].email === 'a@x.test' && tabs.rows[0].values.reporting_manager === 'Founder', tabs);
   ok('a manager column is not the person\'s name', tabs?.nameColumn === undefined);
-  ok('a sheet that names nobody is not a people sheet', parseSheet('x.csv', 'Month,Total\nOct,3\n') === null);
+  const nobody = parseSheet('x.csv', 'Month,Total\nOct,3\n');
+  ok('a sheet that names nobody has no people, and keeps its rows for the import tools to map', nobody?.rows.length === 0 && nobody.records?.length === 1 && nobody.records[0].Month === 'Oct', nobody);
 
   await connectDb();
   const db = getDb();

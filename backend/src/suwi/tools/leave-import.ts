@@ -41,7 +41,7 @@ const INPUT = {
   type: 'object',
   properties: {
     year: { type: 'number' },
-    mapping: { type: 'object', description: 'Optional: header → field ("employeeId", "email" or "type:<leave key>") when a column was read wrongly' },
+    mapping: { type: 'object', description: 'header exactly as written → field ("employeeId", "email" or "type:<leave key>"). Pass it yourself when a column the result lists as "not used" clearly is the Employee ID, the work email or one of the leave types (another wording, a short form), and when HR corrects a column. Never ask HR to rename columns.' },
     skipRows: { type: 'array', items: { type: 'number' }, description: 'Sheet row numbers HR wants left out' },
   },
 };

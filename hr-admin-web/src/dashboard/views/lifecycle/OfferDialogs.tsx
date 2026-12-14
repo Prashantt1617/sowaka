@@ -9,14 +9,18 @@ import type { JourneyView } from '../../../services/lifecycle';
 import { Field, Modal } from './shared';
 import { errText, firstName, inputStyle, longDay, todayKey } from './format';
 import { LETTER_CSS } from './letterDoc';
+import { PagedLetter } from './PagedLetter';
+import type { LetterPaper } from './letterPaper';
 
 /** The letter as it will print: a white page, highlighted fields. */
-export function LetterPreview({ html, caption = true }: { html: string; caption?: boolean }) {
+export function LetterPreview({ html, caption = true, paper }: { html: string; caption?: boolean; paper?: LetterPaper }) {
   return (
     <div style={{ minWidth: 0 }}>
       <style>{LETTER_CSS}</style>
-      <div style={{ background: '#fff', color: '#141416', borderRadius: 6, border: '1px solid var(--line)', boxShadow: 'var(--shadow)', padding: '28px 30px', maxHeight: '62vh', overflowY: 'auto', colorScheme: 'light', overflowWrap: 'anywhere' }}
-        dangerouslySetInnerHTML={{ __html: html }} />
+      {paper ? (
+        <div style={{ maxHeight: '62vh', overflowY: 'auto', borderRadius: 6, border: '1px solid var(--line)', boxShadow: 'var(--shadow)', background: 'var(--surface-2)' }}><PagedLetter html={html} paper={paper} /></div>
+      ) : <div style={{ background: '#fff', color: '#141416', borderRadius: 6, border: '1px solid var(--line)', boxShadow: 'var(--shadow)', padding: '28px 30px', maxHeight: '62vh', overflowY: 'auto', colorScheme: 'light', overflowWrap: 'anywhere' }}
+        dangerouslySetInnerHTML={{ __html: html }} />}
       {caption && <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 8 }}>Highlighted text comes from the details on the left. Orange means it is still missing.</div>}
     </div>
   );

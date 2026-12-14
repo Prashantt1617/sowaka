@@ -6,6 +6,8 @@ import { getCompanySettings, getOffices } from '../../../services/hrms';
 import { getTemplateJourneys } from '../../../services/lifecycle';
 import type { TemplateJourney } from '../../../services/lifecycle';
 import { errText } from './format';
+import { letterPaperOf } from './letterPaper';
+import type { LetterPaper } from './letterPaper';
 
 /** An onboarding template's tabs: the template, the joiners on it, moving joiners onto it. */
 export type JoinersTab = 'template' | 'joiners' | 'edit';
@@ -35,6 +37,12 @@ export function useCompanyName(): string {
   const brand = useBrand();
   const { user } = useStore();
   return brand.name ?? user?.company ?? 'the company';
+}
+
+/** The company's own letter paper, when it has one: its letters are previewed and made on it. */
+export function useLetterPaper(): LetterPaper | undefined {
+  const { user } = useStore();
+  return letterPaperOf(user?.org);
 }
 
 /** Department, designation and location choices for the offer form. */

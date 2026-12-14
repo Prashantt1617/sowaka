@@ -115,7 +115,9 @@ export function adaptOvertime(dto: OvertimeDTO, managerName: string): Overtime {
     hours: dto.hours,
     day: weekday(dto.workDate),
     status: cap(dto.status) as ReqStatus,
-    manager: managerName,
+    // Whoever their overtime template names, where that is not their manager; otherwise their manager.
+    manager: dto.approverName || managerName,
+    canDecide: dto.canDecide !== false,
     eRemark: dto.note || '',
     mRemark: dto.managerNote || '',
     ord: ts(dto.createdAt),
