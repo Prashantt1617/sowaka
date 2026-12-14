@@ -72,15 +72,6 @@ const BRANDS: Record<string, Brand> = {
     // Their brand sheet (Maxima and its labels, white on black) behind a glass card (3 Dec 2026, the owner's mock-up).
     splash: { image: '/backgrounds/maxima.jpg', background: '#000000' },
   },
-  credwise: {
-    // Credwise Advisors Private Limited (9 Dec 2026): the CW mark and logo cut from their letterhead.
-    name: 'Credwise Advisors',
-    icon: '/brand/credwise-icon.png',
-    // Their name is a heavy black capital beside the black-and-yellow mark.
-    wordmark: { text: 'CREDWISE', weight: 800, letterSpacing: '.01em', color: '#1F1F1F' },
-    logo: '/brand/credwise-logo.png',
-    logoHeight: 96,
-  },
   hrorgsol: {
     name: "HR Organization's Solutions",
     // The hand and person mark from their logo, cropped square.
