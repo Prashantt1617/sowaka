@@ -201,7 +201,7 @@ class _LoginScreenState extends State<LoginScreen>
                 AuthStep.email => _EmailStep(
                   key: const ValueKey('email'),
                   emailController: _emailController,
-                  isEmailValid: state.isEmailValid,
+                  isEmailValid: state.isSignInInfoValid,
                   isLoading: state.isLoading,
                   onSendCode: _sendCode,
                   rememberMe: _rememberMe,
@@ -212,6 +212,7 @@ class _LoginScreenState extends State<LoginScreen>
                 AuthStep.code => _CodeStep(
                   key: const ValueKey('code'),
                   email: state.email,
+                  sent: state.codeSent,
                   otpController: _otpController,
                   otpFocusNode: _otpFocusNode,
                   isOtpComplete: state.isOtpComplete,
@@ -441,7 +442,7 @@ class _EmailStep extends StatelessWidget {
           ),
           const SizedBox(height: 32),
           const Text(
-            'Work email',
+            'Enter your info to sign in',
             style: TextStyle(
               color: Color(0xFF222222),
               fontSize: 13,
@@ -465,10 +466,11 @@ class _EmailStep extends StatelessWidget {
             ),
             child: Row(
               children: [
-                SvgPicture.asset(
-                  'assets/icons/login_mail.svg',
-                  width: 18,
-                  height: 18,
+                // A person, not an envelope: the field takes a mobile too.
+                const Icon(
+                  Icons.person_outline_rounded,
+                  size: 20,
+                  color: Color(0xFF717171),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -491,7 +493,7 @@ class _EmailStep extends StatelessWidget {
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
-                      hintText: 'you@company.com',
+                      hintText: 'Email or mobile number',
                       hintStyle: TextStyle(
                         color: Color(0xFF717171),
                         fontSize: 15,
@@ -500,7 +502,7 @@ class _EmailStep extends StatelessWidget {
                     ),
                   ),
                 ),
-                // Green tick once the address parses, per node 1849:17381.
+                // Green tick once the email or mobile number parses, per node 1849:17381.
                 if (isEmailValid)
                   Container(
                     width: 20,
@@ -594,6 +596,7 @@ class _CodeStep extends StatelessWidget {
   const _CodeStep({
     super.key,
     required this.email,
+    required this.sent,
     required this.otpController,
     required this.otpFocusNode,
     required this.isOtpComplete,
@@ -606,6 +609,9 @@ class _CodeStep extends StatelessWidget {
   });
 
   final String email;
+
+  /// Where the code went, as the server said.
+  final OtpSent sent;
   final TextEditingController otpController;
   final FocusNode otpFocusNode;
   final bool isOtpComplete;
@@ -615,6 +621,21 @@ class _CodeStep extends StatelessWidget {
   final VoidCallback onVerify;
   final VoidCallback onResend;
   final String? errorText;
+
+  /// The line above the destination: the mail, or WhatsApp.
+  String get _sentLine => sent.onWhatsapp
+      ? "We've sent a 6-digit code on WhatsApp to"
+      : "We've sent a 6-digit code to";
+
+  /// Where it went. On WhatsApp: the mobile by its last digits, as the server
+  /// gave them (they may have typed their email and still get it there).
+  String get _sentTo {
+    if (!sent.onWhatsapp) return _maskedEmail;
+    final ending = sent.mobileEnding;
+    return ending == null || ending.isEmpty
+        ? 'your mobile number'
+        : 'your mobile number ending $ending';
+  }
 
   /// `ananya@sowaka.fit` → `an***@sowaka.fit`, matching the design.
   String get _maskedEmail {
@@ -649,7 +670,7 @@ class _CodeStep extends StatelessWidget {
                     ),
                     SizedBox(width: 6),
                     Text(
-                      'Change email',
+                      'Change email or number',
                       style: TextStyle(
                         color: Color(0xFF717171),
                         fontSize: 13,
@@ -662,12 +683,12 @@ class _CodeStep extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          const SizedBox(
+          SizedBox(
             width: double.infinity,
             child: Text(
-              "We've sent a 6-digit code to",
+              _sentLine,
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: const TextStyle(
                 color: Color(0xFF7A7A9A),
                 fontSize: 14,
                 height: 21 / 14,
@@ -679,7 +700,7 @@ class _CodeStep extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: Text(
-              _maskedEmail,
+              _sentTo,
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: Color(0xFF1A1A2E),
@@ -1481,7 +1502,7 @@ class _EmailField extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
               decoration: const InputDecoration(
-                hintText: 'name@company.com',
+                hintText: 'Email or mobile number',
                 hintStyle: TextStyle(
                   color: _CxColors.softText,
                   fontSize: 15.5,

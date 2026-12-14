@@ -31,6 +31,15 @@ const _signInLimit = Duration(seconds: 30);
 /// sooner, and whatever needs them carries on without.
 const _extraLimit = Duration(seconds: 10);
 
+/// Where a sign-in code went: the mail, or WhatsApp on the mobile whose last
+/// digits are [mobileEnding].
+class OtpSent {
+  const OtpSent({this.onWhatsapp = false, this.mobileEnding});
+
+  final bool onWhatsapp;
+  final String? mobileEnding;
+}
+
 class AuthApiService {
   AuthApiService({String? baseUrl, http.Client? client})
     : _baseUrl = baseUrl ?? ApiConfig.baseUrl,
@@ -44,8 +53,16 @@ class AuthApiService {
   final String _baseUrl;
   final http.Client _client;
 
-  Future<void> requestOtp(String email) async {
-    await _post('/auth/request-otp', {'email': email});
+  /// Asks for a sign-in code. [identifier] is the work email or a mobile
+  /// number; the server takes either in `email`. Resolves to where the code
+  /// went, which is not always where they typed (a company may send every
+  /// code on WhatsApp).
+  Future<OtpSent> requestOtp(String identifier) async {
+    final json = await _post('/auth/request-otp', {'email': identifier});
+    return OtpSent(
+      onWhatsapp: json['channel'] == 'whatsapp',
+      mobileEnding: json['mobileEnding'] as String?,
+    );
   }
 
   Future<AuthSession> verifyOtp(String email, String otp) async {
