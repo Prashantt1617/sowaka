@@ -127,12 +127,12 @@ class OrgBranding {
       homeLogoAsset: 'assets/images/cde_logo.png',
       iosIconName: 'AppIconCde',
     ),
-    // Maxima's company is Prime Garments Pvt Ltd (1 Dec 2026): their logo,
-    // drawn for a white ground (the file's baked-in checkerboard whitened).
-    // The icon on the phone stays Sowaka's.
+    // Maxima (Prime Garments Pvt Ltd): the MAXIMA wordmark in its box, black
+    // on white (14 Dec 2026, replaced the Prime Garments logo). The icon on
+    // the phone stays Sowaka's.
     'maxima': OrgBranding(
       org: 'maxima',
-      wordmark: 'Prime Garments',
+      wordmark: 'Maxima',
       tagline: 'Your app is powered by',
       logoAsset: 'assets/images/maxima_logo.png',
       light: true,
