@@ -1395,5 +1395,5 @@ class _RefusingAuth extends AuthApiService {
   final AuthApiException error;
 
   @override
-  Future<void> requestOtp(String email) async => throw error;
+  Future<OtpSent> requestOtp(String identifier) async => throw error;
 }

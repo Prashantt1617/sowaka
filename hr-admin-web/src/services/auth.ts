@@ -44,8 +44,13 @@ function storeUser(user: AuthUser | null) {
   else localStorage.removeItem(USER_KEY);
 }
 
-export async function requestOtp(email: string): Promise<void> {
-  await api('/auth/request-otp', { method: 'POST', body: { email } });
+/** Where a sign-in code went: the mail, or WhatsApp on the mobile ending in `mobileEnding`. */
+export interface OtpSent { channel: 'email' | 'whatsapp'; mobileEnding?: string }
+
+/** Asks for a sign-in code. `identifier` is the work email or, where the company signs in on WhatsApp, a mobile number. */
+export async function requestOtp(identifier: string): Promise<OtpSent> {
+  const res = await api<{ channel?: 'email' | 'whatsapp'; mobileEnding?: string }>('/auth/request-otp', { method: 'POST', body: { email: identifier } });
+  return { channel: res.channel === 'whatsapp' ? 'whatsapp' : 'email', mobileEnding: res.mobileEnding };
 }
 
 /** The signed-in person as the server has them now, so access changes apply on the next load. */

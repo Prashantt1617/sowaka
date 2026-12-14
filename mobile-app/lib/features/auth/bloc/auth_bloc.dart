@@ -18,6 +18,7 @@ class AuthState {
     this.session,
     this.error,
     this.closedAccount,
+    this.codeSent = const OtpSent(),
   });
 
   factory AuthState.initial() {
@@ -40,8 +41,30 @@ class AuthState {
   /// account-closed screen (R6) takes over from the form.
   final AccountClosedInfo? closedAccount;
 
-  bool get isEmailValid =>
-      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email);
+  /// Where the code they are about to type went (the mail unless the server
+  /// said WhatsApp).
+  final OtpSent codeSent;
+
+  /// What they typed can sign someone in: an email, or an Indian mobile
+  /// number in any of its usual shapes (98123 45678, +91-98123-45678,
+  /// 09812345678). The field is named `email` from when it took only that.
+  bool get isSignInInfoValid => isEmail || isMobileNumber;
+
+  bool get isEmail => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email);
+
+  bool get isMobileNumber {
+    if (email.contains('@') || RegExp(r'[^\d\s+()-]').hasMatch(email)) {
+      return false;
+    }
+    var digits = email.replaceAll(RegExp(r'\D'), '');
+    if (digits.length == 11 && digits.startsWith('0')) {
+      digits = digits.substring(1);
+    }
+    if (digits.length == 12 && digits.startsWith('91')) {
+      digits = digits.substring(2);
+    }
+    return RegExp(r'^[6-9]\d{9}$').hasMatch(digits);
+  }
 
   bool get isOtpComplete => RegExp(r'^\d{6}$').hasMatch(otp);
 
@@ -56,6 +79,7 @@ class AuthState {
     String? error,
     bool clearError = false,
     AccountClosedInfo? closedAccount,
+    OtpSent? codeSent,
   }) {
     return AuthState(
       step: step ?? this.step,
@@ -66,6 +90,7 @@ class AuthState {
       error: clearError ? null : error ?? this.error,
       // Shown once: any later event clears it.
       closedAccount: closedAccount,
+      codeSent: codeSent ?? this.codeSent,
     );
   }
 }
@@ -145,15 +170,16 @@ class AuthBloc {
       case AuthOtpChanged(:final otp):
         _emit(_state.copyWith(otp: otp, clearError: true));
       case RequestAuthOtp():
-        if (!_state.isEmailValid || _state.isLoading) return;
+        if (!_state.isSignInInfoValid || _state.isLoading) return;
         _emit(_state.copyWith(status: AuthStatus.loading, clearError: true));
         try {
-          await _service.requestOtp(_state.email);
+          final sent = await _service.requestOtp(_state.email);
           _emit(
             _state.copyWith(
               step: AuthStep.code,
               status: AuthStatus.idle,
               otp: '',
+              codeSent: sent,
             ),
           );
         } catch (error) {

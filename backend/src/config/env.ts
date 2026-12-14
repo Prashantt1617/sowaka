@@ -366,11 +366,12 @@ export const env = {
     graphVersion: (process.env.WHATSAPP_GRAPH_VERSION ?? 'v21.0').trim(),
     /**
      * AiSensy, the provider Sowaka's number is connected through. With its API
-     * key set, sends go through AiSensy's Campaign API in place of Meta's Cloud
-     * API (no Meta app, token or phone number id needed). Lives only in `.env`.
+     * key (the long token starting eyJ) set, sends go through AiSensy's direct
+     * API in place of Meta's Cloud API (no Meta app, token or phone number id
+     * needed). Lives only in `.env`.
      */
     aisensyApiKey: (process.env.AISENSY_API_KEY ?? '').trim(),
-    aisensyUrl: (process.env.AISENSY_API_URL ?? 'https://backend.aisensy.com/campaign/t1/api/v2').trim(),
+    aisensyUrl: (process.env.AISENSY_API_URL ?? 'https://backend.aisensy.com/direct-apis/t1/messages').trim(),
   },
   zohoSmtp: {
     host: process.env.ZOHO_SMTP_HOST ?? 'smtp.zoho.com',

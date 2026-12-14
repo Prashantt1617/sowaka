@@ -37,8 +37,6 @@ export type Brand = {
    * clear rim around a smoked-glass panel, white type, pill fields (3 Dec 2026, Maxima, from the owner's mock-up).
    */
   splash?: { image: string; background: string };
-  /** The sign-in field's example address, in their own domain. */
-  emailHint?: string;
 };
 
 const BRANDS: Record<string, Brand> = {
@@ -73,7 +71,6 @@ const BRANDS: Record<string, Brand> = {
     logoHeight: 72,
     // Their brand sheet (Maxima and its labels, white on black) behind a glass card (3 Dec 2026, the owner's mock-up).
     splash: { image: '/backgrounds/maxima.jpg', background: '#000000' },
-    emailHint: 'you@maximaapparel.com',
   },
   credwise: {
     // Credwise Advisors Private Limited (9 Dec 2026): the CW mark and logo cut from their letterhead.
@@ -83,7 +80,6 @@ const BRANDS: Record<string, Brand> = {
     wordmark: { text: 'CREDWISE', weight: 800, letterSpacing: '.01em', color: '#1F1F1F' },
     logo: '/brand/credwise-logo.png',
     logoHeight: 96,
-    emailHint: 'you@credwise.test',
   },
   hrorgsol: {
     name: "HR Organization's Solutions",

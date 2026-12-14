@@ -4,6 +4,8 @@ export interface OtpChallenge {
   expiresAt: number;
   attempts: number;
   createdAt: number;
+  /** When a code for this person last went out on WhatsApp first: the next one waits a little (auth.service.ts). */
+  whatsappAt?: number;
 }
 
 export interface AuthSessionDocument {

@@ -14,6 +14,7 @@ void main() {
 
     expect(find.text("Let's get you signed in"), findsOneWidget);
     expect(find.text('Your workplace, connected.'), findsOneWidget);
-    expect(find.text('Work email'), findsOneWidget);
+    expect(find.text('Enter your info to sign in'), findsOneWidget);
+    expect(find.text('Email or mobile number'), findsOneWidget);
   });
 }

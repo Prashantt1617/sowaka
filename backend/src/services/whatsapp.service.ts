@@ -94,8 +94,6 @@ export type WhatsappPayload = Record<string, unknown> & { type: 'template' | 'te
 export type WhatsappTransport = (
   phone: string,
   payload: WhatsappPayload,
-  /** The person's name: AiSensy files each number as a contact and will not send without one. */
-  to?: { name?: string },
 ) => Promise<{ ok: true; waMessageId: string } | { ok: false; error: { code?: number; title?: string; message?: string } }>;
 
 const graphTransport: WhatsappTransport = async (phone, payload) => {
@@ -123,47 +121,32 @@ const graphTransport: WhatsappTransport = async (phone, payload) => {
 };
 
 /**
- * AiSensy's Campaign API. It sends templates only, and knows each one by an
- * "API campaign" made in AiSensy's dashboard and set Live: the campaign must
- * carry the same name as the template. Free text and reply buttons inside the
- * 24 hours are not on this API, so those are refused here.
- *
- * Button values go in Meta's own shape. AiSensy's reference lists `buttons`
- * without spelling the shape out: confirmed only by a real send.
+ * AiSensy's direct API: Meta's own message shape and Meta's own reply, on
+ * AiSensy's address with the project's API key as the Bearer token. (Its older
+ * Campaign API takes a different key and refuses this one.) Confirmed by a
+ * real send of `sign_in_code` on 14 Dec 2026.
  */
-const aisensyTransport: WhatsappTransport = async (phone, payload, to) => {
-  if (payload.type !== 'template') {
-    return { ok: false, error: { title: 'Not supported', message: 'AiSensy sends approved templates only' } };
-  }
-  const template = payload.template as { name: string; components?: { type: string; sub_type?: string; index?: string; parameters: Record<string, unknown>[] }[] };
-  const body = template.components?.find((c) => c.type === 'body');
-  const buttons = (template.components ?? []).filter((c) => c.type === 'button');
+const aisensyTransport: WhatsappTransport = async (phone, payload) => {
   try {
     const res = await fetch(env.whatsapp.aisensyUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        apiKey: env.whatsapp.aisensyApiKey,
-        campaignName: template.name,
-        destination: `+${phone}`,
-        userName: (to?.name ?? '').trim().slice(0, 256) || phone,
-        source: 'sowaka',
-        templateParams: (body?.parameters ?? []).map((p) => String(p.text ?? '')),
-        ...(buttons.length ? { buttons } : {}),
-      }),
+      headers: { Authorization: `Bearer ${env.whatsapp.aisensyApiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipient_type: 'individual', to: phone, ...payload }),
       signal: AbortSignal.timeout(15_000),
     });
     const json = (await res.json().catch(() => ({}))) as {
-      success?: string | boolean; submitted_message_id?: string;
-      errorCode?: number; errorMessage?: string; message?: string; name?: string; aisTraceId?: string;
+      messages?: { id: string }[];
+      error?: { code?: number; type?: string; message?: string; error_user_title?: string };
+      name?: string; message?: string;
     };
-    if (res.ok && json.submitted_message_id) return { ok: true, waMessageId: json.submitted_message_id };
+    const id = json.messages?.[0]?.id;
+    if (res.ok && id) return { ok: true, waMessageId: id };
     return {
       ok: false,
       error: {
-        code: json.errorCode ?? res.status,
-        title: json.name,
-        message: [json.errorMessage ?? json.message, json.aisTraceId && `trace ${json.aisTraceId}`].filter(Boolean).join(' · ') || undefined,
+        code: json.error?.code ?? res.status,
+        title: json.error?.error_user_title ?? json.error?.type ?? json.name,
+        message: json.error?.message ?? json.message,
       },
     };
   } catch (e) {
@@ -172,8 +155,8 @@ const aisensyTransport: WhatsappTransport = async (phone, payload, to) => {
 };
 
 /** AiSensy when its key is set, Meta's Cloud API otherwise. */
-const liveTransport: WhatsappTransport = (phone, payload, to) =>
-  (env.whatsapp.aisensyApiKey ? aisensyTransport : graphTransport)(phone, payload, to);
+const liveTransport: WhatsappTransport = (phone, payload) =>
+  (env.whatsapp.aisensyApiKey ? aisensyTransport : graphTransport)(phone, payload);
 
 let transport: WhatsappTransport = liveTransport;
 /** For checks only: send through `fake` instead of the provider. Returns a function that puts the provider back. */
@@ -270,17 +253,16 @@ export function sendText(input: SendInput & { text: string }, known?: Known): Pr
 export const SIGN_IN_TEMPLATE = 'sign_in_code';
 
 /**
- * The sign-in code on WhatsApp, beside the email, for a company with
- * features.whatsapp and features.whatsappSignIn on. Resolves to null, with
- * nothing read or logged, when this server or the company does not use it:
- * every sign-in of every company comes through here.
+ * The sign-in code on WhatsApp for a company with features.whatsapp and
+ * features.whatsappSignIn on (`mode`, when the caller has already read it;
+ * the caller decides when WhatsApp is where this code goes).
+ * Resolves to null, with nothing logged, when this server or the company does
+ * not use it: every sign-in of every company comes through here.
  *
  * The code itself is never kept: the log row says only that one was sent.
  */
-export async function sendSignInCode(user: Recipient, code: string): Promise<SendResult | null> {
-  if (!whatsappConfigured() || !orgAllowed(user.org) || !user.org) return null;
-  const company = await companies().findOne({ id: user.org }, { projection: { _id: 0, features: 1 } });
-  if (company?.features?.whatsapp !== true || company.features.whatsappSignIn !== true) return null;
+export async function sendSignInCode(user: Recipient, code: string, mode?: WhatsappSignInMode): Promise<SendResult | null> {
+  if ((mode ?? (await whatsappSignInMode(user.org))) === 'off') return null;
   return sendTemplate(
     {
       userId: user.userId,
@@ -293,6 +275,45 @@ export async function sendSignInCode(user: Recipient, code: string): Promise<Sen
     },
     { user, companyOn: true, requested: true },
   );
+}
+
+/**
+ * How a company's sign-in codes use WhatsApp.
+ * `off`: by email only, and a mobile number does not sign in.
+ * `typed`: the code goes where the person typed: an email gets the mail, a
+ *   mobile number gets WhatsApp. A mail that fails is sent on WhatsApp instead.
+ * `only`: always on WhatsApp, whichever they typed. The mail is sent just when
+ *   they typed their email and WhatsApp could not take it (no mobile on
+ *   record, a STOP, a failed send), so nobody is locked out.
+ */
+export type WhatsappSignInMode = 'off' | 'typed' | 'only';
+
+export async function whatsappSignInMode(org: string | undefined): Promise<WhatsappSignInMode> {
+  if (!org || !whatsappConfigured() || !orgAllowed(org)) return 'off';
+  const company = await companies().findOne({ id: org }, { projection: { _id: 0, features: 1 } });
+  if (company?.features?.whatsapp !== true || company.features.whatsappSignIn !== true) return 'off';
+  return company.features.whatsappSignInOnly === true ? 'only' : 'typed';
+}
+
+/**
+ * The people a mobile number signs in as: those with that number on their
+ * record in a company whose sign-in codes go on WhatsApp. Other companies'
+ * people are never looked at, so a number signs in nowhere else.
+ */
+export async function peopleBySignInPhone(phone: string, projection: Record<string, 0 | 1>): Promise<User[]> {
+  if (!whatsappConfigured()) return [];
+  const on = await companies()
+    .find({ 'features.whatsapp': true, 'features.whatsappSignIn': true }, { projection: { _id: 0, id: 1 } })
+    .toArray();
+  const orgs = on.map((c) => c.id).filter((id) => orgAllowed(id));
+  if (orgs.length === 0) return [];
+  // The roster holds numbers in many shapes (98123 45678, +91-98123-45678…):
+  // the ten digits in order, whatever sits between them, then the exact check.
+  const digits = phone.slice(-10).split('').join('\\D*');
+  const found = await users()
+    .find({ org: { $in: orgs }, phone: new RegExp(`${digits}\\D*$`) }, { projection: { ...projection, phone: 1 } })
+    .toArray();
+  return found.filter((u) => whatsappPhone(u.phone) === phone);
 }
 
 async function send(
@@ -340,7 +361,7 @@ async function send(
 
   // Written before the call, so a crash mid-send still leaves a trace.
   await whatsappMessages().insertOne(row);
-  const result = await transport(phone, payload, { name: user.name });
+  const result = await transport(phone, payload);
   const at = new Date();
   if (result.ok) {
     await whatsappMessages().updateOne(
