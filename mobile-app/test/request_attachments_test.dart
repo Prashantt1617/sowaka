@@ -287,10 +287,6 @@ void main() {
       expect(find.text('PROJECT NAME'), findsOneWidget);
       expect(find.text('OPTIONAL'), findsOneWidget);
       expect(find.text('TOTAL AMOUNT (₹)'), findsOneWidget);
-      expect(
-        find.text('The sum of all the bills you add below.'),
-        findsOneWidget,
-      );
       expect(find.text('UP TO 10'), findsOneWidget);
       expect(find.text('Upload receipt'), findsNothing);
       await tester.enterText(

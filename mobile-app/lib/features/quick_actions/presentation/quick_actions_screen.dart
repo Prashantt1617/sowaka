@@ -2988,18 +2988,6 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
             _LeaveFieldLabel(
               _claimForm.maxReceipts > 1 ? 'Total amount (₹)' : 'Amount (₹)',
             ),
-            if (_claimForm.maxReceipts > 1)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 6),
-                child: Text(
-                  'The sum of all the bills you add below.',
-                  style: TextStyle(
-                    color: Color(0xFF717171),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
             _FormTextField(
               controller: _reimbursementAmount,
               hintText: 'Enter amount',
