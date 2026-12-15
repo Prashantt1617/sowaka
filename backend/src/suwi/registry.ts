@@ -53,6 +53,7 @@ import './tools/decide-time';
 import './tools/claims-decline';
 import './tools/shift-template-edit';
 import './tools/leave-settings';
+import './tools/sowaka-support';
 import './tools/holiday-leave-refund';
 import './tools/punch-trace';
 import './tools/payroll-run-steps';

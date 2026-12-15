@@ -113,7 +113,9 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00
   ok('settings list both templates with their types', (s.data as { templates: { template: string; types: unknown[] }[] }).templates.length === 2 && (s.data as { templates: { types: unknown[] }[] }).templates[0].types.length === 3, s.data);
   const two = await run('prepare_leave_type_change', { action: 'add', name: 'Bereavement Leave', daysPerYear: 2 });
   ok('2 days a year is refused with options, no card', !two.proposalId && (two.data as { cannotSetAsAsked?: boolean }).cannotSetAsAsked === true, two.data);
-  const add = await run('prepare_leave_type_change', { action: 'add', name: 'Bereavement Leave', perMonth: 0.5 });
+  const asks = await run('prepare_leave_type_change', { action: 'add', name: 'Bereavement Leave', perMonth: 0.5 }) as unknown as { say?: string; followUps?: string[] };
+  ok('Two templates and none named: Suwi asks which first', /Which shift templates/.test(asks.say ?? '') && asks.followUps?.[0] === 'All templates', asks);
+  const add = await run('prepare_leave_type_change', { action: 'add', name: 'Bereavement Leave', perMonth: 0.5, allTemplates: true });
   const ac = await getProposal('founder', 'acme', add.proposalId!);
   ok('one card for both templates', ac.preview?.rows.length === 2, ac.preview ?? add.data);
   await confirmProposal('founder', 'acme', add.proposalId!);

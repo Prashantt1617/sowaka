@@ -609,6 +609,8 @@ async function toAuthUser(
       performanceV2: company?.features?.performanceV2 === true,
       // Paid days templates: the "late by a set time" rule, only where switched on.
       lateByDeduction: company?.features?.lateByDeduction === true,
+      // Leave types: a year's days at once, an exact yearly figure, a start N months after joining: only where switched on.
+      leaveCreditRules: company?.features?.leaveCreditRules === true,
       // Applied candidates (the apply link and its list, under Employee lifecycle): only where switched on.
       appliedCandidates: company?.features?.appliedCandidates === true,
       // Claims by project and by person, several receipts a claim: only where switched on.
