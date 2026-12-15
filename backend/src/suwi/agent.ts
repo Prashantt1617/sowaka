@@ -24,6 +24,32 @@ import { lessonInstant } from './lessons';
 
 /** The full loop (changes, files, sheets) gets this many model rounds; everything else takes at most two steps (orchestrator.ts). */
 const MAX_ROUNDS = 5;
+/** The kinds of template the dashboard has, as people name them. */
+const TEMPLATE_KINDS: [RegExp, string][] = [
+  [/\bpaid days templates?\b/i, 'paid days templates'],
+  [/\b(salary|payroll|pay|ctc) (templates?|structures?)\b/i, 'salary templates'],
+  [/\bkpi templates?\b/i, 'KPI templates'],
+  [/\bovertime templates?\b/i, 'overtime templates'],
+  [/\b(offer|letter) templates?\b/i, 'letter templates'],
+  [/\b(onboarding|offboarding|journey|lifecycle) templates?\b/i, 'lifecycle templates'],
+  [/\bshift templates?\b/i, 'shift templates'],
+];
+/**
+ * A follow-up that says only "template" ("shift the 4 employees on the second template to the first one" after
+ * "which payroll template has most employees", 15 Dec 2026: read as shift templates) is told which kind the chat
+ * has been about: the latest earlier message that names one. Nothing when the question names its own kind.
+ */
+export function templateKindHint(question: string, history: unknown[]): string {
+  if (!/\btemplates?\b/i.test(question) || TEMPLATE_KINDS.some(([re]) => re.test(question))) return '';
+  for (const h of history.slice(-6).reverse()) {
+    const text = typeof (h as { content?: unknown })?.content === 'string' ? (h as { content: string }).content : '';
+    const hit = TEMPLATE_KINDS.find(([re]) => re.test(text));
+    if (hit) return `"template" here means the ${hit[1]} this chat has been about, not another kind`;
+  }
+  return '';
+}
+/** Words that point at something said before: "them", "those 4 people", "the 2nd template", "same", "above". */
+const REFERS_BACK = /\b(them|those|these|they|their|it|that one|same|above|previous|earlier|other one|both|rest|\d+(st|nd|rd|th)|first|second|third|last one|the \d+ (people|employees|of them))\b|\b(unhe|unko|inhe|inko|wahi|wohi)\b/i;
 const MAX_RESULT_CHARS = 14_000;
 
 export interface SuwiAnswer {
@@ -399,7 +425,10 @@ async function answer(
   // question is about are offered (relevantTools), so the model reads a fraction of the list.
   // A follow-up is about what came before ("use default then" after a shift, "how many pending under Rhea" after
   // reviews: 1 Dec 2026, both lost their tools): the areas come from the last two messages too.
-  const topic = continuing || question.split(/\s+/).length <= 6 ? [...recentAsks.slice(-2), question].join(' \n ') : question;
+  // A question that points back ("move the 4 people from 2nd template to 1st" after "which payroll template has most
+  // employees", 15 Dec 2026 Maxima: no payroll word, so the payroll tools were not offered and Suwi said it can't) also
+  // takes its areas from the last asks.
+  const topic = continuing || question.split(/\s+/).length <= 6 || REFERS_BACK.test(question) ? [...recentAsks.slice(-2), question].join(' \n ') : question;
   const tools = relevantTools(toolsFor(ctx), topic, page, ctx.sheet).sort((a, b) => a.name.localeCompare(b.name));
   // The file goes with this message only: an image for the model to see, a spreadsheet as its rows.
   // A people sheet is read on the server, so the model sees its first rows only; Bulk assign reads them all.
@@ -410,7 +439,8 @@ async function answer(
     : attachment?.image ? `${question}\n\n[Attached image "${attachment.name}"]` : question;
   const memNote = describeMemory(mem);
   const day = dayHint(question, ctx.today);
-  const askedIn = `${asked}${day ? `\n\n[${day}]` : ''}${voice ? `\n\n[${replyIn(question)}]` : ''}`;
+  const kind = templateKindHint(question, history);
+  const askedIn = `${asked}${day ? `\n\n[${day}]` : ''}${kind ? `\n\n[${kind}]` : ''}${voice ? `\n\n[${replyIn(question)}]` : ''}`;
   const messages: LlmMessage[] = [...history, { role: 'user', content: memNote ? `${askedIn}\n\n[${memNote}]` : askedIn, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
 
   const checked: string[] = [];

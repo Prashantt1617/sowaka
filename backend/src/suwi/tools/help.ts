@@ -45,9 +45,12 @@ defineTools({
       .map((v) => ({ ...v, s: question ? score(question, v.keywords, v.title) + (view && v.view === view ? 0.5 : 0) + (v.app ? (appFirst ? 1.5 : -0.5) : 0) : view && v.view === view ? 99 : 0 }))
       .sort((a, b) => b.s - a.s).slice(0, 5);
     const howTos = HOW_TOS.filter((h) => question && score(question, h.keywords, h.title) > 0 || (view && h.view === view))
-      .map((h) => ({ ...h, s: score(question, h.keywords, h.title) })).sort((a, b) => b.s - a.s).slice(0, 3);
-    const unsupported = NOT_SUPPORTED.map((n) => ({ what: n.what, s: question ? score(question, n.keywords, '') : 0 })).filter((n) => n.s >= 2).sort((a, b) => b.s - a.s);
+      .map((h) => ({ ...h, s: score(question, h.keywords, h.title) })).sort((a, b) => b.s - a.s).slice(0, 3)
+      // A how-to that matches less than half as well as the best one is left out: the model answered "add the leave
+      // policy" (15 Dec 2026, Maxima) from the policy-documents how-to (4) instead of the leave types one (10).
+      .filter((h, _k, all) => !question || h.s * 2 >= all[0].s);
     const best = Math.max(pages[0]?.s ?? 0, howTos[0]?.s ?? 0);
+    const unsupported = NOT_SUPPORTED.map((n) => ({ what: n.what, s: question ? score(question, n.keywords, '') : 0 })).filter((n) => n.s >= 2 && n.s * 2 >= best).sort((a, b) => b.s - a.s);
     // A question that is mainly about something Sowaka doesn't do gets that answer, not a loosely related page.
     const onlyUnsupported = unsupported.length > 0 && unsupported[0].s >= best;
     // The button opens a dashboard page: the best how-to's, else the best dashboard page (an app screen is no link).
