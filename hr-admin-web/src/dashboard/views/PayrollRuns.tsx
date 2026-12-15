@@ -29,6 +29,8 @@ import { EmployeeCalendar } from './EmployeeProfile';
 import { MissingSalaryNotice } from './MissingSalaryNotice';
 import { exportStatutory, type StatutoryExport } from './PayrollReports';
 import { BankFileDialog } from './BankFile';
+import { PayrollWhatsappCard } from './PayrollWhatsapp';
+import { useAuth } from '../auth/AuthContext';
 import { getSalaryRegister } from '../../services/payroll';
 import * as L from './look';
 import './look.css';
@@ -53,6 +55,7 @@ function thisMonth(): string {
 
 export function PayrollRuns() {
   const { flash, viewParam } = useStore();
+  const { user } = useAuth();
   const [runs, setRuns] = useState<PayrollRunDTO[]>([]);
   // Skeleton until the first load; a refresh after an action keeps the list up.
   const [state, setState] = useState<LoadState>('loading');
@@ -204,6 +207,7 @@ export function PayrollRuns() {
           </table>
         )}
       </Card>
+      {user?.features?.payrollWhatsapp === true && <PayrollWhatsappCard />}
     </div>
   );
 }

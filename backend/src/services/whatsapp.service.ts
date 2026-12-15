@@ -70,7 +70,7 @@ export async function whyNotSendable(user: Recipient, companyOn?: boolean, reque
   return null;
 }
 
-function orgAllowed(org: string | undefined): boolean {
+export function orgAllowed(org: string | undefined): boolean {
   return env.whatsappOrgs.length === 0 || env.whatsappOrgs.includes(org ?? '');
 }
 

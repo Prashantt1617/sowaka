@@ -1194,3 +1194,40 @@ export type FbpSplitsDTO = {
   };
 };
 export const listFbpSplits = (fy: string) => api<FbpSplitsDTO>(`/admin/payroll/fbp/splits?fy=${encodeURIComponent(fy)}`);
+
+// ————————————————————————————————————————————————————————————————
+// Payroll blockers on WhatsApp (features.payrollWhatsapp)
+// Mirrors backend/src/services/payrollWhatsapp.service.ts.
+// ————————————————————————————————————————————————————————————————
+
+export interface PayrollWhatsappSettingsDTO {
+  on: boolean;
+  whatsappReady: boolean;
+  me: { subscribed: boolean; hasMobile: boolean; mobileEnding: string | null };
+  recipients: number;
+  daysBeforePayDay: number | null;
+  payDay: 'last_day' | number | null;
+  openRun: { id: string; period: string; payDate: string | null } | null;
+}
+
+export interface BlockerSendResultDTO {
+  blocked: boolean;
+  count: number;
+  sent: string[];
+  skipped: { name: string; reason: string }[];
+}
+
+export async function getPayrollWhatsapp(): Promise<PayrollWhatsappSettingsDTO> {
+  const res = await api<{ settings: PayrollWhatsappSettingsDTO }>('/admin/payroll/whatsapp-alerts');
+  return res.settings;
+}
+
+export async function updatePayrollWhatsapp(body: { subscribe?: boolean; daysBeforePayDay?: number | null }): Promise<PayrollWhatsappSettingsDTO> {
+  const res = await api<{ settings: PayrollWhatsappSettingsDTO }>('/admin/payroll/whatsapp-alerts', { method: 'PUT', body });
+  return res.settings;
+}
+
+export async function sendRunBlockersOnWhatsapp(runId: string): Promise<BlockerSendResultDTO> {
+  const res = await api<{ result: BlockerSendResultDTO }>(`/admin/payroll/runs/${encodeURIComponent(runId)}/whatsapp-blockers`, { method: 'POST' });
+  return res.result;
+}

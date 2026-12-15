@@ -20,6 +20,7 @@ import { startGameChallengeSweeper, stopGameChallengeSweeper } from './game-chal
 import { startEngagementWarmup, stopEngagementWarmup } from './engagement-warmup.service';
 import { instanceId } from '../utils/instance';
 import { runSuwiLessonsNightly } from '../suwi/lessons';
+import { runPayrollBlockerMornings } from './payrollWhatsapp.service';
 
 const MINUTE = 60_000;
 
@@ -33,6 +34,8 @@ const slotJobs: SlotJob[] = [
   // Care: the journal digest mailed and cleared, at the digest hour IST.
   { name: 'care-digest', ...istSlots(DAY, DIGEST_HOUR_IST * HOUR), graceMs: 30 * MINUTE, run: (at) => runJournalDigest(at) },
   // Suwi's learning loop: the last day's misses found, grouped, and drafted into lessons for HR to approve, 02:30 IST.
+  // Payroll blockers on WhatsApp to HR, the mornings before pay day (features.payrollWhatsapp), 10:00 IST.
+  { name: 'payroll-blockers-whatsapp', ...istSlots(DAY, 10 * HOUR), graceMs: 60 * MINUTE, run: (at) => runPayrollBlockerMornings(at) },
   { name: 'suwi-lessons', ...istSlots(DAY, 2.5 * HOUR), graceMs: 60 * MINUTE, run: (at) => runSuwiLessonsNightly(at) },
 ];
 
