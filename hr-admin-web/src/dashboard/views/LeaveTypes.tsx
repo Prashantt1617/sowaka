@@ -215,57 +215,6 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
                     counting their joining month, all at once when they join.
                   </div>
                 )}
-
-                <MiniLabel>Rule based on joining date</MiniLabel>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                  <div style={fieldLabel}>Hold this leave until some time after joining</div>
-                  <YesNo value={waitMonths > 0} onChange={(v) => onChange(v ? { eligibleAfterMonths: 12, beforeEligible: 'apply' } : { eligibleAfterMonths: undefined, beforeEligible: undefined })} />
-                </div>
-                {waitMonths > 0 && (
-                  <div style={{ ...note, marginTop: 12, padding: '14px 16px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                      <div style={fieldLabel}>Until the joining date crosses</div>
-                      <Suffixed
-                        value={String(waitUnit === 'years' ? waitMonths / 12 : waitMonths)}
-                        onChange={(v) => {
-                          const n = Math.max(1, Math.round(Number(v) || 1));
-                          onChange({ eligibleAfterMonths: Math.min(120, waitUnit === 'years' ? n * 12 : n) });
-                        }}
-                        suffix={waitUnit}
-                        width={130}
-                      />
-                      <select
-                        value={waitUnit}
-                        onChange={(e) => {
-                          const unit = e.target.value as 'months' | 'years';
-                          setWaitUnit(unit);
-                          if (unit === 'years') onChange({ eligibleAfterMonths: Math.min(120, Math.max(12, Math.round(waitMonths / 12) * 12)) });
-                        }}
-                        style={{ ...input, width: 'auto', cursor: 'pointer' }}
-                      >
-                        <option value="months">months</option>
-                        <option value="years">years</option>
-                      </select>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 12 }}>
-                      <div style={fieldLabel}>Until then</div>
-                      <select
-                        value={row.beforeEligible === 'apply' ? 'apply' : 'cannot_apply'}
-                        onChange={(e) => onChange({ beforeEligible: e.target.value as LeaveTypeRule['beforeEligible'] })}
-                        style={{ ...input, width: 'auto', minWidth: 260, cursor: 'pointer' }}
-                      >
-                        <option value="apply">They can still apply</option>
-                        <option value="cannot_apply">They cannot apply</option>
-                      </select>
-                    </div>
-                    <div style={{ ...helperText, marginTop: 10 }}>
-                      {row.beforeEligible === 'apply'
-                        ? `There is no balance yet. They can still apply for ${row.name || 'this leave'}, and their manager approves or declines it. The leave stays on record like any other leave type.`
-                        : `${row.name || 'This leave'} doesn't show for them in the app until the time is up.`}
-                      {' '}After {waitMonths} months from joining, {upFront ? `they get the months left of that year at once, then all of it every ${startWord}` : `${row.perMonth} is credited every month from that month on`}.
-                    </div>
-                  </div>
-                )}
               </>
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -323,6 +272,62 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
             <span style={lapseTag}>automatic</span>
             <span>Any balance still left after that will <strong>lapse</strong>.</span>
           </div>
+        )}
+
+        {/* Last in the leave type (15 Dec 2026, HR: "move this to the end of the leave type"). */}
+        {!unpaid && !isCompOff && creditRules && (
+          <>
+            <MiniLabel>Rule based on joining date</MiniLabel>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <div style={fieldLabel}>Hold this leave until some time after joining</div>
+              <YesNo value={waitMonths > 0} onChange={(v) => onChange(v ? { eligibleAfterMonths: 12, beforeEligible: 'apply' } : { eligibleAfterMonths: undefined, beforeEligible: undefined })} />
+            </div>
+            {waitMonths > 0 && (
+              <div style={{ ...note, marginTop: 12, padding: '14px 16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={fieldLabel}>Until the joining date crosses</div>
+                  <Suffixed
+                    value={String(waitUnit === 'years' ? waitMonths / 12 : waitMonths)}
+                    onChange={(v) => {
+                      const n = Math.max(1, Math.round(Number(v) || 1));
+                      onChange({ eligibleAfterMonths: Math.min(120, waitUnit === 'years' ? n * 12 : n) });
+                    }}
+                    suffix={waitUnit}
+                    width={130}
+                  />
+                  <select
+                    value={waitUnit}
+                    onChange={(e) => {
+                      const unit = e.target.value as 'months' | 'years';
+                      setWaitUnit(unit);
+                      if (unit === 'years') onChange({ eligibleAfterMonths: Math.min(120, Math.max(12, Math.round(waitMonths / 12) * 12)) });
+                    }}
+                    style={{ ...input, width: 'auto', cursor: 'pointer' }}
+                  >
+                    <option value="months">months</option>
+                    <option value="years">years</option>
+                  </select>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 12 }}>
+                  <div style={fieldLabel}>Until then</div>
+                  <select
+                    value={row.beforeEligible === 'apply' ? 'apply' : 'cannot_apply'}
+                    onChange={(e) => onChange({ beforeEligible: e.target.value as LeaveTypeRule['beforeEligible'] })}
+                    style={{ ...input, width: 'auto', minWidth: 260, cursor: 'pointer' }}
+                  >
+                    <option value="apply">They can still apply</option>
+                    <option value="cannot_apply">They cannot apply</option>
+                  </select>
+                </div>
+                <div style={{ ...helperText, marginTop: 10 }}>
+                  {row.beforeEligible === 'apply'
+                    ? `There is no balance yet. They can still apply for ${row.name || 'this leave'}, and their manager approves or declines it. The leave stays on record like any other leave type.`
+                    : `${row.name || 'This leave'} doesn't show for them in the app until the time is up.`}
+                  {' '}After {waitMonths} months from joining, {upFront ? `they get the months left of that year at once, then all of it every ${startWord}` : `${row.perMonth} is credited every month from that month on`}.
+                </div>
+              </div>
+            )}
+          </>
         )}
 
         {onRemove && (
