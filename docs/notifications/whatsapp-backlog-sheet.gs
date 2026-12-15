@@ -37,11 +37,12 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
+/** The sheet's first tab, with the column names put in when it is still blank. */
 function tab() {
   const book = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = book.getSheetByName(TAB);
-  if (!sheet) {
-    sheet = book.insertSheet(TAB);
+  const sheet = book.getSheets()[0];
+  if (sheet.getLastRow() === 0) {
+    sheet.setName(TAB);
     sheet.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold');
     sheet.setFrozenRows(1);
     book.setSpreadsheetTimeZone('Asia/Kolkata');

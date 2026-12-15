@@ -60,7 +60,7 @@ backlog and are never overwritten by the server.
 
 Setup, once, by the sheet's owner:
 
-1. Open the sheet → Extensions → Apps Script. Paste `whatsapp-backlog-sheet.gs`.
+1. Make a blank Google Sheet (the script names the columns on the first row it writes) → Extensions → Apps Script. Paste `whatsapp-backlog-sheet.gs`.
 2. Project Settings → Script properties → add `SECRET` with a long random value.
 3. Deploy → New deployment → Web app → Execute as **Me**, access **Anyone** → copy the address.
 4. Put the address and the secret in the server's `.env` (the two `SHEET` keys).
