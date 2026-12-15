@@ -14,7 +14,7 @@ import { mayEditEmployees } from '../../middleware/admin.middleware';
 import { AdminError, createEmployeeForAdmin } from '../admin.service';
 import { ENDED_JOURNEYS, employeeIdTaken } from '../employeeId.service';
 import { isDateKey } from './dueRules';
-import { companyDisplayName, companyOf, mails, sendLifecycleEmail } from './emails';
+import { companyDisplayName, companyOf, istDate, mails, sendLifecycleEmail } from './emails';
 import { moveTj } from './engine';
 import { LifecycleOfferError } from './files';
 import { applyPendingSetup } from './pendingSetup';
@@ -164,16 +164,27 @@ export async function grantAppAccess(hr: { userId: string; name: string }, journ
   await journeys().updateOne({ id: journey.id }, { $set: { appAccess, updatedAt: now } });
   // Week 1's setup HR chose before the account existed: applied to it now (a failure stays pending, never blocks).
   await applyPendingSetup(journey.id, userId, now);
+  // Made on or after the joining day: they join now (autoJoin.ts), so the mail is Mark joined's own wording.
+  const onDay1 = typeof saved.tj === 'string' && istDate(now) >= saved.tj;
   // Mark joined's welcome mail (download links, sign in with the work email), worded for before Day 1: to the
   // personal address they read, the work address copied (it may not be set up yet). EMAIL_ORGS still applies.
   const to = journey.candidate?.personalEmail || workEmail;
   try {
     const company = companyDisplayName(await companyOf(journey.org), journey.org);
     await sendLifecycleEmail(journey.org, to, `Welcome to ${company}: your Sowaka app is ready`,
-      mails.joinedWelcome(company, journey.candidate?.name ?? '', workEmail, { beforeDay1: true }), [], to.toLowerCase() === workEmail ? {} : { cc: [workEmail] });
+      mails.joinedWelcome(company, journey.candidate?.name ?? '', workEmail, { beforeDay1: !onDay1 }), [], to.toLowerCase() === workEmail ? {} : { cc: [workEmail] });
     appAccess = { ...appAccess, emailedTo: to.toLowerCase(), emailedAt: new Date() };
     await journeys().updateOne({ id: journey.id }, { $set: { 'appAccess.emailedTo': appAccess.emailedTo, 'appAccess.emailedAt': appAccess.emailedAt } });
   } catch { /* a mail that fails never undoes the account; no emailedAt then */ }
+  // On or after the joining day the account is the employee now: joined at once, as Mark joined would
+  // (Convrse, 14 Dec: app access on the joining day, yet pre-boarding until HR clicked the next day).
+  if (onDay1) {
+    const { autoJoinByIdIfDue } = await import('./autoJoin');
+    if (await autoJoinByIdIfDue(journey.id, now)) {
+      const joined = await journeys().findOne({ id: journey.id }, { projection: { _id: 0 } });
+      if (joined) return joined as Journey;
+    }
+  }
   const after = await journeys().findOne({ id: journey.id }, { projection: { _id: 0, pendingSetup: 1, setupApplied: 1 } });
   return { ...saved, appAccess, pendingSetup: after?.pendingSetup, setupApplied: after?.setupApplied };
 }

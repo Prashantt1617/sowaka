@@ -22,6 +22,7 @@ import {
   joiningDetails,
 } from '../services/lifecycle/portal';
 import { profileView, saveProfileSection, saveProfilePhoto } from '../services/lifecycle/profile';
+import { autoJoinIfDue } from '../services/lifecycle/autoJoin';
 import { CLOSED_STATUSES, forgotPassword, journeyForPortalToken, resetPassword, signIn, verifyMediaToken, requestSignInCode, signInWithCode } from '../services/lifecycle/portalAuth';
 import { sendLifecycleError } from './lifecycle-offer.routes';
 import { env } from '../config/env';
@@ -231,7 +232,12 @@ r.get('/media/:token', handle(async (req, res) => {
 }));
 
 // ─── Signed in ──────────────────────────────────────────────────────────────
-r.get('/me', requirePortal, handle(async (_req, res) => portalHome(journeyOf(res))));
+// The joining day with an app account: joined on opening (autoJoin.ts), so home says "Continue in the app".
+r.get('/me', requirePortal, handle(async (_req, res) => {
+  const journey = journeyOf(res);
+  if (await autoJoinIfDue(journey)) return portalHome((await journeys().findOne({ id: journey.id }, { projection: { _id: 0 } })) as Journey);
+  return portalHome(journey);
+}));
 r.post('/activity', requirePortal, handle(async () => ({ ok: true })));
 /** The signed-in candidate's current offer (a revised one is reviewed from home): latest version only, as on the link. */
 r.get('/me/offer', requirePortal, handle(async (_req, res) => portalOfferForJourney(journeyOf(res))));

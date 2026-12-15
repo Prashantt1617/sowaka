@@ -20,7 +20,7 @@ import {
 import { closeJourney, completeTask, isManagerMeeting, journeyTasksView, meetingWithName, type TaskView } from './engine';
 import { LifecycleOfferError } from './files';
 import { maybeSendLettersReady, portalLetters, SIGNED_KINDS } from './letters';
-import { aboutYouValue } from './profile';
+import { aboutYouValue, PROFILE_MOVED_TO_APP, profileMovedToApp } from './profile';
 import { assertSectionOpen } from './profileLock';
 import { CLOSED_STATUSES, mediaPath } from './portalAuth';
 import { addWorkingDaysKey, workCalendar } from './dueRules';
@@ -240,16 +240,15 @@ export function indianMobile(value: unknown): string | null {
 
 export function aboutYouOf(journey: Journey): AboutYou { return journey.aboutYou ?? {}; }
 
-/** What the About you screen reads: the answers, the candidate's own phone (the emergency number may not be it) and the last day to edit (Tj − 1). */
-export function aboutYouView(journey: Journey): AboutYou & { phone?: string; editableUntil?: string } {
+/** What the About you screen reads: the answers and the candidate's own phone (the emergency number may not be it). */
+export function aboutYouView(journey: Journey): AboutYou & { phone?: string } {
   const phone = indianMobile(journey.candidate?.phone) ?? (journey.candidate?.phone || undefined);
-  return { ...aboutYouOf(journey), ...(phone ? { phone } : {}), ...(journey.tj ? { editableUntil: addDays(journey.tj, -1) } : {}) };
+  return { ...aboutYouOf(journey), ...(phone ? { phone } : {}) };
 }
 
-/** Saves one step or both ("save on every Next"); editable until the day before joining. */
-export async function saveAboutYou(journey: Journey, input: { emergencyContact?: unknown; emergencyContact2?: unknown; pf?: unknown }, now = new Date()): Promise<AboutYou & { phone?: string; editableUntil?: string }> {
-  if (CLOSED_STATUSES.has(String(journey.status)) || String(journey.status) === 'joined') throw new LifecycleOfferError(409, 'This can no longer be changed here');
-  if (journey.tj && istDate(now) >= journey.tj) throw new LifecycleOfferError(409, 'These details lock the day before you join; ask HR to change them');
+/** Saves one step or both ("save on every Next"); open until they join, as the profile (profile.ts `editable`). */
+export async function saveAboutYou(journey: Journey, input: { emergencyContact?: unknown; emergencyContact2?: unknown; pf?: unknown }, now = new Date()): Promise<AboutYou & { phone?: string }> {
+  if (profileMovedToApp(journey)) throw new LifecycleOfferError(409, PROFILE_MOVED_TO_APP);
   const about: AboutYou = aboutYouValue(journey, input);
   if (input.emergencyContact === undefined && input.emergencyContact2 === undefined && input.pf === undefined) throw new LifecycleOfferError(400, 'Nothing to save');
   // A section HR has approved is locked: the emergency contacts go with Emergency contact, the PF with Bank account and PF.
@@ -394,7 +393,10 @@ export async function portalHome(journey: Journey, now = new Date()): Promise<Po
   // Every read the page needs, started together: each needs only the journey (closed and joined pages need fewer).
   const quiet = <T>(p: Promise<T>) => { p.catch(() => undefined); return p; };
   const isOpen = !CLOSED_STATUSES.has(status);
-  const pre = isOpen && status !== 'joined';
+  // App access made and the joining day here: the app is where they carry on, even before the join itself
+  // ran (it waits on HR when the offer isn't finalised), so home is "Continue in the app" (autoJoin.ts).
+  const inApp = status === 'joined' || (isOpen && Boolean(journey.appAccess?.userId) && typeof journey.tj === 'string' && today >= journey.tj);
+  const pre = isOpen && !inApp;
   const companyRead = companyOf(journey.org);
   const tasksRead = isOpen ? quiet(journeyTasksView(journey.id, 'employee')) : null;
   const offerRead = pre ? quiet(offers().findOne({ journeyId: journey.id })) : null;
@@ -419,11 +421,13 @@ export async function portalHome(journey: Journey, now = new Date()): Promise<Po
     return { ...base, view: 'closed', closedState: status, plant: plantOf(0), path: [], tasks: [], batch: { count: 0, names: [] } };
   }
   const tasks = await (tasksRead ?? journeyTasksView(journey.id, 'employee'));
-  if (status === 'joined') {
+  if (inApp) {
     const week1 = tasks.filter((t) => t.phase === 'first_week');
+    const workEmail = journey.candidate?.workEmail
+      ?? (journey.appAccess?.userId ? (await users().findOne({ userId: journey.appAccess.userId, org: journey.org }, { projection: { _id: 0, email: 1 } }))?.email : undefined);
     return {
       ...base, view: 'joined', plant: plantOf(3), path: [], tasks: week1, batch: { count: 0, names: [] },
-      ...(journey.candidate?.workEmail ? { workEmail: journey.candidate.workEmail } : {}),
+      ...(workEmail ? { workEmail } : {}),
       upNext: { key: 'app', title: 'Continue in the app', helper: 'Sign in with your work email and a one-time code' },
     };
   }

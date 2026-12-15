@@ -117,7 +117,7 @@ JSON in and out. Errors are `{ error: string }` with 400/401/403/404/409. Dates 
 | POST `/portal/auth/forgot` `{ email }` · POST `/portal/auth/reset` `{ token, password }` | — | `{ ok: true }` (forgot never reveals whether the email exists) |
 | GET `/portal/me` | portal | `PortalHome = { status, view: 'tasks_open'|'offer_updated'|'letter_ready'|'pass_unlocked'|'joined'|'closed', candidateName, company, tj, daysToGo, plant, path: Array<{ key: 'offer'|'docs'|'about'|'meet'|'letter'|'pass', label, state: 'done'|'current'|'todo'|'locked' }>, upNext?: { key, title, due? }, tasks: TaskView[], batch: { count, names: string[] }, workEmail?, hrContact, banner?: { kind: 'offer_updated', changedFields } }` |
 | GET `/portal/documents` · POST `/portal/documents/:id/upload` (multipart `files`) · DELETE `/portal/documents/:id/files/:fileId` | portal | `{ documents }` |
-| GET/PUT `/portal/about` | portal | `AboutYou` (editable until Tj − 1) |
+| GET/PUT `/portal/about` | portal | `AboutYou` (editable until they join; 15 Dec 2026, was Tj − 1) |
 | GET `/portal/meet` · POST `/portal/meet/seen` `{ itemId }` | portal | `{ items: Array<{ id, kind: 'manager_note'|'video'|'card', title, text?, videoUrl?, seen }> }` |
 | GET `/portal/letters` · POST `/portal/letters/:id/opened` · POST `/portal/letters/:id/sign` `{ method, typedName?, imageDataUrl? }` · GET `/portal/letters/:id/pdf` | portal | `{ letters: Array<{ id, kind, state: 'locked'|'ready'|'opened'|'signed', pdfUrl }> }` |
 | GET `/portal/pass` · GET `/portal/pass.ics` | portal | `Day1Pass` + manager/buddy names (locked before Tj − 7 → 403) |
