@@ -24,7 +24,7 @@ const monthName = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 /** 12 -> "1 year", 18 -> "18 months". */
-const monthsWords = (n: number) => (n % 12 === 0 ? plural(n / 12, 'year') : plural(n, 'month'));
+export const monthsWords = (n: number) => (n % 12 === 0 ? plural(n / 12, 'year') : plural(n, 'month'));
 /** A type's days a year: its exact yearly figure, else 12 months at its rate. */
 const daysAYear = (t: LeaveTypeRule) => t.perYear ?? r2(t.perMonth * 12);
 const YEAR_START: Record<LeaveTypeRule['resetOn'], string> = { calendar_year: '1 January', financial_year: '1 April', monthly: 'the 1st' };
@@ -43,13 +43,13 @@ export function ruleWords(t: LeaveTypeRule): string {
 }
 
 /** Whether this company may give leave at the year's start, by exact yearly figures, or after months of service. */
-async function creditRulesOn(org: string): Promise<boolean> {
+export async function creditRulesOn(org: string): Promise<boolean> {
   const company = await companies().findOne({ id: org }, { projection: { _id: 0, features: 1 } });
   return company?.features?.leaveCreditRules === true;
 }
 
 /** What Suwi says when HR asks for something Sowaka can't do without building it: one line and a ticket offer. */
-function needsCustomisation(what: string) {
+export function needsCustomisation(what: string) {
   return {
     data: { cannotDoYet: true, needsCustomisation: what, ticket: 'On "raise a ticket", call raise_sowaka_support_ticket with what HR asked for.' },
     say: `I can't set up ${what} yet: it needs customisation. Shall I raise a ticket with the Sowaka support team?`,
