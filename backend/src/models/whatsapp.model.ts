@@ -43,8 +43,13 @@ export interface WhatsappMessage {
   template?: string;
   /** The words the person sees (template variables filled in) or what they sent. */
   body?: string;
-  /** What the message is about, so a reply can be traced back: e.g. { flow: 'missed_punch', date: '2026-12-07' }. */
+  /**
+   * What the message is about, so a reply can be traced back: e.g. { flow: 'missed_punch', date: '2026-12-07' }.
+   * On an incoming message: set when a flow took it for itself ({ flow: 'backlog', item: '14' }).
+   */
   context?: Record<string, string>;
+  /** For an incoming picture, file, video or voice note: its kind and the provider's id for it. */
+  media?: { type: string; id?: string };
   /** For an incoming reply: the button the person tapped (its payload, as we set it when sending). */
   buttonPayload?: string;
   /** For an incoming reply: our row for the message they replied to. */
@@ -59,6 +64,34 @@ export interface WhatsappMessage {
   statuses: { status: WhatsappStatus; at: Date }[];
   /** Who started the send (a dashboard user), or 'system'. */
   sentBy?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * One request filed from WhatsApp (services/whatsappBacklog.service.ts): a
+ * message to the Sowaka number that started with the backlog code. This is the
+ * intake record; priority, status and notes are kept on the Google Sheet.
+ */
+export interface BacklogItem {
+  id: string;
+  /** The number the sender and the sheet know it by: #14. */
+  number: number;
+  /** The sender, in Meta's form (919812345678). */
+  phone: string;
+  /** The sender's WhatsApp profile name. */
+  name?: string;
+  /** People with this number on their record, when there are any: who is asking and from which company. */
+  people: { org: string; company: string; userId: string; name: string }[];
+  /** What they wrote after the code. */
+  text: string;
+  /** What they sent with it (a screenshot's caption is the text). */
+  media?: { type: string; id?: string };
+  /** What was added later: by the sender replying to our "Got it" message, or by the owner replying to their notification. */
+  followUps: { text: string; at: Date; from: 'sender' | 'owner' }[];
+  waMessageId: string;
+  /** Whether the sheet has this row as it stands now. */
+  sheet: 'pending' | 'done';
   createdAt: Date;
   updatedAt: Date;
 }

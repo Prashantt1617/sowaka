@@ -48,11 +48,13 @@ app.use('/portal/letters', express.json({ limit: '2mb' }));
 app.use('/admin/lifecycle/offboarding', express.json({ limit: '15mb' }));
 // Meta's WhatsApp webhook is signed over its exact bytes: kept raw here, so express.json leaves it alone.
 app.use('/whatsapp/webhook', express.raw({ type: '*/*', limit: '1mb' }));
+// AiSensy's calls for the same number are passed on byte for byte (whatsapp.routes.ts): kept raw too.
+app.use('/whatsapp/aisensy', express.raw({ type: '*/*', limit: '1mb' }));
 app.use(express.json());
 morgan.token('request-id', (req) => (req as Request).requestId ?? '-');
 // A Scribble page reloads itself with a credential in its query string
 // (`/play/scribble?ticket=…`); the access log must not keep it.
-// Nor the verify token Meta sends when the WhatsApp webhook is saved.
+// Nor the verify token Meta sends when the WhatsApp webhook is saved (redactTicket hides the secret end of AiSensy's address).
 morgan.token('url', (req) => redactTicket((req as Request).originalUrl ?? req.url ?? '').replace(/([?&]hub\.verify_token=)[^&#\s]*/gi, '$1[redacted]'));
 app.use(
   morgan(

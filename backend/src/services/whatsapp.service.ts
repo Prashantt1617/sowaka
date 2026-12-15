@@ -13,9 +13,13 @@
  * A send that fails a gate is still written to whatsapp_messages as "skipped"
  * with the reason, so HR sees who did not get it and why.
  *
- * Meta's webhook (routes/whatsapp.routes.ts) brings delivery updates and
- * replies here. A reply is matched only to a message we sent to that same
- * number; a flow acts on it through `onWhatsappReply`.
+ * The webhook (routes/whatsapp.routes.ts) brings delivery updates and incoming
+ * messages here: from AiSensy on its own secret address, or from Meta, signed.
+ * A reply is matched only to a message we sent to that same number; a flow acts
+ * on it through `onWhatsappReply`. A message that answers nothing of ours is
+ * offered to `onWhatsappIncoming` (the backlog). AiSensy holds one address per
+ * number, so every call it makes is passed on to the address that was there
+ * before us (`relayWebhook`), except one a flow here took for itself.
  */
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { env } from '../config/env';
@@ -359,9 +363,14 @@ async function send(
     return { id: row.id, status: 'skipped', skipReason: skip };
   }
 
+  return deliver(row, payload);
+}
+
+/** Hands a logged row to the provider and records what came back. */
+async function deliver(row: WhatsappMessage, payload: WhatsappPayload): Promise<SendResult> {
   // Written before the call, so a crash mid-send still leaves a trace.
   await whatsappMessages().insertOne(row);
-  const result = await transport(phone, payload);
+  const result = await transport(row.phone, payload);
   const at = new Date();
   if (result.ok) {
     await whatsappMessages().updateOne(
@@ -374,8 +383,62 @@ async function send(
     { id: row.id },
     { $set: { status: 'failed', error: result.error, updatedAt: at }, $push: { statuses: { status: 'failed', at } } },
   );
-  logger.warn('WhatsApp send failed', { org: row.org, userId: row.userId, template, error: result.error });
+  logger.warn('WhatsApp send failed', { org: row.org, userId: row.userId, template: row.template, error: result.error });
   return { id: row.id, status: 'failed', error: result.error };
+}
+
+/**
+ * A message to a bare number, outside the company gates. Only for the two
+ * cases that have no company to ask: an answer to someone who has just written
+ * to the Sowaka number themselves (free text, inside their 24 hours), and a
+ * number named in this server's `.env`. Logged like every other send.
+ */
+export async function sendToNumber(input: {
+  phone: string;
+  preview: string;
+  context?: Record<string, string>;
+  /** Free text, or a template with the values for {{1}}, {{2}}… */
+  message: { text: string } | { template: string; bodyParams: string[]; language?: string };
+}): Promise<SendResult> {
+  // An Indian mobile in any shape, or a number from abroad already in Meta's form (as it came in).
+  const phone = whatsappPhone(input.phone) ?? (/^\d{8,15}$/.test(input.phone) ? input.phone : null);
+  if (!phone) throw new Error('WhatsApp: not a mobile number');
+  const now = new Date();
+  const isText = 'text' in input.message;
+  const row: WhatsappMessage = {
+    id: randomUUID(),
+    org: '',
+    phone,
+    direction: 'out',
+    kind: isText ? 'text' : 'template',
+    ...('template' in input.message ? { template: input.message.template } : {}),
+    body: input.preview,
+    ...(input.context ? { context: input.context } : {}),
+    status: 'sending',
+    statuses: [],
+    sentBy: 'system',
+    createdAt: now,
+    updatedAt: now,
+  };
+  if (!whatsappConfigured()) {
+    row.status = 'skipped';
+    row.skipReason = 'not_configured';
+    row.statuses.push({ status: 'skipped', at: now });
+    await whatsappMessages().insertOne(row);
+    return { id: row.id, status: 'skipped', skipReason: 'not_configured' };
+  }
+  const payload: WhatsappPayload =
+    'text' in input.message
+      ? { type: 'text', text: { body: input.message.text, preview_url: false } }
+      : {
+          type: 'template',
+          template: {
+            name: input.message.template,
+            language: { code: input.message.language ?? 'en' },
+            components: [{ type: 'body', parameters: input.message.bodyParams.map((text) => ({ type: 'text', text })) }],
+          },
+        };
+  return deliver(row, payload);
 }
 
 // ── Webhook ──────────────────────────────────────────────────────────────────
@@ -392,6 +455,18 @@ export function validWebhookSignature(rawBody: Buffer, header: string | undefine
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+/**
+ * AiSensy does not sign its calls: the address itself ends in a secret only
+ * AiSensy was given. Without one set here, nothing is accepted.
+ */
+export function validAisensySecret(given: string | undefined): boolean {
+  const secret = env.whatsapp.aisensyWebhookSecret;
+  if (!secret || !given) return false;
+  const a = createHmac('sha256', 'aisensy-address').update(given).digest();
+  const b = createHmac('sha256', 'aisensy-address').update(secret).digest();
+  return timingSafeEqual(a, b);
+}
+
 /** Delivery states only move forward: a late "delivered" does not undo "read". */
 const RANK: Partial<Record<WhatsappStatus, number>> = { sending: 0, sent: 1, delivered: 2, read: 3, failed: 4 };
 
@@ -400,9 +475,12 @@ export interface WhatsappReply {
   message: WhatsappMessage;
   /** Our message it answers, sent to this same number. */
   repliesTo: WhatsappMessage;
+  /** They replied to that very message (swiped it); false when it is only our latest message to them. */
+  quoted: boolean;
 }
 
-type ReplyHandler = (reply: WhatsappReply) => Promise<void>;
+/** Resolves to true when the flow took the message for itself (it is then not passed on to the relay). */
+type ReplyHandler = (reply: WhatsappReply) => Promise<boolean | void>;
 const replyHandlers = new Map<string, ReplyHandler>();
 
 /**
@@ -413,36 +491,85 @@ export function onWhatsappReply(flow: string, handler: ReplyHandler): void {
   replyHandlers.set(flow, handler);
 }
 
+/** An incoming message no reply handler took: who wrote it and what. */
+export interface WhatsappIncoming {
+  message: WhatsappMessage;
+  /** The sender's WhatsApp profile name, when the provider passes it. */
+  name?: string;
+}
+
+/** Resolves to the context to keep on the message when the handler took it, or null. */
+type IncomingHandler = (incoming: WhatsappIncoming) => Promise<Record<string, string> | null>;
+let incomingHandler: IncomingHandler | undefined;
+
+/** The one flow that may be started by a message from anyone (the backlog). */
+export function onWhatsappIncoming(handler: IncomingHandler): void {
+  incomingHandler = handler;
+}
+
 interface WebhookStatus {
   id: string;
   status: string;
   timestamp?: string;
   errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[];
 }
+interface WebhookMedia { id?: string; caption?: string }
 interface WebhookMessage {
   id: string;
   from: string;
   timestamp?: string;
   type: string;
   text?: { body?: string };
+  image?: WebhookMedia;
+  document?: WebhookMedia;
+  video?: WebhookMedia;
+  audio?: WebhookMedia;
   button?: { payload?: string; text?: string };
   interactive?: { type?: string; button_reply?: { id: string; title: string }; list_reply?: { id: string; title: string } };
   context?: { id?: string; from?: string };
 }
+interface WebhookValue {
+  statuses?: WebhookStatus[];
+  messages?: WebhookMessage[];
+  contacts?: { wa_id?: string; profile?: { name?: string } }[];
+}
 
 /**
- * Applies one webhook call from Meta. Safe to receive twice: Meta retries on
- * anything but a 200, so a message already stored is not stored or acted on again.
+ * The parts of a webhook call that carry messages and delivery updates. Meta
+ * wraps them (entry → changes → value); a provider may send the value bare.
  */
-export async function handleWhatsappWebhook(body: unknown): Promise<void> {
-  const entries = (body as { entry?: { changes?: { field?: string; value?: { statuses?: WebhookStatus[]; messages?: WebhookMessage[] } }[] }[] })?.entry ?? [];
-  for (const entry of entries) {
-    for (const change of entry.changes ?? []) {
-      if (change.field && change.field !== 'messages') continue;
-      for (const status of change.value?.statuses ?? []) await applyStatus(status);
-      for (const message of change.value?.messages ?? []) await applyIncoming(message);
+function webhookValues(body: unknown): WebhookValue[] {
+  const b = (body ?? {}) as { entry?: { changes?: { field?: string; value?: WebhookValue }[] }[]; value?: WebhookValue } & WebhookValue;
+  if (Array.isArray(b.entry)) {
+    return b.entry.flatMap((entry) =>
+      (entry.changes ?? []).filter((c) => !c.field || c.field === 'messages').map((c) => c.value ?? {}),
+    );
+  }
+  if (b.value && (Array.isArray(b.value.messages) || Array.isArray(b.value.statuses))) return [b.value];
+  if (Array.isArray(b.messages) || Array.isArray(b.statuses)) return [b];
+  return [];
+}
+
+/**
+ * Applies one webhook call. Safe to receive twice: the provider retries on
+ * anything but a 200, so a message already stored is not stored or acted on again.
+ *
+ * `taken`: the call held incoming messages and a flow here took every one of
+ * them, so there is nothing in it for the relay. `understood`: false when the
+ * call had neither messages nor delivery updates in a shape known here.
+ */
+export async function handleWhatsappWebhook(body: unknown): Promise<{ taken: boolean; understood: boolean }> {
+  const values = webhookValues(body);
+  let messages = 0, taken = 0, statuses = 0;
+  for (const value of values) {
+    for (const status of value.statuses ?? []) { statuses += 1; await applyStatus(status); }
+    for (const message of value.messages ?? []) {
+      messages += 1;
+      const name = value.contacts?.find((c) => c.wa_id === message.from)?.profile?.name ?? value.contacts?.[0]?.profile?.name;
+      if (await applyIncoming(message, name)) taken += 1;
     }
   }
+  return { taken: messages > 0 && taken === messages && statuses === 0, understood: messages + statuses > 0 };
 }
 
 async function applyStatus(update: WebhookStatus): Promise<void> {
@@ -460,19 +587,32 @@ async function applyStatus(update: WebhookStatus): Promise<void> {
   await whatsappMessages().updateOne({ id: row.id }, { $set: set, $push: { statuses: { status, at } } });
 }
 
-async function applyIncoming(message: WebhookMessage): Promise<void> {
-  if (await whatsappMessages().findOne({ waMessageId: message.id }, { projection: { _id: 1 } })) return;
+const MEDIA_TYPES = ['image', 'document', 'video', 'audio'] as const;
+
+/** Stores one incoming message and lets a flow act on it. Resolves to true when a flow took it for itself. */
+async function applyIncoming(message: WebhookMessage, name?: string): Promise<boolean> {
+  const seen = await whatsappMessages().findOne({ waMessageId: message.id }, { projection: { _id: 0, context: 1 } });
+  // A retry of a call we have had: nothing is done again, and it stays whose it was.
+  if (seen) return Boolean(seen.context?.flow);
   const phone = whatsappPhone(message.from) ?? message.from;
 
   // Only a reply to a message we sent to this number counts. A tap carries the
   // id of the message it answers; plain text falls back to our latest message.
-  const repliesTo = message.context?.id
+  const quotedRow = message.context?.id
     ? await whatsappMessages().findOne({ waMessageId: message.context.id, direction: 'out', phone })
-    : await whatsappMessages().findOne({ direction: 'out', phone, status: { $ne: 'skipped' } }, { sort: { createdAt: -1 } });
+    : null;
+  const repliesTo =
+    quotedRow ??
+    (message.context?.id
+      ? null
+      : await whatsappMessages().findOne({ direction: 'out', phone, status: { $ne: 'skipped' } }, { sort: { createdAt: -1 } }));
 
+  const mediaType = MEDIA_TYPES.find((t) => message.type === t);
+  const media = mediaType ? message[mediaType] : undefined;
   const tapped = message.button?.payload ?? message.interactive?.button_reply?.id ?? message.interactive?.list_reply?.id;
   const text =
-    message.text?.body ?? message.button?.text ?? message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title;
+    message.text?.body ?? message.button?.text ?? message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title ??
+    media?.caption;
   const kind: WhatsappMessage['kind'] =
     message.type === 'text' ? 'text' : message.type === 'button' ? 'button' : message.type === 'interactive' ? 'interactive' : 'other';
   const at = message.timestamp ? new Date(Number(message.timestamp) * 1000) : new Date();
@@ -484,6 +624,7 @@ async function applyIncoming(message: WebhookMessage): Promise<void> {
     direction: 'in',
     kind,
     ...(text ? { body: text } : {}),
+    ...(mediaType ? { media: { type: mediaType, ...(media?.id ? { id: media.id } : {}) } } : {}),
     ...(tapped ? { buttonPayload: tapped } : {}),
     ...(repliesTo ? { replyToId: repliesTo.id } : {}),
     waMessageId: message.id,
@@ -498,17 +639,63 @@ async function applyIncoming(message: WebhookMessage): Promise<void> {
   if (repliesTo?.userId && /^\s*(stop|unsubscribe)\s*$/i.test(text ?? '')) {
     await users().updateOne({ userId: repliesTo.userId }, { $set: { whatsappOptOut: { at, source: 'whatsapp' } } });
     logger.info('WhatsApp opt-out by reply', { org: row.org, userId: repliesTo.userId });
-    return;
+    return false;
   }
 
-  const flow = repliesTo?.context?.flow;
-  const handler = flow ? replyHandlers.get(flow) : undefined;
-  if (repliesTo && handler) {
+  // A message that starts something of its own (the backlog code) comes before
+  // a reply: it says what it is, whatever we last sent this number.
+  let context: Record<string, string> | null = null;
+  try {
+    context = (await incomingHandler?.({ message: row, name })) ?? null;
+    const flow = repliesTo?.context?.flow;
+    const handler = flow ? replyHandlers.get(flow) : undefined;
+    if (!context && repliesTo && handler && flow) {
+      const took = await handler({ message: row, repliesTo, quoted: Boolean(quotedRow) });
+      if (took === true) context = { ...repliesTo.context, flow };
+    }
+  } catch (e) {
+    // Logged, not thrown: a retry would find the row and stop, so throwing gains nothing.
+    logger.error('WhatsApp message handler failed', { flow: repliesTo?.context?.flow, org: row.org, userId: row.userId, error: e instanceof Error ? e.message : String(e) });
+  }
+  if (!context) return false;
+  await whatsappMessages().updateOne({ id: row.id }, { $set: { context } });
+  return true;
+}
+
+// ── Relay ────────────────────────────────────────────────────────────────────
+
+/** Headers of the provider's call that travel on with it; the rest belong to the connection that brought it here. */
+const RELAYED = /^(content-type|user-agent|x-(?!forwarded-|real-ip|request-id|amzn-|amz-).+)$/i;
+/** How long to wait before each further try at the relay address. */
+const RELAY_RETRY_MS = [2_000, 10_000, 30_000];
+let relayRetryMs = RELAY_RETRY_MS;
+/** For checks only: the waits between tries. */
+export function useRelayRetries(ms: number[]): void { relayRetryMs = ms; }
+
+/**
+ * Passes one webhook call on, byte for byte, to the address that held the
+ * number's webhook before us (WHATSAPP_RELAY_URL). Tried again a few times when
+ * that address does not answer 2xx; what was in the call is never logged.
+ * Resolves to whether it got there (true when there is nowhere to pass it to).
+ */
+export async function relayWebhook(raw: Buffer, headers: Record<string, string | string[] | undefined>): Promise<boolean> {
+  const url = env.whatsapp.relayUrl;
+  if (!url) return true;
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (typeof value === 'string' && RELAYED.test(name)) out[name] = value;
+  }
+  let last = '';
+  for (let attempt = 0; attempt <= relayRetryMs.length; attempt += 1) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, relayRetryMs[attempt - 1]));
     try {
-      await handler({ message: row, repliesTo });
+      const res = await fetch(url, { method: 'POST', headers: out, body: new Uint8Array(raw), signal: AbortSignal.timeout(10_000) });
+      if (res.ok) return true;
+      last = `status ${res.status}`;
     } catch (e) {
-      // Logged, not thrown: a retry from Meta would find the row and stop, so throwing gains nothing.
-      logger.error('WhatsApp reply handler failed', { flow, org: row.org, userId: row.userId, error: e instanceof Error ? e.message : String(e) });
+      last = e instanceof Error ? e.message : String(e);
     }
   }
+  logger.error('WhatsApp relay failed: a call did not reach the relay address', { bytes: raw.length, tries: relayRetryMs.length + 1, last });
+  return false;
 }

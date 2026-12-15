@@ -155,7 +155,13 @@ export function verifyTicket(
   return { ok: true, ticket: { ...ticket, name: typeof ticket.name === 'string' ? ticket.name : '' } };
 }
 
-/** A URL with any `ticket=` value blanked, for logs. */
+/**
+ * A URL with any `ticket=` value blanked, for logs. So is the secret end of
+ * AiSensy's webhook address (routes/whatsapp.routes.ts): every log line that
+ * prints a URL comes through here.
+ */
 export function redactTicket(url: string): string {
-  return url.replace(/([?&]ticket=)[^&#\s]*/gi, '$1[redacted]');
+  return url
+    .replace(/([?&]ticket=)[^&#\s]*/gi, '$1[redacted]')
+    .replace(/(\/whatsapp\/aisensy\/)[^/?#\s]+/i, '$1[redacted]');
 }

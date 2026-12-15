@@ -372,6 +372,26 @@ export const env = {
      */
     aisensyApiKey: (process.env.AISENSY_API_KEY ?? '').trim(),
     aisensyUrl: (process.env.AISENSY_API_URL ?? 'https://backend.aisensy.com/direct-apis/t1/messages').trim(),
+    /**
+     * The secret end of the address AiSensy sends incoming messages and
+     * delivery updates to: POST /whatsapp/aisensy/<this>. Unset: the address
+     * does not exist. AiSensy holds one address per number, so:
+     */
+    aisensyWebhookSecret: (process.env.AISENSY_WEBHOOK_SECRET ?? '').trim(),
+    /** Where every call AiSensy makes to us is passed on untouched (the bot that held the address before us). */
+    relayUrl: (process.env.WHATSAPP_RELAY_URL ?? '').trim(),
+    /**
+     * The backlog (services/whatsappBacklog.service.ts): a message to the
+     * number that starts with `code` is filed as a request. Unset: off.
+     * `notify` is the mobile told about each new one; `sheetUrl` + `sheetSecret`
+     * are the Google Sheet's own web address for new rows (docs/notifications/whatsapp-backlog.md).
+     */
+    backlog: {
+      code: (process.env.WHATSAPP_BACKLOG_CODE ?? '').trim(),
+      notify: (process.env.WHATSAPP_BACKLOG_NOTIFY ?? '').trim(),
+      sheetUrl: (process.env.WHATSAPP_BACKLOG_SHEET_URL ?? '').trim(),
+      sheetSecret: (process.env.WHATSAPP_BACKLOG_SHEET_SECRET ?? '').trim(),
+    },
   },
   zohoSmtp: {
     host: process.env.ZOHO_SMTP_HOST ?? 'smtp.zoho.com',
