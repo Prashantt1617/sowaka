@@ -361,15 +361,19 @@ class SubmitReimbursementApplication extends ManagerEvent {
     required this.expenseDate,
     required this.amount,
     required this.category,
-    required this.receiptName,
-    required this.receiptBytes,
+    required this.receipts,
+    this.project = '',
     required this.note,
   });
   final DateTime expenseDate;
   final String amount;
   final String category;
-  final String receiptName;
-  final Uint8List? receiptBytes;
+
+  /// The files picked, in order (several where the company allows it).
+  final List<({String name, Uint8List bytes})> receipts;
+
+  /// The project as typed; empty when none.
+  final String project;
   final String note;
 }
 
@@ -430,7 +434,9 @@ class ManagerBloc {
         // Land on the first tab the company shows. That is Connect for every
         // company today, but a list is a list.
         // A company that opens on Actions (features.homeActions, CDE) lands there.
-        firstTab: session.user.homeActionsFirst && visibleTabs(session.user.enabledTabs).contains(ManagerTab.quick)
+        firstTab:
+            session.user.homeActionsFirst &&
+                visibleTabs(session.user.enabledTabs).contains(ManagerTab.quick)
             ? ManagerTab.quick
             : visibleTabs(session.user.enabledTabs).first,
       );
@@ -1060,16 +1066,16 @@ class ManagerBloc {
           :final expenseDate,
           :final amount,
           :final category,
-          :final receiptName,
-          :final receiptBytes,
+          :final receipts,
+          :final project,
           :final note,
         ):
           final claim = await _service.submitReimbursement(
             expenseDate: expenseDate,
             amount: amount,
             category: category,
-            receiptName: receiptName,
-            receiptBytes: receiptBytes,
+            receipts: receipts,
+            project: project,
             note: note,
           );
           final data = _state.dashboard;

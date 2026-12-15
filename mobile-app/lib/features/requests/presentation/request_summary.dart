@@ -23,6 +23,7 @@ class RequestSummary {
     this.reason,
     this.documentName,
     this.documentUrl,
+    this.moreDocuments = const [],
   });
 
   final String screenTitle;
@@ -34,13 +35,14 @@ class RequestSummary {
 
   /// Short-lived signed link to the stored file, when there is one.
   final String? documentUrl;
+
+  /// Files after the first, for a request that carries several (a claim's
+  /// receipts); each opens from its own signed link.
+  final List<({String name, String? url})> moreDocuments;
 }
 
 class RequestSummaryBody extends StatelessWidget {
-  const RequestSummaryBody({
-    required this.summary,
-    required this.showSuccess,
-  });
+  const RequestSummaryBody({required this.summary, required this.showSuccess});
 
   final RequestSummary summary;
   final bool showSuccess;
@@ -145,18 +147,21 @@ class RequestSummaryBody extends StatelessWidget {
         if (document != null && document.isNotEmpty) ...[
           const Divider(height: 1, thickness: 1, color: Color(0xFFE8E8EC)),
           const SizedBox(height: 14),
-          const Text(
-            'Attachment',
-            style: TextStyle(color: Color(0xFF6A6A6A), fontSize: 13.5),
+          Text(
+            summary.moreDocuments.isEmpty
+                ? 'Attachment'
+                : 'Attachments (${summary.moreDocuments.length + 1})',
+            style: const TextStyle(color: Color(0xFF6A6A6A), fontSize: 13.5),
           ),
           const SizedBox(height: 8),
           _AttachmentChip(name: document, url: summary.documentUrl),
+          for (final more in summary.moreDocuments)
+            _AttachmentChip(name: more.name, url: more.url),
         ],
       ],
     );
   }
 }
-
 
 /// The attached file. Tapping opens the signed link the server hands back, so
 /// the file is fetched straight from storage rather than through the API.
@@ -186,7 +191,9 @@ class _AttachmentChip extends StatelessWidget {
             Icon(
               Icons.description_outlined,
               size: 18,
-              color: openable ? const Color(0xFF0571A6) : const Color(0xFF6A6A6A),
+              color: openable
+                  ? const Color(0xFF0571A6)
+                  : const Color(0xFF6A6A6A),
             ),
             const SizedBox(width: 8),
             Expanded(

@@ -146,10 +146,10 @@ class ManagerApiService {
       fetchMyReimbursements(),
       previous?.myReimbursements ?? const <ReimbursementClaim>[],
     );
-    final reimbursementTypesFuture = kept(
-      fetchReimbursementTypes(),
+    final reimbursementTypesFuture = kept(fetchReimbursementSetup(), (
       previous?.reimbursementTypes ?? const <ReimbursementType>[],
-    );
+      previous?.claimForm ?? const ClaimFormSettings(),
+    ));
     final managerReimbursementsFuture = session.user.role == 'manager'
         ? kept(
             fetchManagerReimbursements(),
@@ -224,6 +224,7 @@ class ManagerApiService {
       required List<OvertimeRequest> myOvertime,
       required List<ReimbursementClaim> myReimbursements,
       required List<ReimbursementType> reimbursementTypes,
+      ClaimFormSettings claimForm = const ClaimFormSettings(),
       required List<ReimbursementClaim> reimbursements,
       required List<AttendanceRegularization> managerRegularizations,
     }) => ManagerDashboard(
@@ -269,6 +270,7 @@ class ManagerApiService {
       myOvertime: myOvertime,
       myReimbursements: myReimbursements,
       reimbursementTypes: reimbursementTypes,
+      claimForm: claimForm,
       reimbursements: reimbursements,
       weekoffDays: (workspace['weekoffDays'] as List<dynamic>? ?? const [0])
           .map((value) => (value as num).toInt())
@@ -294,6 +296,7 @@ class ManagerApiService {
         myOvertime: previous?.myOvertime ?? const [],
         myReimbursements: previous?.myReimbursements ?? const [],
         reimbursementTypes: previous?.reimbursementTypes ?? const [],
+        claimForm: previous?.claimForm ?? const ClaimFormSettings(),
         reimbursements: previous?.reimbursements ?? const [],
         managerRegularizations: previous?.managerRegularizations ?? const [],
       ),
@@ -303,7 +306,8 @@ class ManagerApiService {
       overtime: await overtimeFuture,
       myOvertime: await myOvertimeFuture,
       myReimbursements: await reimbursementsFuture,
-      reimbursementTypes: await reimbursementTypesFuture,
+      reimbursementTypes: (await reimbursementTypesFuture).$1,
+      claimForm: (await reimbursementTypesFuture).$2,
       reimbursements: await managerReimbursementsFuture,
       managerRegularizations: await regularizationInboxFuture,
     );
@@ -750,21 +754,31 @@ class ManagerApiService {
     }
   }
 
-  /// The expense types this org offers. An empty list on failure rather than a
-  /// throw: a claim form with no categories is recoverable, a crashed dashboard
-  /// is not.
-  Future<List<ReimbursementType>> fetchReimbursementTypes() async {
+  /// The expense types this org offers, and how the claim form is laid out
+  /// (a project field, how many receipts). An empty list and the plain form on
+  /// failure rather than a throw: a claim form with no categories is
+  /// recoverable, a crashed dashboard is not.
+  Future<(List<ReimbursementType>, ClaimFormSettings)>
+  fetchReimbursementSetup() async {
     try {
       final json = await _request('GET', '/reimbursements/types');
-      return (json['types'] as List<dynamic>? ?? const [])
+      final types = (json['types'] as List<dynamic>? ?? const [])
           .map(
             (value) =>
                 ReimbursementType.fromJson(value as Map<String, dynamic>),
           )
           .where((type) => type.name.isNotEmpty)
           .toList();
+      final maxReceipts = (json['maxReceipts'] as num?)?.toInt() ?? 1;
+      return (
+        types,
+        ClaimFormSettings(
+          projects: json['claimProjects'] == true,
+          maxReceipts: maxReceipts < 1 ? 1 : maxReceipts,
+        ),
+      );
     } catch (_) {
-      return const [];
+      return (const <ReimbursementType>[], const ClaimFormSettings());
     }
   }
 
@@ -787,15 +801,20 @@ class ManagerApiService {
         .toList();
   }
 
+  /// Files a claim. [receipts] go in the order picked: one as `receipt`
+  /// (what every server knows), several as `receipts` (features.claimProjects).
+  /// [project] is sent only when typed.
   Future<ReimbursementClaim> submitReimbursement({
     required DateTime expenseDate,
     required String amount,
     required String category,
-    required String receiptName,
-    Uint8List? receiptBytes,
+    List<({String name, Uint8List bytes})> receipts = const [],
+    String project = '',
     required String note,
   }) async {
-    if (receiptBytes != null && receiptName.isNotEmpty) {
+    final trimmedProject = project.trim();
+    if (receipts.isNotEmpty) {
+      final field = receipts.length == 1 ? 'receipt' : 'receipts';
       final request =
           http.MultipartRequest('POST', Uri.parse('$_baseUrl/reimbursements'))
             ..headers['Authorization'] = 'Bearer ${session.token}'
@@ -804,14 +823,16 @@ class ManagerApiService {
               'amount': amount.replaceAll(',', ''),
               'category': category.toLowerCase(),
               'note': note,
+              if (trimmedProject.isNotEmpty) 'project': trimmedProject,
             })
-            ..files.add(
-              http.MultipartFile.fromBytes(
-                'receipt',
-                receiptBytes,
-                filename: receiptName,
-              ),
-            );
+            ..files.addAll([
+              for (final receipt in receipts)
+                http.MultipartFile.fromBytes(
+                  field,
+                  receipt.bytes,
+                  filename: receipt.name,
+                ),
+            ]);
       final json = await _send(request);
       return ReimbursementClaim.fromJson(json['claim'] as Map<String, dynamic>);
     }
@@ -822,8 +843,8 @@ class ManagerApiService {
         'expenseDate': _dateOnly(expenseDate),
         'amount': double.tryParse(amount.replaceAll(',', '')),
         'category': category.toLowerCase(),
-        'receiptName': receiptName,
         'note': note,
+        if (trimmedProject.isNotEmpty) 'project': trimmedProject,
       },
     );
     return ReimbursementClaim.fromJson(json['claim'] as Map<String, dynamic>);

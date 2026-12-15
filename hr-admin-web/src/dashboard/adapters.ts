@@ -292,6 +292,15 @@ export function adaptReimb(dto: ClaimDTO, managerName: string): Reimb {
     refISO: dto.expenseDate,
     submitterId: dto.userId,
     byAdmin,
+    receipts: (dto.receipts ?? []).map((r) => ({
+      name: r.name,
+      url: r.url,
+      pdf: r.contentType === 'application/pdf' || /\.pdf$/i.test(r.name),
+    })),
+    project: dto.project,
+    projectId: dto.projectId,
+    projectName: dto.projectName,
+    projectBy: dto.projectBy,
   };
 }
 

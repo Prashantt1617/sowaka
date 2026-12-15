@@ -219,6 +219,13 @@ export interface CompanyFeatures {
    */
   appliedCandidates?: boolean;
   /**
+   * Claims by project and by person (15 Dec 2026, Sowaka Test first): the app's claim
+   * form takes a typed project name and up to 10 receipts; Suwi groups the typed names
+   * into projects (services/claim-projects.service.ts); Reimbursement requests shows one
+   * row per person and per project. Off: one receipt, no project, the old list.
+   */
+  claimProjects?: boolean;
+  /**
    * Paid days templates may dock a set part of a day for each arrival late by a set time
    * (PaidDaysTemplate.lateBy). Off: the setting is not shown and the server refuses it.
    * Sowaka Demo first (8 Dec 2026).
