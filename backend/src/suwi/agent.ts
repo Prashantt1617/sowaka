@@ -24,6 +24,8 @@ import { lessonInstant } from './lessons';
 
 /** The full loop (changes, files, sheets) gets this many model rounds; everything else takes at most two steps (orchestrator.ts). */
 const MAX_ROUNDS = 5;
+/** Words that point at something said before: "them", "those 4 people", "the 2nd template", "same", "above". */
+const REFERS_BACK = /\b(them|those|these|they|their|it|that one|same|above|previous|earlier|other one|both|rest|\d+(st|nd|rd|th)|first|second|third|last one|the \d+ (people|employees|of them))\b|\b(unhe|unko|inhe|inko|wahi|wohi)\b/i;
 const MAX_RESULT_CHARS = 14_000;
 
 export interface SuwiAnswer {
@@ -399,7 +401,10 @@ async function answer(
   // question is about are offered (relevantTools), so the model reads a fraction of the list.
   // A follow-up is about what came before ("use default then" after a shift, "how many pending under Rhea" after
   // reviews: 1 Dec 2026, both lost their tools): the areas come from the last two messages too.
-  const topic = continuing || question.split(/\s+/).length <= 6 ? [...recentAsks.slice(-2), question].join(' \n ') : question;
+  // A question that points back ("move the 4 people from 2nd template to 1st" after "which payroll template has most
+  // employees", 15 Dec 2026 Maxima: no payroll word, so the payroll tools were not offered and Suwi said it can't) also
+  // takes its areas from the last asks.
+  const topic = continuing || question.split(/\s+/).length <= 6 || REFERS_BACK.test(question) ? [...recentAsks.slice(-2), question].join(' \n ') : question;
   const tools = relevantTools(toolsFor(ctx), topic, page, ctx.sheet).sort((a, b) => a.name.localeCompare(b.name));
   // The file goes with this message only: an image for the model to see, a spreadsheet as its rows.
   // A people sheet is read on the server, so the model sees its first rows only; Bulk assign reads them all.
