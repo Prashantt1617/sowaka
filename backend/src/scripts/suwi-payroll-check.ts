@@ -245,6 +245,16 @@ const data = (out: { data: unknown }) => out.data as Record<string, unknown>;
   ok('a template that does not exist comes back with the real names', /No salary template/.test(String(data(await tool('prepare_assign_salary_template').run(ctx, { fromTemplate: 'Nope', templateCode: 'TAXABLE_SALARY' })).message)));
   ok('a new CTC for a group is refused', /one person at a time/.test(await thrown(() => tool('prepare_assign_salary_template').run(ctx, { fromTemplate: below, templateCode: 'TAXABLE_SALARY', annualCtcRupees: 500000 }))));
   ok('fromTemplate on a field that is not a template is refused', /fromTemplate works with/.test(await thrown(() => tool('prepare_bulk_assign').run(ctx, { field: 'department', value: 'Ops', fromTemplate: below }))));
+  // "move the 2 people from 2nd template to 1st": templates ranked by people (3 on Below taxable, 2 on Taxable after this Confirm).
+  await confirmProposal('founder', ORG, two.proposalId!);
+  const ord = await tool('prepare_bulk_assign').run(ctx, { field: 'salary_template', fromTemplate: '2nd template', value: '1st', count: 2 });
+  const ordc = await getProposal('founder', ORG, ord.proposalId!);
+  ok('"from 2nd template to 1st" is read by people count: the 2 on the smaller one move to the bigger one', ordc.kind === 'bulk_assign_salary_template' && ordc.preview?.rows.length === 2 && ordc.preview.rows.every((r) => r.current.startsWith(taxable) && r.next.startsWith(below)), ordc.preview);
+  const byCount = await tool('prepare_assign_salary_template').run(ctx, { templateCode: taxable, count: 3 });
+  ok('"the 3 people" alone picks the one other template with exactly 3', (await getProposal('founder', ORG, byCount.proposalId!)).preview?.rows.length === 3);
+  const wrong = data(await tool('prepare_assign_salary_template').run(ctx, { fromTemplate: '2nd', templateCode: '1st', count: 7 }));
+  ok('a count that fits no template is asked about, with each template\'s people count', /not 7/.test(String(wrong.message)) && JSON.stringify(wrong.options).includes('3 people'), wrong);
+  await undoProposal('founder', ORG, two.proposalId!);
   await paidDaysTemplates().insertOne({ org: ORG, code: 'CAL', name: 'Calendar days', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, isDefault: false, createdAt: now, updatedAt: now } as never);
   const pd2 = await tool('prepare_bulk_assign').run(ctx, { field: 'paid_days_template', fromTemplate: 'Every day paid', value: 'Calendar days', names: ['Kavya', 'Ravi'] });
   const pd2c = await getProposal('founder', ORG, pd2.proposalId!);

@@ -185,7 +185,7 @@ defineTools({
   label: (i) => `Prepared: bulk ${FIELD_LABEL[i.field as Field] ?? 'change'} → ${i.value ?? ''}`,
   description: [
     'Bulk assign: give many people the same shift, attendance source, reporting manager, department, KPI template, paid days template or salary template in one card.',
-    'Moving people between templates ("move the 4 people from the 2nd template to the 1st", "everyone on Night shift to General"): fromTemplate = the template they are on now, value = the one they move to. "1st/2nd template" means the order the templates were listed in; look them up first (shift_templates, salary_templates…) if unsure.',
+    'Moving people between templates ("move the 4 people from the 2nd template to the 1st", "everyone on Night shift to General"): fromTemplate = the template they are on now, value = the one they move to, count = the number of people they said. For salary templates pass "1st" / "2nd" as typed; for other kinds look the templates up first (shift_templates…) and pass names.',
     'Picked people with any of: everyone, department, location, designation, manager (their direct reports), names, employeeIds (e.g. the Employee ID column of an attached sheet: pass every ID in it), userIds. Lists are matched one by one and unmatched rows come back in `skipped` with the reason; filters narrow the lists.',
     'Changes nothing: it creates a card with a table of each person\'s current and new value and the rows that were skipped, for HR to confirm. Tell HR how many change, how many already have it, and each skipped row with its reason.',
     'Attendance source and leave policy belong to the shift template: setting a source moves people to the template that uses it (asks which if several do). A shift starts tomorrow; a KPI template applies from the next cycle; a paid days template needs a salary assigned.',
@@ -200,6 +200,7 @@ defineTools({
       value: { type: 'string', description: 'Empty with fromSheet to take each row\'s value from the sheet. Otherwise: shift template name; Biometric / Geotag / In-app / Auto punch; the manager\'s name or employee ID; department name; KPI template name; paid days template name' },
       template: { type: 'string', description: 'For attendance_source when several templates use that source: which one' },
       fromTemplate: { type: 'string', description: 'Everyone now on this template (of the same kind as field: shift, KPI, paid days or salary template); combine with names or filters to narrow' },
+      count: { type: 'number', description: 'How many people they said are moving ("the 4 people" → 4)' },
       fromSheet: { type: 'boolean', description: 'The people are the rows of the attached sheet (matched by its Employee ID, email or name column). Leave value empty to use each row\'s own value from the sheet\'s column for this field.' },
       everyone: { type: 'boolean' },
       department: { type: 'string' },
@@ -229,12 +230,12 @@ defineTools({
       if (!t || !toolAllowed(ctx, t)) throw new Error(ctx.payroll ? 'Suwi isn\'t allowed to make payroll changes in this company. Settings › Suwi can allow it.' : 'Moving salary templates needs payroll access.');
       const hasList = ['names', 'employeeIds', 'userIds'].some((k) => Array.isArray(i[k]) && (i[k] as unknown[]).length > 0);
       let userIds = Array.isArray(i.userIds) ? i.userIds : undefined;
-      if (!hasList && !fromTemplate) {
+      if (!hasList && !fromTemplate && !(Number(i.count) > 0)) {
         const r = await resolveBulk(ctx, i);
         userIds = r.people.map((p) => p.userId);
         if (!userIds.length) return { data: { nothingToDo: true, skipped: r.skipped, message: 'Nobody matched all of those filters.' } };
       }
-      return t.run(ctx, { templateCode: value, fromTemplate: fromTemplate || undefined, names: i.names, employeeIds: i.employeeIds, userIds, effectiveFrom: i.effectiveFrom });
+      return t.run(ctx, { templateCode: value, fromTemplate: fromTemplate || undefined, count: i.count, names: i.names, employeeIds: i.employeeIds, userIds, effectiveFrom: i.effectiveFrom });
     }
     const listed = ['names', 'employeeIds', 'userIds'].some((k) => Array.isArray(i[k]) && (i[k] as unknown[]).length > 0) || i.fromSheet === true;
     const narrowed = ['department', 'location', 'designation', 'manager'].some((k) => str(i[k]));

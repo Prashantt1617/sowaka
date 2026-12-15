@@ -189,14 +189,15 @@ defineTools(
     label: (i) => `Prepared: salary template ${i.templateCode ?? ''}${i.fromTemplate ? ` for everyone on ${i.fromTemplate}` : ''}${i.annualCtcRupees ? ` at ₹${Number(i.annualCtcRupees).toLocaleString('en-IN')}` : ''}`,
     description: [
       'Prepare moving one person or many to a salary template from a date (one person may also get a new annual CTC in rupees). Changes nothing: it creates a "What will happen" card, and refuses a month whose payroll is already submitted. HR confirms on the card; Undo restores each previous structure.',
-      'Many people ("move the 4 people on Standard + allowances to Standard", "everyone on template X to Y"): fromTemplate = the template they are on now (code or name), and/or names / employeeIds / userIds. One card with each person\'s template and net pay before and after; everyone keeps their CTC and their own amounts. "1st/2nd template" means the order salary_templates lists them in; call it first if unsure which is which.',
+      'Many people ("move the 4 people on Standard + allowances to Standard", "everyone on template X to Y"): fromTemplate = the template they are on now (code or name), and/or names / employeeIds / userIds. One card with each person\'s template and net pay before and after; everyone keeps their CTC and their own amounts. Needs no lookup first: pass names as typed, and "1st" / "2nd template" as typed (the tool reads them as the templates with the most people, in order) with count = the number of people they said ("the 4 people" → 4).',
     ].join(' '),
     input_schema: {
       type: 'object',
       properties: {
         userId: { type: 'string', description: 'One person' },
-        templateCode: { type: 'string', description: 'The salary template to move to: code or name' },
-        fromTemplate: { type: 'string', description: 'Everyone now on this salary template (code or name)' },
+        templateCode: { type: 'string', description: 'The salary template to move to: code, name, or "1st" as typed' },
+        fromTemplate: { type: 'string', description: 'Everyone now on this salary template: code, name, or "2nd" as typed' },
+        count: { type: 'number', description: 'How many people they said are moving ("the 4 people" → 4)' },
         names: { type: 'array', items: { type: 'string' } },
         employeeIds: { type: 'array', items: { type: 'string' } },
         userIds: { type: 'array', items: { type: 'string' } },
@@ -208,7 +209,7 @@ defineTools(
     api: { method: 'PUT', path: '/admin/payroll/salary-structures/x' },
     async run(ctx, i) {
       // Many people, or everyone on a template (15 Dec 2026, Maxima: "move the 4 people from 2nd template to 1st").
-      const many = Boolean(str(i.fromTemplate)) || ['names', 'employeeIds', 'userIds'].some((k) => Array.isArray(i[k]) && (i[k] as unknown[]).length > 0);
+      const many = Boolean(str(i.fromTemplate)) || (!str(i.userId) && num(i.count, 0, 0) > 0) || ['names', 'employeeIds', 'userIds'].some((k) => Array.isArray(i[k]) && (i[k] as unknown[]).length > 0);
       if (many) {
         const out = await prepareManySalaryTemplate(ctx, i);
         if (!('single' in out)) return out;
@@ -393,20 +394,45 @@ async function restoreStructure(org: string, byUserId: string, userId: string, p
 async function prepareManySalaryTemplate(ctx: SuwiContext, i: Record<string, unknown>): Promise<ToolOutput | { single: string }> {
   if (i.annualCtcRupees !== undefined && i.annualCtcRupees !== null && i.annualCtcRupees !== '') throw new Error('A new CTC is for one person at a time; move the group first, or ask for each person\'s CTC separately.');
   const all = await salaryTemplates().find({ org: ctx.org }).toArray();
-  const options = all.map((t) => `${t.name} (${t.code})`);
-  const tpl = await templateByCodeOrName(ctx.org, str(i.templateCode));
-  if (!tpl) return { data: { needs: ['templateCode'], options, message: `No salary template "${str(i.templateCode)}".` } };
+  // How many active people each template has: "the 2nd template" is the second by people, and "the 4 people" the one with 4.
+  const onEach = await salaryStructures().find({ org: ctx.org, salaryTemplateCode: { $in: all.map((t) => t.code) } }, { projection: { _id: 0, userId: 1, salaryTemplateCode: 1 } }).toArray();
+  const activeIds = new Set((await users().find({ org: ctx.org, ...ACTIVE, userId: { $in: onEach.map((s) => s.userId) } } as never, { projection: { _id: 0, userId: 1 } }).toArray()).map((u) => u.userId));
+  const headcount = new Map<string, number>();
+  for (const s of onEach) if (activeIds.has(s.userId)) headcount.set(s.salaryTemplateCode!, (headcount.get(s.salaryTemplateCode!) ?? 0) + 1);
+  const n = (t: { code: string }) => headcount.get(t.code) ?? 0;
+  const ranked = all.filter((t) => n(t) > 0).sort((x, y) => n(y) - n(x) || x.name.localeCompare(y.name));
+  const options = all.map((t) => `${t.name}: ${n(t)} ${n(t) === 1 ? 'person' : 'people'}`);
+  const WORDS: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5 };
+  const refOf = async (ref: string) => {
+    const k = ref.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const exact = all.find((t) => t.code.toLowerCase() === ref.toLowerCase().trim() || t.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() === k);
+    if (exact) return exact;
+    const m = /^(?:the )?(?:(\d+)(?:st|nd|rd|th)?|(first|second|third|fourth|fifth))(?: (?:salary|payroll))?(?: template| one)?$/.exec(k);
+    if (m) return ranked[(m[1] ? Number(m[1]) : WORDS[m[2]]) - 1];
+    return templateByCodeOrName(ctx.org, ref);
+  };
+  const ask = (needs: string, message: string) => ({ data: { needs: [needs], options, message: `${message} Ask which template, giving these with their people counts.` } });
+  const tpl = await refOf(str(i.templateCode));
+  if (!tpl) return ask('templateCode', `No salary template "${str(i.templateCode)}".`);
   if (!tpl.active) throw new Error(`${tpl.name} is inactive; make it active on Salary Templates first`);
   const fromRef = str(i.fromTemplate);
-  const src = fromRef ? await templateByCodeOrName(ctx.org, fromRef) : undefined;
-  if (fromRef && !src) return { data: { needs: ['fromTemplate'], options, message: `No salary template "${fromRef}".` } };
+  const want = Math.round(num(i.count, 0, 0));
+  const listed = ['names', 'employeeIds', 'userIds'].some((k) => Array.isArray(i[k]) && (i[k] as unknown[]).length > 0);
+  let src = fromRef ? await refOf(fromRef) : undefined;
+  // "the 4 people": the count settles which template, when exactly one other template has that many.
+  if (want > 0 && !listed && (!src || n(src) !== want)) {
+    const withThatMany = all.filter((t) => t.code !== tpl.code && n(t) === want);
+    if (withThatMany.length === 1) src = withThatMany[0];
+    else return ask('fromTemplate', src ? `${src.name} has ${n(src)} ${n(src) === 1 ? 'person' : 'people'}, not ${want}.` : `${withThatMany.length ? 'More than one' : 'No'} salary template has exactly ${want} people.`);
+  }
+  if (fromRef && !src) return ask('fromTemplate', `No salary template "${fromRef}".`);
+  if (!src && !listed) return ask('fromTemplate', 'Which template are they on now?');
   if (src && src.code === tpl.code) return { data: { nothingToDo: true, message: `Moving from ${tpl.name} to itself changes nothing; ask which template they should move to.`, options } };
 
   // Who: the lists (matched one by one, like Bulk assign), narrowed to those on `src` when it is given.
   const skipped: { who: string; reason: string }[] = [];
   let picked: { userId: string; name: string }[];
-  const hasList = ['names', 'employeeIds', 'userIds'].some((k) => Array.isArray(i[k]) && (i[k] as unknown[]).length > 0);
-  if (hasList) {
+  if (listed) {
     const r = await resolveBulk(ctx, { names: i.names, employeeIds: i.employeeIds, userIds: i.userIds });
     picked = r.people;
     skipped.push(...r.skipped);
