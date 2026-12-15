@@ -118,6 +118,13 @@ export type ClaimDTO = {
   category: 'travel' | 'meals' | 'internet' | 'other';
   receiptName?: string;
   hasReceipt?: boolean;
+  /** Every file sent with the claim, each with a short-lived link (features.claimProjects: up to 10). */
+  receipts?: { name: string; contentType: string; url?: string }[];
+  /** The project as the employee typed it, and the project Suwi (or HR) grouped it under. */
+  project?: string;
+  projectId?: string;
+  projectName?: string;
+  projectBy?: 'match' | 'suwi' | 'new' | 'hr' | 'none';
   note?: string;
   managerNote?: string;
   status: 'pending' | 'approved' | 'declined' | 'paid';
@@ -212,6 +219,18 @@ export const decideReimb = (
     method: 'PATCH',
     body: { decision, ...(managerNote ? { managerNote } : {}) },
   }).then((r) => r.claim);
+
+// ---- Claim projects (features.claimProjects): typed by employees, grouped by Suwi, corrected by HR ----
+export type ClaimProjectDTO = { id: string; name: string; createdBy: 'new' | 'suwi' | 'hr' };
+export const getClaimProjects = () =>
+  api<{ projects: ClaimProjectDTO[] }>('/admin/claim-projects').then((r) => r.projects);
+/** Moves one claim: into a project by id, into a new one by name, or out of every project. */
+export const moveClaimProject = (claimId: string, to: { projectId: string } | { name: string } | { none: true }) =>
+  api<{ project: ClaimProjectDTO | null }>(`/admin/reimbursements/${claimId}/project`, { method: 'PATCH', body: to }).then((r) => r.project);
+export const renameClaimProject = (projectId: string, name: string) =>
+  api<{ project: ClaimProjectDTO }>(`/admin/claim-projects/${projectId}`, { method: 'PATCH', body: { name } }).then((r) => r.project);
+export const mergeClaimProjects = (projectId: string, intoId: string) =>
+  api<{ into: ClaimProjectDTO; claimsMoved: number }>(`/admin/claim-projects/${projectId}/merge`, { method: 'POST', body: { intoId } });
 
 // ---- Company settings (week-off days + per-team overtime) ----
 export type CompanySettings = {

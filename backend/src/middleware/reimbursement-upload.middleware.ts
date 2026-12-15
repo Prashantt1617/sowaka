@@ -2,10 +2,21 @@ import type { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
 import { ReimbursementError } from '../services/reimbursement.service';
 
+// `receipt`: the one file older apps send. `receipts`: several, in the order
+// picked (features.claimProjects; the service holds other companies to one).
 const receiptUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
-}).single('receipt');
+  limits: { fileSize: 5 * 1024 * 1024, files: 10 },
+}).fields([
+  { name: 'receipt', maxCount: 1 },
+  { name: 'receipts', maxCount: 10 },
+]);
+
+/** The files sent with a claim, whichever field they came in. */
+export function receiptFiles(request: Request): Express.Multer.File[] {
+  const files = request.files as Record<string, Express.Multer.File[]> | undefined;
+  return [...(files?.receipt ?? []), ...(files?.receipts ?? [])];
+}
 
 export function uploadReimbursementReceipt(
   request: Request,
@@ -14,19 +25,23 @@ export function uploadReimbursementReceipt(
 ) {
   receiptUpload(request, response, (error) => {
     if (!error) {
-      if (request.file) {
-        const contentType = detectContentType(request.file.buffer);
+      for (const file of receiptFiles(request)) {
+        const contentType = detectContentType(file.buffer);
         if (!contentType) {
-          next(new ReimbursementError(400, 'Receipt must be a PDF, JPEG, or PNG file'));
+          next(new ReimbursementError(400, `${file.originalname || 'A receipt'} must be a PDF, JPEG, or PNG file`));
           return;
         }
-        request.file.mimetype = contentType;
+        file.mimetype = contentType;
       }
       next();
       return;
     }
     if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
-      next(new ReimbursementError(413, 'Receipt must be 5 MB or smaller'));
+      next(new ReimbursementError(413, 'Each receipt must be 5 MB or smaller'));
+      return;
+    }
+    if (error instanceof multer.MulterError && (error.code === 'LIMIT_FILE_COUNT' || error.code === 'LIMIT_UNEXPECTED_FILE')) {
+      next(new ReimbursementError(400, 'A claim can carry up to 10 receipts'));
       return;
     }
     next(

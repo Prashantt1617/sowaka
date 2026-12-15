@@ -1,4 +1,14 @@
+import type { ObjectId } from 'mongodb';
+
 export type ReimbursementStatus = 'pending' | 'approved' | 'declined' | 'paid';
+
+/** One file sent with a claim (a photo or a PDF). */
+export interface ClaimReceipt {
+  name: string;
+  objectKey: string;
+  contentType: string;
+  size: number;
+}
 
 export interface ReimbursementClaim {
   userId: string;
@@ -17,6 +27,23 @@ export interface ReimbursementClaim {
   receiptObjectKey?: string;
   receiptContentType?: string;
   receiptSize?: number;
+  /**
+   * Every file sent with the claim, in the order picked (features.claimProjects:
+   * up to 10). The first is also kept in the receipt* fields above, so readers
+   * that know one receipt (payroll, Suwi's bill tools, older apps) still find it.
+   * Absent on claims made before 15 Dec 2026: those have the one receipt above.
+   */
+  receipts?: ClaimReceipt[];
+  /** The project as the employee typed it (features.claimProjects). Never rewritten. */
+  projectInput?: string;
+  /**
+   * The project this claim is grouped under (`claim_projects`), set after the
+   * claim is saved: by an earlier identical wording, by Suwi, or by HR moving it.
+   * Absent: not grouped yet, or not a project (see projectBy).
+   */
+  projectId?: ObjectId;
+  /** How projectId was set; 'none' means the typed text is not a project name. */
+  projectBy?: 'match' | 'suwi' | 'new' | 'hr' | 'none';
   note?: string;
   managerNote?: string; // override note captured when decided from the dashboard
   status: ReimbursementStatus;

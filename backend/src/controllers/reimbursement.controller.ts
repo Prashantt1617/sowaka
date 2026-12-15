@@ -1,4 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
+import { ObjectId } from 'mongodb';
+import { receiptFiles } from '../middleware/reimbursement-upload.middleware';
+import { groupClaimProject } from '../services/claim-projects.service';
 import {
   createReimbursementClaim,
   getManagerReimbursementInbox,
@@ -14,17 +17,18 @@ export async function createReimbursement(req: Request, res: Response, next: Nex
       amount: req.body.amount,
       category: String(req.body.category ?? ''),
       receiptName: req.body.receiptName == null ? undefined : String(req.body.receiptName),
-      receipt: req.file
-        ? {
-            originalName: req.file.originalname,
-            contentType: req.file.mimetype,
-            size: req.file.size,
-            bytes: req.file.buffer,
-          }
-        : undefined,
+      receipts: receiptFiles(req).map((file) => ({
+        originalName: file.originalname,
+        contentType: file.mimetype,
+        size: file.size,
+        bytes: file.buffer,
+      })),
+      project: req.body.project == null ? undefined : String(req.body.project),
       note: req.body.note == null ? undefined : String(req.body.note),
     });
     res.status(201).json({ success: true, claim });
+    // The typed project is grouped after the answer has gone: sending a claim never waits on it.
+    if (claim.project) void groupClaimProject(new ObjectId(claim.id));
   } catch (error) {
     next(error);
   }
@@ -56,6 +60,7 @@ export async function getReimbursementReceiptUrl(req: Request, res: Response, ne
       requireUserId(req),
       String(req.params.claimId ?? ''),
       req.auth?.dashboardAccess === true,
+      Number(req.query.index ?? 0),
     );
     res.status(200).json({ success: true, receipt });
   } catch (error) {

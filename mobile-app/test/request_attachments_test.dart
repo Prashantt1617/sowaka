@@ -40,7 +40,7 @@ http.Response _json(Object body) => http.Response.bytes(
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
 
-MockClient _server() => MockClient((request) async {
+MockClient _server({bool claimProjects = false}) => MockClient((request) async {
   if (request.url.path.endsWith('/manager/workspace')) {
     return _json({
       'success': true,
@@ -76,6 +76,7 @@ MockClient _server() => MockClient((request) async {
     'regularizations': <dynamic>[],
     'claims': <dynamic>[],
     'types': <dynamic>[],
+    if (claimProjects) ...{'claimProjects': true, 'maxReceipts': 10},
     'records': <dynamic>[],
     'balance': <String, dynamic>{},
   });
@@ -116,6 +117,7 @@ void main() {
   tearDown(() {
     debugHasNativeGallery = null;
     debugPickPhoto = null;
+    debugPickPhotos = null;
   });
 
   /// The sources the camera/gallery stand-in was asked for, in order.
@@ -128,7 +130,10 @@ void main() {
     return asked;
   }
 
-  Future<void> pumpActions(WidgetTester tester) async {
+  Future<void> pumpActions(
+    WidgetTester tester, {
+    bool claimProjects = false,
+  }) async {
     tester.view.physicalSize = const Size(393 * 2, 852 * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -137,7 +142,7 @@ void main() {
       service: ManagerApiService(
         session: _session,
         baseUrl: 'https://example.test',
-        client: _server(),
+        client: _server(claimProjects: claimProjects),
       ),
     );
     await tester.runAsync(() => bloc.add(const LoadManagerDashboard()));
@@ -264,6 +269,72 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Upload document'), findsOneWidget);
+    });
+  });
+
+  group('claim form with projects (features.claimProjects)', () {
+    Future<void> openProjectForm(WidgetTester tester) async {
+      await pumpActions(tester, claimProjects: true);
+      await tapOn(tester, find.text('Reimbursement').first);
+      await tapOn(tester, find.text('Apply').first);
+    }
+
+    testWidgets('a typed project and a total for several bills', (
+      tester,
+    ) async {
+      await openProjectForm(tester);
+
+      expect(find.text('PROJECT NAME'), findsOneWidget);
+      expect(find.text('OPTIONAL'), findsOneWidget);
+      expect(find.text('TOTAL AMOUNT (₹)'), findsOneWidget);
+      expect(
+        find.text('The sum of all the bills you add below.'),
+        findsOneWidget,
+      );
+      expect(find.text('UP TO 10'), findsOneWidget);
+      expect(find.text('Upload receipt'), findsNothing);
+      await tester.enterText(
+        find.byKey(const ValueKey('reimbursement-project')),
+        'mumbai demo',
+      );
+      expect(find.text('mumbai demo'), findsOneWidget);
+    });
+
+    testWidgets('several photos at once, then a PDF; any one can be removed', (
+      tester,
+    ) async {
+      debugPickPhotos = () async => [
+        for (var i = 0; i < 3; i++) XFile.fromData(_jpeg, name: 'IMG_$i.jpg'),
+      ];
+      final files = _FakeFilePicker();
+      final before = FilePickerPlatform.instance;
+      FilePickerPlatform.instance = files;
+      addTearDown(() => FilePickerPlatform.instance = before);
+      await openProjectForm(tester);
+
+      final add = find.byKey(const ValueKey('reimbursement-receipts-add'));
+      await tapOn(tester, add);
+      expect(find.text('Choose files'), findsOneWidget);
+      await tapOn(tester, find.text('Choose from gallery'));
+      expect(find.text('3 ADDED'), findsOneWidget);
+      expect(find.byIcon(Icons.close_rounded), findsNWidgets(3));
+      expect(find.text('+ Add more photos or files'), findsOneWidget);
+
+      await tapOn(tester, add);
+      await tapOn(tester, find.text('Choose files'));
+      expect(find.text('4 ADDED'), findsOneWidget);
+      expect(find.text('PDF'), findsOneWidget);
+
+      await tapOn(tester, find.byIcon(Icons.close_rounded).first);
+      expect(find.text('3 ADDED'), findsOneWidget);
+    });
+
+    testWidgets('switched off: the one-receipt form, no project', (
+      tester,
+    ) async {
+      await openReimbursementForm(tester);
+      expect(find.text('PROJECT NAME'), findsNothing);
+      expect(find.text('AMOUNT (₹)'), findsOneWidget);
     });
   });
 

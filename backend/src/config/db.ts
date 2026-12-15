@@ -19,6 +19,7 @@ import { FeedbackRecord } from '../models/feedback.model';
 import { Holiday } from '../models/holiday.model';
 import { RecognitionNomination } from '../models/recognition.model';
 import { OvertimeRequest } from '../models/overtime.model';
+import type { ClaimProject, ClaimProjectWord } from '../models/claim-project.model';
 import { ReimbursementClaim } from '../models/reimbursement.model';
 import { ConnectPost } from '../models/connect.model';
 import { AudienceList } from '../models/audience-list.model';
@@ -335,6 +336,14 @@ export function leaveBalanceAdjustments(): Collection<LeaveBalanceAdjustment> {
 
 export function leaveYearEnds(): Collection<LeaveYearEnd> {
   return getDb().collection<LeaveYearEnd>('leave_year_ends');
+}
+
+export function claimProjects(): Collection<ClaimProject> {
+  return getDb().collection<ClaimProject>('claim_projects');
+}
+
+export function claimProjectWords(): Collection<ClaimProjectWord> {
+  return getDb().collection<ClaimProjectWord>('claim_project_words');
 }
 
 export function reimbursementTypes(): Collection<ReimbursementType> {
@@ -673,6 +682,11 @@ export async function ensureIndexes(database: Db): Promise<void> {
   // The waiting requests only (Suwi's lists look each person's up with a status filter).
   await reimbursementCollection.createIndex({ userId: 1, status: 1 });
   await reimbursementCollection.createIndex({ managerUserId: 1, status: 1, createdAt: -1 });
+  // A project's claims (merge and move), only on claims that have one.
+  await reimbursementCollection.createIndex({ projectId: 1 }, { sparse: true });
+  // Claim projects: one per name in a company, one decision per typed wording.
+  await database.collection<ClaimProject>('claim_projects').createIndex({ org: 1, nameKey: 1 }, { unique: true });
+  await database.collection<ClaimProjectWord>('claim_project_words').createIndex({ org: 1, key: 1 }, { unique: true });
 
   await database.collection<Company>('companies').createIndex({ id: 1 }, { unique: true });
 

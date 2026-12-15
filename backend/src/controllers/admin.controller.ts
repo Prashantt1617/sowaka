@@ -1,3 +1,4 @@
+import { listClaimProjects, mergeClaimProjects, moveClaimToProject, renameClaimProject } from '../services/claim-projects.service';
 import { leaveRulesFor } from '../services/shift.service';
 import { peopleTasks } from '../services/peopleTasks.service';
 import { correctionsForAdmin, feedbackForAdmin, leavesForAdmin, overtimeForAdmin } from '../services/timeOfficeLists';
@@ -590,6 +591,42 @@ export async function decideOvertime(req: Request, res: Response, next: NextFunc
       },
     );
     res.status(200).json({ success: true, overtime });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// ---- Claim projects (features.claimProjects): grouped by Suwi, corrected by HR ----
+export async function listClaimProjectsHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    res.status(200).json({ success: true, projects: await listClaimProjects(adminUserId(req)) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function moveClaimProjectHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await moveClaimToProject(adminUserId(req), String(req.params.claimId ?? ''), req.body ?? {});
+    res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function renameClaimProjectHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const project = await renameClaimProject(adminUserId(req), String(req.params.projectId ?? ''), req.body?.name);
+    res.status(200).json({ success: true, project });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function mergeClaimProjectsHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await mergeClaimProjects(adminUserId(req), String(req.params.projectId ?? ''), req.body?.intoId);
+    res.status(200).json({ success: true, ...result });
   } catch (error) {
     next(error);
   }

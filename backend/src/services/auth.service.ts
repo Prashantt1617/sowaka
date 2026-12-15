@@ -611,6 +611,8 @@ async function toAuthUser(
       lateByDeduction: company?.features?.lateByDeduction === true,
       // Applied candidates (the apply link and its list, under Employee lifecycle): only where switched on.
       appliedCandidates: company?.features?.appliedCandidates === true,
+      // Claims by project and by person, several receipts a claim: only where switched on.
+      claimProjects: company?.features?.claimProjects === true,
     },
   };
 }

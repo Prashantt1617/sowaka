@@ -210,6 +210,14 @@ export type Reimb = {
   refISO: string; // canonical date for range filtering (expense date)
   submitterId?: string;
   byAdmin?: boolean;
+  /** Every file sent with the claim (several where features.claimProjects is on). */
+  receipts?: { name: string; url?: string; pdf: boolean }[];
+  /** As typed by the employee. */
+  project?: string;
+  /** The project it is grouped under, for HR. */
+  projectId?: string;
+  projectName?: string;
+  projectBy?: 'match' | 'suwi' | 'new' | 'hr' | 'none';
 };
 
 export type Emp = {
