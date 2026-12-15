@@ -9,7 +9,7 @@ import { companies, connectDb, getDb, journeys, leaves, users } from '../config/
 import type { User } from '../models/user.model';
 import { confirmProposal, getProposal, undoProposal } from '../suwi/proposals';
 import '../suwi/registry';
-import { asksForChange } from '../suwi/orchestrator';
+import { asksForChange, saysCant } from '../suwi/orchestrator';
 import { parseSheet } from '../suwi/sheet';
 import { contextFor, SUWI_AREAS, toolByName, type SuwiArea, type SuwiContext, type SuwiLevel } from '../suwi/tools';
 
@@ -61,6 +61,16 @@ const data = (o: { data: unknown }) => o.data as Record<string, unknown>;
   const changes = ['Give Tanu Claims access', 'Start an exit for Meera, last day 14 Nov, end of contract', 'Add our TDS circle as Ward 72(1) Delhi', 'Import these 30 joiners', 'Add Ira Kapoor as a 3D Visualiser in Exterior from 1 Dec, reporting to Dev'];
   ok('each change request goes to the loop that prepares cards', changes.every((q) => asksForChange(ctx, q)), changes.filter((q) => !asksForChange(ctx, q)));
   ok('an export is a lookup, not a change', !asksForChange(ctx, 'Export November attendance') && !asksForChange(ctx, 'Who has claims access?'));
+  // 15 Dec 2026 (Maxima): "duplicate the general shift template" went to the lookups-only router ("I can't"), and the
+  // refusal was then replayed from the kept answers. Other words for a change go to the loop too; a "can't" that slips
+  // through (a typo) is caught by saysCant and never kept.
+  const moreChanges = ['duplicate the general shift template', 'can you duplicate the general shift template', 'copy the General template as Day shift', 'clone the night shift template', 'rename the UAE template to Dubai', 'edit the casual leave to 7 a year', 'cancel her leave on Friday', 'unassign Ravi from the night shift', 'reset his face check', 'swap the two managers', 'change casual leave to 7 a year', 'update General timings to 10 to 7', 'set grace to 20 minutes on General', 'increase sick leave by 2', 'extend her probation by a month', 'credit 2 comp-offs to Ravi', 'apply leave for Meera tomorrow', 'upload this as her offer letter'];
+  ok('copy, rename, edit, cancel… are change requests', moreChanges.every((q) => asksForChange(ctx, q)), moreChanges.filter((q) => !asksForChange(ctx, q)));
+  ok('questions about them stay lookups', !asksForChange(ctx, 'how do I duplicate a shift template?') && !asksForChange(ctx, 'who cancelled leave this week?') && !asksForChange(ctx, 'show me the copy of the offer letter') && !asksForChange(ctx, 'what changed in payroll this month?') && !asksForChange(ctx, 'list the shift change requests'));
+  const cant = ["I can’t duplicate it here. Go to Setup › Attendance › Shift templates to edit shift templates.", "I can't duplicate the General shift template here. You can view shift templates at Setup.", 'I cannot create a copy of General here.', "Sorry, I'm not able to rename templates.", "That isn't something I can do here."];
+  ok('an "I can\'t do that" answer is recognised', cant.every(saysCant), cant.filter((t) => !saysCant(t)));
+  const fine = ["I can't find anyone called Rohit.", "I couldn't find an answer to that.", '17 people are on General. Night shift has none.', "I can't see payroll for your role.", 'You can duplicate it on Shift templates.'];
+  ok('not finding or not being shown something is not a refusal', fine.every((t) => !saysCant(t)), fine.filter(saysCant));
 
   console.log('Add one employee');
   const noEmail = await run(ctx, 'prepare_add_employee', { name: 'Ira Kapoor', designation: '3D Visualiser', department: 'exterior', joiningDate: `${year}-12-01`, manager: 'Dev' });

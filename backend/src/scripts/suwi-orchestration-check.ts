@@ -166,6 +166,15 @@ async function main() {
   const a7 = await ask(hr, 'Approve all pending leave requests');
   ok('a change goes to the full loop (which can prepare confirm cards), not the router', a7.path === 'model' && !calls.some((c) => c.kind === 'router'), `${a7.path} ${JSON.stringify(calls.map((c) => c.kind))}`);
 
+  // 15 Dec 2026 (Maxima): "can you dupliacte the general shift template" (a typo no verb list catches) went to the
+  // router, whose writer said "I can't". For someone Suwi may prepare changes for, the full loop answers instead.
+  await flush(); calls.length = 0; writerScript = ["I can’t duplicate it here. Go to Setup › Attendance › Shift templates."];
+  QUESTIONS.push({ q: 'can you dupliacte the general shift template', area: 'act', plan: { calls: [], mode: 'lookup' }, legacy: [{ text: 'What should the copy of General be called?' }] });
+  const a8 = await ask(hr, 'can you dupliacte the general shift template');
+  ok('a router answer that says "I can\'t" is not given: the full loop answers', a8.path === 'model' && a8.text === 'What should the copy of General be called?' && calls.map((c) => c.kind).join() === 'router,writer,loop', `${a8.path} ${a8.text} ${JSON.stringify(calls.map((c) => c.kind))}`);
+  ok('…and it is recorded once, as the full loop\'s answer', (await lastAudit()).answer === 'What should the copy of General be called?');
+  writerScript = [];
+
   // —— Prepared ahead (needs Redis: the answer cache lives there) ——
   if (REDIS) {
     await flush();
