@@ -276,7 +276,9 @@
   font-size: 13.5px;
   color: var(--ink);
   min-width: 0;
-  max-height: 96px;
+  /* Grows with the text (SuwiPanel sets the height) up to about eight lines, then scrolls. */
+  max-height: 172px;
+  overflow-y: auto;
   padding: 7px 0;
   line-height: 1.45;
 }

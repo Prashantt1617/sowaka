@@ -94,6 +94,14 @@ export function SuwiPanel() {
     const focusT = window.setTimeout(() => inputRef.current?.focus(), still ? 60 : 2400);
     return () => { window.clearTimeout(introT); window.clearTimeout(focusT); };
   }, [open]);
+  // The field grows with what is typed, up to the height its style allows, then scrolls (owner, 15 Dec 2026).
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    // Nothing to measure while the panel is closed: the next open or keystroke sets it.
+    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`;
+  }, [draft, open]);
   useEffect(() => { bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight, behavior: 'smooth' }); }, [msgs, busy]);
   useEffect(() => {
     if (!open) return;
