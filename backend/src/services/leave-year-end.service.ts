@@ -12,7 +12,7 @@
  * a restart or a second pass on the same day changes nothing.
  */
 import { leaveBalanceAdjustments, leaves, leaveYearEnds, users } from '../config/db';
-import { LeaveTypeKey, LeaveTypeRule, LeaveYearEnd, monthsCredited, processYearEnd } from '../models/shift.model';
+import { LeaveTypeKey, LeaveTypeRule, LeaveYearEnd, creditedDays, processYearEnd } from '../models/shift.model';
 import { logger } from '../utils/logger';
 import { leaveTypeRulesFor } from './shift.service';
 
@@ -101,12 +101,14 @@ export async function closeYearForUser(
     const { start, end } = yearWindow(rule, year);
     const accrued = rule.key === 'comp_off'
       ? await compOffEarned(userId, start, end)
-      // Credited monthly: every month of the closing year from joining.
-      : rule.perMonth * monthsCredited(start, end, end, user.joiningDate);
+      // Every month of the closing year from joining (or from when credits start), at the type's rate.
+      : creditedDays(rule, start, end, end, user.joiningDate);
     const opening = (await carriedFromRun(userId, rule.key, year)) ?? 0;
     // HR's change to this year's total (Leave balance on the dashboard) closes with it.
-    const adjusted = (await leaveBalanceAdjustments().findOne({ userId, year, type: rule.key }))?.days ?? 0;
-    const closing = accrued + opening + adjusted - (await usedIn(userId, rule.key, start, end));
+    const adjustment = await leaveBalanceAdjustments().findOne({ userId, year, type: rule.key });
+    const adjusted = adjustment?.days ?? 0;
+    // Less what was taken that year before the company moved to Sowaka (loaded with its history).
+    const closing = accrued + opening + adjusted - (await usedIn(userId, rule.key, start, end)) - (adjustment?.takenBefore ?? 0);
     const split = processYearEnd(closing, rule);
     const row: LeaveYearEnd = {
       org: user.org,

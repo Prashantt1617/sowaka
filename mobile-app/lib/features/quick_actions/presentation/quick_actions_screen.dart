@@ -1850,7 +1850,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   List<String> get _accruingLeaveLabels => [
     for (final label in _leaveLabels)
       if ((_balanceFor(label)?.total ?? 0) > 0 ||
-          (_balanceFor(label)?.unpaid ?? false))
+          (_balanceFor(label)?.unpaid ?? false) ||
+          (_balanceFor(label)?.noBalanceYet ?? false))
         label,
   ];
 
@@ -1863,6 +1864,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       : [
           for (final label in _leaveLabels)
             if (_isUnpaidLeave(label) ||
+                (_balanceFor(label)?.noBalanceYet ?? false) ||
                 (_balanceFor(label)?.remaining ?? 0) > 0)
               label,
         ];
@@ -1884,7 +1886,9 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   /// a balance: the server skips the check then, so the form must too, or a
   /// type with no accrual would read as "none left" on an unlimited policy.
   double? _spendableDays(String label) =>
-      widget.dashboard.shift.leaveBalanceTracked && !_isUnpaidLeave(label)
+      widget.dashboard.shift.leaveBalanceTracked &&
+          !_isUnpaidLeave(label) &&
+          !(_balanceFor(label)?.noBalanceYet ?? false)
       ? _balanceFor(label)?.remaining
       : null;
 
@@ -6830,9 +6834,11 @@ class _LeaveBalanceCard extends StatelessWidget {
       // unpaid, and nothing about how much of it there is.
       value: item.unpaid
           ? 'Unpaid'
+          : item.noBalanceYet
+          ? 'No balance yet'
           : '${formatDays(item.remaining)}/${formatDays(item.total)}',
       footer: [
-        if (item.unpaid)
+        if (item.unpaid || item.noBalanceYet)
           const SizedBox(height: 8)
         else
           ClipRRect(

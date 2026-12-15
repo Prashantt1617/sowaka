@@ -480,11 +480,16 @@ class LeaveBalanceItem {
     this.monthly = false,
     this.period = '',
     this.unpaid = false,
+    this.noBalanceYet = false,
   });
 
   /// Leave without pay: no balance at all, so nothing runs out — every day of
   /// it is unpaid instead. [remaining] and [total] mean nothing then.
   final bool unpaid;
+
+  /// Still in the type's waiting period after joining, where HR lets them
+  /// apply anyway: no balance yet, and their manager approves or declines.
+  final bool noBalanceYet;
 
   /// Days, which can be fractional — comp-off is credited in halves and a
   /// half-day leave spends half a day.
@@ -513,6 +518,7 @@ class LeaveBalanceItem {
       monthly: json['cadence'] == 'monthly',
       period: json['period'] as String? ?? '',
       unpaid: json['unpaid'] == true || json['unlimited'] == true,
+      noBalanceYet: json['noBalanceYet'] == true,
     );
   }
 }

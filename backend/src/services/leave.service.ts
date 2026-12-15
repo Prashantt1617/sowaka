@@ -15,7 +15,7 @@ import {
   managerMayDecide, policiesForPeople, policyForUser, primePolicyMemo, weekOffGridFor,
 } from './shift.service';
 import { OvertimeRequest, compOffDaysOf } from '../models/overtime.model';
-import { LEAVE_KEY_PATTERN, LEAVE_TYPE_KEYS, LeaveTypeKey, LeaveTypeRule, isUnpaidLeaveType, leaveTypeLabel, monthsCredited, processYearEnd } from '../models/shift.model';
+import { LEAVE_KEY_PATTERN, LEAVE_TYPE_KEYS, LeaveTypeKey, LeaveTypeRule, creditedDays, creditsStartFrom, creditsStarted, inWaitingPeriod, isUnpaidLeaveType, leaveTypeLabel, monthCredit, processYearEnd } from '../models/shift.model';
 import { carriedFromRuns as carriedFromYearEndRuns } from './leave-year-end.service';
 import { logActivity } from './employee-activity.service';
 import { requestViewer, requestViewerWithPhoto } from '../middleware/request-viewer';
@@ -163,7 +163,14 @@ export async function applyForLeave(
   // the manager's decision is the whole control. Checking anyway would refuse
   // people against days their policy never gave them. Leave without pay is
   // unlimited the same way, type by type: its days are paid for in payroll.
-  const tracksBalance = rule.unpaid !== true && ((await leaveRulesFor(userId)).balanceTracked ?? true);
+  // A type that waits some months after joining (Rule based on joining date): before then, either
+  // no leave of it at all, or leave with no balance that the manager decides.
+  const waiting = inWaitingPeriod(rule, startDate, employee.joiningDate);
+  if (waiting && rule.beforeEligible !== 'apply') {
+    const from = creditsStartFrom(rule, employee.joiningDate)!;
+    throw new LeaveError(400, `${rule.name} can be taken from ${from.toISOString().slice(0, 10).split('-').reverse().join('-')}, ${rule.eligibleAfterMonths} months after joining`);
+  }
+  const tracksBalance = !waiting && rule.unpaid !== true && ((await leaveRulesFor(userId)).balanceTracked ?? true);
 
   // You cannot spend leave you do not have. Checked against the balance of
   // each period the leave touches — a year, or a month for a type processed
@@ -383,6 +390,11 @@ async function leaveBalanceOf(userId: string, year: number, asOf: Date, pre?: Ba
     used[leave.type] = (used[leave.type] ?? 0) + inclusiveDays(start, end);
   }
   const compOffEarned = settled(compOffR);
+  // Taken this year before the company moved to Sowaka (loaded with its history): taken like any other.
+  for (const [k, days] of (await reads.adjustments).takenBefore ?? []) {
+    const [y, type] = [Number(k.slice(0, 4)), k.slice(5)];
+    if (y === year) used[type] = (used[type] ?? 0) + days;
+  }
   const month = asOf.getUTCFullYear() === year ? asOf.getUTCMonth() + 1 : asOf.getUTCFullYear() > year ? 12 : 1;
   // What carried in and each monthly type's walk are independent reads.
   const [openingFor, monthlyRows, adjusted] = await Promise.all([
@@ -393,7 +405,7 @@ async function leaveBalanceOf(userId: string, year: number, asOf: Date, pre?: Ba
   const entitlement = (key: Leave['type']) => {
     const rule = rules.find((item) => item.key === key);
     // Credited month by month at the template's rate: the months of the year so far (from joining, if later).
-    const accrued = key === 'comp_off' ? compOffEarned : (rule?.perMonth ?? 0) * monthsCredited(yearStart, yearEnd, asOf, employee.joiningDate);
+    const accrued = key === 'comp_off' ? compOffEarned : rule ? creditedDays(rule, yearStart, yearEnd, asOf, employee.joiningDate) : 0;
     // Plus HR's change to this year's total, if any (Employee › Requests › Leave balance).
     return round(accrued + (openingFor[key] ?? 0) + (adjusted.get(`${year}:${key}`) ?? 0));
   };
@@ -404,6 +416,8 @@ async function leaveBalanceOf(userId: string, year: number, asOf: Date, pre?: Ba
   });
   // A yearly type's total is HR-editable; a monthly one resets each month, so it is not.
   const item = (key: Leave['type']) => monthly[key] ?? { ...balanceItem(entitlement(key), used[key] ?? 0), editable: true as const };
+  // Still in a type's waiting period, where they may apply anyway: no balance yet, the manager decides.
+  const waitingOpen = (rule: LeaveTypeRule) => rule.beforeEligible === 'apply' && inWaitingPeriod(rule, asOf, employee.joiningDate);
   // Leave without pay has no balance: nothing accrues, nothing runs out, and
   // the app says "Unlimited · unpaid" instead of a count. What was taken this
   // year is still told.
@@ -413,7 +427,7 @@ async function leaveBalanceOf(userId: string, year: number, asOf: Date, pre?: Ba
     year,
     // Every type on their template, in the template's order — what the app
     // shows. A type HR adds appears here without an app release.
-    types: allRules.map((rule) => ({ key: rule.key, name: rule.name, ...(rule.unpaid ? unpaidItem(rule.key) : item(rule.key)) })),
+    types: allRules.map((rule) => ({ key: rule.key, name: rule.name, ...(rule.unpaid ? unpaidItem(rule.key) : waitingOpen(rule) ? { ...item(rule.key), noBalanceYet: true as const } : item(rule.key)) })),
     // The four original types by name, for app builds that predate `types`.
     ...(Object.fromEntries(LEAVE_TYPE_KEYS.map((key) => [key, item(key)])) as Record<'sick' | 'casual' | 'earned' | 'comp_off', ReturnType<typeof item>>),
   };
@@ -465,7 +479,8 @@ async function monthlyBalance(
   // Comp-off accrues from approved overtime rather than at a monthly rate.
   const earnedIn = rule.key === 'comp_off'
     ? (await reads.overtime).byMonth(cursor, walkEnd)
-    : () => rule.perMonth;
+    // Nothing before the month credits start (N months after joining, where the type says so).
+    : (month: Date) => (creditsStarted(rule, month, employee.joiningDate) ? monthCredit(rule) : 0);
 
   let carried = 0;
   while (cursor < target) {
@@ -504,14 +519,24 @@ function balanceReads(userId: string, year: number) {
     priorTracked: yearWasTracked(userId, priorStart, priorEnd),
     // What last year's close carried, by type; a type it never closed is absent.
     yearEnds: carriedFromYearEndRuns(userId, year),
-    // HR's changes to the totals, this year and last, as "year:type" -> days.
+    // HR's changes to the totals, this year and last, as "year:type" -> days (and days taken before Sowaka).
     adjustments: leaveBalanceAdjustments()
-      .find({ userId, year: { $in: [year - 1, year] } }, { projection: { _id: 0, year: 1, type: 1, days: 1 } })
+      .find({ userId, year: { $in: [year - 1, year] } }, { projection: { _id: 0, year: 1, type: 1, days: 1, takenBefore: 1 } })
       .toArray()
-      .then((rows) => new Map(rows.map((row) => [`${row.year}:${row.type}`, row.days]))),
+      .then(adjustmentMaps),
   };
   for (const read of Object.values(reads)) (read as Promise<unknown>).catch(() => undefined);
   return reads;
+}
+
+/**
+ * The adjustment rows as "year:type" -> HR's change to the total (a Map, as every reader takes it), with
+ * the days taken before Sowaka beside it as `.takenBefore`, the same keys.
+ */
+function adjustmentMaps(rows: { year: number; type: string; days: number; takenBefore?: number }[]) {
+  const totals = new Map(rows.map((row) => [`${row.year}:${row.type}`, row.days])) as Map<string, number> & { takenBefore: Map<string, number> };
+  totals.takenBefore = new Map(rows.filter((row) => row.takenBefore).map((row) => [`${row.year}:${row.type}`, row.takenBefore!]));
+  return totals;
 }
 
 /** One person's balance, as `getMyLeaveBalance` answers it. */
@@ -543,7 +568,7 @@ export function leaveBalancesFor(people: User[], year = new Date().getUTCFullYea
       // A leave taken back is no sign the year was tracked (as `yearWasTracked`).
       leaves().distinct('userId', { userId: { $in: ids }, status: { $ne: 'cancelled' }, startDate: { $lte: priorEnd }, endDate: { $gte: priorStart } }),
       leaveYearEnds().find({ userId: { $in: ids }, year: year - 1 }, { projection: { _id: 0, userId: 1, type: 1, carried: 1 } }).toArray(),
-      leaveBalanceAdjustments().find({ userId: { $in: ids }, year: { $in: [year - 1, year] } }, { projection: { _id: 0, userId: 1, year: 1, type: 1, days: 1 } }).toArray(),
+      leaveBalanceAdjustments().find({ userId: { $in: ids }, year: { $in: [year - 1, year] } }, { projection: { _id: 0, userId: 1, year: 1, type: 1, days: 1, takenBefore: 1 } }).toArray(),
     ]);
     const group = <T extends { userId: string }>(rows: T[]) => {
       const by = new Map<string, T[]>();
@@ -570,7 +595,7 @@ export function leaveBalancesFor(people: User[], year = new Date().getUTCFullYea
             .countDocuments({ userId, workDate: { $gte: priorStart.toISOString().slice(0, 10), $lte: priorEnd.toISOString().slice(0, 10) } }, { limit: 1 })
             .then((n) => n > 0),
         yearEnds: Promise.resolve(carried),
-        adjustments: Promise.resolve(new Map((adjustmentsBy.get(userId) ?? []).map((row) => [`${row.year}:${row.type}`, row.days]))),
+        adjustments: Promise.resolve(adjustmentMaps(adjustmentsBy.get(userId) ?? [])),
       };
       for (const read of Object.values(reads)) (read as Promise<unknown>).catch(() => undefined);
       try {
@@ -708,8 +733,8 @@ async function carriedForwardInto(
   const opening: Partial<Record<Leave['type'], number>> = {};
   for (const rule of rules) {
     // Last year is over: every month of it from joining was credited.
-    const accrued = rule.key === 'comp_off' ? priorCompOff : rule.perMonth * monthsCredited(priorStart, priorEnd, priorEnd, joined);
-    const closing = accrued + (adjusted.get(`${year - 1}:${rule.key}`) ?? 0) - (usedLastYear[rule.key] ?? 0);
+    const accrued = rule.key === 'comp_off' ? priorCompOff : creditedDays(rule, priorStart, priorEnd, priorEnd, joined);
+    const closing = accrued + (adjusted.get(`${year - 1}:${rule.key}`) ?? 0) - (usedLastYear[rule.key] ?? 0) - (adjusted.takenBefore?.get(`${year - 1}:${rule.key}`) ?? 0);
     opening[rule.key as Leave['type']] = round(processYearEnd(closing, rule).carried);
   }
   return opening;

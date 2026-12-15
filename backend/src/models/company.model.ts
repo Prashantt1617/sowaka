@@ -225,6 +225,13 @@ export interface CompanyFeatures {
    */
   lateByDeduction?: boolean;
   /**
+   * Leave types may give a year's days at once on the first day of the leave year (joiners: the
+   * months left, from their joining month), give an exact number of days a year, and start only
+   * N months after joining (LeaveTypeRule.creditAt / perYear / eligibleAfterMonths). Off: the
+   * settings are not shown and the server refuses them. Maxima first (15 Dec 2026).
+   */
+  leaveCreditRules?: boolean;
+  /**
    * WhatsApp messages to this company's people from Sowaka's number
    * (services/whatsapp.service.ts). Off: nothing is sent. The server's
    * WHATSAPP_ORGS must also name the company. Sowaka Test first (9 Dec 2026).

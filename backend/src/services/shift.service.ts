@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ObjectId } from 'mongodb';
-import { shiftAssignments, shiftPolicies, shiftTemplates, users } from '../config/db';
+import { companies, shiftAssignments, shiftPolicies, shiftTemplates, users } from '../config/db';
 import { requestUserFor } from './request-user';
 import {
   CORRECTION_TRIGGERS,
@@ -33,6 +33,7 @@ import {
   CorrectionOutcome,
   CORRECTION_OUTCOMES,
   HALF_DAY_CORRECTION_OUTCOMES,
+  usesLeaveCreditRules,
 } from '../models/shift.model';
 import { logActivity } from './employee-activity.service';
 
@@ -227,7 +228,50 @@ function leaveType(value: unknown): LeaveTypeRule {
     // Leave without pay. Comp-off is a balance earned by overtime, so it can
     // never be unpaid. Written only when on, so a paid type reads as before.
     ...(key !== 'comp_off' && flag(source.unpaid, false) ? { unpaid: true } : {}),
+    ...(key !== 'comp_off' ? creditFields(source, resetOn as LeaveTypeRule['resetOn']) : {}),
   };
+}
+
+/**
+ * The rules only the `leaveCreditRules` feature allows (checked by `assertLeaveCreditRules`): an
+ * exact number of days a year, the year's days given at its start, and a wait after joining. Each
+ * is written only when it says something, so a type without them reads as before.
+ */
+function creditFields(source: Record<string, unknown>, resetOn: LeaveTypeRule['resetOn']): Partial<LeaveTypeRule> {
+  const out: Partial<LeaveTypeRule> = {};
+  if (source.perYear !== undefined && source.perYear !== null && source.perYear !== '') {
+    const perYear = Number(source.perYear);
+    if (!Number.isFinite(perYear) || perYear < 0 || perYear > 366) throw new ShiftError(400, 'Days a year must be between 0 and 366');
+    out.perYear = Math.round(perYear * 100) / 100;
+    // The monthly figure, for reading: the credit itself is worked out from perYear.
+    out.perMonth = Math.round((out.perYear / 12) * 100) / 100;
+  }
+  const creditAt = String(source.creditAt ?? 'monthly').trim();
+  if (!['monthly', 'year_start'].includes(creditAt)) throw new ShiftError(400, 'Leave is given every month or at the start of the year');
+  if (creditAt === 'year_start') {
+    if (resetOn === 'monthly') throw new ShiftError(400, 'A balance that closes every month cannot be given at the start of the year');
+    out.creditAt = 'year_start';
+  }
+  if (source.eligibleAfterMonths !== undefined && source.eligibleAfterMonths !== null && source.eligibleAfterMonths !== '') {
+    const after = Number(source.eligibleAfterMonths);
+    if (!Number.isInteger(after) || after < 0 || after > 120) throw new ShiftError(400, 'Months after joining must be a whole number up to 120');
+    if (after > 0) out.eligibleAfterMonths = after;
+  }
+  if (out.eligibleAfterMonths) {
+    const before = String(source.beforeEligible ?? 'cannot_apply').trim();
+    if (!['apply', 'cannot_apply'].includes(before)) throw new ShiftError(400, 'Until then they either can still apply or cannot apply');
+    if (before === 'apply') out.beforeEligible = 'apply';
+  }
+  return out;
+}
+
+/** A company without the `leaveCreditRules` feature cannot save those rules (403, as the dashboard hides them). */
+async function assertLeaveCreditRules(org: string, leave: ShiftLeaveRules | undefined) {
+  if (!leave?.types?.some(usesLeaveCreditRules)) return;
+  const company = await companies().findOne({ id: org }, { projection: { _id: 0, features: 1 } });
+  if (company?.features?.leaveCreditRules !== true) {
+    throw new ShiftError(403, 'Giving leave at the start of the year, a set number of days a year, or only after some months of service is not switched on for your company');
+  }
 }
 
 /** 'Emergency Leave' -> 'emergency'; the word "leave" adds nothing to a key. */
@@ -482,6 +526,7 @@ export async function createShift(callerId: string, input: ShiftInput) {
   // an org has no default yet.
   const base = (await defaultTemplateFor(org))?.policy ?? (await getOrgShiftPolicy(org));
   const policy = toPolicyRules((input.policy ?? {}) as Record<string, unknown>, base);
+  await assertLeaveCreditRules(org, policy.leave);
   const now = new Date();
   const document: Omit<ShiftTemplate, '_id'> = {
     org, name, active: flag(input.active, true), policy, assignedUserIds: [],
@@ -505,6 +550,7 @@ export async function updateShift(callerId: string, shiftId: string, input: Shif
   // A template saved before templates carried a policy edits from the org's.
   const base = current.policy ?? (await getOrgShiftPolicy(org));
   const policy = toPolicyRules((input.policy ?? {}) as Record<string, unknown>, base);
+  await assertLeaveCreditRules(org, policy.leave);
   const overrides = punchOverrides(input);
   // Whatever was not sent is cleared, which is how HR puts these people back
   // on the org's answer. Listed one by one rather than counted, so adding an
@@ -812,6 +858,7 @@ export async function saveOrgShiftPolicy(callerId: string, input: ShiftInput) {
     updatedByUserId: callerId,
   };
 
+  await assertLeaveCreditRules(org, next.leave);
   await shiftPolicies().updateOne({ org }, { $set: { org, ...next } }, { upsert: true });
   return next;
 }

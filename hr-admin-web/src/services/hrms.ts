@@ -654,6 +654,14 @@ export type LeaveTypeRule = {
    * approved day is loss of pay. Only HR sets it, here. Never on comp-off.
    */
   unpaid?: boolean;
+  /** Days a year, exactly (company feature leaveCreditRules); perMonth then is its rounded twelfth. */
+  perYear?: number;
+  /** 'year_start': the whole year's days at once on its first day (joiners: the months left). */
+  creditAt?: 'monthly' | 'year_start';
+  /** Rule based on joining date: nothing until this many months after joining. */
+  eligibleAfterMonths?: number;
+  /** Until then: 'apply' they can still apply (manager decides), else they cannot. */
+  beforeEligible?: 'apply' | 'cannot_apply';
   /** Off means nobody can apply for it; leave already taken keeps reading. */
   active: boolean;
 };

@@ -224,6 +224,83 @@ export interface LeaveTypeRule {
    * paid type, which is every type written before this existed.
    */
   unpaid?: boolean;
+  /**
+   * Days a year, exactly (company feature `leaveCreditRules`). When set, the year's credit is
+   * perYear × the months credited / 12, kept to 2 decimals, so 7 a year is 0.58 a month and still
+   * 7 by December; `perMonth` then holds the rounded monthly figure, for reading only.
+   */
+  perYear?: number;
+  /**
+   * When the days are given (company feature `leaveCreditRules`). 'monthly' (absent): on the 1st of
+   * every month. 'year_start': the whole leave year's days at once on its first day; someone who
+   * joins (or becomes eligible) during the year gets the months left, counting that month, at once
+   * from that month. Never with resetOn 'monthly'.
+   */
+  creditAt?: 'monthly' | 'year_start';
+  /**
+   * Nothing is credited until this many months after joining (company feature `leaveCreditRules`):
+   * 12 = "after one year". Credits then start in the month that anniversary falls in, the way a
+   * joiner's start in their joining month. Absent or 0: from joining.
+   */
+  eligibleAfterMonths?: number;
+  /**
+   * Until `eligibleAfterMonths` have passed (the dashboard's "Rule based on joining date"): 'apply',
+   * they can still apply with no balance and their manager approves or declines, kept like any other
+   * leave; 'cannot_apply' (absent), they cannot apply and the type has no days for them.
+   */
+  beforeEligible?: 'apply' | 'cannot_apply';
+}
+
+/** Whether a type uses any rule only the `leaveCreditRules` feature allows. */
+export function usesLeaveCreditRules(rule: Pick<LeaveTypeRule, 'perYear' | 'creditAt' | 'eligibleAfterMonths'>): boolean {
+  return rule.perYear != null || rule.creditAt === 'year_start' || (rule.eligibleAfterMonths ?? 0) > 0;
+}
+
+/** The day credits for this type start for someone: their joining day, or N months after it. */
+export function creditsStartFrom(rule: Pick<LeaveTypeRule, 'eligibleAfterMonths'>, joined?: Date | null): Date | null {
+  const after = rule.eligibleAfterMonths ?? 0;
+  if (!joined) return null;
+  if (after <= 0) return joined;
+  return new Date(Date.UTC(joined.getUTCFullYear(), joined.getUTCMonth() + after, joined.getUTCDate()));
+}
+
+/**
+ * Whether someone is still in a type's waiting period on `day`: it waits some months after joining
+ * and that anniversary has not come yet.
+ */
+export function inWaitingPeriod(rule: Pick<LeaveTypeRule, 'eligibleAfterMonths'>, day: Date, joined?: Date | null): boolean {
+  if (!(rule.eligibleAfterMonths && rule.eligibleAfterMonths > 0)) return false;
+  const from = creditsStartFrom(rule, joined);
+  return !!from && day < from;
+}
+
+/** Whether `month` (any day in it) is on or after the month credits start for this person. */
+export function creditsStarted(rule: Pick<LeaveTypeRule, 'eligibleAfterMonths'>, month: Date, joined?: Date | null): boolean {
+  const from = creditsStartFrom(rule, joined);
+  if (!from) return true;
+  return month.getUTCFullYear() * 12 + month.getUTCMonth() >= from.getUTCFullYear() * 12 + from.getUTCMonth();
+}
+
+/** One month's credit of a type: its exact yearly figure / 12, else its monthly rate. */
+export function monthCredit(rule: Pick<LeaveTypeRule, 'perMonth' | 'perYear'>): number {
+  return rule.perYear != null ? rule.perYear / 12 : rule.perMonth;
+}
+
+/**
+ * Days of a type credited in the leave year `start`..`end` by `asOf`, for someone who joined on
+ * `joined`. Monthly: each month from the later of the year's start and the month credits start,
+ * through `asOf`'s month. Given at the year's start: once that first month has come, every month
+ * from it to the year's end at once. The only place a type's credit is worked out, so the balance,
+ * the apply check, last year's carry-forward and the year-end close all agree.
+ */
+export function creditedDays(rule: LeaveTypeRule, start: Date, end: Date, asOf: Date, joined?: Date | null): number {
+  const from = creditsStartFrom(rule, joined);
+  const upFront = rule.creditAt === 'year_start' && rule.resetOn !== 'monthly';
+  const months = upFront
+    ? (monthsCredited(start, end, asOf, from) > 0 ? monthsCredited(start, end, end, from) : 0)
+    : monthsCredited(start, end, asOf, from);
+  if (rule.perYear != null) return Math.round(((rule.perYear * months) / 12) * 100) / 100;
+  return rule.perMonth * months;
 }
 
 /** Whether `key` is a leave-without-pay type among `types`. */
@@ -251,6 +328,12 @@ export interface LeaveBalanceAdjustment {
   year: number;
   type: string;
   days: number;
+  /**
+   * Days of this type taken that year outside Sowaka (the company's earlier system, before it moved):
+   * counted as taken, beside the leave approved in Sowaka, so the total stays what the rules give and
+   * an over-use shows as short. Written when a company's history is loaded (Maxima, 15 Dec 2026).
+   */
+  takenBefore?: number;
   updatedAt: Date;
   updatedByUserId: string;
 }

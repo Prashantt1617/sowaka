@@ -12,6 +12,7 @@ import { Card } from '../ui';
 // balance, so none of the accrual or year-end questions are asked for it.
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { LeaveTypeRule } from '../../services/hrms';
+import { useAuth } from '../auth/AuthContext';
 
 const RESET_OPTIONS: { value: LeaveTypeRule['resetOn']; label: string }[] = [
   { value: 'monthly', label: 'End of every month' },
@@ -107,8 +108,21 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
   // Leave without pay keeps no balance, so accrual and year-end mean nothing for it.
   const unpaid = !isCompOff && row.unpaid === true;
   const monthly = row.resetOn === 'monthly';
-  const annual = +(row.perMonth * 12).toFixed(1);
+  const annual = row.perYear ?? +(row.perMonth * 12).toFixed(1);
   const [open, setOpen] = useState(false);
+  // Given at the year's start, exact days a year, the joining-date rule: only where the company has them.
+  const creditRules = useAuth().user?.features?.leaveCreditRules === true;
+  const upFront = row.creditAt === 'year_start' && !monthly;
+  const waitMonths = row.eligibleAfterMonths ?? 0;
+  const [waitUnit, setWaitUnit] = useState<'months' | 'years'>(waitMonths > 0 && waitMonths % 12 === 0 ? 'years' : 'months');
+  const startWord = row.resetOn === 'financial_year' ? '1 April' : '1 January';
+  const pill = isCompOff ? 'earned from overtime' : unpaid ? 'Unlimited · unpaid'
+    : `${upFront ? `${annual} days / year · given on ${row.resetOn === 'financial_year' ? '1 Apr' : '1 Jan'}` : monthly ? `${row.perMonth} ${row.perMonth === 1 ? 'day' : 'days'} / month` : creditRules && row.perYear == null ? `${row.perMonth} days / month` : `${annual} days / year`}${waitMonths > 0 ? ` · after ${waitMonths} months` : ''}`;
+  /** Days a year typed: kept exactly, with its twelfth as the monthly figure. */
+  const setPerYear = (v: string) => {
+    const year = Math.max(0, Number(v) || 0);
+    onChange({ perYear: year, perMonth: Math.round((year / 12) * 100) / 100 });
+  };
 
   return (
     <Card style={{ padding: 0, overflow: 'hidden', marginBottom: 14 }}>
@@ -121,7 +135,7 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
         <span style={{ width: 11, height: 11, borderRadius: 3, background: swatchFor(row.key), flexShrink: 0 }} />
         <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-.2px', color: 'var(--ink)' }}>{row.name}</div>
         <span style={annualPill}>
-          {isCompOff ? 'earned from overtime' : unpaid ? 'Unlimited · unpaid' : monthly ? `${row.perMonth} ${row.perMonth === 1 ? 'day' : 'days'} / month` : `${annual} days / year`}
+          {pill}
         </span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ink-4)" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, transition: 'transform .18s', transform: open ? 'rotate(0deg)' : 'rotate(-90deg)' }}>
           <polyline points="6 9 12 15 18 9" />
@@ -162,6 +176,97 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
                 Comp-off is not accrued. The balance moves when overtime is approved — a full day adds
                 1 day, a half day adds 0.5. Everything below still applies to what is left unused.
               </div>
+            ) : creditRules ? (
+              <>
+                {!monthly && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+                    <div style={fieldLabel}>How are the days given?</div>
+                    <Segmented
+                      value={upFront ? 'year_start' : 'monthly'}
+                      options={[{ v: 'monthly', l: 'Every month' }, { v: 'year_start', l: 'All at the start of the year' }]}
+                      onChange={(v) => onChange(v === 'year_start'
+                        ? { creditAt: 'year_start', perYear: row.perYear ?? annual }
+                        : { creditAt: undefined })}
+                    />
+                  </div>
+                )}
+                {upFront || row.perYear != null ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                    <div style={fieldLabel}>Days a year</div>
+                    <Suffixed value={String(row.perYear ?? annual)} onChange={setPerYear} suffix="/ year" width={150} step="0.5" />
+                    <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>
+                      = <strong style={{ color: 'var(--ink)' }}>{row.perMonth}</strong> / month
+                    </span>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                    <div style={fieldLabel}>Leaves earned per month</div>
+                    <Suffixed value={String(row.perMonth)} onChange={(v) => onChange({ perMonth: Number(v) || 0 })} suffix="/ month" width={150} step="0.5" />
+                    {!monthly && (
+                      <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>
+                        = <strong style={{ color: 'var(--ink)' }}>{annual}</strong> / year
+                      </span>
+                    )}
+                  </div>
+                )}
+                {upFront && (
+                  <div style={{ ...helperText, marginTop: 10 }}>
+                    Everyone gets all {annual} on {startWord}. Someone who joins during the year gets {row.perMonth} for each month left,
+                    counting their joining month, all at once when they join.
+                  </div>
+                )}
+
+                <MiniLabel>Rule based on joining date</MiniLabel>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={fieldLabel}>Hold this leave until some time after joining</div>
+                  <YesNo value={waitMonths > 0} onChange={(v) => onChange(v ? { eligibleAfterMonths: 12, beforeEligible: 'apply' } : { eligibleAfterMonths: undefined, beforeEligible: undefined })} />
+                </div>
+                {waitMonths > 0 && (
+                  <div style={{ ...note, marginTop: 12, padding: '14px 16px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      <div style={fieldLabel}>Until the joining date crosses</div>
+                      <Suffixed
+                        value={String(waitUnit === 'years' ? waitMonths / 12 : waitMonths)}
+                        onChange={(v) => {
+                          const n = Math.max(1, Math.round(Number(v) || 1));
+                          onChange({ eligibleAfterMonths: Math.min(120, waitUnit === 'years' ? n * 12 : n) });
+                        }}
+                        suffix={waitUnit}
+                        width={130}
+                      />
+                      <select
+                        value={waitUnit}
+                        onChange={(e) => {
+                          const unit = e.target.value as 'months' | 'years';
+                          setWaitUnit(unit);
+                          if (unit === 'years') onChange({ eligibleAfterMonths: Math.min(120, Math.max(12, Math.round(waitMonths / 12) * 12)) });
+                        }}
+                        style={{ ...input, width: 'auto', cursor: 'pointer' }}
+                      >
+                        <option value="months">months</option>
+                        <option value="years">years</option>
+                      </select>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 12 }}>
+                      <div style={fieldLabel}>Until then</div>
+                      <select
+                        value={row.beforeEligible === 'apply' ? 'apply' : 'cannot_apply'}
+                        onChange={(e) => onChange({ beforeEligible: e.target.value as LeaveTypeRule['beforeEligible'] })}
+                        style={{ ...input, width: 'auto', minWidth: 260, cursor: 'pointer' }}
+                      >
+                        <option value="apply">They can still apply</option>
+                        <option value="cannot_apply">They cannot apply</option>
+                      </select>
+                    </div>
+                    <div style={{ ...helperText, marginTop: 10 }}>
+                      {row.beforeEligible === 'apply'
+                        ? `There is no balance yet. They can still apply for ${row.name || 'this leave'}, and their manager approves or declines it. The leave stays on record like any other leave type.`
+                        : `${row.name || 'This leave'} doesn't show for them in the app until the time is up.`}
+                      {' '}After {waitMonths} months from joining, {upFront ? `they get the months left of that year at once, then all of it every ${startWord}` : `${row.perMonth} is credited every month from that month on`}.
+                    </div>
+                  </div>
+                )}
+              </>
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <div style={fieldLabel}>Leaves earned per month</div>
@@ -175,12 +280,15 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
             )}
 
             <MiniLabel>When is the balance processed?</MiniLabel>
-            <select value={row.resetOn} onChange={(e) => onChange({ resetOn: e.target.value as LeaveTypeRule['resetOn'] })} style={{ ...input, width: 'auto', cursor: 'pointer' }}>
+            <select value={row.resetOn} onChange={(e) => onChange({ resetOn: e.target.value as LeaveTypeRule['resetOn'], ...(e.target.value === 'monthly' ? { creditAt: undefined } : {}) })} style={{ ...input, width: 'auto', cursor: 'pointer' }}>
               {RESET_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
 
             <MiniLabel>{row.resetOn === 'monthly' ? 'How many unused days can be carried into the next month?' : 'How many unused days can be carried forward?'}</MiniLabel>
-            <Suffixed value={String(row.carryForwardDays)} onChange={(v) => onChange({ carryForwardDays: Number(v) || 0 })} suffix="days" width={180} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Suffixed value={String(row.carryForwardDays)} onChange={(v) => onChange({ carryForwardDays: Number(v) || 0 })} suffix="days" width={180} />
+              {row.carryForwardDays >= 365 && <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>never lapses</span>}
+            </div>
 
             <MiniLabel>What happens to the remaining days?</MiniLabel>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -235,6 +343,27 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
   );
 }
 
+function Segmented({ value, options, onChange }: { value: string; options: { v: string; l: string }[]; onChange: (v: string) => void }) {
+  return (
+    <div style={{ display: 'inline-flex', border: '1px solid var(--line)', borderRadius: 10, overflow: 'hidden' }}>
+      {options.map((o, i) => (
+        <button
+          key={o.v}
+          type="button"
+          onClick={() => onChange(o.v)}
+          style={{
+            padding: '7px 16px', fontSize: 13, fontWeight: 500, cursor: 'pointer', border: 'none', fontFamily: 'inherit',
+            borderLeft: i === 0 ? 'none' : '1px solid var(--line)',
+            background: value === o.v ? 'var(--accent-grad)' : 'var(--surface)',
+            color: value === o.v ? 'var(--on-accent)' : 'var(--ink-2)',
+          }}
+        >
+          {o.l}
+        </button>
+      ))}
+    </div>
+  );
+}
 function YesNo({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   const opts: { v: boolean; l: string }[] = [{ v: true, l: 'Yes' }, { v: false, l: 'No' }];
   return (
