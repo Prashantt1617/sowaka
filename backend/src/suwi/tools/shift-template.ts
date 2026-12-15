@@ -10,6 +10,7 @@ import { defineTools, num, str, SuwiContext } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { policyLines, templateNamed, weeklyOffWords } from './shifts';
 import { isDate, norm } from './team';
+import { creditRulesOn, monthsWords, needsCustomisation, ruleWords } from './leave-settings';
 
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const MARKS: DayMark[] = ['Absent', 'Half Day', 'Present'];
@@ -143,7 +144,7 @@ defineTools(
     area: 'attendance',
     acts: true,
     label: (i) => `Prepared: new shift template ${i.name ?? ''}`.trim(),
-    description: `Prepare creating a shift template from a plain-words description. Map what HR said to these fields; leave out what they didn't say (it is copied from the Default template): name; startTime/endTime ("9:30", "6:30pm"); lateGraceMinutes (or lateMarking false); earlyOutGraceMinutes (or earlyMarking false); minFullDayHours (under it = half day); minHalfDayHours (under it = absent); halfDayIfLateByMinutes; halfDayIfEarlyByMinutes; missingPunchIn/missingPunchOut/missingBoth (Absent | Half Day | Present); weeklyOff (list like ["Sunday", "2nd Saturday", "4th Saturday"]); punchFormat (${PUNCH_FORMATS.join(' | ')}); punchMode (${PUNCH_MODES.join(' | ')}); office and radiusMeters (geotag: which office; the radius belongs to the office); outsideLocation (request | present) and outsideLocationReasons; correctionBackdateDays; absentCorrectionOutcomes (${CORRECTION_OUTCOMES.join(', ')}); leaveTypes (list of {name, perMonth}). Overtime is not set here: it is on the person's overtime template (Setup › Attendance › Overtime templates). Returns {needs:[...]} for anything required that is missing; otherwise a card previewing the template as the Shift Templates page shows it.`,
+    description: `Prepare creating a shift template from a plain-words description. Map what HR said to these fields; leave out what they didn't say (it is copied from the Default template): name; startTime/endTime ("9:30", "6:30pm"); lateGraceMinutes (or lateMarking false); earlyOutGraceMinutes (or earlyMarking false); minFullDayHours (under it = half day); minHalfDayHours (under it = absent); halfDayIfLateByMinutes; halfDayIfEarlyByMinutes; missingPunchIn/missingPunchOut/missingBoth (Absent | Half Day | Present); weeklyOff (list like ["Sunday", "2nd Saturday", "4th Saturday"]); punchFormat (${PUNCH_FORMATS.join(' | ')}); punchMode (${PUNCH_MODES.join(' | ')}); office and radiusMeters (geotag: which office; the radius belongs to the office); outsideLocation (request | present) and outsideLocationReasons; correctionBackdateDays; absentCorrectionOutcomes (${CORRECTION_OUTCOMES.join(', ')}); leaveTypes (list of {name, perMonth or daysPerYear, creditAt: monthly | year_start (the year's days at once, joiners get the months left), eligibleAfterMonths ("after 1 year of joining" = 12) with beforeEligible: apply | cannot_apply}; leave them out and the Default template's leave types and rules are copied). When the tool returns say + followUps, reply with exactly that and stop. Overtime is not set here: it is on the person's overtime template (Setup › Attendance › Overtime templates). Returns {needs:[...]} for anything required that is missing; otherwise a card previewing the template as the Shift Templates page shows it.`,
     input_schema: {
       type: 'object',
       properties: {
@@ -156,7 +157,7 @@ defineTools(
         office: { type: 'string' }, radiusMeters: { type: 'number' },
         outsideLocation: { type: 'string', enum: OUTSIDE_LOCATION_OUTCOMES }, outsideLocationReasons: { type: 'array', items: { type: 'string' } },
         correctionBackdateDays: { type: 'number' }, absentCorrectionOutcomes: { type: 'array', items: { type: 'string', enum: CORRECTION_OUTCOMES } },
-        leaveTypes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, perMonth: { type: 'number' } }, required: ['name'] } },
+        leaveTypes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, perMonth: { type: 'number' }, daysPerYear: { type: 'number' }, creditAt: { type: 'string', enum: ['monthly', 'year_start'] }, eligibleAfterMonths: { type: 'number' }, beforeEligible: { type: 'string', enum: ['apply', 'cannot_apply'] } }, required: ['name'] } },
       },
     },
     api: { method: 'POST', path: '/admin/shifts' },
@@ -182,6 +183,23 @@ defineTools(
       const grid = i.weeklyOff !== undefined ? weeklyOffGrid(i.weeklyOff) : undefined;
       if (typeof grid === 'string') problems.push(grid);
       if (needs.length || problems.length) return { data: { needs, problems, message: [needs.length ? `To create the template I still need: ${needs.join('; ')}.` : '', problems.join('. ')].filter(Boolean).join(' ') } };
+
+      // Leave rules said for the new template (given at the year's start, days a year, a wait after joining):
+      // only where the company has them; asked one short question at a time, like prepare_leave_type_change.
+      const leaveIn = (Array.isArray(i.leaveTypes) ? i.leaveTypes : []) as Record<string, unknown>[];
+      const rulesOn = leaveIn.length ? await creditRulesOn(ctx.org) : false;
+      for (const t of leaveIn) {
+        const nm = str(t.name, 40) || 'this leave';
+        const wait = Number(t.eligibleAfterMonths ?? 0);
+        if (!rulesOn && (t.creditAt === 'year_start' || wait > 0)) return needsCustomisation(wait > 0 ? `${nm} only after ${monthsWords(wait)} from joining` : `${nm} given all at once at the start of the year`);
+        if (rulesOn && t.daysPerYear !== undefined && t.perMonth === undefined && t.creditAt === undefined) {
+          const y = Math.round(num(t.daysPerYear, 0, 0, 366) * 100) / 100;
+          return { data: { needs: [`leaveTypes.${nm}.creditAt`] }, say: `${nm}: give all ${y} days at the start of the year, or ${Math.round((y / 12) * 100) / 100} every month?`, followUps: [`All ${y} at the start of the year`, `${Math.round((y / 12) * 100) / 100} every month`] };
+        }
+        if (wait > 0 && t.beforeEligible === undefined) {
+          return { data: { needs: [`leaveTypes.${nm}.beforeEligible`] }, say: `${nm}: until ${monthsWords(wait)} after joining, can they still apply (their manager decides), or not at all?`, followUps: ['They can still apply', 'They cannot apply'] };
+        }
+      }
 
       const base = await baseRules(ctx);
       const policy: Record<string, unknown> = { startTime, endTime };
@@ -211,11 +229,23 @@ defineTools(
       policy.overtime = { ...base.overtime, ...(typeof i.overtimeEligible === 'boolean' ? { eligible: i.overtimeEligible } : {}) };
       if (Array.isArray(i.leaveTypes) && i.leaveTypes.length) {
         const known = [...(base.leave?.types ?? []), ...DEFAULT_LEAVE_TYPES];
-        const types: LeaveTypeRule[] = (i.leaveTypes as { name?: unknown; perMonth?: unknown }[]).map((t) => {
+        const types: LeaveTypeRule[] = (i.leaveTypes as Record<string, unknown>[]).map((t) => {
           const nm = str(t.name, 40);
           const key = leaveKeyFrom(nm) || 'leave';
           const like = known.find((k) => k.key === key || norm(k.name) === norm(nm));
-          return { ...(like ?? { key, name: nm, perMonth: 1, resetOn: 'calendar_year', carryForwardDays: 0, encashment: 'none', encashLimitDays: 0, advanceDays: 30, allowBackdated: true, backdatedDays: 3 }), name: nm || like!.name, ...(t.perMonth !== undefined ? { perMonth: num(t.perMonth, 1, 0, 31) } : {}) } as LeaveTypeRule;
+          const rule = { ...(like ?? { key, name: nm, perMonth: 1, resetOn: 'calendar_year', carryForwardDays: 0, encashment: 'none', encashLimitDays: 0, advanceDays: 30, allowBackdated: true, backdatedDays: 3 }), name: nm || like!.name } as LeaveTypeRule;
+          // A monthly rate said for it replaces a copied yearly figure (and its at-once giving), never the other way.
+          if (t.perMonth !== undefined) { rule.perMonth = num(t.perMonth, 1, 0, 31); delete rule.perYear; if (t.creditAt === undefined) delete rule.creditAt; }
+          if (t.daysPerYear !== undefined) {
+            const y = Math.round(num(t.daysPerYear, 0, 0, 366) * 100) / 100;
+            if (rulesOn) { rule.perYear = y; rule.perMonth = Math.round((y / 12) * 100) / 100; } else rule.perMonth = y / 12;
+          }
+          if (t.creditAt === 'year_start') rule.creditAt = 'year_start'; else if (t.creditAt === 'monthly') delete rule.creditAt;
+          if (t.eligibleAfterMonths !== undefined) {
+            const w = Math.round(num(t.eligibleAfterMonths, 0, 0, 120));
+            if (w > 0) { rule.eligibleAfterMonths = w; if (t.beforeEligible === 'apply') rule.beforeEligible = 'apply'; else delete rule.beforeEligible; } else { delete rule.eligibleAfterMonths; delete rule.beforeEligible; }
+          }
+          return rule;
         });
         policy.leave = { ...base.leave, types };
       }
@@ -237,6 +267,7 @@ defineTools(
           ...policyLines(v).map((text) => ({ text })),
           ...geotagLines,
           ...(fromDefault ? [{ text: fromDefault, tone: 'info' as const }] : []),
+          ...((((policy.leave as { types?: LeaveTypeRule[] } | undefined)?.types) ?? base.leave?.types ?? []).filter((t) => !t.unpaid && t.key !== 'comp_off').map((t) => ({ text: `Leave: ${ruleWords(t)}.` }))),
           { text: `Nobody's app changes now; anyone moved to ${name} later sees it in their app from the day after the move.`, why: 'Shift moves always start the next day.' },
           { text: 'Undo deletes the template, as long as nobody has been moved to it. The name stays reserved by the deleted template.', tone: 'info' as const },
         ],

@@ -135,6 +135,29 @@ const refusedFor = async (run: () => Promise<unknown>) => { try { await run(); r
   const ticket = await toolByName('raise_sowaka_support_ticket')!.run(offCtx as never, { request: 'Earned leave only after 1 year of joining', why: 'joining-date rule not switched on' }) as { say?: string };
   ok('the ticket is raised for the Sowaka support team', /ticket #1/.test(ticket.say ?? '') && (await db.collection('sowaka_support_requests').countDocuments({ org: OFF })) === 1, ticket);
 
+  console.log('Suwi creates a template with the rules');
+  const create = toolByName('prepare_create_shift_template')!;
+  const c1 = await create.run(ctx as never, { name: 'Evening', startTime: '14:00', endTime: '23:00', leaveTypes: [{ name: 'Earned Leave', perMonth: 1.5, eligibleAfterMonths: 12 }] }) as { say?: string };
+  ok('a wait after joining: asks what happens until then', /until 1 year after joining/.test(c1.say ?? ''), c1);
+  const c2 = await create.run(ctx as never, { name: 'Evening', startTime: '14:00', endTime: '23:00', leaveTypes: [{ name: 'Casual Leave', daysPerYear: 7 }] }) as { say?: string };
+  ok('days a year: asks all at once or monthly', /all 7 days at the start of the year/.test(c2.say ?? ''), c2);
+  const c3 = await create.run(ctx as never, { name: 'Evening', startTime: '14:00', endTime: '23:00', leaveTypes: [{ name: 'Casual Leave', daysPerYear: 7, creditAt: 'year_start' }, { name: 'Earned Leave', perMonth: 1.5, eligibleAfterMonths: 12, beforeEligible: 'cannot_apply' }] }) as { proposalId?: string };
+  const { ObjectId } = await import('mongodb');
+  const cardOf = (id?: string) => (id ? db.collection('suwi_proposals').findOne({ _id: new ObjectId(id) }) : null) as Promise<{ lines?: { text: string }[]; payload?: { input?: { policy?: { leave?: { types?: LeaveTypeRule[] } } } } } | null>;
+  const card3 = await cardOf(c3.proposalId);
+  const lt = card3?.payload?.input?.policy?.leave?.types ?? [];
+  ok('all said: one card with both rules', lt.find((t) => t.key === 'casual')?.creditAt === 'year_start' && lt.find((t) => t.key === 'casual')?.perYear === 7 && lt.find((t) => t.key === 'earned')?.eligibleAfterMonths === 12, lt);
+  ok('the card says them in words', (card3?.lines ?? []).some((l) => /all given on 1 January/.test(l.text)) && (card3?.lines ?? []).some((l) => /only after 1 year from joining/.test(l.text)), card3?.lines);
+  const c4 = await create.run(ctx as never, { name: 'Late', startTime: '12:00', endTime: '21:00', leaveTypes: [{ name: 'Casual Leave', perMonth: 1 }] }) as { proposalId?: string };
+  const card4 = await cardOf(c4.proposalId);
+  const cas4 = card4?.payload?.input?.policy?.leave?.types?.find((t) => t.key === 'casual');
+  ok('a monthly rate said replaces the copied 7 a year', cas4?.perMonth === 1 && cas4.perYear === undefined && cas4.creditAt === undefined, cas4);
+  const c5 = await create.run(ctx as never, { name: 'Copy', startTime: '09:00', endTime: '18:00' }) as { proposalId?: string };
+  const card5 = (await cardOf(c5.proposalId)) ?? {};
+  ok('nothing said: the Default template\'s rules are copied and shown', (card5.lines ?? []).some((l) => /Earned Leave: 1.5 a month .*only after 1 year/.test(l.text)), card5.lines);
+  const c6 = await create.run(offCtx as never, { name: 'Night', startTime: '20:00', endTime: '05:00', leaveTypes: [{ name: 'Earned Leave', perMonth: 1.5, eligibleAfterMonths: 12 }] }) as { say?: string };
+  ok('switch off: needs customisation + ticket offer', /needs customisation/.test(c6.say ?? ''), c6);
+
   console.log(failed ? `\n${failed} failed, ${passed} passed` : `\nall ${passed} passed`);
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
