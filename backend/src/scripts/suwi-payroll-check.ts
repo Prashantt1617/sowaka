@@ -13,6 +13,7 @@ import {
 } from '../config/db';
 import { env } from '../config/env';
 import type { User } from '../models/user.model';
+import { templateKindHint } from '../suwi/agent';
 import { confirmProposal, getProposal, undoProposal } from '../suwi/proposals';
 import '../suwi/registry';
 import { contextFor, SUWI_AREAS, toolByName, type SuwiArea, type SuwiLevel } from '../suwi/tools';
@@ -259,6 +260,13 @@ const data = (out: { data: unknown }) => out.data as Record<string, unknown>;
   const pd2 = await tool('prepare_bulk_assign').run(ctx, { field: 'paid_days_template', fromTemplate: 'Every day paid', value: 'Calendar days', names: ['Kavya', 'Ravi'] });
   const pd2c = await getProposal('founder', ORG, pd2.proposalId!);
   ok('paid days: fromTemplate (the Default counts salaries without one) narrowed by names', pd2c.preview?.rows.length === 2, pd2c.preview);
+
+  console.log('A follow-up that says only "template" keeps the kind the chat was about');
+  const chat = [{ role: 'user', content: 'which payroll template has most employees' }, { role: 'assistant', content: 'Standard has the most employees, with 34.' }];
+  ok('"shift the 4 employees on the second template…" after a payroll question means salary templates', /salary templates/.test(templateKindHint('shift the 4 employees on the second template to the first one', chat)));
+  ok('Hinglish too', /salary templates/.test(templateKindHint('2nd template ke 4 logo ko 1st me daal do', chat)));
+  ok('a question that names its own kind gets no note', templateKindHint('move them to the Night shift template', chat) === '');
+  ok('no earlier kind, or no "template" in the question: no note', templateKindHint('delete the second template', []) === '' && templateKindHint('move them to the first one', chat) === '');
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
