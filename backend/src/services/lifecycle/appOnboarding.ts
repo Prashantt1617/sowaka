@@ -6,6 +6,7 @@
  */
 import { offboardingMe } from './offboarding';
 import { portalJourneyForAppUser } from './portalAuth';
+import { autoJoinIfDue } from './autoJoin';
 import { randomUUID } from 'node:crypto';
 import {
   attendanceRecords, connectPosts, employeePaymentDetails, journeyTasks, journeys, lifecycleMeetings, oneOnOneNotes, peopleToMeet, starterTasks, surveyResponses, users,
@@ -83,6 +84,13 @@ const tileVisible = (j: Journey, now = new Date()) =>
 export async function lifecycleMe(me: Me, now = new Date()) {
   if (!(await lifecycleEnabled(me.org))) return { enabled: false };
   const out: Record<string, unknown> = { enabled: true };
+  // App access before Mark joined: on the joining day, opening the app joins them (autoJoin.ts), so the
+  // Onboarding tile and Week 1 show at once instead of nothing until HR clicks.
+  const unbound = await journeys().findOne(
+    { 'appAccess.userId': me.userId, org: me.org, kind: 'onboarding', userId: { $exists: false }, closedAt: { $exists: false } } as never,
+    { projection: { _id: 0, id: 1, org: 1, kind: 1, status: 1, tj: 1, closedAt: 1, appAccess: 1 } },
+  );
+  if (unbound) await autoJoinIfDue(unbound, now);
   const onboarding = await journeys().find({ userId: me.userId, kind: 'onboarding', closedAt: { $exists: false } }).sort({ createdAt: -1 }).limit(1).next();
   if (onboarding) {
     const j = strip(onboarding);

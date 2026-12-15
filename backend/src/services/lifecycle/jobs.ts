@@ -18,6 +18,7 @@ import type { Journey, JourneyTask, SystemTaskKey } from '../../models/lifecycle
 import { logger } from '../../utils/logger';
 import { addDaysKey, companyTimeZone, localHour, probationMonthEnd, probationMonthStart, todayKey, keyOfDay } from './dueRules';
 import { scopedJourneys, scriptScope } from './scriptScope';
+import { autoJoinIfDue } from './autoJoin';
 import { finishTaskById, isJoined, isStaffRole, refreshJourney, type Destination, setJourneyStatus, taskLate, tasksOf, tell, totalProbationMonths } from './engine';
 
 type Job = (now: Date) => Promise<unknown>;
@@ -33,6 +34,7 @@ import { place, teammatePushTarget, teamRowTitle } from './designRows';
 import { rowDone } from './teamApp';
 
 const DAY_JOB_HOUR = 9;
+const AUTO_JOIN_HOUR = 7;
 const WINDOW_DAYS = 2;
 const MEETING_LEAD_MS = 30 * 60_000;
 
@@ -124,10 +126,14 @@ async function orgJobs(org: string, companyName: string, now: Date, result: Jobs
   const dayJobsOn = localHour(now, tz) >= DAY_JOB_HOUR;
   const list = await journeys().find(
     { org, kind: 'onboarding', closedAt: { $exists: false }, status: { $nin: ['draft', 'declined', 'expired', 'not_joining'] }, ...scopedJourneys() },
-    { projection: { _id: 0, id: 1 } },
+    { projection: { _id: 0, id: 1, org: 1, kind: 1, status: 1, tj: 1, closedAt: 1, appAccess: 1 } },
   ).toArray();
-  for (const { id } of list) {
+  for (const row of list) {
+    const { id } = row;
     try {
+      // The joining day with an app account: joined without HR's click (autoJoin.ts), from 07:00 so nothing
+      // it sends lands at night (opening the portal or the app joins them earlier).
+      if (localHour(now, tz) >= AUTO_JOIN_HOUR) await autoJoinIfDue(row, now);
       // Opens what is due to open, dates it, runs the automatic steps (Day-1 pass at Tj − 7, Week 1 done at Tj + 7).
       const j = await refreshJourney(id, now);
       const tasks = await tasksOf(id);

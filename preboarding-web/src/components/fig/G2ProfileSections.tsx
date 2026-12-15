@@ -111,7 +111,7 @@ export function G2SectionForm({ k }: { k: ProfileSectionKey }) {
   const jump = useRef(false);
   useEffect(() => {
     // An approved (locked) section shows what was saved, never a draft typed on this device.
-    portal.profile().then((pv) => { setView(pv); const isLocked = pv.sections.find((s) => s.key === k)?.locked === true; setV({ ...savedValues(k, pv), ...(isLocked ? {} : readDraft(k) ?? {}) }); }, (e: Error) => setError(e.message));
+    portal.profile().then((pv) => { setView(pv); const isLocked = pv.movedToApp === true || pv.sections.find((s) => s.key === k)?.locked === true; setV({ ...savedValues(k, pv), ...(isLocked ? {} : readDraft(k) ?? {}) }); }, (e: Error) => setError(e.message));
     portal.documents().then((r) => setDocs(r.documents), () => undefined);
   }, [k]);
   useEffect(() => { if (typed.current) writeDraft(k, v); }, [k, v]);
@@ -131,7 +131,8 @@ export function G2SectionForm({ k }: { k: ProfileSectionKey }) {
   const i = ORDER.indexOf(k);
   const sec = view?.sections.find((s) => s.key === k);
   // Approved by HR: shown read-only, nothing to save.
-  const locked = sec?.locked === true;
+  // Joined (movedToApp): every section is read-only here; the rest is finished in the app.
+  const locked = sec?.locked === true || view?.movedToApp === true;
   const myDocs = useMemo(() => docs.filter((d) => sec?.documentIds.includes(d.id)), [docs, sec]);
   const segs: G2Seg[] = ORDER.map((key, n) => (n === i ? 'on' : view?.sections.find((s) => s.key === key)?.done ? 'done' : 'todo'));
   const last = i === ORDER.length - 1;
@@ -318,11 +319,11 @@ export function G2SectionForm({ k }: { k: ProfileSectionKey }) {
         {!view && !error ? <FigLoading /> : (
           <>
             {locked
-              ? <p className="fig-note g2-done-note"><FigCheckCircle className="fig-success" /><span>Approved by HR. Write to HR if something needs to change.</span></p>
+              ? <p className="fig-note g2-done-note"><FigCheckCircle className="fig-success" /><span>{view?.movedToApp ? 'You’ve joined, so your profile is in the Sowaka app now. Finish anything left there.' : 'Approved by HR. Write to HR if something needs to change.'}</span></p>
               : sec?.done && <p className="fig-note g2-done-note"><FigCheckCircle className="fig-success" /><span>You’ve finished this section. You can still change anything before you join.</span></p>}
             {icon ? <FigIntro icon={icon}>{INTRO[k]}</FigIntro> : <p className="fig-intro"><span>{INTRO[k]}</span></p>}
             {locked
-              ? <fieldset disabled className="g2-locked" aria-label={`${TITLE[k]}, approved by HR`} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'contents' }}>{body}</fieldset>
+              ? <fieldset disabled className="g2-locked" aria-label={`${TITLE[k]}, ${view?.movedToApp ? 'now in the app' : 'approved by HR'}`} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'contents' }}>{body}</fieldset>
               : body}
             {error && <p className="fig-field__error" role="alert">{error}</p>}
           </>

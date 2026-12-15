@@ -690,8 +690,12 @@ export async function markNotJoining(hr: HrActor, journeyId: string, note?: unkn
   return (await journeys().findOne({ id: journeyId }, { projection: { _id: 0, templateSnapshot: 0 } }))!;
 }
 
-/** On or after Tj: the employee record is created from the accepted offer and the engine takes over. */
-export async function markJoined(hr: HrActor, journeyId: string, input: { workEmail?: unknown; employeeId?: unknown }, now = new Date()): Promise<{ journey: Journey; userId: string }> {
+/**
+ * On or after Tj: the employee record is created from the accepted offer and the engine takes over.
+ * `automatic`: the joining day's own join (autoJoin.ts), for a joiner whose app account exists; the
+ * welcome mail is then left out when app access already sent it.
+ */
+export async function markJoined(hr: HrActor, journeyId: string, input: { workEmail?: unknown; employeeId?: unknown }, now = new Date(), opts: { automatic?: boolean } = {}): Promise<{ journey: Journey; userId: string }> {
   const journey = await journeyOf(hr.org, journeyId);
   if (!['finalised', 'active', 'docs_approved'].includes(String(journey.status))) throw new LifecycleOfferError(409, 'Only a finalised offer can be marked joined');
   const offer = await offerOf(journeyId);
@@ -727,7 +731,7 @@ export async function markJoined(hr: HrActor, journeyId: string, input: { workEm
   // The joiner hears where to go next: the app, signed in with the new work email. To the personal
   // address they have been reading all along, the work address copied (it may not be set up yet).
   const personal = journey.candidate?.personalEmail;
-  if (personal) {
+  if (personal && !(opts.automatic && journey.appAccess?.emailedAt)) {
     const company = await companyOf(journey.org);
     await sendLifecycleEmail(journey.org, personal, `Welcome to ${companyDisplayName(company, journey.org)}: sign in to the Sowaka app`,
       mails.joinedWelcome(companyDisplayName(company, journey.org), journey.candidate?.name ?? '', workEmail),
