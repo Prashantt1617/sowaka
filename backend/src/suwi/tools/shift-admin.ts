@@ -6,7 +6,7 @@
 //  - Delete (deleteShift, DELETE /admin/shifts/:shiftId): only an empty template (the service refuses one with
 //    people on it); it is retired, and the days it covered stay graded by it. No Undo (the page has none).
 import { shiftTemplates } from '../../config/db';
-import { assignShiftToUsers, defaultTemplateFor, deleteShift, setDefaultShift, unassignShiftUsers } from '../../services/shift.service';
+import { assignShiftToUsers, defaultTemplateFor, deleteShift, setDefaultShift, templateHeadcounts, unassignShiftUsers } from '../../services/shift.service';
 import { defineTools, str, SuwiContext } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { templateNamed } from './shifts';
@@ -108,13 +108,17 @@ defineTools(
     area: 'attendance',
     acts: true,
     label: (i) => `Prepared: delete the ${i.template ?? ''} shift template`,
-    description: "Prepare deleting ONE shift template (Shift Templates › Delete). Only a template nobody is assigned to can be deleted: otherwise the answer says how many are on it (take them off with prepare_unassign_shift or move them with prepare_assign_shift first). The template is retired: the days it covered stay graded by it. If it is the Default, the oldest other active template becomes the Default. Changes nothing until HR confirms; there is no Undo.",
+    description: "Prepare deleting ONE shift template (Shift Templates › Delete). Only a template nobody is on can be deleted (the Default counts everyone on no other template): otherwise the answer says how many are on it (take them off with prepare_unassign_shift or move them with prepare_assign_shift first). The template is retired: the days it covered stay graded by it. If it is the Default, the oldest other active template becomes the Default. Changes nothing until HR confirms; there is no Undo.",
     input_schema: { type: 'object', properties: { template: { type: 'string' } }, required: ['template'] },
     api: { method: 'DELETE', path: '/admin/shifts/x' },
     async run(ctx, i) {
       const tpl = await templateOrThrow(ctx, str(i.template));
       const on = (tpl.assignedUserIds ?? []).length;
       if (on) return { data: { prepared: false, refused: true, message: `${plural(on, 'person is', 'people are')} on ${tpl.name}. Take them off it (prepare_unassign_shift) or move them (prepare_assign_shift) before deleting it.` }, links: [{ label: 'Open shift templates', view: 'shifttypes' }] };
+      // The Default also covers everyone on no other template (15 Dec 2026: a card to delete Maxima's General, with 17
+      // people on it, said "Nobody is assigned"). Suwi never hands them to another template's rules by a delete.
+      const following = tpl.isDefault ? (await templateHeadcounts(ctx.org)).get(String(tpl._id))?.following ?? 0 : 0;
+      if (following) return { data: { prepared: false, refused: true, message: `${tpl.name} is the Default and ${plural(following, 'person follows', 'people follow')} it. Make another template the Default first (prepare_default_shift); then it can be deleted.` }, links: [{ label: 'Open shift templates', view: 'shifttypes' }] };
       const successor = tpl.isDefault ? await shiftTemplates().findOne({ org: ctx.org, deletedAt: { $exists: false }, active: true, _id: { $ne: tpl._id } } as never, { sort: { createdAt: 1 } }) : null;
       const title = `Delete the ${tpl.name} shift template`;
       const proposalId = await propose(ctx, {
@@ -164,6 +168,9 @@ defineExecutor('unassign_shift', {
 defineExecutor('delete_shift_template', {
   async run(p) {
     const { templateId, templateName, byUserId } = p.payload as { templateId: string; templateName: string; byUserId: string };
+    // Checked again at Confirm: a card made before people followed it (or by the 15 Dec 2026 bug) never retires a Default in use.
+    const following = (await templateHeadcounts(p.org)).get(templateId)?.following ?? 0;
+    if (following) throw new Error(`${templateName} is the Default and ${plural(following, 'person follows', 'people follow')} it. Make another template the Default first.`);
     const r = await deleteShift(byUserId, templateId);
     return { message: `Deleted the ${templateName} shift template.${r.newDefault ? ` ${r.newDefault} is now the Default.` : ''}` };
   },

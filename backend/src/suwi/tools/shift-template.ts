@@ -142,12 +142,12 @@ defineTools(
     name: 'prepare_create_shift_template',
     area: 'attendance',
     acts: true,
-    label: (i) => `Prepared: new shift template ${i.name ?? ''}`.trim(),
-    description: `Prepare creating a shift template from a plain-words description. Map what HR said to these fields; leave out what they didn't say (it is copied from the Default template): name; startTime/endTime ("9:30", "6:30pm"); lateGraceMinutes (or lateMarking false); earlyOutGraceMinutes (or earlyMarking false); minFullDayHours (under it = half day); minHalfDayHours (under it = absent); halfDayIfLateByMinutes; halfDayIfEarlyByMinutes; missingPunchIn/missingPunchOut/missingBoth (Absent | Half Day | Present); weeklyOff (list like ["Sunday", "2nd Saturday", "4th Saturday"]); punchFormat (${PUNCH_FORMATS.join(' | ')}); punchMode (${PUNCH_MODES.join(' | ')}); office and radiusMeters (geotag: which office; the radius belongs to the office); outsideLocation (request | present) and outsideLocationReasons; correctionBackdateDays; absentCorrectionOutcomes (${CORRECTION_OUTCOMES.join(', ')}); leaveTypes (list of {name, perMonth}). Overtime is not set here: it is on the person's overtime template (Setup › Attendance › Overtime templates). Returns {needs:[...]} for anything required that is missing; otherwise a card previewing the template as the Shift Templates page shows it.`,
+    label: (i) => (str(i.copyFrom) ? `Prepared: a copy of ${str(i.copyFrom)}${i.name ? ` called ${i.name}` : ''}` : `Prepared: new shift template ${i.name ?? ''}`.trim()),
+    description: `Prepare creating a shift template from a plain-words description, or DUPLICATING / COPYING an existing one: copyFrom = that template's name, and every rule not named is copied from it (timings too), with any changes HR asked for in the same message applied to the copy. A new name is always needed: when HR didn't give one, call it without name and the answer asks them. Map what HR said to these fields; leave out what they didn't say (it is copied from the Default template): name; startTime/endTime ("9:30", "6:30pm"); lateGraceMinutes (or lateMarking false); earlyOutGraceMinutes (or earlyMarking false); minFullDayHours (under it = half day); minHalfDayHours (under it = absent); halfDayIfLateByMinutes; halfDayIfEarlyByMinutes; missingPunchIn/missingPunchOut/missingBoth (Absent | Half Day | Present); weeklyOff (list like ["Sunday", "2nd Saturday", "4th Saturday"]); punchFormat (${PUNCH_FORMATS.join(' | ')}); punchMode (${PUNCH_MODES.join(' | ')}); office and radiusMeters (geotag: which office; the radius belongs to the office); outsideLocation (request | present) and outsideLocationReasons; correctionBackdateDays; absentCorrectionOutcomes (${CORRECTION_OUTCOMES.join(', ')}); leaveTypes (list of {name, perMonth}). Overtime is not set here: it is on the person's overtime template (Setup › Attendance › Overtime templates). Returns {needs:[...]} for anything required that is missing; otherwise a card previewing the template as the Shift Templates page shows it.`,
     input_schema: {
       type: 'object',
       properties: {
-        name: { type: 'string' }, startTime: { type: 'string' }, endTime: { type: 'string' },
+        name: { type: 'string' }, copyFrom: { type: 'string', description: 'Duplicate this template: its name' }, startTime: { type: 'string' }, endTime: { type: 'string' },
         lateGraceMinutes: { type: 'number' }, lateMarking: { type: 'boolean' }, earlyOutGraceMinutes: { type: 'number' }, earlyMarking: { type: 'boolean' },
         minFullDayHours: { type: 'number' }, minHalfDayHours: { type: 'number' }, halfDayIfLateByMinutes: { type: 'number' }, halfDayIfEarlyByMinutes: { type: 'number' },
         missingPunchIn: { type: 'string', enum: MARKS }, missingPunchOut: { type: 'string', enum: MARKS }, missingBoth: { type: 'string', enum: MARKS },
@@ -164,12 +164,22 @@ defineTools(
       const needs: string[] = [];
       const problems: string[] = [];
       const name = str(i.name, 60);
+      // A copy (15 Dec 2026, Maxima: "duplicate the shift template called General" was answered "I can't"): every rule
+      // comes from that template, the changes asked for go on top, and only a new name is needed.
+      const src = str(i.copyFrom) ? await templateNamed(ctx, str(i.copyFrom)) : undefined;
+      if (str(i.copyFrom) && !src) {
+        const names = (await shiftTemplates().find({ org: ctx.org, deletedAt: { $exists: false } } as never, { projection: { _id: 0, name: 1 } }).toArray()).map((t) => t.name);
+        return { data: { problems: [`No shift template called "${str(i.copyFrom)}"`], message: `No shift template called "${str(i.copyFrom)}". The templates are: ${names.join(', ') || 'none'}.` } };
+      }
+      if (src && !name) {
+        return { data: { needs: ['name'], copyFrom: src.name, message: `Ask HR for the new template's name; then prepare again with copyFrom "${src.name}", the name and any changes they asked for.` }, say: `What should the copy of ${src.name} be called?`, followUps: [`${src.name} copy`] };
+      }
       if (!name) needs.push('name');
-      const startTime = toTime(i.startTime);
-      const endTime = toTime(i.endTime);
-      if (!i.startTime) needs.push('startTime'); else if (!startTime) problems.push(`I can't read "${i.startTime}" as a start time`);
-      if (!i.endTime) needs.push('endTime'); else if (!endTime) problems.push(`I can't read "${i.endTime}" as an end time`);
-      const format = str(i.punchFormat) as PunchFormat;
+      const startTime = i.startTime === undefined && src?.policy ? src.policy.startTime : toTime(i.startTime);
+      const endTime = i.endTime === undefined && src?.policy ? src.policy.endTime : toTime(i.endTime);
+      if (!i.startTime && !startTime) needs.push('startTime'); else if (!startTime) problems.push(`I can't read "${i.startTime}" as a start time`);
+      if (!i.endTime && !endTime) needs.push('endTime'); else if (!endTime) problems.push(`I can't read "${i.endTime}" as an end time`);
+      const format = (str(i.punchFormat) || (src?.punchFormat ?? '')) as PunchFormat;
       if (format && !PUNCH_FORMATS.includes(format)) problems.push(`Punch format must be one of: ${PUNCH_FORMATS.join(', ')}`);
       const sites = await offices().find({ org: ctx.org, active: true }).toArray();
       const office = str(i.office) ? sites.find((o) => norm(o.name).includes(norm(i.office)) || norm(o.city).includes(norm(i.office))) : undefined;
@@ -183,8 +193,9 @@ defineTools(
       if (typeof grid === 'string') problems.push(grid);
       if (needs.length || problems.length) return { data: { needs, problems, message: [needs.length ? `To create the template I still need: ${needs.join('; ')}.` : '', problems.join('. ')].filter(Boolean).join(' ') } };
 
-      const base = await baseRules(ctx);
-      const policy: Record<string, unknown> = { startTime, endTime };
+      const base = src?.policy ?? await baseRules(ctx);
+      // A copy carries every rule of its template: the service fills what is not sent from the Default, not from it.
+      const policy: Record<string, unknown> = src?.policy ? { ...JSON.parse(JSON.stringify(src.policy)), startTime, endTime } : { startTime, endTime };
       const set = (k: string, v: unknown) => { if (v !== undefined) policy[k] = v; };
       set('lateGraceMinutes', i.lateGraceMinutes !== undefined ? Math.round(num(i.lateGraceMinutes, 0, 0, 720)) : undefined);
       set('lateMarkingEnabled', typeof i.lateMarking === 'boolean' ? i.lateMarking : i.lateGraceMinutes !== undefined ? true : undefined);
@@ -201,7 +212,9 @@ defineTools(
       if (i.halfDayIfEarlyByMinutes !== undefined) { halfDay.earlyLeaveEnabled = true; halfDay.earlyLeaveMinutes = Math.round(num(i.halfDayIfEarlyByMinutes, 60, 0, 720)); }
       policy.halfDay = halfDay;
       // Nested blocks are sent whole: the service validates them without merging over the base.
-      const correction = { ...base.correction, ...(format ? { punchFormat: format } : {}), ...(PUNCH_MODES.includes(i.punchMode as never) ? { punchMode: i.punchMode } : {}) } as Record<string, unknown>;
+      const mode = PUNCH_MODES.includes(i.punchMode as never) ? i.punchMode : src?.punchMode;
+      const overtimeEligible = typeof i.overtimeEligible === 'boolean' ? i.overtimeEligible : src?.overtimeEligible;
+      const correction = { ...base.correction, ...(format ? { punchFormat: format } : {}), ...(mode ? { punchMode: mode } : {}) } as Record<string, unknown>;
       if (i.correctionBackdateDays !== undefined) correction.backdateDays = Math.round(num(i.correctionBackdateDays, 7, 0, 365));
       if (Array.isArray(i.absentCorrectionOutcomes)) correction.absentOutcomes = i.absentCorrectionOutcomes.filter((o) => CORRECTION_OUTCOMES.includes(o as never));
       if (i.outsideLocation !== undefined || Array.isArray(i.outsideLocationReasons)) {
@@ -217,20 +230,22 @@ defineTools(
           const like = known.find((k) => k.key === key || norm(k.name) === norm(nm));
           return { ...(like ?? { key, name: nm, perMonth: 1, resetOn: 'calendar_year', carryForwardDays: 0, encashment: 'none', encashLimitDays: 0, advanceDays: 30, allowBackdated: true, backdatedDays: 3 }), name: nm || like!.name, ...(t.perMonth !== undefined ? { perMonth: num(t.perMonth, 1, 0, 31) } : {}) } as LeaveTypeRule;
         });
-        policy.leave = { ...base.leave, types };
+        // A copy keeps the leave types it has; the ones named are changed or added.
+        const merged = src ? [...(base.leave?.types ?? []).map((t) => types.find((n) => n.key === t.key) ?? t), ...types.filter((n) => !(base.leave?.types ?? []).some((t) => t.key === n.key))] : types;
+        policy.leave = { ...base.leave, types: merged };
       }
-      const input = { name, active: true, policy, ...(format ? { punchFormat: format } : {}), ...(PUNCH_MODES.includes(i.punchMode as never) ? { punchMode: i.punchMode } : {}), ...(typeof i.overtimeEligible === 'boolean' ? { overtimeEligible: i.overtimeEligible } : {}) };
+      const input = { name, active: true, policy, ...(format ? { punchFormat: format } : {}), ...(mode ? { punchMode: mode } : {}), ...(typeof overtimeEligible === 'boolean' ? { overtimeEligible } : {}) };
 
       // Preview: the template as the app and the Shift Templates page will read it.
       const draft = { name, policy: { ...base, ...policy } as ShiftPolicyRules, punchFormat: format || undefined, active: true, org: ctx.org, assignedUserIds: [], createdAt: new Date(), updatedAt: new Date() } as ShiftTemplate;
       const v = shiftPolicyViewOf(mergeTemplatePolicy(await getOrgShiftPolicy(ctx.org), draft));
-      const fromDefault = Object.keys(policy).length < 12 ? `Anything not described is copied from the ${(await defaultTemplateFor(ctx.org))?.name ?? 'org'} template.` : '';
+      const fromDefault = src ? `Everything else is copied from ${src.name}; ${src.name} itself does not change and keeps its people.` : Object.keys(policy).length < 12 ? `Anything not described is copied from the ${(await defaultTemplateFor(ctx.org))?.name ?? 'org'} template.` : '';
       const geotagLines = v.correction.punchFormat === GEOTAG ? [
         { text: `Geotag: punches must be inside an office radius (${(office ? [office] : sites).map((o) => `${o.name} ${o.radiusMeters} m`).join('; ')}).`, why: 'The radius belongs to the office on the Offices page and applies to everyone punching there; a template cannot set its own.' },
         ...(i.radiusMeters !== undefined && office && num(i.radiusMeters, 0) !== office.radiusMeters ? [{ text: `You asked for ${num(i.radiusMeters, 0)} m, but ${office.name} uses ${office.radiusMeters} m; change it on the Offices page if it should differ (it changes it for everyone there).`, tone: 'warn' as const }] : []),
       ] : (i.office || i.radiusMeters !== undefined ? [{ text: 'An office and radius only matter for geotag punching; this template does not use it.', tone: 'warn' as const }] : []);
       const proposalId = await propose(ctx, {
-        kind: 'create_shift_template', area: 'attendance', title: `Create the ${name} shift template`,
+        kind: 'create_shift_template', area: 'attendance', title: src ? `Create ${name}, a copy of ${src.name}` : `Create the ${name} shift template`,
         summary: `${policyLines(v).join(' ')} Nobody is on it yet.`,
         lines: [
           { text: `On Shift Templates it shows as: ${name} | ${v.startTime} – ${v.endTime} | 0 employees.` },
