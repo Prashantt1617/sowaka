@@ -18,6 +18,10 @@ import {
   decideOvertime,
   decideRegularization,
   decideReimbursement,
+  listClaimProjectsHandler,
+  mergeClaimProjectsHandler,
+  moveClaimProjectHandler,
+  renameClaimProjectHandler,
   deleteOfficeHandler,
   listOfficesHandler,
   listOutOfLocation,
@@ -249,4 +253,9 @@ adminRouter.patch('/leaves/:leaveId/cancellation', decideLeaveCancellationHandle
 adminRouter.post('/leaves/:leaveId/cancel', adminCancelLeaveHandler);
 adminRouter.patch('/overtime/:overtimeId/decision', decideOvertime);
 adminRouter.patch('/reimbursements/:claimId/decision', decideReimbursement);
+// Claim projects (features.claimProjects; 403 elsewhere): Suwi groups typed names, HR corrects.
+adminRouter.get('/claim-projects', listClaimProjectsHandler);
+adminRouter.patch('/reimbursements/:claimId/project', moveClaimProjectHandler);
+adminRouter.patch('/claim-projects/:projectId', renameClaimProjectHandler);
+adminRouter.post('/claim-projects/:projectId/merge', mergeClaimProjectsHandler);
 adminRouter.patch('/regularizations/:regularizationId/decision', decideRegularization);

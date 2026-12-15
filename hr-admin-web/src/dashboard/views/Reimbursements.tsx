@@ -10,10 +10,17 @@ import { btn, btnClass, cellName, cellSub, iconBtn, TH, toolbar, TR } from '../d
 import { IconCheck, IconDownload, IconEye, IconFile, IconX } from '../icons';
 import { linkFit, RB_FIELDS } from '../linkFilters';
 import { LinkFilterChips } from './LinkFilterChips';
+import { ReimbursementsGrouped } from './ReimbursementsGrouped';
 
 const COLS = '1.5fr 1fr 1fr 1fr 1fr 1.5fr 1.2fr 1fr 1.1fr';
 
+/** Grouped by person and by project where the company has features.claimProjects; else one row per claim. */
 export function Reimbursements() {
+  const s = useStore();
+  return s.user?.features?.claimProjects ? <ReimbursementsGrouped /> : <ReimbursementsList />;
+}
+
+function ReimbursementsList() {
   const s = useStore();
   const st = s.listState('claims');
   // A Suwi link's own filters (a manager's team, any field) narrow the base set, so the totals follow.

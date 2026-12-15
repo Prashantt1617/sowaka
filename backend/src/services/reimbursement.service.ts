@@ -1,9 +1,9 @@
 import { ObjectId } from 'mongodb';
 import { activeManagerId } from './approver';
 import { env } from '../config/env';
-import { reimbursementClaims, users } from '../config/db';
+import { claimProjects, reimbursementClaims, users } from '../config/db';
 import { emitRequestsChanged } from './connect-realtime.service';
-import { ReimbursementClaim, ReimbursementStatus } from '../models/reimbursement.model';
+import { ClaimReceipt, ReimbursementClaim, ReimbursementStatus } from '../models/reimbursement.model';
 import { User } from '../models/user.model';
 import {
   deleteReimbursementReceipt,
@@ -15,6 +15,13 @@ import { resolveProfilePhoto } from './s3-connect-media.service';
 import { requestViewerWithPhoto } from '../middleware/request-viewer';
 import { resolveTypeForClaim } from './reimbursement-type.service';
 import { notFbpBillFilter } from './reimbursementBills.service';
+import { claimProjectsOn, groupLeftovers } from './claim-projects.service';
+import { requireOrg } from './shift.service';
+
+/** Files one claim may carry where features.claimProjects is on; elsewhere one, as before. */
+export const MAX_CLAIM_RECEIPTS = 10;
+
+type ReceiptFile = { originalName: string; contentType: string; size: number; bytes: Buffer };
 
 const decisions = new Set<ReimbursementStatus>(['approved', 'declined', 'paid']);
 
@@ -25,16 +32,21 @@ export async function createReimbursementClaim(
     amount: unknown;
     category: string;
     receiptName?: string;
-    receipt?: {
-      originalName: string;
-      contentType: string;
-      size: number;
-      bytes: Buffer;
-    };
+    /** The files sent, in the order picked. */
+    receipts?: ReceiptFile[];
+    /** The project as typed (features.claimProjects); ignored where the switch is off. */
+    project?: string;
     note?: string;
   },
 ) {
   const employee = await requireEmployeeWithManager(userId);
+  const projectsOn = await claimProjectsOn(employee.org);
+  const files = input.receipts ?? [];
+  if (files.length > (projectsOn ? MAX_CLAIM_RECEIPTS : 1)) {
+    throw new ReimbursementError(400, projectsOn ? `A claim can carry up to ${MAX_CLAIM_RECEIPTS} receipts` : 'Attach one receipt');
+  }
+  const projectInput = projectsOn ? input.project?.replace(/\s+/g, ' ').trim() || undefined : undefined;
+  if (projectInput && projectInput.length > 120) throw new ReimbursementError(400, 'Project name is too long');
   const expenseDate = parseDateOnly(input.expenseDate);
   if (expenseDate > startOfUtcDay(new Date())) {
     throw new ReimbursementError(400, 'Expense date cannot be in the future');
@@ -71,20 +83,22 @@ export async function createReimbursementClaim(
     );
   }
   const category = type.name.toLowerCase();
-  const receiptName = input.receipt?.originalName.trim() ?? input.receiptName?.trim();
+  const receiptName = files[0]?.originalName.trim() ?? input.receiptName?.trim();
   const note = input.note?.trim();
-  if (receiptName && receiptName.length > 255)
+  if (files.some((f) => f.originalName.trim().length > 255) || (receiptName && receiptName.length > 255))
     throw new ReimbursementError(400, 'Receipt name is too long');
   if (note && note.length > 500) throw new ReimbursementError(400, 'Note is too long');
 
-  let uploadedReceipt: { objectKey: string; contentType: string; size: number } | undefined;
-  if (input.receipt) {
-    try {
-      uploadedReceipt = await uploadReimbursementReceipt(userId, input.receipt);
-    } catch {
-      throw new ReimbursementError(503, 'Receipt storage is unavailable');
-    }
+  // All files up together; if one fails, the ones already stored are removed.
+  const uploads = await Promise.allSettled(files.map((file) => uploadReimbursementReceipt(userId, file)));
+  const stored: ClaimReceipt[] = uploads.flatMap((u, i) =>
+    u.status === 'fulfilled' ? [{ name: files[i].originalName.trim(), objectKey: u.value.objectKey, contentType: u.value.contentType, size: u.value.size }] : [],
+  );
+  if (stored.length !== files.length) {
+    await Promise.all(stored.map((r) => deleteReimbursementReceipt(r.objectKey).catch(() => undefined)));
+    throw new ReimbursementError(503, 'Receipt storage is unavailable');
   }
+  const uploadedReceipt = stored[0];
 
   const now = new Date();
   const claim: ReimbursementClaim = {
@@ -97,6 +111,8 @@ export async function createReimbursementClaim(
     receiptObjectKey: uploadedReceipt?.objectKey,
     receiptContentType: uploadedReceipt?.contentType,
     receiptSize: uploadedReceipt?.size,
+    ...(stored.length > 1 ? { receipts: stored } : {}),
+    ...(projectInput ? { projectInput } : {}),
     note,
     status: 'pending',
     createdAt: now,
@@ -107,9 +123,7 @@ export async function createReimbursementClaim(
     emitRequestsChanged([claim.userId, claim.managerUserId], 'reimbursement_submitted');
     return await toView({ ...claim, _id: result.insertedId }, employee);
   } catch (error) {
-    if (uploadedReceipt) {
-      await deleteReimbursementReceipt(uploadedReceipt.objectKey).catch(() => undefined);
-    }
+    await Promise.all(stored.map((r) => deleteReimbursementReceipt(r.objectKey).catch(() => undefined)));
     throw error;
   }
 }
@@ -185,10 +199,18 @@ export async function listAllReimbursementsForAdmin(adminUserId: string, opts: {
   // FBP bills are on Payroll › FBP requests, not here.
   const fbp = await fbpCategoriesOf(null, adminUserId);
   const claims = sortLikeMongo(rows.filter((row) => !fbp.has(row.category)), [['status', -1], ['createdAt', -1]]);
+  // Where claims carry projects: each claim's project name, and any typed project never grouped is grouped now (in the background).
+  const org = await requireOrg(adminUserId);
+  let projectNames: Map<string, string> | undefined;
+  if (await claimProjectsOn(org)) {
+    const projects = await claimProjects().find({ org }, { projection: { name: 1 } }).toArray();
+    projectNames = new Map(projects.map((p) => [p._id.toHexString(), p.name]));
+    groupLeftovers(claims);
+  }
   return Promise.all(
     claims.flatMap((claim) => {
       const employee = employeeById.get(claim.userId);
-      return employee ? [toView(claim, employee)] : [];
+      return employee ? [toView(claim, employee, projectNames)] : [];
     }),
   );
 }
@@ -248,6 +270,7 @@ export async function getReceiptDownloadUrl(
   requesterUserId: string,
   claimIdInput: string,
   isDashboardUser = false,
+  index = 0,
 ) {
   if (!ObjectId.isValid(claimIdInput)) throw new ReimbursementError(400, 'Invalid claim ID');
   const claim = await reimbursementClaims().findOne({ _id: new ObjectId(claimIdInput) });
@@ -255,10 +278,11 @@ export async function getReceiptDownloadUrl(
   if (!isDashboardUser && requesterUserId !== claim.userId && requesterUserId !== claim.managerUserId) {
     throw new ReimbursementError(403, 'You are not allowed to view this receipt');
   }
-  if (!claim.receiptObjectKey) throw new ReimbursementError(404, 'This claim has no receipt');
-  const receiptName = claim.receiptName ?? 'receipt';
-  const url = await presignReceiptDownload(claim.receiptObjectKey, receiptName);
-  return { url, receiptName, expiresIn: env.s3.presignTtl };
+  // One of several receipts by its place (0 first); the first when not asked.
+  const file = receiptsOf(claim)[Math.max(0, Math.floor(index) || 0)];
+  if (!file) throw new ReimbursementError(404, 'This claim has no receipt');
+  const url = await presignReceiptDownload(file.objectKey, file.name);
+  return { url, receiptName: file.name, expiresIn: env.s3.presignTtl };
 }
 
 /**
@@ -267,7 +291,26 @@ export async function getReceiptDownloadUrl(
  * signing date is bucketed, so the same receipt keeps the same URL between
  * refreshes instead of looking like a new file each time.
  */
-export async function toView(claim: ReimbursementClaim & { _id: ObjectId }, employee: User) {
+/** A claim's files: the list where it has several, else its one receipt. */
+export function receiptsOf(claim: ReimbursementClaim): ClaimReceipt[] {
+  if (claim.receipts?.length) return claim.receipts;
+  return claim.receiptObjectKey
+    ? [{ name: claim.receiptName ?? 'receipt', objectKey: claim.receiptObjectKey, contentType: claim.receiptContentType ?? '', size: claim.receiptSize ?? 0 }]
+    : [];
+}
+
+export async function toView(claim: ReimbursementClaim & { _id: ObjectId }, employee: User, projectNames?: Map<string, string>) {
+  // Every file, each with its own signed link (the dashboard shows them side by side).
+  // A receipt that will not sign (a key removed from the bucket, an environment
+  // without S3) costs that file its link, not the whole list its response.
+  const receipts = await Promise.all(
+    receiptsOf(claim).map(async (f) => ({
+      name: f.name,
+      contentType: f.contentType,
+      url: await presignReceiptDownload(f.objectKey, f.name).catch(() => undefined),
+    })),
+  );
+  const projectId = claim.projectId?.toHexString();
   return {
     id: claim._id.toHexString(),
     userId: claim.userId,
@@ -282,15 +325,13 @@ export async function toView(claim: ReimbursementClaim & { _id: ObjectId }, empl
     category: claim.category,
     receiptName: claim.receiptName,
     hasReceipt: Boolean(claim.receiptObjectKey),
-    // A receipt that will not sign — a key removed from the bucket, an
-    // environment without S3 — costs that one claim its download link, not the
-    // whole list its response. Leave documents already work this way.
-    receiptUrl: claim.receiptObjectKey
-      ? await presignReceiptDownload(
-          claim.receiptObjectKey,
-          claim.receiptName ?? 'receipt',
-        ).catch(() => undefined)
-      : undefined,
+    receiptUrl: receipts[0]?.url,
+    receipts,
+    // The project as typed (what the employee sees), and, for HR, the project it is grouped under.
+    project: claim.projectInput,
+    ...(projectNames
+      ? { projectId, projectName: projectId ? projectNames.get(projectId) : undefined, projectBy: claim.projectBy }
+      : {}),
     note: claim.note,
     managerNote: claim.managerNote,
     status: claim.status,

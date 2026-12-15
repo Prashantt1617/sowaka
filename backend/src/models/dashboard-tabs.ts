@@ -97,6 +97,8 @@ const RULES: Rule[] = [
   { path: /^\/admin\/overtime-templates/, read: ['shifttypes', 'shiftbulk'], write: ['shifttypes', 'shiftbulk'] },
   { path: /^\/admin\/overtime/, read: ['overtime', 'overview'], write: ['overtime', 'overview'] },
   { path: /^\/admin\/reimbursements/, read: ['reimbursements', 'overview'], write: ['reimbursements', 'overview'] },
+  // Claim projects: the Reimbursement requests page's project view.
+  { path: /^\/admin\/claim-projects/, read: ['reimbursements'], write: ['reimbursements'] },
   { path: /^\/admin\/regularizations/, read: ['attendance', 'overview'], write: ['attendance', 'overview'] },
   { path: /^\/admin\/out-of-location/, read: ['oolcheckins'] },
   // The punch log goes with the attendance pages; the pay cycle with any page that counts against payroll.

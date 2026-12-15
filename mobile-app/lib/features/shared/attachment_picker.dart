@@ -14,7 +14,9 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
 
 import 'app_toast.dart';
 import 'image_source_sheet.dart';
@@ -99,6 +101,139 @@ Future<PickedAttachment?> pickAttachmentFrom(
     return null;
   }
   return PickedAttachment(name: _photoName(fitted.$2), bytes: fitted.$1);
+}
+
+/// Stands in for the gallery's multi-select in tests: the photos "ticked".
+@visibleForTesting
+Future<List<XFile>> Function()? debugPickPhotos;
+
+/// Several attachments at once, for a form that takes more than one (a claim's
+/// receipts): the same Take a photo / Choose from gallery / Choose file sheet,
+/// where the gallery and Files allow ticking many and the camera gives the one
+/// shot. At most [limit]; each is fitted to [maxBytes] as [pickAttachment]
+/// does, and any that cannot be used are left out with a toast. Empty when the
+/// person backs out.
+Future<List<PickedAttachment>> pickAttachments(
+  BuildContext context, {
+  required int limit,
+  List<String> allowedExtensions = attachmentExtensions,
+  int maxBytes = attachmentMaxBytes,
+}) async {
+  if (limit <= 0) return const [];
+  if (limit == 1) {
+    final one = await pickAttachment(
+      context,
+      allowedExtensions: allowedExtensions,
+      maxBytes: maxBytes,
+    );
+    return one == null ? const [] : [one];
+  }
+  final source = hasNativeGallery
+      ? await askImageSource(
+          context,
+          offerFiles: allowedExtensions.any(
+            (extension) => !_photoExtensions.contains(extension.toLowerCase()),
+          ),
+          filesLabel: 'Choose files',
+        )
+      : ImageSourceChoice.files;
+  if (source == null || !context.mounted) return const [];
+  if (source == ImageSourceChoice.camera) {
+    final one = await pickAttachmentFrom(
+      context,
+      source,
+      allowedExtensions: allowedExtensions,
+      maxBytes: maxBytes,
+    );
+    return one == null ? const [] : [one];
+  }
+
+  // Name and bytes as chosen, before fitting.
+  final chosen = <(String, Uint8List)>[];
+  try {
+    if (source == ImageSourceChoice.gallery) {
+      final override = debugPickPhotos;
+      final photos = override != null
+          ? await override()
+          : await ImagePicker().pickMultiImage(
+              maxWidth: 2048,
+              maxHeight: 2048,
+              imageQuality: 90,
+              limit: limit,
+            );
+      for (final photo in photos) {
+        chosen.add((photo.name, await photo.readAsBytes()));
+      }
+    } else {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: allowedExtensions,
+        allowMultiple: true,
+        withData: true,
+      );
+      for (final file in result?.files ?? const <PlatformFile>[]) {
+        var bytes = file.bytes;
+        final path = file.path;
+        if (bytes == null && path != null && path.isNotEmpty) {
+          bytes = await File(path).readAsBytes();
+        }
+        if (bytes != null) chosen.add((file.name, bytes));
+      }
+    }
+  } on PlatformException catch (error) {
+    if (context.mounted) showPhotoPermissionToast(context, error);
+    return const [];
+  } catch (_) {
+    if (context.mounted) showAppToast(context, 'Could not open the picker.');
+    return const [];
+  }
+  if (!context.mounted) return const [];
+
+  final picked = <PickedAttachment>[];
+  var dropped = 0;
+  for (final (name, bytes) in chosen.take(limit)) {
+    final isPdf =
+        bytes.length >= 5 &&
+        String.fromCharCodes(bytes.sublist(0, 5)) == '%PDF-';
+    if (isPdf) {
+      if (bytes.length <= maxBytes) {
+        picked.add(PickedAttachment(name: name, bytes: bytes));
+      } else {
+        dropped += 1;
+      }
+      continue;
+    }
+    final fitted = await _fit(bytes, maxBytes);
+    if (fitted == null) {
+      dropped += 1;
+      continue;
+    }
+    final stem = name.contains('.')
+        ? name.substring(0, name.lastIndexOf('.'))
+        : name;
+    picked.add(
+      PickedAttachment(
+        name: source == ImageSourceChoice.gallery
+            ? _photoName(fitted.$2, picked.length + 1)
+            : '$stem.${fitted.$2}',
+        bytes: fitted.$1,
+      ),
+    );
+  }
+  if (!context.mounted) return picked;
+  final over = chosen.length - limit;
+  if (dropped > 0 || over > 0) {
+    showAppToast(
+      context,
+      [
+        if (over > 0) 'Only $limit can be added',
+        if (dropped > 0)
+          '$dropped ${dropped == 1 ? "file was" : "files were"} left out '
+              '(not a JPEG, PNG or PDF under ${maxBytes ~/ (1024 * 1024)} MB)',
+      ].join('. '),
+    );
+  }
+  return picked;
 }
 
 const _unusablePhoto =
@@ -223,9 +358,10 @@ Uint8List? fitPhotoAsJpeg(Uint8List bytes, int maxBytes) {
 
 /// "photo-2026-11-12-1405.jpg": never the phone's own file name
 /// ("image_picker_AE62…").
-String _photoName(String extension) {
+/// With [index] (several picked at once) "photo-…-1405-2.jpg", so the names differ.
+String _photoName(String extension, [int? index]) {
   final now = DateTime.now();
   String two(int n) => n.toString().padLeft(2, '0');
   return 'photo-${now.year}-${two(now.month)}-${two(now.day)}-'
-      '${two(now.hour)}${two(now.minute)}.$extension';
+      '${two(now.hour)}${two(now.minute)}${index == null ? '' : '-$index'}.$extension';
 }

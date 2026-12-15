@@ -37,7 +37,8 @@ import '../../shared/app_toast.dart';
 import '../../shared/attachment_picker.dart';
 import '../../shared/image_source_sheet.dart' show ImageSourceChoice;
 import '../../support/presentation/support_desk_screen.dart';
-import '../../lifecycle/onboarding/data/confirmation_api.dart' show ConfirmationKind;
+import '../../lifecycle/onboarding/data/confirmation_api.dart'
+    show ConfirmationKind;
 import '../../lifecycle/onboarding/onboarding_launcher.dart';
 import '../../app_tour/app_tour_anchor.dart';
 import '../../face_id/face_check_screen.dart' show FaceCheckOutcome;
@@ -812,8 +813,12 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   String? _reimbursementCategory;
   final _reimbursementAmount = TextEditingController();
   final _reimbursementDescription = TextEditingController();
-  String? _reimbursementReceiptName;
-  Uint8List? _reimbursementReceiptBytes;
+
+  /// The receipts picked, in order (several where the company allows it).
+  List<PickedAttachment> _reimbursementReceipts = const [];
+
+  /// The project as typed (features.claimProjects); Suwi groups it on the server.
+  final _reimbursementProject = TextEditingController();
 
   @override
   void initState() {
@@ -848,7 +853,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   }
 
   void _loadJoinerPolicies() {
-    if (LifecycleMeStore.instance.value.showsOnboarding) unawaited(_loadPolicies());
+    if (LifecycleMeStore.instance.value.showsOnboarding)
+      unawaited(_loadPolicies());
   }
 
   /// Day 1's "Learn to punch in" (the New joiner artifact): the Attendance
@@ -922,6 +928,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
     _leaveReason.removeListener(_onLeaveFieldChanged);
     _reimbursementAmount.dispose();
     _reimbursementDescription.dispose();
+    _reimbursementProject.dispose();
     super.dispose();
   }
 
@@ -932,6 +939,9 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   /// The types this org offers, from the dashboard payload.
   List<ReimbursementType> get _reimbursementTypes =>
       widget.dashboard.reimbursementTypes;
+
+  /// A project field and several receipts, where the company has them.
+  ClaimFormSettings get _claimForm => widget.dashboard.claimForm;
 
   /// The chosen type, or null before one is picked.
   ReimbursementType? get _pickedReimbursementType {
@@ -961,7 +971,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
         amount > 0 &&
         _reimbursementCapError == null &&
         _reimbursementDescription.text.trim().isNotEmpty &&
-        _reimbursementReceiptBytes != null;
+        _reimbursementReceipts.isNotEmpty;
   }
 
   /// Actions › Policies (new-joiner canvas, "Policies · from Actions"): the
@@ -1386,7 +1396,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       // Figma "Quick Action-Geotag" (4166:19856): Icon · Colour/waving-hand.
       imageAsset: 'assets/icons/action_card_onboarding_waving_hand.png',
       title: 'Onboarding',
-      subtitle: joinerTile?.subtitle ??
+      subtitle:
+          joinerTile?.subtitle ??
           (firstDay
               ? 'Today is your first day'
               : onboardingTileSubtitle(onboarding)),
@@ -1402,11 +1413,14 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       for (final pending in onboarding.confirmations)
         _HomeActionCard(
           key: ValueKey('confirmation-card-${pending.journeyId}'),
-          icon: pending.kind == ConfirmationKind.review ? Icons.rate_review_outlined : Icons.verified_user_outlined,
+          icon: pending.kind == ConfirmationKind.review
+              ? Icons.rate_review_outlined
+              : Icons.verified_user_outlined,
           color: const Color(0xFF0571A6),
           tint: const Color(0xFFE8F4FA),
           title: 'Confirmation',
-          subtitle: '${pending.kind == ConfirmationKind.review ? 'Review' : 'Approve'} for ${pending.name.trim().split(RegExp(r'\s+')).first}',
+          subtitle:
+              '${pending.kind == ConfirmationKind.review ? 'Review' : 'Approve'} for ${pending.name.trim().split(RegExp(r'\s+')).first}',
           semanticLabel: pending.title,
           onTap: () => openPendingConfirmation(context, pending),
         ),
@@ -2901,6 +2915,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
                     successBody: '',
                     rows: [
                       SummaryRow('Category', claim.category),
+                      if (claim.project.isNotEmpty)
+                        SummaryRow('Project', claim.project),
                       SummaryRow('Amount', _money(claim.amount)),
                       SummaryRow(
                         'Expense Date',
@@ -2916,6 +2932,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
                         ? null
                         : claim.receiptName,
                     documentUrl: claim.receiptUrl,
+                    moreDocuments: claim.receipts.skip(1).toList(),
                   ),
                 ),
               ),
@@ -2931,8 +2948,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       _reimbursementCategory = null;
       _reimbursementAmount.clear();
       _reimbursementDescription.clear();
-      _reimbursementReceiptName = null;
-      _reimbursementReceiptBytes = null;
+      _reimbursementProject.clear();
+      _reimbursementReceipts = const [];
       _page = _QuickPage.applyReimbursement;
     });
     widget.controller._navigationChanged();
@@ -2962,8 +2979,19 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
               filled: _reimbursementCategory != null,
               onTap: _pickReimbursementCategory,
             ),
+            if (_claimForm.projects) ...[
+              const SizedBox(height: 16),
+              const _OptionalFieldLabel('Project name'),
+              _FormTextField(
+                key: const ValueKey('reimbursement-project'),
+                controller: _reimbursementProject,
+                hintText: 'e.g. Mumbai client demo',
+              ),
+            ],
             const SizedBox(height: 16),
-            _LeaveFieldLabel('Amount (₹)'),
+            _LeaveFieldLabel(
+              _claimForm.maxReceipts > 1 ? 'Total amount (₹)' : 'Amount (₹)',
+            ),
             _FormTextField(
               controller: _reimbursementAmount,
               hintText: 'Enter amount',
@@ -3014,14 +3042,31 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
               hintText: 'Brief description...',
             ),
             const SizedBox(height: 16),
-            _LeaveFieldLabel('Receipt'),
-            _ReceiptUploadField(
-              fileName: _reimbursementReceiptName,
-              onPicked: (file) => setState(() {
-                _reimbursementReceiptName = file?.name;
-                _reimbursementReceiptBytes = file?.bytes;
-              }),
-            ),
+            if (_claimForm.maxReceipts > 1) ...[
+              _OptionalFieldLabel(
+                'Receipts',
+                trailing: _reimbursementReceipts.isEmpty
+                    ? 'up to ${_claimForm.maxReceipts}'
+                    : '${_reimbursementReceipts.length} added',
+              ),
+              _ReceiptsField(
+                files: _reimbursementReceipts,
+                limit: _claimForm.maxReceipts,
+                onChanged: (files) =>
+                    setState(() => _reimbursementReceipts = files),
+              ),
+            ] else ...[
+              _LeaveFieldLabel('Receipt'),
+              _ReceiptUploadField(
+                fileName: _reimbursementReceipts.isEmpty
+                    ? null
+                    : _reimbursementReceipts.first.name,
+                onPicked: (file) => setState(
+                  () =>
+                      _reimbursementReceipts = file == null ? const [] : [file],
+                ),
+              ),
+            ],
           ],
         ),
       ],
@@ -3100,8 +3145,11 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
           expenseDate: date,
           amount: amount.toStringAsFixed(2),
           category: category,
-          receiptName: _reimbursementReceiptName ?? '',
-          receiptBytes: _reimbursementReceiptBytes,
+          receipts: [
+            for (final file in _reimbursementReceipts)
+              (name: file.name, bytes: file.bytes),
+          ],
+          project: _claimForm.projects ? _reimbursementProject.text.trim() : '',
           note: _reimbursementDescription.text.trim(),
         ),
       );
@@ -3113,11 +3161,20 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
           successBody: 'Your claim has been sent for review',
           rows: [
             SummaryRow('Category', category),
+            if (_claimForm.projects &&
+                _reimbursementProject.text.trim().isNotEmpty)
+              SummaryRow('Project', _reimbursementProject.text.trim()),
             SummaryRow('Expense Date', _summaryDate(date)),
             SummaryRow('Amount', _money(amount)),
           ],
           reason: _reimbursementDescription.text.trim(),
-          documentName: _reimbursementReceiptName,
+          documentName: _reimbursementReceipts.isEmpty
+              ? null
+              : _reimbursementReceipts.first.name,
+          moreDocuments: [
+            for (final file in _reimbursementReceipts.skip(1))
+              (name: file.name, url: null),
+          ],
         ),
         _QuickPage.reimbursements,
       );
@@ -4083,8 +4140,10 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
             expenseDate: _from,
             amount: _answers['Amount'] ?? '',
             category: _answers['Type'] ?? '',
-            receiptName: _answers['Bill'] ?? '',
-            receiptBytes: _uploadBytes,
+            receipts: [
+              if (_uploadBytes case final bytes?)
+                (name: _answers['Bill'] ?? 'receipt', bytes: bytes),
+            ],
             note: _answers['Note'] ?? '',
           ),
         );
@@ -5683,12 +5742,13 @@ class _CancelLeaveSheetState extends State<_CancelLeaveSheet> {
               minLines: 3,
               maxLines: 3,
               maxLength: 500,
-              buildCounter: (
-                _, {
-                required currentLength,
-                required isFocused,
-                maxLength,
-              }) => null,
+              buildCounter:
+                  (
+                    _, {
+                    required currentLength,
+                    required isFocused,
+                    maxLength,
+                  }) => null,
               style: const TextStyle(fontSize: 13, color: Color(0xFF2A2A2A)),
               decoration: InputDecoration(
                 hintText: 'Add a note for your manager...',
@@ -7710,14 +7770,14 @@ class _ReceiptUploadField extends StatelessWidget {
   const _ReceiptUploadField({required this.fileName, required this.onPicked});
 
   final String? fileName;
-  final ValueChanged<PlatformFile?> onPicked;
+  final ValueChanged<PickedAttachment?> onPicked;
 
   /// Take a photo, Choose from gallery or Choose file: a PDF, JPEG or PNG
   /// of at most 5 MB, as the server takes.
   Future<void> _pick(BuildContext context) async {
     final file = await pickAttachment(context);
     if (file == null || !context.mounted) return;
-    onPicked(file.toPlatformFile());
+    onPicked(file);
   }
 
   @override
@@ -7759,6 +7819,186 @@ class _ReceiptUploadField extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A form label with a grey word on the right ("Optional", "3 added").
+class _OptionalFieldLabel extends StatelessWidget {
+  const _OptionalFieldLabel(this.label, {this.trailing = 'Optional'});
+
+  final String label;
+  final String trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    // Capitals, as every other label on these forms (_LeaveFieldLabel).
+    const style = TextStyle(
+      color: Color(0xFF9CA3AF),
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      letterSpacing: .3,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Expanded(child: Text(label.toUpperCase(), style: style)),
+          Text(
+            trailing.toUpperCase(),
+            style: style.copyWith(
+              color: const Color(0xFFB0B5BE),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Several receipts for one claim (features.claimProjects): a grid of what was
+/// picked, each with a remove button, and "Add photos or files", which picks
+/// many at once, until [limit].
+class _ReceiptsField extends StatelessWidget {
+  const _ReceiptsField({
+    required this.files,
+    required this.limit,
+    required this.onChanged,
+  });
+
+  final List<PickedAttachment> files;
+  final int limit;
+  final ValueChanged<List<PickedAttachment>> onChanged;
+
+  Future<void> _add(BuildContext context) async {
+    final picked = await pickAttachments(context, limit: limit - files.length);
+    if (picked.isEmpty || !context.mounted) return;
+    onChanged([...files, ...picked]);
+  }
+
+  static bool _isPdf(PickedAttachment file) =>
+      file.bytes.length >= 5 &&
+      String.fromCharCodes(file.bytes.sublist(0, 5)) == '%PDF-';
+
+  @override
+  Widget build(BuildContext context) {
+    final room = files.length < limit;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (files.isNotEmpty)
+          GridView.count(
+            crossAxisCount: 4,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            children: [
+              for (final (index, file) in files.indexed)
+                Stack(
+                  key: ValueKey('receipt-$index-${file.name}'),
+                  fit: StackFit.expand,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: _isPdf(file)
+                          ? Container(
+                              color: const Color(0xFFFBEDEC),
+                              alignment: Alignment.center,
+                              child: const Text(
+                                'PDF',
+                                style: TextStyle(
+                                  color: Color(0xFFA83C3E),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            )
+                          : Image.memory(
+                              file.bytes,
+                              fit: BoxFit.cover,
+                              gaplessPlayback: true,
+                              cacheWidth: 200,
+                              errorBuilder: (_, _, _) =>
+                                  Container(color: const Color(0xFFF3F4F6)),
+                            ),
+                    ),
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: Semantics(
+                        button: true,
+                        label: 'Remove ${file.name}',
+                        child: GestureDetector(
+                          onTap: () => onChanged([
+                            for (final (i, f) in files.indexed)
+                              if (i != index) f,
+                          ]),
+                          child: Container(
+                            width: 22,
+                            height: 22,
+                            decoration: const BoxDecoration(
+                              color: Color(0xCC111827),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.close_rounded,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        if (room) ...[
+          if (files.isNotEmpty) const SizedBox(height: 8),
+          InkWell(
+            key: const ValueKey('reimbursement-receipts-add'),
+            onTap: () => _add(context),
+            borderRadius: BorderRadius.circular(12),
+            child: CustomPaint(
+              foregroundPainter: const _DashedRoundRectPainter(
+                color: Color(0xFFE5E7EB),
+                radius: 12,
+              ),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SvgPicture.asset(
+                      'assets/icons/upload_receipt.svg',
+                      width: 16,
+                      height: 16,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        files.isEmpty
+                            ? 'Add photos or files'
+                            : '+ Add more photos or files',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF0571A6),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -8532,7 +8772,10 @@ class _HomeActionCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (highlight)
-                      OnbPulse(radius: BorderRadius.circular(13), child: iconTile)
+                      OnbPulse(
+                        radius: BorderRadius.circular(13),
+                        child: iconTile,
+                      )
                     else
                       iconTile,
                     const SizedBox(height: 10),
@@ -8596,7 +8839,12 @@ class _HomeActionCard extends StatelessWidget {
       ),
     );
     if (label == null) return card;
-    return Semantics(label: label, button: true, excludeSemantics: true, child: card);
+    return Semantics(
+      label: label,
+      button: true,
+      excludeSemantics: true,
+      child: card,
+    );
   }
 }
 
