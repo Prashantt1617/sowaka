@@ -63,7 +63,7 @@ import { AppPage } from '../models/app-page.model';
 import { EmployeeActivity } from '../models/employee-activity.model';
 import { SetupItem } from '../models/setupTracker.model';
 import { FaceChallenge, FaceLivenessSession, FaceVerification } from '../models/face.model';
-import type { WhatsappMessage } from '../models/whatsapp.model';
+import type { BacklogItem, WhatsappMessage } from '../models/whatsapp.model';
 import { Placement, PlacementClient, PlacementCustomer } from '../models/placement.model';
 import type {
   CandidateAccount, CandidateDocument, CheckinAnswers, DateChangeRequest, HandoverItem, Journey, JourneyTask, Letter, LetterTemplate,
@@ -458,6 +458,8 @@ export function handoverItems(): Collection<HandoverItem> { return getDb().colle
 
 /** WhatsApp messages both ways, with Meta's delivery updates (models/whatsapp.model.ts). */
 export function whatsappMessages(): Collection<WhatsappMessage> { return getDb().collection<WhatsappMessage>('whatsapp_messages'); }
+/** Requests filed from WhatsApp with the backlog code (services/whatsappBacklog.service.ts). */
+export function whatsappBacklog(): Collection<BacklogItem> { return getDb().collection<BacklogItem>('whatsapp_backlog'); }
 
 export function kpiParameters(): Collection<KpiParameter> {
   return getDb().collection<KpiParameter>('kpi_parameters');
@@ -880,6 +882,11 @@ export async function ensureIndexes(database: Db): Promise<void> {
   const whatsappCollection = database.collection('whatsapp_messages');
   await whatsappCollection.createIndex({ waMessageId: 1 }, { sparse: true });
   await whatsappCollection.createIndex({ org: 1, createdAt: -1 });
+  // The backlog: one row per number (#14), found again by the message that made it; a sender's day is counted.
+  const backlogCollection = database.collection('whatsapp_backlog');
+  await backlogCollection.createIndex({ number: 1 }, { unique: true });
+  await backlogCollection.createIndex({ waMessageId: 1 }, { unique: true });
+  await backlogCollection.createIndex({ phone: 1, createdAt: -1 });
 }
 
 /**
