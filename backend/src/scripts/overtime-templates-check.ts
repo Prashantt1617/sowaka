@@ -2,7 +2,8 @@
  * Checks overtime templates (7 Dec 2026): the rules and who approves live on a person's overtime template,
  * not their shift template. The first read makes a company's templates from its shift templates, so nobody's
  * rules change; "who approves" is the manager, HR, or one named person, in the app and on the dashboard;
- * a template can take whole offices by default, so new joiners there need no assigning.
+ * a template can take whole offices by default, so new joiners there need no assigning; a template offers
+ * comp-off, overtime pay or both (15 Dec 2026), on the app's form and to the approver.
  * On a scratch database only:
  *   npm run overtime-templates:check
  * People: HR; Boss -> M -> R1 (Kolkata), R2 (Noida, on a shift with overtime off); Boss -> A (Kolkata, the
@@ -218,6 +219,36 @@ const mine = (rows: Row[], id: string) => rows.find((row) => row.id === id);
   const afterDefault = await hr(() => makeDefaultOvertimeTemplate('HR', kolkata.code));
   ok('Kolkata as the Default takes everyone without their own', afterDefault.find((t) => t.code === kolkata.code)?.isDefault === true && afterDefault.find((t) => t.code === kolkata.code)?.people === 10, afterDefault.map((t) => [t.code, t.isDefault, t.people]));
   await hr(() => makeDefaultOvertimeTemplate('HR', def.code));
+
+  console.log('Comp-off, overtime pay or both');
+  await users().insertOne(person('Q', { managerUserId: 'Boss', location: 'Delhi' }));
+  const dayBack = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const claimAs = (userId: string, n: number, compensation?: unknown) => createOvertimeRequest(userId, {
+    workDate: dayBack(n), startTime: `${dayBack(n)}T12:30:00.000Z`, endTime: `${dayBack(n)}T17:00:00.000Z`, duration: 'half_day',
+    ...(compensation ? { compensation } : {}), note: 'stock count',
+  });
+  ok('a template from before the choice reads as both', (await hr(() => listOvertimeTemplates('HR'))).find((t) => t.code === def.code)?.compensation === 'both');
+  ok('an unknown choice is refused', (await statusOf(() => hr(() => createOvertimeTemplate('HR', { name: 'Bad', compensation: 'cash' })))) === 400);
+  const paid = await hr(() => createOvertimeTemplate('HR', { name: 'Paid only', compensation: 'pay' }));
+  ok('saved as OT pay only', paid.compensation === 'pay');
+  await hr(() => assignOvertimeTemplate('HR', paid.code, ['Q']));
+  ok('the app is told OT pay only', withOvertimeRules(await shiftPolicyFor('Q'), await overtimeTemplateFor(await user('Q'))).overtimeCompensation === 'pay');
+  ok('comp-off is refused on the form', (await statusOf(() => claimAs('Q', 1, { kind: 'comp_off', days: 0.5 }))) === 409);
+  const q1 = await claimAs('Q', 1);
+  ok('nothing chosen is stored as overtime pay', (await stored(q1.id)).compensation?.kind === 'pay' && q1.compOffAvailable === false && q1.payAvailable === true, q1);
+  ok('the approver cannot make it comp-off', (await statusOf(() => decideOvertime('Boss', q1.id, { decision: 'approved', compensation: { kind: 'comp_off', days: 0.5 } }))) === 409);
+  const kept = await hr(() => updateOvertimeTemplate('HR', paid.code, { name: 'Paid only', eligible: true, backdateDays: 7, approver: { kind: 'manager' } }));
+  ok('a save that sends no choice keeps it', kept.compensation === 'pay');
+  await hr(() => updateOvertimeTemplate('HR', paid.code, { name: 'Comp-off only', eligible: true, backdateDays: 7, approver: { kind: 'manager' }, compensation: 'comp_off' }));
+  ok('comp-off only: OT pay is refused on the form', (await statusOf(() => claimAs('Q', 2, { kind: 'pay' }))) === 409);
+  ok('and the approver cannot pay it', (await statusOf(() => decideOvertime('Boss', q1.id, { decision: 'approved', compensation: { kind: 'pay' } }))) === 409);
+  const q2 = await claimAs('Q', 2, { kind: 'comp_off', days: 0.5 });
+  ok('comp-off goes through', q2.compensation?.kind === 'comp_off' && q2.payAvailable === false && q2.compOffAvailable === true, q2);
+  ok('the app inbox says pay cannot be chosen', (await getManagerOvertimeInbox('Boss')).find((r) => r.id === q2.id)?.payAvailable === false);
+  ok('as does the dashboard', ((await dashboard('HR', false)) as (Row & { payAvailable?: boolean })[]).find((r) => r.id === q2.id)?.payAvailable === false);
+  ok('approving as comp-off works', (await decideOvertime('Boss', q2.id, { decision: 'approved', compensation: { kind: 'comp_off', days: 0.5 } })).status === 'approved');
+  await hr(() => assignOvertimeTemplate('HR', def.code, ['Q']));
+  await hr(() => deleteOvertimeTemplate('HR', paid.code));
 
   console.log('The approver has left');
   await users().updateOne({ userId: 'A' }, { $set: { lifecycleStatus: 'offboarded' } });

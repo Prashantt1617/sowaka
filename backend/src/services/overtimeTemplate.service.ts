@@ -11,7 +11,8 @@
 import { overtimeRequests, overtimeTemplates, users } from '../config/db';
 import { requestViewer } from '../middleware/request-viewer';
 import {
-  BUILT_IN_OVERTIME_RULES, OvertimeApproverChoice, OvertimeTemplate, OvertimeTemplateRules,
+  BUILT_IN_OVERTIME_RULES, compensationOffered, OVERTIME_COMPENSATION_OFFERS, OvertimeApproverChoice,
+  OvertimeCompensationOffer, OvertimeTemplate, OvertimeTemplateRules,
 } from '../models/overtimeTemplate.model';
 import type { User } from '../models/user.model';
 import { orgUsers } from './admin-scope';
@@ -210,6 +211,7 @@ function view(t: OvertimeTemplate, people: number, names: Map<string, string>) {
     description: t.description ?? '',
     eligible: t.eligible,
     backdateDays: t.backdateDays,
+    compensation: compensationOffered(t),
     approver: t.approver.kind === 'person'
       ? { kind: 'person' as const, userId: t.approver.userId, name: names.get(t.approver.userId) ?? '' }
       : { kind: t.approver.kind },
@@ -255,7 +257,7 @@ async function parseLocations(org: string, raw: unknown, exceptCode?: string): P
   return locations;
 }
 
-async function parse(org: string, input: Record<string, unknown>): Promise<Pick<OvertimeTemplate, 'name' | 'description' | 'eligible' | 'backdateDays' | 'approver'>> {
+async function parse(org: string, input: Record<string, unknown>): Promise<Pick<OvertimeTemplate, 'name' | 'description' | 'eligible' | 'backdateDays' | 'approver' | 'compensation'>> {
   const name = String(input.name ?? '').trim();
   if (!name) throw new OvertimeTemplateError(400, 'Enter a name');
   if (name.length > 80) throw new OvertimeTemplateError(400, 'The name is at most 80 characters');
@@ -265,7 +267,20 @@ async function parse(org: string, input: Record<string, unknown>): Promise<Pick<
   if (!Number.isInteger(backdateDays) || backdateDays < 1 || backdateDays > 365) {
     throw new OvertimeTemplateError(400, 'How far back overtime can be claimed must be 1 to 365 days');
   }
-  return { name, description, eligible: input.eligible !== false, backdateDays, approver: await parseApprover(org, input.approver) };
+  // Comp-off, overtime pay or both; a caller that leaves it out (an older dashboard tab) keeps what is saved.
+  const compensation = parseCompensationOffer(input.compensation);
+  return {
+    name, description, eligible: input.eligible !== false, backdateDays, approver: await parseApprover(org, input.approver),
+    ...(compensation ? { compensation } : {}),
+  };
+}
+
+function parseCompensationOffer(raw: unknown): OvertimeCompensationOffer | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!OVERTIME_COMPENSATION_OFFERS.includes(raw as OvertimeCompensationOffer)) {
+    throw new OvertimeTemplateError(400, 'Overtime must be taken as comp-off, overtime pay or both');
+  }
+  return raw as OvertimeCompensationOffer;
 }
 
 async function parseApprover(org: string, raw: unknown): Promise<OvertimeApproverChoice> {
@@ -439,7 +454,11 @@ export async function movePendingOvertime(org: string, opts: { apply: boolean; u
  */
 export function withOvertimeRules<T extends { overtimeEligible: boolean; overtimeBackdateDays: number }>(
   shift: T,
-  rules: Pick<OvertimeTemplateRules, 'eligible' | 'backdateDays'>,
-): T {
-  return { ...shift, overtimeEligible: rules.eligible, overtimeBackdateDays: rules.backdateDays };
+  rules: Pick<OvertimeTemplateRules, 'eligible' | 'backdateDays' | 'compensation'>,
+): T & { overtimeCompensation: OvertimeCompensationOffer } {
+  return {
+    ...shift, overtimeEligible: rules.eligible, overtimeBackdateDays: rules.backdateDays,
+    // Comp-off, overtime pay or both: the choices the app's overtime form offers (none asked with pay only).
+    overtimeCompensation: compensationOffered(rules),
+  };
 }
