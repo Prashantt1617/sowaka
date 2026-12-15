@@ -492,6 +492,24 @@ export function SalaryTemplates() {
     }
   };
 
+  // A template nobody is on can be deleted from the list (owner, 15 Dec 2026): the second click confirms.
+  const [confirmRow, setConfirmRow] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const removeFromList = async (t: SalaryTemplateDTO) => {
+    if (confirmRow !== t.code) { setConfirmRow(t.code); return; }
+    setConfirmRow(null);
+    setRemoving(t.code);
+    try {
+      await deleteSalaryTemplate(t.code);
+      flash(`Template "${t.name}" deleted`);
+      await load();
+    } catch (e) {
+      flash(e instanceof ApiError ? e.message : 'Could not delete template', 'error');
+    } finally {
+      setRemoving(null);
+    }
+  };
+
   // ——————————————————————————————— LIST ———————————————————————————————
   if (mode === 'list') {
     return (
@@ -520,15 +538,28 @@ export function SalaryTemplates() {
                       <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>{t.employeeCount === 1 ? ' employee' : ' employees'}</span>
                     </Td>
                     <Td><StatusText on={t.active} /></Td>
-                    <td style={{ ...L.td, textAlign: 'right' }}>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); void exportEmployees(t); }}
-                        disabled={!t.employeeCount}
-                        title={t.employeeCount ? 'Export the people on it' : 'Nobody is on this template yet'}
-                        className="pd-btn sm"
-                      >
-                        Export
-                      </button>
+                    <td style={{ ...L.td, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {/* Nobody on it: there is nothing to export, and it can be deleted instead. */}
+                      {!t.employeeCount && (t.deletable ?? true) ? (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); void removeFromList(t); }}
+                          onMouseLeave={() => setConfirmRow((c) => (c === t.code ? null : c))}
+                          disabled={removing !== null}
+                          className="pd-btn sm"
+                          style={{ color: 'var(--bad)', ...(confirmRow === t.code ? { borderColor: 'var(--bad)', background: 'var(--bad-bg)' } : {}) }}
+                        >
+                          {removing === t.code ? 'Deleting…' : confirmRow === t.code ? 'Click again to delete' : 'Delete'}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); void exportEmployees(t); }}
+                          disabled={!t.employeeCount}
+                          title={t.employeeCount ? 'Export the people on it' : 'Nobody is on this template yet'}
+                          className="pd-btn sm"
+                        >
+                          Export
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

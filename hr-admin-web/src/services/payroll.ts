@@ -424,6 +424,8 @@ export type SalaryTemplateDTO = {
   code: string;
   /** People on it, in the list only. */
   employeeCount?: number;
+  /** In the list only: no salary of anyone, past or present, is on it, so it can be deleted. */
+  deletable?: boolean;
   description?: string;
   components: SalaryTemplateComponent[];
   /** The monthly pool people on this template split among its flexible heads on the app; null: not set (required once it has flexible heads). */
