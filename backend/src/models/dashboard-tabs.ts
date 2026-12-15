@@ -61,6 +61,8 @@ const RULES: Rule[] = [
   { path: /^\/admin\/payroll\/payslips\//, read: ['payruns', 'salarydetails'] },
   { path: /^\/admin\/payroll\/reports/, read: ['payrolldash', 'payrollreports', 'payruns'] },
   { path: /^\/admin\/payroll\/runs/, read: ['payruns'], write: ['payruns'] },
+  // Payroll blockers on WhatsApp: the Payroll Runs page's card.
+  { path: /^\/admin\/payroll\/whatsapp-alerts/, read: ['payruns'], write: ['payruns'] },
   { path: /^\/admin\/payroll\/employees\/[^/]+\/tax-declaration/, read: ['salarydetails', 'payruns'], write: ['salarydetails', 'payruns'] },
   // Employees' investment proofs: payroll access only.
   { path: /^\/admin\/payroll\/investment-proofs/, read: ['salarydetails', 'payruns'], write: ['salarydetails', 'payruns'] },

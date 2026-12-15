@@ -18,6 +18,7 @@ import { orgMayEmail } from '../../services/lifecycle/emails';
 import { statutorySettingsFor } from '../../services/statutorySettings.service';
 import { tdsConfigsFor } from '../../services/tds.service';
 import { payrollAccessOf } from '../../services/payrollAccess.service';
+import { blockersOfRun } from '../../services/payrollBlockers.service';
 import { defineTools, num, rupees, str, SuwiContext } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { SuwiProposal } from '../store';
@@ -57,40 +58,16 @@ function totalsLine(run: StoredRun): string {
  * payroll_run_check calls blockers, worked out for this run. Plain sentences.
  */
 export async function runBlockers(ctx: Pick<SuwiContext, 'org' | 'today'>, run: StoredRun, slips: Slip[]): Promise<string[]> {
-  const out: string[] = [];
-  const from = run.periodFrom ?? `${run.period}-01`;
-  const to = run.periodTo ?? lastDayOf(run.period);
+  const b = await blockersOfRun(ctx.org, ctx.today, run, slips);
   const label = monthLabel(run.period);
-  if (run.status === 'draft' || run.status === 'pending_approval') {
-    if (ctx.today <= to) out.push(`${label}'s pay period (${niceDate(from)} to ${niceDate(to)}) is not over: attendance and loss of pay can still change. Recalculate after ${niceDate(to)}, then submit.`);
-    const onRun = new Set(slips.map((s) => s.userId));
-    const live = await salaryStructures().find({ org: ctx.org, status: 'active' }, { projection: { _id: 0, userId: 1, salaryTemplateCode: 1 } }).toArray();
-    const missing = live.filter((s) => !onRun.has(s.userId));
-    if (missing.length) {
-      const people = await users().find({ org: ctx.org, userId: { $in: missing.map((s) => s.userId) } }, { projection: { _id: 0, userId: 1, name: 1, joiningDate: 1, endDate: 1, lifecycleStatus: 1 } }).toArray();
-      const due = people.filter((u) => !GONE.has(u.lifecycleStatus ?? '') && (!u.joiningDate || new Date(u.joiningDate).toISOString().slice(0, 10) <= to) && (!u.endDate || new Date(u.endDate).toISOString().slice(0, 10) >= from));
-      if (due.length) out.push(`${plural(due.length, 'person has', 'people have')} an active salary but no payslip on this run: ${list(due.map((u) => u.name))}. Recalculate the run (or give them a salary template).`);
-    }
-  }
-  const claimIds = slips.flatMap((s) => s.inputs?.reimbursementClaimIds ?? []).filter((id) => ObjectId.isValid(id)).map((id) => new ObjectId(id));
-  if (claimIds.length) {
-    const stale = await reimbursementClaims().countDocuments({ _id: { $in: claimIds }, status: { $ne: 'approved' } });
-    if (stale) out.push(`${plural(stale, 'reimbursement claim')} on this run ${stale === 1 ? 'was' : 'were'} paid or changed since it was calculated. Recalculate first.`);
-  }
-  const paying = slips.filter((s) => !s.held && s.netPayablePaise > 0);
-  const details = await employeePaymentDetails().find({ org: ctx.org, userId: { $in: paying.map((s) => s.userId) } } as never).toArray() as unknown as { userId: string; accountNumber?: string; pan?: string; uan?: string }[];
-  const byUser = new Map(details.map((d) => [d.userId, d]));
-  const noBank = paying.filter((s) => !byUser.get(s.userId)?.accountNumber).map((s) => s.employeeName);
-  if (noBank.length) out.push(`No bank account for ${list(noBank)}: the bank file would have no account to pay into. Add it on their profile (Bank & PAN).`);
-  const noPan = paying.filter((s) => !byUser.get(s.userId)?.pan).map((s) => s.employeeName);
-  if (noPan.length) out.push(`No PAN for ${list(noPan)}: their TDS cannot be credited to them. Add it on their profile (Bank & PAN).`);
-  const settings = await statutorySettingsFor(ctx.org);
-  if (settings.epf.enabled) {
-    const uanOf = new Map((await salaryStructures().find({ org: ctx.org, userId: { $in: slips.map((s) => s.userId) } }, { projection: { _id: 0, userId: 1, statutory: 1 } }).toArray()).map((s) => [s.userId, s.statutory?.uan]));
-    const noUan = slips.filter((s) => s.deductions.some((d) => d.key === 'epf' && d.amountPaise > 0) && !uanOf.get(s.userId) && !byUser.get(s.userId)?.uan).map((s) => s.employeeName);
-    if (noUan.length) out.push(`PF is deducted but no UAN is recorded for ${list(noUan)}. Add it on their Salary details or Bank & PAN.`);
-  }
-  if (settings.tds?.enabled && (await tdsConfigsFor(fyOfPeriod(run.period))).size === 0) out.push(`Income tax is on, but no tax rates are set up for FY ${fyOfPeriod(run.period)}, so no TDS was worked out. Add them under Statutory Components › Income Tax.`);
+  const out: string[] = [];
+  if (b.periodOpen) out.push(`${label}'s pay period (${niceDate(b.periodOpen.from)} to ${niceDate(b.periodOpen.to)}) is not over: attendance and loss of pay can still change. Recalculate after ${niceDate(b.periodOpen.to)}, then submit.`);
+  if (b.noPayslip.length) out.push(`${plural(b.noPayslip.length, 'person has', 'people have')} an active salary but no payslip on this run: ${list(b.noPayslip)}. Recalculate the run (or give them a salary template).`);
+  if (b.staleClaims) out.push(`${plural(b.staleClaims, 'reimbursement claim')} on this run ${b.staleClaims === 1 ? 'was' : 'were'} paid or changed since it was calculated. Recalculate first.`);
+  if (b.noBank.length) out.push(`No bank account for ${list(b.noBank)}: the bank file would have no account to pay into. Add it on their profile (Bank & PAN).`);
+  if (b.noPan.length) out.push(`No PAN for ${list(b.noPan)}: their TDS cannot be credited to them. Add it on their profile (Bank & PAN).`);
+  if (b.noUan.length) out.push(`PF is deducted but no UAN is recorded for ${list(b.noUan)}. Add it on their Salary details or Bank & PAN.`);
+  if (b.noTaxRatesFy) out.push(`Income tax is on, but no tax rates are set up for FY ${b.noTaxRatesFy}, so no TDS was worked out. Add them under Statutory Components › Income Tax.`);
   return out;
 }
 

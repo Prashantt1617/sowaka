@@ -611,6 +611,8 @@ async function toAuthUser(
       lateByDeduction: company?.features?.lateByDeduction === true,
       // Applied candidates (the apply link and its list, under Employee lifecycle): only where switched on.
       appliedCandidates: company?.features?.appliedCandidates === true,
+      // Payroll blockers on WhatsApp (Payroll Runs page): only where switched on.
+      payrollWhatsapp: company?.features?.payrollWhatsapp === true,
     },
   };
 }

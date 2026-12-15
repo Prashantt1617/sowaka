@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getPayrollWhatsappHandler, putPayrollWhatsappHandler, sendRunBlockersHandler } from '../controllers/payrollWhatsapp.controller';
 import {
   liabilitySummaryHandler,
   paymentDetailsHandler,
@@ -159,6 +160,10 @@ payrollRouter.post('/runs/:runId/submit', submitRunHandler);
 payrollRouter.post('/runs/:runId/decision', decideRunHandler);
 payrollRouter.post('/runs/:runId/recall', recallRunHandler);
 payrollRouter.post('/runs/:runId/mark-paid', markRunPaidHandler);
+// Payroll blockers on WhatsApp (features.payrollWhatsapp): the page's card, and its Send button for one run.
+payrollRouter.get('/whatsapp-alerts', getPayrollWhatsappHandler);
+payrollRouter.put('/whatsapp-alerts', putPayrollWhatsappHandler);
+payrollRouter.post('/runs/:runId/whatsapp-blockers', sendRunBlockersHandler);
 // Payroll reports and the payroll dashboard (finished runs; ?includeDrafts=true previews the rest).
 payrollRouter.get('/reports/dashboard', payrollDashboardHandler);
 payrollRouter.get('/reports/payroll-summary', payrollSummaryHandler);

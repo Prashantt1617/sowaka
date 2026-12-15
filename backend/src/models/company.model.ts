@@ -97,6 +97,12 @@ export interface Company {
    */
   reviewCycleStartDay?: number;
   paySchedule?: PaySchedule;
+  /**
+   * Payroll blockers on WhatsApp, set on the Payroll Runs page (features.payrollWhatsapp).
+   * `daysBeforePayDay`: from how many days before pay day a morning message goes to HR while the
+   * open run has blockers. Absent: no morning message (the page's button still sends).
+   */
+  payrollBlockerAlerts?: { daysBeforePayDay?: number; updatedAt?: Date; updatedByUserId?: string };
   /** Deadlines on the app's Payroll screens (split, declaration, proofs). */
   payrollEmployee?: EmployeePayrollSettings;
   /** The bank's bulk-payment file (Payroll Runs › Bank file, 7 Dec 2026): the company's codes with its bank, typed by HR there. */
@@ -245,6 +251,12 @@ export interface CompanyFeatures {
    * inboxes our mail does not reach.
    */
   whatsappSignInOnly?: boolean;
+  /**
+   * Payroll blockers on WhatsApp (services/payrollWhatsapp.service.ts): the Payroll Runs page's
+   * "Send blockers on WhatsApp" and, where `payrollBlockerAlerts.daysBeforePayDay` is set, a
+   * morning message before pay day. Needs `whatsapp` on as well. Off: nothing is sent.
+   */
+  payrollWhatsapp?: boolean;
 }
 
 /** Versions by store: the App Store and Play Store builds ship separately. */
