@@ -115,9 +115,13 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
   const upFront = row.creditAt === 'year_start' && !monthly;
   const waitMonths = row.eligibleAfterMonths ?? 0;
   const [waitUnit, setWaitUnit] = useState<'months' | 'years'>(waitMonths > 0 && waitMonths % 12 === 0 ? 'years' : 'months');
+  // What is being typed in the wait box, so it can be emptied and retyped: the saved figure only moves
+  // on a real number, and an empty box goes back to it on leaving the field.
+  const [waitDraft, setWaitDraft] = useState<string | null>(null);
+  const waitText = `${waitMonths} ${waitMonths === 1 ? 'month' : 'months'}`;
   const startWord = row.resetOn === 'financial_year' ? '1 April' : '1 January';
   const pill = isCompOff ? 'earned from overtime' : unpaid ? 'Unlimited · unpaid'
-    : `${upFront ? `${annual} days / year · given on ${row.resetOn === 'financial_year' ? '1 Apr' : '1 Jan'}` : monthly ? `${row.perMonth} ${row.perMonth === 1 ? 'day' : 'days'} / month` : creditRules && row.perYear == null ? `${row.perMonth} days / month` : `${annual} days / year`}${waitMonths > 0 ? ` · after ${waitMonths} months` : ''}`;
+    : `${upFront ? `${annual} days / year · given on ${row.resetOn === 'financial_year' ? '1 Apr' : '1 Jan'}` : monthly ? `${row.perMonth} ${row.perMonth === 1 ? 'day' : 'days'} / month` : creditRules && row.perYear == null ? `${row.perMonth} days / month` : `${annual} days / year`}${waitMonths > 0 ? ` · after ${waitText}` : ''}`;
   /** Days a year typed: kept exactly, with its twelfth as the monthly figure. */
   const setPerYear = (v: string) => {
     const year = Math.max(0, Number(v) || 0);
@@ -287,11 +291,13 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                   <div style={fieldLabel}>Until the joining date crosses</div>
                   <Suffixed
-                    value={String(waitUnit === 'years' ? waitMonths / 12 : waitMonths)}
+                    value={waitDraft ?? String(waitUnit === 'years' ? waitMonths / 12 : waitMonths)}
                     onChange={(v) => {
-                      const n = Math.max(1, Math.round(Number(v) || 1));
-                      onChange({ eligibleAfterMonths: Math.min(120, waitUnit === 'years' ? n * 12 : n) });
+                      setWaitDraft(v);
+                      const n = Math.round(Number(v));
+                      if (v.trim() !== '' && Number.isFinite(n) && n >= 1) onChange({ eligibleAfterMonths: Math.min(120, waitUnit === 'years' ? n * 12 : n) });
                     }}
+                    onBlur={() => setWaitDraft(null)}
                     suffix={waitUnit}
                     width={130}
                   />
@@ -300,6 +306,7 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
                     onChange={(e) => {
                       const unit = e.target.value as 'months' | 'years';
                       setWaitUnit(unit);
+                      setWaitDraft(null);
                       if (unit === 'years') onChange({ eligibleAfterMonths: Math.min(120, Math.max(12, Math.round(waitMonths / 12) * 12)) });
                     }}
                     style={{ ...input, width: 'auto', cursor: 'pointer' }}
@@ -323,7 +330,7 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
                   {row.beforeEligible === 'apply'
                     ? `There is no balance yet. They can still apply for ${row.name || 'this leave'}, and their manager approves or declines it. The leave stays on record like any other leave type.`
                     : `${row.name || 'This leave'} doesn't show for them in the app until the time is up.`}
-                  {' '}After {waitMonths} months from joining, {upFront ? `they get the months left of that year at once, then all of it every ${startWord}` : `${row.perMonth} is credited every month from that month on`}.
+                  {' '}After {waitText} from joining, {upFront ? `they get the months left of that year at once, then all of it every ${startWord}` : `${row.perMonth} is credited every month from that month on`}.
                 </div>
               </div>
             )}
@@ -393,10 +400,10 @@ function YesNo({ value, onChange }: { value: boolean; onChange: (v: boolean) => 
 function MiniLabel({ children }: { children: ReactNode }) {
   return <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: '.05em', textTransform: 'uppercase', color: 'var(--ink-4)', margin: '18px 0 8px' }}>{children}</div>;
 }
-function Suffixed({ value, onChange, suffix, width, step }: { value: string; onChange: (v: string) => void; suffix: string; width?: number; step?: string }) {
+function Suffixed({ value, onChange, onBlur, suffix, width, step }: { value: string; onChange: (v: string) => void; onBlur?: () => void; suffix: string; width?: number; step?: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--line)', borderRadius: 9, overflow: 'hidden', background: 'var(--surface)', width: width ?? '100%' }}>
-      <input type="number" min="0" step={step ?? '1'} value={value} onChange={(e) => onChange(e.target.value)} style={{ border: 'none', outline: 'none', padding: '9px 11px', fontSize: 14, width: '100%', color: 'var(--ink)', background: 'transparent' }} />
+      <input type="number" min="0" step={step ?? '1'} value={value} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} style={{ border: 'none', outline: 'none', padding: '9px 11px', fontSize: 14, width: '100%', color: 'var(--ink)', background: 'transparent' }} />
       <span style={{ padding: '9px 12px', color: 'var(--ink-3)', borderLeft: '1px solid var(--line)', fontSize: 13, whiteSpace: 'nowrap' }}>{suffix}</span>
     </div>
   );
