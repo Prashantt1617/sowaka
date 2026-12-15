@@ -2506,7 +2506,10 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
                       SummaryRow('Duration', request.hoursLabel),
                       // Overtime pay or comp-off, as they asked for it;
                       // nothing on a request from before there was a choice.
-                      if (request.preferenceLabel.isNotEmpty)
+                      // Not where overtime is only ever paid: there is no
+                      // preference to show.
+                      if (request.preferenceLabel.isNotEmpty &&
+                          widget.dashboard.shift.overtimePreferenceAsked)
                         SummaryRow('Preference', request.preferenceDetail),
                       // Once approved, what the manager decided — final.
                       if (request.hasCompensationDecision)
@@ -2580,40 +2583,50 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
             const SizedBox(height: 16),
             _LeaveFieldLabel('Reason'),
             _FormTextArea(controller: _overtimeNote, height: 85.6),
-            const SizedBox(height: 16),
             // Overtime pay or comp-off, as the employee would prefer it
             // (Figma 3205:39887, 4453:64935); the manager makes the final
-            // call on approval.
-            _LeaveFieldLabel('Preference'),
-            _LeaveDropdownField(
-              key: const ValueKey('overtime-compensation'),
-              value: _overtimeCompensationLabel ?? 'Select preference',
-              filled: _overtimeCompensation != null,
-              onTap: _pickOvertimeCompensation,
-            ),
-            if (_overtimeCompensation != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _overtimeCompensation == 'pay'
-                    ? 'If approved as you prefer, it is paid with your salary. '
-                          'Your manager makes the final call.'
-                    : 'If approved as you prefer, '
-                          '${formatDays(_overtimeCompOffDays)} '
-                          '${_overtimeCompOffDays == 1 ? 'day is' : 'days are'} '
-                          'added to your comp-off balance. Your manager makes '
-                          'the final call.',
-                style: const TextStyle(
-                  color: Color(0xFF717171),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
+            // call on approval. Not asked where their overtime template
+            // pays overtime only.
+            if (widget.dashboard.shift.overtimePreferenceAsked) ...[
+              const SizedBox(height: 16),
+              _LeaveFieldLabel('Preference'),
+              _LeaveDropdownField(
+                key: const ValueKey('overtime-compensation'),
+                value: _overtimeCompensationLabel ?? 'Select preference',
+                filled: _overtimeCompensation != null,
+                onTap: _pickOvertimeCompensation,
               ),
+              if (_overtimeCompensation != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _overtimeCompensation == 'pay'
+                      ? 'If approved as you prefer, it is paid with your salary. '
+                            'Your manager makes the final call.'
+                      : 'If approved as you prefer, '
+                            '${formatDays(_overtimeCompOffDays)} '
+                            '${_overtimeCompOffDays == 1 ? 'day is' : 'days are'} '
+                            'added to your comp-off balance. Your manager makes '
+                            'the final call.',
+                  style: const TextStyle(
+                    color: Color(0xFF717171),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ],
           ],
         ),
       ],
     );
   }
+
+  /// Overtime pay or comp-off as sent: always pay where the overtime
+  /// template pays overtime only (no preference is asked).
+  String? get _overtimeCompensationSent =>
+      widget.dashboard.shift.overtimePreferenceAsked
+      ? _overtimeCompensation
+      : 'pay';
 
   /// The preference as the field reads it: "Overtime Pay", or
   /// "Leave (Comp-off) · Full day". Null until one is chosen.
@@ -2668,7 +2681,10 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       backgroundColor: Colors.white,
       shape: sheetShape,
       builder: (sheetContext) => _LeavePickerSheet(
-        options: const [compOff, pay],
+        // Only what their overtime template offers: comp-off, pay, or both.
+        options: widget.dashboard.shift.overtimeCompensation == 'comp_off'
+            ? const [compOff]
+            : const [compOff, pay],
         selected: switch (_overtimeCompensation) {
           'comp_off' => compOff,
           'pay' => pay,
@@ -2758,7 +2774,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   bool get _overtimeFormComplete {
     final date = _overtimeDate;
     if (date == null || _overtimeDuration == null) return false;
-    if (_overtimeCompensation == null) return false;
+    if (_overtimeCompensationSent == null) return false;
     return _canSelectOvertimeFormDay(date);
   }
 
@@ -2770,12 +2786,13 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
     try {
       final date = _overtimeDate;
       final duration = _overtimeDuration;
-      final compensation = _overtimeCompensation;
+      final compensation = _overtimeCompensationSent;
+      final asked = widget.dashboard.shift.overtimePreferenceAsked;
       final compensationLabel = _overtimeCompensationLabel;
       if (date == null ||
           duration == null ||
           compensation == null ||
-          compensationLabel == null) {
+          (asked && compensationLabel == null)) {
         showAppToast(
           context,
           'Pick a date, a duration and a preference to continue.',
@@ -2815,7 +2832,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
             SummaryRow('Date', _summaryDate(date)),
             SummaryRow('Start Time', _summaryClock(startDateTime)),
             SummaryRow('End Time', _summaryClock(startDateTime.add(worked))),
-            SummaryRow('Preference', compensationLabel),
+            if (asked && compensationLabel != null)
+              SummaryRow('Preference', compensationLabel),
           ],
           reason: _overtimeNote.text.trim(),
         ),

@@ -173,7 +173,7 @@ function OvertimeDrawer() {
 
 /** Which decisions can be made on this request, and why not where one can't. */
 function otChoiceBlocked(d: Overtime, choice: OtChoice): string | null {
-  if (choice === 'pay') return null;
+  if (choice === 'pay') return d.payAvailable === false ? 'Comp-off only on their template' : null;
   if (!d.compOffAvailable) return "Comp-off isn't set up";
   if (choice === 'comp_off_1' && d.duration === 'Half day') return 'Half-day claim';
   return null;
@@ -185,9 +185,11 @@ function OvertimeDrawerBody({ d }: { d: Overtime }) {
   // HR's final call, starting from what the employee asked for (overtime pay
   // when that can no longer be given). Empty on a request with no preference:
   // approving it then leaves it as it always was.
-  const [choice, setChoice] = useState<OtChoice | ''>(() =>
-    d.preferredChoice ? (otChoiceBlocked(d, d.preferredChoice) ? 'pay' : d.preferredChoice) : '',
-  );
+  const [choice, setChoice] = useState<OtChoice | ''>(() => {
+    if (!d.preferredChoice || !otChoiceBlocked(d, d.preferredChoice)) return d.preferredChoice ?? '';
+    // Their preference can no longer be given: the first choice their template and leave set-up allow.
+    return (Object.keys(OT_CHOICE_LABEL) as OtChoice[]).find((c) => !otChoiceBlocked(d, c)) ?? 'pay';
+  });
   const preference = d.preference ? `${d.preference}${d.preferenceCredit ? `, ${d.preferenceCredit}` : ''}` : 'Not chosen (older app)';
   // A manager sees their team's request that their overtime template sends to someone else, and leaves it to them.
   const mayDecide = d.canDecide !== false;
