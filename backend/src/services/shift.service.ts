@@ -464,12 +464,33 @@ export async function listShifts(callerId: string) {
 /**
  * How many working people in the org are on no template — the ones the
  * default template covers. Offboarded and terminated staff are not counted:
- * they are not on any shift any more.
+ * they are not on any shift any more. Hidden accounts (support logins) are not
+ * staff either, and the template's member list leaves them out, so the count
+ * does too (15 Dec 2026: General said 18 while its list showed 17).
  */
 function workingPeople(org: string) {
   return users()
-    .find({ org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] } }, { projection: { userId: 1 } })
+    .find({ org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] }, hiddenFromDirectory: { $ne: true } }, { projection: { userId: 1 } })
     .toArray();
+}
+
+/**
+ * How many people each live template covers, as Shift Templates shows it: the
+ * people assigned to it, plus, on the Default, everyone working on no active
+ * template. Suwi reads the same numbers (15 Dec 2026: it counted only the
+ * assigned, so the Default looked empty and was offered for deletion).
+ */
+export async function templateHeadcounts(org: string): Promise<Map<string, { assigned: number; following: number; total: number }>> {
+  const [docs, people] = await Promise.all([
+    shiftTemplates().find({ org, deletedAt: { $exists: false } }, { projection: { _id: 1, isDefault: 1, active: 1, assignedUserIds: 1 } }).toArray(),
+    workingPeople(org),
+  ]);
+  const unassigned = unassignedCount(docs as ShiftTemplate[], people);
+  return new Map(docs.map((doc) => {
+    const assigned = (doc.assignedUserIds ?? []).length;
+    const following = doc.isDefault === true ? unassigned : 0;
+    return [String(doc._id), { assigned, following, total: assigned + following }];
+  }));
 }
 
 function unassignedCount(docs: ShiftTemplate[], people: { userId: string }[]): number {

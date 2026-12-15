@@ -17,7 +17,7 @@ import type { User } from '../models/user.model';
 import { tabsForRequest } from '../models/dashboard-tabs';
 import { MANAGER_TABS, subtreeOf } from '../services/manager-scope';
 import { runAsRequestUser } from '../services/request-user';
-import { createShift, deleteShift } from '../services/shift.service';
+import { createShift, deleteShift, templateHeadcounts } from '../services/shift.service';
 import { confirmProposal, undoProposal } from '../suwi/proposals';
 import { auditCol, proposalsCol } from '../suwi/store';
 import '../suwi/registry';
@@ -155,6 +155,38 @@ const refused = async (fn: () => Promise<unknown>) => { try { await fn(); return
     ok('default shift: unknown template', Boolean(await refused(() => run(hrCtx, 'prepare_default_shift', { template: 'Moon shift' }))));
     const def = templates.find((t) => t.isDefault && t.active);
     if (def) ok('default shift: the Default already is', (await run(hrCtx, 'prepare_default_shift', { template: def.name })).data.nothingToDo === true);
+    // 15 Dec 2026 (Maxima): the Default counted only people assigned to it (0), so "delete the template nobody is on"
+    // prepared deleting General, which 17 people follow. Its count now includes everyone on no other template.
+    const following = def ? (await templateHeadcounts(ORG)).get(String(def._id))?.following ?? 0 : 0;
+    if (def && following > 0) {
+      const list = await run(hrCtx, 'shift_templates', {});
+      const row = (list.data.templates as { name: string; people: number }[]).find((t) => t.name === def.name);
+      ok(`shift templates: ${def.name} (Default) counts the people who follow it`, (row?.people ?? 0) >= following, row);
+      const del = await run(hrCtx, 'prepare_delete_shift_template', { template: def.name });
+      ok('delete shift template: refused for a Default people follow', del.data.refused === true && !del.proposalId, del.data);
+    }
+    // 15 Dec 2026 (Maxima): "duplicate the shift template called General" was answered "I can't".
+    if (def?.policy) {
+      const ask = await run(hrCtx, 'prepare_create_shift_template', { copyFrom: def.name });
+      ok('copy shift template: asks for the new name', !ask.proposalId && typeof (ask as { say?: string }).say === 'string' && /called\?$/.test((ask as { say?: string }).say!), ask);
+      const copy = await run(hrCtx, 'prepare_create_shift_template', { copyFrom: def.name, name: `Suwi check copy ${Date.now().toString(36)}`, startTime: '10:00', lateGraceMinutes: 17, leaveTypes: [{ name: 'Casual Leave', perMonth: 0.5 }] });
+      ok('copy shift template: prepares one card', copy.data.prepared === true && Boolean(copy.proposalId), copy.data);
+      if (copy.proposalId) {
+        const card = await proposalsCol().findOne({ _id: new ObjectId(copy.proposalId) } as never) as unknown as { payload: { input: { policy: Record<string, unknown> } } } | null;
+        const p = card?.payload.input.policy ?? {};
+        const srcTypes = def.policy.leave?.types ?? [];
+        const types = (p.leave as { types?: { key: string; perMonth: number }[] } | undefined)?.types ?? [];
+        ok('copy: the change is on the copy', p.startTime === '10:00' && p.lateGraceMinutes === 17, { startTime: p.startTime, late: p.lateGraceMinutes });
+        ok('copy: the rest comes from the template copied', p.endTime === def.policy.endTime && JSON.stringify(p.weeklyOff) === JSON.stringify(def.policy.weeklyOff) && p.minFullDayHours === def.policy.minFullDayHours, { endTime: p.endTime });
+        ok('copy: other leave types are kept', types.length >= srcTypes.length && srcTypes.every((t) => types.some((x) => x.key === t.key)), { before: srcTypes.map((t) => t.key), after: types.map((t) => t.key) });
+        // Saved for real on a row this check makes (removed in the finally below, as every "Suwi check" template is).
+        const r = await confirmProposal(hr.userId, ORG, copy.proposalId).then(() => null, (e: Error) => e.message);
+        const saved = await shiftTemplates().findOne({ org: ORG, name: copy.data.preview ? (copy.data.preview as { name?: string }).name ?? '' : '' } as never)
+          ?? await shiftTemplates().findOne({ org: ORG, name: { $regex: '^Suwi check copy ' }, deletedAt: { $exists: false } } as never);
+        ok('copy: confirm saves it with the copied rules', r === null && saved?.policy?.startTime === '10:00' && saved?.policy?.endTime === def.policy.endTime && (saved?.assignedUserIds ?? []).length === 0, r ?? saved?.policy?.startTime);
+      }
+      ok('copy: an unknown template is named back', !(await run(hrCtx, 'prepare_create_shift_template', { copyFrom: 'Moon shift', name: 'X' })).proposalId);
+    }
     const other = templates.find((t) => !t.isDefault && t.active);
     if (other) {
       const d = await run(hrCtx, 'prepare_default_shift', { template: other.name });

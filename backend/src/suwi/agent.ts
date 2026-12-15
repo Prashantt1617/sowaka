@@ -425,6 +425,7 @@ async function answer(
   let text = '';
   let incomplete = false;
   const tables: SuwiTable[] = [];
+  const lookupTables = new Set<string>();
   let live = false;
   const rounds: { ms: number; input: number; output: number; model?: string; step?: string }[] = [];
   // A tool that knows exactly what to say (a question it needs answered, "the card is ready"): its words are the reply.
@@ -468,7 +469,7 @@ async function answer(
         if (out.proposalId) proposalIds.push(out.proposalId);
         for (const id of out.proposalIds ?? []) if (!proposalIds.includes(id)) proposalIds.push(id);
         if (out.live) live = true;
-        for (const tb of out.tables ?? []) if (!tables.some((x) => x.title === tb.title)) tables.push(tb);
+        for (const tb of out.tables ?? []) if (!tables.some((x) => x.title === tb.title)) { tables.push(tb); if (!t.acts) lookupTables.add(tb.title); }
         const json = JSON.stringify((out.tables?.length ? shorterForModel(out.data) : out.data) ?? null);
         const content = json.length > MAX_RESULT_CHARS ? `${json.slice(0, MAX_RESULT_CHARS)}… (cut; ask a narrower question for the rest)` : json;
         if (memoKey) memo.set(memoKey, content);
@@ -493,6 +494,10 @@ async function answer(
   // as tables (30 Nov 2026: "make his basic 50lpa" drew his salary, the template's components and everyone on it).
   // Only when the answer says it can't (1 Dec 2026: "summary … to send to the CEO" lost its department table on "send").
   if (!fixed && !proposalIds.length && (asksForChange(ctx, question) || DO_IT.test(question)) && /\b(can[’']?t|cannot|not able|switched off|isn[’']?t possible)\b/i.test(text)) tables.length = 0;
+  // A card was prepared: the card shows the change, so the lookups behind it are not drawn as tables (15 Dec 2026:
+  // "delete the template nobody is on" drew every shift template; HR: "no need to show me the rest of the templates").
+  // Tables an acting tool returns itself (a missing-details table) stay.
+  if (proposalIds.length && lookupTables.size) for (let k = tables.length - 1; k >= 0; k--) if (lookupTables.has(tables[k].title)) tables.splice(k, 1);
   if (voice && tables.length) text = withoutTypedTables(text);
   // Data read but no button back (and nothing prepared): point at the report the numbers came from.
   if (!proposalIds.length) links.push(...defaultLinks(ctx, toolLog.filter((t) => t.ok).map((t) => t.name), links));

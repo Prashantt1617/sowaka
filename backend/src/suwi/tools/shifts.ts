@@ -6,7 +6,7 @@
 import { ObjectId } from 'mongodb';
 import { shiftAssignments, shiftTemplates, users } from '../../config/db';
 import { ShiftTemplate } from '../../models/shift.model';
-import { assignShiftToUsers, getOrgShiftPolicy, mergeTemplatePolicy, policyForUser, shiftPolicyViewOf, unassignShiftUsers } from '../../services/shift.service';
+import { assignShiftToUsers, getOrgShiftPolicy, mergeTemplatePolicy, policyForUser, shiftPolicyViewOf, templateHeadcounts, unassignShiftUsers } from '../../services/shift.service';
 import { defineTools, listTable, str, SuwiContext, SuwiTable } from '../tools';
 import { defineExecutor, propose } from '../proposals';
 import { ACTIVE, addDays, appShowsLine, isDate, istToday, niceDate, norm, resolveTeam } from './team';
@@ -118,18 +118,21 @@ defineTools(
         const v = shiftPolicyViewOf(t ? mergeTemplatePolicy(orgPolicy0, t) : orgPolicy0 as never);
         return { data: { person: who.name, template: t?.name ?? 'the company policy', onDefault: !t || !(t.assignedUserIds ?? []).includes(who.userId), start: v.startTime, end: v.endTime, weeklyOff: weeklyOffWords(v.weeklyOff), punchFormat: v.correction.punchFormat }, links: [{ label: `Open ${who.name}'s profile`, userId: who.userId }] };
       }
-      const orgPolicy = await getOrgShiftPolicy(ctx.org);
+      const [orgPolicy, counts] = await Promise.all([getOrgShiftPolicy(ctx.org), templateHeadcounts(ctx.org)]);
       const assigned = new Set(all.filter((t) => t.active).flatMap((t) => t.assignedUserIds ?? []));
+      // People = the number Shift Templates shows: those assigned, plus on the Default everyone on no other template
+      // (15 Dec 2026: the Default read 0, so "delete the one nobody is on" picked it over a really empty one).
       const templates = all.map((t) => {
         const v = shiftPolicyViewOf(mergeTemplatePolicy(orgPolicy, t));
-        return { name: t.name, people: (t.assignedUserIds ?? []).length, isDefault: Boolean(t.isDefault), active: t.active, start: v.startTime, end: v.endTime, punchFormat: v.correction.punchFormat, weeklyOff: weeklyOffWords(v.weeklyOff), lateGraceMinutes: v.lateMarkingEnabled ? v.lateGraceMinutes : null };
+        const n = counts.get(String(t._id));
+        return { name: t.name, people: n?.total ?? (t.assignedUserIds ?? []).length, ...(n?.following ? { followingAsDefault: n.following } : {}), isDefault: Boolean(t.isDefault), active: t.active, start: v.startTime, end: v.endTime, punchFormat: v.correction.punchFormat, weeklyOff: weeklyOffWords(v.weeklyOff), lateGraceMinutes: v.lateMarkingEnabled ? v.lateGraceMinutes : null };
       });
       const data: Record<string, unknown> = { templates };
       const tables: (SuwiTable | undefined)[] = [listTable(`Shift templates (${templates.length})`, templates, [
         ['Template', (t) => `${t.name}${t.isDefault ? ' (Default)' : ''}${t.active ? '' : ' (off)'}`], ['People', (t) => t.people], ['Timings', (t) => `${t.start}–${t.end}`], ['Punch format', (t) => t.punchFormat], ['Weekly off', (t) => t.weeklyOff],
       ], { label: 'Shift templates', view: 'shifttypes' })];
       if (i.includeUnassigned) {
-        const people = await users().find({ org: ctx.org, ...ACTIVE } as never, { projection: { _id: 0, userId: 1, name: 1, department: 1 } }).toArray();
+        const people = await users().find({ org: ctx.org, ...ACTIVE, hiddenFromDirectory: { $ne: true } } as never, { projection: { _id: 0, userId: 1, name: 1, department: 1 } }).toArray();
         const un = people.filter((p) => !assigned.has(p.userId));
         data.notAssigned = { count: un.length, onTemplate: all.find((t) => t.isDefault)?.name ?? 'the org policy', people: un.slice(0, 40) };
         tables.push(listTable(`Not assigned a template (${un.length})`, un.slice(0, 300), [['Who', (p) => p.name], ['Department', (p) => p.department || '—']], { label: 'Bulk assign', view: 'shiftbulk' }));
