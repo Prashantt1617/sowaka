@@ -130,7 +130,7 @@ const nameOf = async (projectId?: ObjectId) => (projectId ? (await claimProjects
     ok('the company\'s first project is started from the typed name', row?.projectBy === 'new' && (await nameOf(demo)) === 'Mumbai client demo', row);
     a = await claim('ishaan', 'MUMBAI client-demo!!');
     row = await grouped(a.body.claim.id);
-    ok('the same words in another case and punctuation join it at once', row?.projectBy === 'match' && !!demo && row?.projectId?.equals(demo), row);
+    ok('the same words in another case and punctuation join it at once', row?.projectBy === 'match' && !!demo && row?.projectId?.equals(demo) === true, row);
     a = await claim('aarav', 'na');
     row = await grouped(a.body.claim.id);
     ok('"na" is not a project', row?.projectBy === 'none' && !row?.projectId, row);
@@ -159,10 +159,10 @@ const nameOf = async (projectId?: ObjectId) => (projectId ? (await claimProjects
 
       a = await call('PATCH', `/admin/reimbursements/${row!._id.toHexString()}/project`, { as: 'hr', body: { projectId: demo!.toHexString() } });
       row = await reimbursementClaims().findOne({ _id: row!._id });
-      ok('HR moves a claim into another project', a.status === 200 && row?.projectBy === 'hr' && row?.projectId?.equals(demo!), a.body);
+      ok('HR moves a claim into another project', a.status === 200 && row?.projectBy === 'hr' && row?.projectId?.equals(demo!) === true, a.body);
       a = await claim('aarav', 'Mumbai  Demo');
       row = await grouped(a.body.claim.id);
-      ok('the wording follows HR: the next "Mumbai Demo" goes where HR put it', row?.projectBy === 'match' && row?.projectId?.equals(demo!), row);
+      ok('the wording follows HR: the next "Mumbai Demo" goes where HR put it', row?.projectBy === 'match' && row?.projectId?.equals(demo!) === true, row);
       ok('another company\'s HR cannot move it', (await call('PATCH', `/admin/reimbursements/${row!._id.toHexString()}/project`, { as: 'plainhr', body: { none: true } })).status === 403);
 
       a = await call('PATCH', `/admin/claim-projects/${mumbaiDemo!.toHexString()}`, { as: 'hr', body: { name: 'mumbai CLIENT demo' } });
