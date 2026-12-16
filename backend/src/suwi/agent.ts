@@ -96,6 +96,37 @@ function unnamedTarget(input: Record<string, unknown>, known: string): { key: st
   return null;
 }
 
+/**
+ * A question to HR that is not fit to ask as it stands (16 Dec 2026, Maxima: "Which shift template are the two people
+ * on, and who are they?", two things at once and no templates to tap): two questions in one, or a "which…" with no
+ * choices although lookups were made. The model is sent back once to ask it properly. Returns what is wrong, or null.
+ */
+function badAsk(question: string, choices: AskChoice[], lookedUp: boolean): string | null {
+  if ((question.match(/\?/g)?.length ?? 0) > 1 || /,?\s+(and|aur)\s+(who|whom|which|what|when|where|how|kaun|kis|kya|kab)\b/i.test(question)) return 'Not asked: that is two questions in one. Ask only the first thing you need (what the change is for comes first); the next question comes after their answer.';
+  if (!choices.length && lookedUp && /\b(which|kaun ?s[aie]|kis)\b/i.test(question)) return 'Not asked: a "which" question needs the real options as choices (id and label each), from what you looked up. Look them up first if you have not.';
+  return null;
+}
+
+/**
+ * Something new being created under a name HR never gave (16 Dec 2026, Maxima: "make a copy of general template…" →
+ * "General - 8 Casual Leave per year", made up). Found in code: a create or copy whose `name` HR has not typed and
+ * was not offered. HR is asked what to call it, with the made-up name as the one choice to tap.
+ */
+function unnamedNewName(calls: { id: string; name: string; input?: Record<string, unknown> }[], known: string): { id: string; prompt: string; suggestion: string } | null {
+  const text = known.toLowerCase().replace(/\s+/g, ' ');
+  for (const c of calls) {
+    const t = toolByName(c.name);
+    const input = c.input ?? {};
+    const from = typeof input.copyFrom === 'string' ? input.copyFrom : typeof input.duplicateOf === 'string' ? input.duplicateOf : '';
+    if (!t?.acts || !(c.name.includes('create') || from)) continue;
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    if (name.length < 2 || (typeof input._because === 'string' && input._because.trim().length >= 4)) continue;
+    if (text.includes(name.toLowerCase().replace(/\s+/g, ' '))) continue;
+    return { id: c.id, prompt: from ? `What should the copy of ${from.trim()} be called?` : 'What should it be called?', suggestion: name.slice(0, 60) };
+  }
+  return null;
+}
+
 /** The kinds of template the dashboard has, as people name them. */
 const TEMPLATE_KINDS: [RegExp, string][] = [
   [/\bpaid days templates?\b/i, 'paid days templates'],
@@ -684,6 +715,8 @@ async function answer(
   let said: { text: string; followUps: string[] } | null = null;
   // The question Suwi stopped to ask (ask_user), kept with the open task until HR answers.
   let pendingAsk: OpenAsk | null = null;
+  // How many times a badly put question has been sent back this turn (once at most: then it is asked as it is).
+  let askFixes = 0;
   let firstTextMs: number | undefined;
   const onText = (soFar: string) => {
     if (firstTextMs === undefined && soFar.trim()) firstTextMs = Date.now() - started;
@@ -716,10 +749,16 @@ async function answer(
     const readsToo = modelFirst && calls.some((c) => { const t = toolByName(c.name); return Boolean(t && !t.acts && t.name !== 'ask_user'); });
     // ask_user: Suwi stops here and asks HR. One question at a time, and no change is prepared beside it: the answer
     // may alter it. The other lookups of this step still run, and their results wait with the open task.
-    const askCall = modelFirst ? calls.find((c) => c.name === 'ask_user' && str(c.input?.question, 300)) : undefined;
+    const askRaw = modelFirst ? calls.find((c) => c.name === 'ask_user' && str(c.input?.question, 300)) : undefined;
+    // A question that asks two things, or a "which" with nothing to tap, is sent back once to be asked properly.
+    const askFault = askRaw && askFixes < 1 ? badAsk(str(askRaw.input?.question, 300), choicesOf(askRaw.input?.choices), resumed || toolLog.some((u) => u.name !== 'ask_user') || calls.some((c) => { const o = toolByName(c.name); return Boolean(o && !o.acts && c.name !== 'ask_user'); })) : null;
+    if (askFault) askFixes += 1;
+    const askCall = askFault ? undefined : askRaw;
     // …and when it did not ask but prepared the same change for several things HR never named, the question is
     // asked for it (fannedOut above): none of those cards is made.
-    const spread = modelFirst && !askCall ? fannedOut(calls, knownToHr) : null;
+    const spread = modelFirst && !askRaw ? fannedOut(calls, knownToHr) : null;
+    // …and something new under a name HR never gave is not made: HR is asked what to call it.
+    const naming = modelFirst && !askRaw && !spread ? unnamedNewName(calls, knownToHr) : null;
     // A change the tool itself could not prepare because something specific is missing (several matches, or a value
     // with its real options): the first such blocker of the step becomes the question for HR (openTask.ts blockerOf).
     let blocked: { callId: string; prompt: string; choices: AskChoice[]; context: string } | null = null;
@@ -727,6 +766,9 @@ async function answer(
       const t = toolByName(c.name);
       const started = Date.now();
       if (!t || !toolAllowed(ctx, t)) return { type: 'tool_result', tool_use_id: c.id, content: 'Not available to this person.', is_error: true };
+      if (askFault && askRaw && c.id === askRaw.id) return { type: 'tool_result', tool_use_id: c.id, content: askFault, is_error: true };
+      if (askFault && t.acts) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared: you were asking HR a question in the same step. Ask it properly first; prepare the change after their answer.', is_error: true };
+      if (naming && c.id === naming.id) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared: HR has not said what to call it, and is being asked. When they answer, prepare it under that name.', is_error: true };
       if (askCall && c.id === askCall.id) return { type: 'tool_result', tool_use_id: c.id, content: '' };
       if (spread?.ids.has(c.id)) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared: HR did not say which one, and did not say all of them. They are being asked. When they answer, prepare the change only for what they choose.', is_error: true };
       if (askCall && c.name === 'ask_user') return { type: 'tool_result', tool_use_id: c.id, content: 'Not asked: one question at a time. Ask this after HR answers the first, if it is still needed.', is_error: true };
@@ -781,6 +823,12 @@ async function answer(
     }));
     if (askCall) {
       pendingAsk = { id: new ObjectId().toHexString(), toolUseId: askCall.id, held: results.filter((r) => r.type === 'tool_result' && r.tool_use_id !== askCall.id), prompt: str(askCall.input?.question, 300), choices: choicesOf(askCall.input?.choices) };
+      toolLog.push({ name: 'ask_user', label: 'A question for you', ms: 0, ok: true });
+      text = pendingAsk.prompt; onText(text);
+      break;
+    }
+    if (naming) {
+      pendingAsk = { id: new ObjectId().toHexString(), toolUseId: naming.id, held: results.filter((r) => r.type === 'tool_result' && r.tool_use_id !== naming.id), prompt: naming.prompt, choices: [{ id: 'suggested', label: naming.suggestion }] };
       toolLog.push({ name: 'ask_user', label: 'A question for you', ms: 0, ok: true });
       text = pendingAsk.prompt; onText(text);
       break;
