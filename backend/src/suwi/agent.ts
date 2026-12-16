@@ -10,7 +10,7 @@ import { instantAnswer, InstantAnswer } from './instant';
 import { keepAttention, Plan, planFor, preparedAttention, runPlan } from './planner';
 import { asksForChange, canAct, FirstRead, firstReadOn, readFirst, ReadyAnswer, routeAndWrite, saysCant } from './orchestrator';
 import { GENERAL_TOOLS, guideByKey, guideIndex, renderGuide, toolsOfGuides } from './guides';
-import { AskChoice, choicesOf, describeTask, dropTask, loadTask, OpenAsk, saveTask } from './openTask';
+import { AskChoice, blockerOf, choicesOf, describeTask, dropTask, loadTask, OpenAsk, saveTask } from './openTask';
 import { companyCard } from './companyCard';
 import { screenNote } from './screen';
 import { notesBlock } from './notes';
@@ -66,6 +66,32 @@ function fannedOut(calls: { id: string; name: string; input?: Record<string, unk
       prompt: `Which ${noun}? There are ${targets.length}.`,
       choices: [...targets.slice(0, 7).map((v, k) => ({ id: `choice-${k + 1}`, label: v.slice(0, 60) })), { id: 'all', label: `All ${targets.length}` }],
     };
+  }
+  return null;
+}
+
+/** The inputs that say WHAT a change is for: a template, a shift, a person. Ids are not here (a name resolves to them). */
+const TARGET_KEYS = ['template', 'shift', 'fromTemplate', 'copyFrom', 'person', 'employee'];
+const PLAIN_WORDS = new Set(['the', 'shift', 'shifts', 'template', 'templates', 'team', 'and', 'for', 'new']);
+
+/**
+ * A change aimed at something HR never named: the model chose the target itself ("Change the late grace period to
+ * 15 minutes…" → a card for the Default template, 16 Dec 2026). Found in code: a target input whose value, and
+ * every distinctive word of it, is absent from all that HR said, saw on screen, was taught or was offered as a
+ * choice. The call is refused once, and the model must either ask, or call again saying in `_because` how HR
+ * identified it ("the Default", "the only one", "they wrote 'genral'"). Returns the input and its value, or null.
+ */
+function unnamedTarget(input: Record<string, unknown>, known: string): { key: string; value: string } | null {
+  if (typeof input._because === 'string' && input._because.trim().length >= 4) return null;
+  const text = known.toLowerCase();
+  for (const key of TARGET_KEYS) {
+    const value = typeof input[key] === 'string' ? (input[key] as string).trim() : '';
+    if (value.length < 2) continue;
+    const v = value.toLowerCase();
+    if (text.includes(v)) continue;
+    const words = v.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !PLAIN_WORDS.has(w));
+    if (words.some((w) => text.includes(w))) continue;
+    return { key, value };
   }
   return null;
 }
@@ -202,6 +228,7 @@ ${guideIndex()}
 - dashboard_api reads any of the dashboard's own data (each guide lists its paths) when no other tool returns what you need. It never changes anything. Prefer a named tool when one fits.
 - You may take several steps: use each result to decide the next. Don't ask HR for something you can look up, and don't stop to ask before a step that only reads.
 - Read first, then change: never call a prepare_ tool in the same step as a lookup whose result it needs. Look up, read the result, then prepare the change with the values you read. A value you have not read is never guessed.
+- Settle what a change is for before anything else: when HR has not said which template, person or record, and there is more than one it could be, that is the first question, before any other.
 - When a value a change needs was not given and you cannot look it up, when a lookup returns several matches, or when the request could mean two things: call ask_user with ONE short question and the real choices. Never pick for HR. Everything they already said is kept while you wait; when they answer, carry on with it, and if the answer changes something they said earlier, the new value wins.
 - A message with several jobs: do them in order, one card per change. If one of them needs an answer from HR, finish the jobs before it, ask, and carry on with the rest after the answer. A job that needs an earlier card confirmed first (it uses what that card creates, like moving people to a template not made yet) waits: end with one short line saying what comes next, exactly like "After you confirm, I'll move the 3 people on Auto to Field.", with no reason why, and when HR comes back after confirming, do it. Never drop a job without saying so. Don't try a step you know must wait.
 - "Template" with no kind said, and nothing in this chat that settles it (shift, salary, paid days, overtime, KPI, onboarding, letter): ask which kind with ask_user, the kinds as choices. Never assume one.
@@ -630,7 +657,7 @@ async function answer(
   const chosen = task?.ask && tapped && tapped.askId === task.ask.id ? task.ask.choices.find((c) => c.id === tapped.id) : undefined;
   const messages: LlmMessage[] = carried && task!.status === 'question' && task!.ask
     // The answer to the question Suwi asked: it goes back as that call's result, beside the results held from the same step.
-    ? [...task!.messages, { role: 'user', content: [...task!.ask.held, { type: 'tool_result', tool_use_id: task!.ask.toolUseId, content: `HR answered: "${question}"${chosen ? ` (they tapped "${chosen.label}", id ${chosen.id})` : ''}. Carry on with the request from where you stopped, keeping everything they said before unless this answer changes it.${day ? ` [${day}]` : ''}${voice ? ` [${replyIn(question)}]` : ''}${onScreen ? ` [${onScreen}]` : ''}${since}` }] }]
+    ? [...task!.messages, { role: 'user', content: [...task!.ask.held, { type: 'tool_result', tool_use_id: task!.ask.toolUseId, content: `${task!.ask.context ? `${task!.ask.context}\n` : ''}HR was asked "${task!.ask.prompt}"${task!.ask.choices.length ? `, with the choices ${task!.ask.choices.map((c, k) => `${k + 1}) ${c.label} [id ${c.id}]`).join(', ')}` : ''}. HR answered: "${question}"${chosen ? ` (they tapped "${chosen.label}", id ${chosen.id})` : ''}. Carry on with the request from where you stopped, keeping everything they said before unless this answer changes it.${day ? ` [${day}]` : ''}${voice ? ` [${replyIn(question)}]` : ''}${onScreen ? ` [${onScreen}]` : ''}${since}` }] }]
     : carried
       ? [...task!.messages, { role: 'user', content: `${askedIn}${onScreen ? `\n\n[${onScreen}]` : ''}${since}` }]
       : [...history, { role: 'user', content: `${memNote ? `${askedIn}\n\n[${memNote}]` : askedIn}${packNote}${since}${guideNote}`, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
@@ -664,6 +691,9 @@ async function answer(
   };
   const lookups: { tool: string; args: Record<string, unknown> }[] = [];
 
+  // Everything a target could have been named in: what HR typed in this chat, what is on their screen, what they
+  // taught Suwi, and the choices Suwi offered them (unnamedTarget and fannedOut read it).
+  const knownToHr = [task?.request ?? '', ...history.filter((h) => h.role === 'user').map((h) => (typeof h.content === 'string' ? h.content : '')), question, onScreen, taught, ...(task?.ask?.choices.map((c) => c.label) ?? []), chosen?.label ?? ''].join(' \n ');
   const maxRounds = modelFirst ? MAX_ROUNDS_WORKING : MAX_ROUNDS;
   for (let round = 0; round < maxRounds; round++) {
     const roundStarted = Date.now();
@@ -689,7 +719,10 @@ async function answer(
     const askCall = modelFirst ? calls.find((c) => c.name === 'ask_user' && str(c.input?.question, 300)) : undefined;
     // …and when it did not ask but prepared the same change for several things HR never named, the question is
     // asked for it (fannedOut above): none of those cards is made.
-    const spread = modelFirst && !askCall ? fannedOut(calls, [task?.request ?? '', ...history.filter((h) => h.role === 'user').map((h) => (typeof h.content === 'string' ? h.content : '')), question].join(' \n ')) : null;
+    const spread = modelFirst && !askCall ? fannedOut(calls, knownToHr) : null;
+    // A change the tool itself could not prepare because something specific is missing (several matches, or a value
+    // with its real options): the first such blocker of the step becomes the question for HR (openTask.ts blockerOf).
+    let blocked: { callId: string; prompt: string; choices: AskChoice[]; context: string } | null = null;
     const results = await Promise.all(calls.map(async (c): Promise<ContentBlock> => {
       const t = toolByName(c.name);
       const started = Date.now();
@@ -698,6 +731,9 @@ async function answer(
       if (spread?.ids.has(c.id)) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared: HR did not say which one, and did not say all of them. They are being asked. When they answer, prepare the change only for what they choose.', is_error: true };
       if (askCall && c.name === 'ask_user') return { type: 'tool_result', tool_use_id: c.id, content: 'Not asked: one question at a time. Ask this after HR answers the first, if it is still needed.', is_error: true };
       if (askCall && t.acts) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared: you asked HR a question in the same step. Wait for their answer, then prepare the change with it.', is_error: true };
+      // A change aimed at something HR never named is refused once: ask which, or say how HR identified it.
+      const guessed = modelFirst && t.acts ? unnamedTarget((c.input ?? {}) as Record<string, unknown>, knownToHr) : null;
+      if (guessed) return { type: 'tool_result', tool_use_id: c.id, content: `Not prepared: HR did not name "${guessed.value}" (${guessed.key}); you chose it. If there is more than one it could be, ask which with ask_user, giving the real choices. Only if HR did identify it another way (the Default, the only one there is, the one on their screen, a misspelling of it) call this again with "_because": how they identified it.`, is_error: true };
       // A required input left empty is never run and never guessed: looked up, or asked for.
       const absent = modelFirst ? ((t.input_schema as { required?: string[] }).required ?? []).filter((k) => { const v = (c.input ?? {})[k]; return v === undefined || v === null || v === ''; }) : [];
       if (absent.length) return { type: 'tool_result', tool_use_id: c.id, content: `Not run: ${absent.join(', ')} ${absent.length > 1 ? 'are' : 'is'} missing. Look it up if you can; if only HR can say, ask with ask_user. Never guess.`, is_error: true };
@@ -711,7 +747,8 @@ async function answer(
       if (seen !== undefined) { toolLog.push({ name: t.name, label, ms: 0, ok: true, memo: true }); return { type: 'tool_result', tool_use_id: c.id, content: seen }; }
       onProgress?.(label);
       try {
-        const out = await t.run(ctx, c.input ?? {});
+        const { _because: _why, ...args } = (c.input ?? {}) as Record<string, unknown>;
+        const out = await t.run(ctx, args);
         if (out.say) said = { text: out.say, followUps: out.followUps ?? [] };
         if (!t.acts) lookups.unshift({ tool: t.name, args: (c.input ?? {}) as Record<string, unknown> });
         toolLog.push({ name: t.name, label, ms: Date.now() - started, ok: true });
@@ -723,6 +760,13 @@ async function answer(
         for (const tb of out.tables ?? []) if (!tables.some((x) => x.title === tb.title)) { tables.push(tb); if (!t.acts) lookupTables.add(tb.title); }
         const json = JSON.stringify((out.tables?.length ? shorterForModel(out.data) : out.data) ?? null);
         const content = json.length > MAX_RESULT_CHARS ? `${json.slice(0, MAX_RESULT_CHARS)}… (cut; ask a narrower question for the rest)` : json;
+        const blocker = modelFirst && t.acts && !out.proposalId && !out.proposalIds?.length && !out.say ? blockerOf(out.data) : null;
+        // …unless another change of this turn is on a card: what is missing is then most likely what that card creates
+        // (16 Dec 2026: "create Field … and move the people on Auto to it" asked "No shift template called Field. Which
+        // one?" beside the card that creates Field). The model is told to say it follows after Confirm instead.
+        const afterCard = proposalIds.length > 0 || calls.some((o) => o.id !== c.id && toolByName(o.name)?.acts === true);
+        if (blocker && afterCard) return { type: 'tool_result', tool_use_id: c.id, content: `${content} (Another change of this turn is on a card waiting for Confirm. If this step needs what that card creates, do not ask HR to pick something else: end with one short line saying you will do it after they confirm, like "After you confirm, I'll move the 3 people on Auto to Field.")` };
+        if (blocker && !blocked) blocked = { callId: c.id, ...blocker, context: `${t.name} could not prepare the change yet: ${json.slice(0, 3000)}` };
         if (memoKey) memo.set(memoKey, content);
         return { type: 'tool_result', tool_use_id: c.id, content };
       } catch (e) {
@@ -737,6 +781,13 @@ async function answer(
     }));
     if (askCall) {
       pendingAsk = { id: new ObjectId().toHexString(), toolUseId: askCall.id, held: results.filter((r) => r.type === 'tool_result' && r.tool_use_id !== askCall.id), prompt: str(askCall.input?.question, 300), choices: choicesOf(askCall.input?.choices) };
+      toolLog.push({ name: 'ask_user', label: 'A question for you', ms: 0, ok: true });
+      text = pendingAsk.prompt; onText(text);
+      break;
+    }
+    const stuck = blocked as { callId: string; prompt: string; choices: AskChoice[]; context: string } | null;
+    if (stuck && !askCall && !spread) {
+      pendingAsk = { id: new ObjectId().toHexString(), toolUseId: stuck.callId, held: results.filter((r) => r.type === 'tool_result' && r.tool_use_id !== stuck.callId), prompt: stuck.prompt, choices: stuck.choices, context: stuck.context };
       toolLog.push({ name: 'ask_user', label: 'A question for you', ms: 0, ok: true });
       text = pendingAsk.prompt; onText(text);
       break;

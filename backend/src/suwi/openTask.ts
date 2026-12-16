@@ -26,6 +26,8 @@ export interface OpenAsk {
   held: ContentBlock[];
   prompt: string;
   choices: AskChoice[];
+  /** What the blocked tool said (its matches, with ids), when the question was asked for the model: given back with HR's answer. */
+  context?: string;
 }
 export interface OpenTask {
   /** The message that started it, as HR typed it. */
@@ -102,6 +104,38 @@ export function choicesOf(raw: unknown): AskChoice[] {
     if (out.length >= 6) break;
   }
   return out;
+}
+
+/**
+ * A change that could not be prepared because something specific is missing, as the tool itself reports it: several
+ * matches ({ ambiguous, candidates }) or a value it needs with the real options ({ needs, options, message }). The
+ * loop (agent.ts) turns it straight into the question for HR, with those as the choices: the model is not left to
+ * decide whether to ask, or to word the options from memory.
+ */
+export function blockerOf(data: unknown): { prompt: string; choices: AskChoice[] } | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as { ambiguous?: unknown; candidates?: unknown; needs?: unknown; options?: unknown; message?: unknown };
+  if (d.ambiguous === true && Array.isArray(d.candidates) && d.candidates.length > 1) {
+    const rows = d.candidates.filter((c): c is Record<string, unknown> => Boolean(c) && typeof c === 'object');
+    const people = rows.some((c) => typeof c.userId === 'string');
+    const choices: AskChoice[] = [];
+    for (const c of rows) {
+      const name = typeof c.name === 'string' ? c.name.trim() : '';
+      if (!name) continue;
+      const more = [c.employeeId, c.department, c.date, c.location].filter((x): x is string => typeof x === 'string' && x.trim() !== '').slice(0, 2).join(', ');
+      const id = typeof c.userId === 'string' ? c.userId : typeof c.id === 'string' ? c.id : `choice-${choices.length + 1}`;
+      choices.push({ id, label: `${name}${more ? ` (${more})` : ''}`.slice(0, 60) });
+      if (choices.length >= 8) break;
+    }
+    return choices.length > 1 ? { prompt: people ? 'Which person do you mean?' : 'Which one do you mean?', choices } : null;
+  }
+  if (Array.isArray(d.needs) && d.needs.length && Array.isArray(d.options)) {
+    const options = d.options.filter((o): o is string => typeof o === 'string' && o.trim() !== '');
+    if (options.length < 2) return null;
+    const said = typeof d.message === 'string' ? d.message.trim().replace(/\s+/g, ' ').slice(0, 120) : '';
+    return { prompt: said ? `${said.replace(/[.:]$/, '')}. Which one?` : 'Which one?', choices: options.slice(0, 8).map((o, k) => ({ id: `choice-${k + 1}`, label: o.trim().slice(0, 60) })) };
+  }
+  return null;
 }
 
 export function __clearTasksForCheck(): void { local.clear(); }

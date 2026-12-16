@@ -244,12 +244,13 @@ export async function inTeam(ctx: SuwiContext, userId: string): Promise<void> {
 
 /**
  * Pay-moving actions (30 Nov 2026): built but off. On only for the companies the env var
- * SUWI_PAY_ACTIONS lists, comma-separated org ids; unset or empty = off for everyone. Read on
+ * SUWI_PAY_ACTIONS lists, comma-separated org ids (`*` for every company); unset or empty = off for everyone. Read on
  * every call, so a restart with a new value is all it takes. Also checked on Confirm (proposals.ts).
  */
 export function payActionsOn(org: string): boolean {
   const list = (process.env.SUWI_PAY_ACTIONS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-  return Boolean(org) && list.includes(org);
+  // `*`: every company (the owner's decision of 16 Dec 2026); each change is still a card HR confirms.
+  return Boolean(org) && (list.includes('*') || list.includes(org));
 }
 
 /**

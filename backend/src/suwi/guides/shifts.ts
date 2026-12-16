@@ -11,6 +11,7 @@ export const shifts: FeatureGuide = {
     'Every attendance rule lives on a shift template: timings, grace, late and early marks, half-day and absent rules, week offs, punch format and mode, office and radius, who approves leave and corrections, and the leave types.',
     'A company has exactly one Default template. Anyone not assigned to a template follows the Default, so the Default\'s people are its followers, not only the people assigned to it.',
     'A new assignment starts tomorrow, never today.',
+    'A change to a template cannot be scheduled: it takes effect when HR confirms it, for earlier days too. When HR asks for it from a later date ("from next month", "from Monday"), do not prepare it as if it were dated: say in one line that it would apply as soon as it is confirmed, and ask with ask_user whether to change it now or leave it.',
     'Changing a template in place also changes how earlier days of the people on it are graded. When people are on the template, say so in a few words; when nobody is on it, leave it out.',
     'A Default template that people follow cannot be deleted; another template must be made the Default first.',
     'Times said without am or pm ("10 to 7", "9 se 6") are a day shift: 10:00–19:00, 09:00–18:00. A shift that ends before it starts runs overnight; read it that way only when they say night or give 24-hour times like 21:00–06:00.',
