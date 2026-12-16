@@ -145,7 +145,7 @@ export function SuwiPanel() {
     try {
       setChecking('');
       setPartial('');
-      const answer = await askSuwi(question, bulk ? `bulk:${bulk}` : s.view, history, file?.send, setChecking, setPartial, choice);
+      const answer = await askSuwi(question, bulk ? `bulk:${bulk}` : s.view, history, file?.send, setChecking, setPartial, choice, { view: s.view, ...(s.viewParam ? { param: s.viewParam } : {}), ...(s.suwiPerson ? { person: s.suwiPerson } : {}) });
       setMsgs((m) => [...m, { role: 'assistant', answer }]);
     } catch (e) {
       const text = e instanceof ApiError ? e.message : 'Suwi could not answer just now. Try again in a moment.';

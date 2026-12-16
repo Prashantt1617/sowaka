@@ -30,6 +30,7 @@ import './tools/bills-zip';
 import './tools/help';
 import './tools/guides';
 import './tools/ask';
+import './tools/notes';
 import './tools/statutory';
 import './tools/policy';
 import './tools/payroll-explain';

@@ -11,6 +11,10 @@ import { keepAttention, Plan, planFor, preparedAttention, runPlan } from './plan
 import { asksForChange, canAct, FirstRead, firstReadOn, readFirst, ReadyAnswer, routeAndWrite, saysCant } from './orchestrator';
 import { GENERAL_TOOLS, guideByKey, guideIndex, renderGuide, toolsOfGuides } from './guides';
 import { AskChoice, choicesOf, describeTask, dropTask, loadTask, OpenAsk, saveTask } from './openTask';
+import { companyCard } from './companyCard';
+import { screenNote } from './screen';
+import { notesBlock } from './notes';
+import { lessonHints } from './lessons';
 import { hashOf, keptGet, keptSet, normalQuestion, suwiVersion } from './kept';
 import { callModel, ContentBlock, costUsd, LlmMessage, SuwiLlmError, SUWI_MODEL } from './llm';
 import { auditCol, LEVEL_LABEL, settingsFor, spentThisMonthUsd } from './store';
@@ -169,6 +173,8 @@ ${guideIndex()}
 - A message with several jobs: do them in order, one card per change. If one of them needs an answer from HR, finish the jobs before it, ask, and carry on with the rest after the answer. A job that needs an earlier card confirmed first (it uses what that card creates, like moving people to a template not made yet) waits: end with one short line saying what comes next, exactly like "After you confirm, I'll move the 3 people on Auto to Field.", with no reason why, and when HR comes back after confirming, do it. Never drop a job without saying so. Don't try a step you know must wait.
 - "Template" with no kind said, and nothing in this chat that settles it (shift, salary, paid days, overtime, KPI, onboarding, letter): ask which kind with ask_user, the kinds as choices. Never assume one.
 - When nothing needs changing (it is already so), say that in one line and stop; don't ask what else to change.
+- With the request you may be given what is on HR's screen, facts kept about this company, and what HR here has taught you. A person on screen is who "he", "she" or "this employee" means. A kept fact needs no lookup. What HR taught you outranks your own reading.
+- When HR corrects you, or tells you what a word means here or how they want something done ("no, GM shift means General", "that was wrong", "from now on…", "remember…"): put the answer right, and prepare prepare_suwi_note with the lesson in one plain sentence so it is kept. "Forget that": suwi_notes for its id, then prepare_forget_suwi_note. Never note a person's details or pay.
 - Write like a colleague on chat: one or two short lines. After a card: one line naming what is ready, like "Evening is ready as a copy of General." Never describe what is on the card, never say nothing is saved until Confirm (the card says both), never repeat the request back, never offer more help. A fact they asked for: the fact, in one line.
 `;
 
@@ -252,7 +258,7 @@ function attachmentOf(raw: unknown): { name: string; image?: { mimeType: string;
 
 export async function askSuwi(
   user: Omit<User, 'profilePhotoUrl'>,
-  input: { question?: unknown; page?: unknown; history?: unknown; attachments?: unknown; choice?: unknown },
+  input: { question?: unknown; page?: unknown; history?: unknown; attachments?: unknown; choice?: unknown; screen?: unknown },
   onProgress?: (checking: string) => void,
   onPartial?: (textSoFar: string) => void,
   opts: AskOpts = {},
@@ -280,7 +286,7 @@ export async function askSuwi(
 /** Everything after the review conversation: a kept answer, or a new one (and the audit row either way). */
 async function askOnward(
   user: Omit<User, 'profilePhotoUrl'>,
-  input: { question?: unknown; page?: unknown; history?: unknown; attachments?: unknown; choice?: unknown },
+  input: { question?: unknown; page?: unknown; history?: unknown; attachments?: unknown; choice?: unknown; screen?: unknown },
   question: string, page: string, attachment: ReturnType<typeof attachmentOf>, started: number,
   onProgress: ((checking: string) => void) | undefined, onPartial: ((textSoFar: string) => void) | undefined, opts: AskOpts,
 ): Promise<SuwiAnswer> {
@@ -330,7 +336,7 @@ async function askOnward(
 
 async function answer(
   user: Omit<User, 'profilePhotoUrl'>, question: string, page: string,
-  attachment: ReturnType<typeof attachmentOf>, input: { history?: unknown; choice?: unknown },
+  attachment: ReturnType<typeof attachmentOf>, input: { history?: unknown; choice?: unknown; screen?: unknown },
   started: number,
   onProgress?: (checking: string) => void,
   onPartial?: (textSoFar: string) => void,
@@ -449,6 +455,13 @@ async function answer(
   // The chat's open task (openTask.ts): what Suwi stopped in the middle of. The first read says whether this message
   // answers or carries it on ("reply": the loop resumes where it stopped) or is something else (it is dropped).
   const task = modelFirst && !evalRun ? await loadTask(ctx.org, ctx.userId, newChat) : null;
+  // What Suwi is told before it reads the message, beyond the message itself: what is on HR's screen (screen.ts),
+  // the facts kept about this company (companyCard.ts, never waited for past its limit) and what HR here has
+  // taught it (notes.ts). All three are read from what is already kept: no model call, and no lookup of its own.
+  const [onScreen, facts, taught] = modelFirst
+    ? await Promise.all([screenNote(ctx, input.screen).catch(() => ''), companyCard(ctx, company?.name ?? ctx.org).catch(() => ''), notesBlock(ctx).catch(() => '')])
+    : ['', '', ''];
+  const pack = [onScreen, facts, taught].filter(Boolean).join('\n\n');
   let resumed = false;
   let first: FirstRead | null = null;
   if (task && !useReader) await dropTask(ctx.org, ctx.userId);
@@ -465,7 +478,7 @@ async function answer(
     if (quick) ready.push({ id: 'instant', what: `read straight from today's records (${quick.checked.join(', ') || quick.kind})`, preview: quick.text.slice(0, 240) });
     if (learned) ready.push({ id: 'lesson', what: `the fixed reply HR approved for "${learned.lesson.questionPattern}"`, preview: learned.text.slice(0, 240) });
     if (plan) ready.push({ id: 'plan', what: plan.intent === 'attention' ? 'the round-up of everything that needs this person\'s attention today' : `the report of who was ${plan.period?.noun ?? 'late or absent'} ${plan.period?.label ?? 'in that period'}` });
-    first = await readFirst(ctx, { question, page, history, memory: describeMemory(mem), ready, openTask: describeTask(task) }).catch(() => null);
+    first = await readFirst(ctx, { question, page, history, memory: describeMemory(mem), ready, openTask: describeTask(task), screen: onScreen, facts, notes: taught }).catch(() => null);
     // No readable first read while a question is waiting: the message is taken as its answer.
     resumed = Boolean(task && (first ? first.task === 'reply' : task.status === 'question'));
     if (task && !resumed) await dropTask(ctx.org, ctx.userId);
@@ -518,7 +531,7 @@ async function answer(
     : !attachment && !sheetWork && process.env.SUWI_ROUTER !== '0' && !asksForChange(ctx, question) && !continuing;
   if (first && !viaRouter) routedCostUsd = first.costUsd;
   if (viaRouter) {
-    const routed = await routeAndWrite(ctx, { question, page, companyName: company?.name ?? ctx.org, history, started, onProgress, onPartial, voice, memory: describeMemory(mem), ...(first ? { first } : {}) }).catch(() => null);
+    const routed = await routeAndWrite(ctx, { question, page, companyName: company?.name ?? ctx.org, history, started, onProgress, onPartial, voice, memory: describeMemory(mem), ...(first ? { first } : {}), ...(pack ? { context: pack } : {}) }).catch(() => null);
     if (!routed && first) routedCostUsd = first.costUsd;
     // The lookups ended in "I can't" for someone Suwi may prepare changes for: the full loop below answers instead,
     // with the tools that change things (a request the verb list missed: a typo, another word for it).
@@ -574,16 +587,20 @@ async function answer(
   const day = dayHint(question, ctx.today);
   const kind = templateKindHint(question, history);
   const askedIn = `${asked}${day ? `\n\n[${day}]` : ''}${kind ? `\n\n[${kind}]` : ''}${voice ? `\n\n[${replyIn(question)}]` : ''}`;
+  // The pack goes with the request (it changes with the screen and the data, so it stays out of the cached
+  // instructions), and so do the examples this company's HR approved for questions like this one (Suwi › Lessons).
+  const examples = modelFirst ? await lessonHints(ctx, question, tools).catch(() => [] as string[]) : [];
+  const packNote = `${pack ? `\n\n[${pack}]` : ''}${examples.length ? `\n\n[Approved by this company's HR for questions like this: ${examples.join(' ; ')}]` : ''}`;
   const since = resumed && task?.notes.length ? `\n\n[Since then: ${task.notes.join('; ')}]` : '';
   // A tapped choice comes with its id (the panel sends { choice: { askId, id } }); a typed reply is read as it is.
   const tapped = input.choice && typeof input.choice === 'object' ? input.choice as { askId?: unknown; id?: unknown } : null;
   const chosen = task?.ask && tapped && tapped.askId === task.ask.id ? task.ask.choices.find((c) => c.id === tapped.id) : undefined;
   const messages: LlmMessage[] = carried && task!.status === 'question' && task!.ask
     // The answer to the question Suwi asked: it goes back as that call's result, beside the results held from the same step.
-    ? [...task!.messages, { role: 'user', content: [...task!.ask.held, { type: 'tool_result', tool_use_id: task!.ask.toolUseId, content: `HR answered: "${question}"${chosen ? ` (they tapped "${chosen.label}", id ${chosen.id})` : ''}. Carry on with the request from where you stopped, keeping everything they said before unless this answer changes it.${day ? ` [${day}]` : ''}${voice ? ` [${replyIn(question)}]` : ''}${since}` }] }]
+    ? [...task!.messages, { role: 'user', content: [...task!.ask.held, { type: 'tool_result', tool_use_id: task!.ask.toolUseId, content: `HR answered: "${question}"${chosen ? ` (they tapped "${chosen.label}", id ${chosen.id})` : ''}. Carry on with the request from where you stopped, keeping everything they said before unless this answer changes it.${day ? ` [${day}]` : ''}${voice ? ` [${replyIn(question)}]` : ''}${onScreen ? ` [${onScreen}]` : ''}${since}` }] }]
     : carried
-      ? [...task!.messages, { role: 'user', content: `${askedIn}${since}` }]
-      : [...history, { role: 'user', content: `${memNote ? `${askedIn}\n\n[${memNote}]` : askedIn}${since}${guideNote}`, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
+      ? [...task!.messages, { role: 'user', content: `${askedIn}${onScreen ? `\n\n[${onScreen}]` : ''}${since}` }]
+      : [...history, { role: 'user', content: `${memNote ? `${askedIn}\n\n[${memNote}]` : askedIn}${packNote}${since}${guideNote}`, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
 
   const checked: string[] = [];
   const links: SuwiLink[] = [];

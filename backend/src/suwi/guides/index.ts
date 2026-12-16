@@ -61,7 +61,7 @@ export const guideByKey = (key: string): FeatureGuide | undefined => GUIDES.find
 export const guideForPath = (path: string): FeatureGuide | undefined => GUIDES.find((g) => g.apis.some((re) => re.test(path)));
 
 /** Offered whatever the feature: finding people, help, explanations, and the two tools that open guides and read the dashboard. */
-export const GENERAL_TOOLS = new Set(['search_people', 'person_details', 'dashboard_help', 'explain', 'feature_guide', 'dashboard_api', 'ask_user']);
+export const GENERAL_TOOLS = new Set(['search_people', 'person_details', 'dashboard_help', 'explain', 'feature_guide', 'dashboard_api', 'ask_user', 'suwi_notes', 'prepare_suwi_note', 'prepare_forget_suwi_note']);
 
 /** Tool names written in a guide's rules and recipes ("one prepare_bulk_assign call…"). */
 const namedIn = (g: FeatureGuide): Set<string> => new Set([...g.how, ...g.recipes.map((r) => r.do)].flatMap((line) => line.match(/\b[a-z]+(?:_[a-z0-9]+)+\b/g) ?? []));

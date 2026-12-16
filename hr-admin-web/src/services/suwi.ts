@@ -19,6 +19,8 @@ export type SuwiTable = { title: string; columns: string[]; rows: (string | numb
 /** A question Suwi stopped to ask: tapping a choice sends its id back with the reply, so the task carries on with exactly that one. */
 export type SuwiAsk = { id: string; prompt: string; choices: { id: string; label: string }[] };
 export type SuwiChoice = { askId: string; id: string };
+/** What is on screen when a question is asked: the page, its filters, and the person whose profile is open. */
+export type SuwiScreen = { view: string; param?: string; person?: { userId: string; tab?: string } };
 export type SuwiAnswer = { text: string; checked: string[]; links: SuwiLink[]; proposals: SuwiProposal[]; costUsd: number; tables?: SuwiTable[]; path?: SuwiPath; followUps?: string[]; id?: string; kind?: 'question' | 'preview' | 'answer'; ask?: SuwiAsk };
 /** 👍 / 👎 on one answer; a 👎 may say why. */
 export type SuwiFeedbackReason = 'wrong' | 'incomplete' | 'too_long' | 'cant_do' | 'other';
@@ -37,9 +39,9 @@ export type SuwiHistoryTurn = { role: 'user' | 'assistant'; text: string };
 export type SuwiAttachment =
   | { kind: 'image'; name: string; mimeType: 'image/png' | 'image/jpeg'; data: string }
   | { kind: 'table'; name: string; text: string };
-export async function askSuwi(question: string, page: string, history: SuwiHistoryTurn[], attachment?: SuwiAttachment, onChecking?: (what: string) => void, onPartial?: (textSoFar: string) => void, choice?: SuwiChoice): Promise<SuwiAnswer> {
+export async function askSuwi(question: string, page: string, history: SuwiHistoryTurn[], attachment?: SuwiAttachment, onChecking?: (what: string) => void, onPartial?: (textSoFar: string) => void, choice?: SuwiChoice, screen?: SuwiScreen): Promise<SuwiAnswer> {
   type Reply = { answer?: SuwiAnswer; pending?: string; checking?: string; partial?: string };
-  const first = await api<Reply>('/suwi/ask', { method: 'POST', body: { question, page, history, ...(attachment ? { attachments: [attachment] } : {}), ...(choice ? { choice } : {}) } });
+  const first = await api<Reply>('/suwi/ask', { method: 'POST', body: { question, page, history, ...(attachment ? { attachments: [attachment] } : {}), ...(choice ? { choice } : {}), ...(screen ? { screen } : {}) } });
   if (first.answer) return first.answer;
   if (first.checking) onChecking?.(first.checking);
   if (first.partial) onPartial?.(first.partial);

@@ -289,6 +289,51 @@ async function main() {
   ok('the loop\'s instructions ask for short replies and one question at a time', /one or two short lines/.test(calls.filter((c) => c.kind === 'loop')[0]?.system ?? '') && /call ask_user with ONE short question/.test(calls.filter((c) => c.kind === 'loop')[0]?.system ?? ''));
   openTask.__clearTasksForCheck();
 
+  // —— The pack: what is on screen, the company's kept facts, and what HR has taught Suwi ——
+  const proposalsMod = await import('../suwi/proposals');
+  const { toolByName: toolNamed, contextFor: ctxFor } = await import('../suwi/tools');
+  const someone = (await db.users().findOne({ org: ORG, userId: { $ne: seed.HR }, dashboardAccess: { $ne: true } } as never))!;
+  const outsider = await db.users().findOne({ org: { $ne: ORG } } as never);
+  const withScreen = (q: string, screen: unknown) => askSuwi(hr, { question: q, page: 'employees', screen });
+  await flush(); calls.length = 0;
+  const HIS = 'change his shift to Auto';
+  QUESTIONS.push({ q: HIS, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ text: 'Which shift?' }] });
+  await withScreen(HIS, { view: 'employees', param: 'dept=Design&bogus=1', person: { userId: someone.userId, tab: 'calendar' } });
+  const readAsked = calls[0]?.asked ?? '';
+  ok('the first read is told the page, the open profile and the filters on screen', new RegExp(`On their screen: the .* page \\(.*\\), with the profile of ${someone.name} open \\(userId ${someone.userId}`).test(readAsked) && /on its calendar tab/.test(readAsked) && /filtered to department Design/.test(readAsked) && !/bogus/.test(readAsked), readAsked.slice(-900));
+  ok('…and the facts kept about the company: people, the shift templates and which is the Default', /About .*\n- People: \d+ on the roll\./.test(readAsked) && /- Shift templates, most people first: .*General \(the Default, \d+\)/.test(readAsked), readAsked.slice(-900));
+  ok('the loop is given the same with the request', /\[On their screen: /.test(calls.find((c) => c.kind === 'loop')?.asked ?? '') && /About .*\n- People: /.test(calls.find((c) => c.kind === 'loop')?.asked ?? ''), calls.find((c) => c.kind === 'loop')?.asked?.slice(0, 500));
+  if (outsider) {
+    await flush(); calls.length = 0;
+    await withScreen(`${HIS} `, { view: 'employees', person: { userId: outsider.userId } });
+    ok('a profile id from another company is not taken as on screen', !/with the profile of/.test(calls[0]?.asked ?? '') && !(calls[0]?.asked ?? '').includes(outsider.name), (calls[0]?.asked ?? '').slice(-300));
+  }
+
+  // A correction becomes a note on a card; once confirmed, every later message is given it.
+  await flush(); calls.length = 0;
+  const TEACH = 'no, GM shift means the General template here';
+  QUESTIONS.push({ q: TEACH, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ tools: [T('prepare_suwi_note', { note: '"GM shift" means the General shift template.' })] }, { text: 'Noted for next time.' }] });
+  const n1 = await ask(hr, TEACH);
+  ok('a correction is prepared as a note to remember, on a card (Settings is not "Act" here: a note is Suwi\'s own memory)', n1.proposals.length === 1 && n1.proposals[0].kind === 'suwi_note' && /GM shift/.test(n1.proposals[0].title) && /everyone who uses Suwi/.test(n1.proposals[0].summary), JSON.stringify(n1.proposals.map((p) => [p.kind, p.title])));
+  await flush(); calls.length = 0;
+  await ask(hr, LATE);
+  ok('nothing is remembered before Confirm', !/What HR here has taught you/.test(calls[0]?.asked ?? ''));
+  const savedNote = await proposalsMod.confirmProposal(hr.userId, ORG, n1.proposals[0].id);
+  await flush(); calls.length = 0;
+  await ask(hr, LATE);
+  ok('once confirmed, the note is given with every message', savedNote.status === 'done' && /What HR here has taught you[^\n]*\n- "GM shift" means the General shift template\./.test(calls[0]?.asked ?? ''), `${savedNote.status} ${(calls[0]?.asked ?? '').slice(-300)}`);
+  await flush(); calls.length = 0;
+  await ask(hr2, LATE);
+  ok('an admin\'s note is for everyone at the company', /"GM shift" means the General shift template\./.test(calls[0]?.asked ?? ''));
+  const hrCtx = ctxFor(hr, { requests: 'act', attendance: 'act', people: 'suggest', payroll: 'suggest', claims: 'suggest', performance: 'suggest', connect: 'suggest', settings: 'suggest' } as never, today);
+  const listed = (await toolNamed('suwi_notes')!.run(hrCtx, {})).data as { notes: { id: string }[] };
+  const forget = await toolNamed('prepare_forget_suwi_note')!.run(hrCtx, { noteId: listed.notes[0].id });
+  await proposalsMod.confirmProposal(hr.userId, ORG, forget.proposalId!);
+  await flush(); calls.length = 0;
+  await ask(hr, LATE);
+  ok('a forgotten note is gone from the next message', listed.notes.length === 1 && !/What HR here has taught you/.test(calls[0]?.asked ?? ''), (calls[0]?.asked ?? '').slice(-200));
+  openTask.__clearTasksForCheck();
+
   // Opening another guide mid-way adds that feature's tools from the next round.
   await flush(); calls.length = 0;
   const MOVE = 'shift everyone on the second one to the first';

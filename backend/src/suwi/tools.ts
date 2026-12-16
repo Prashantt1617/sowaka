@@ -10,7 +10,7 @@
  * change only happens when HR presses Confirm (see proposals.ts).
  */
 import { User } from '../models/user.model';
-import { FIRST_READ_TOOLS, firstReadOn } from './firstRead';
+import { FIRST_READ_TOOLS, firstReadOn, NOTE_TOOLS } from './firstRead';
 import { tabsForRequest } from '../models/dashboard-tabs';
 import { hasAllDashboardTabs } from '../middleware/admin.middleware';
 import { hasPayrollAccess } from '../services/payrollAccess.service';
@@ -202,7 +202,7 @@ const TEAM_TOOLS = new Set([
   'search_people', 'person_details', 'dashboard_help', 'explain', 'attendance_summary', 'review_draft', 'prepare_save_review_draft',
   // A feature's guide lists only the tools the reader may use (guides/), so a manager's guide shows a manager's tools.
   // dashboard_api is not here: a manager reads through the team-scoped tools only.
-  'feature_guide', 'ask_user',
+  'feature_guide', 'ask_user', 'suwi_notes', 'prepare_suwi_note', 'prepare_forget_suwi_note',
   // Requests (26 Nov 2026, HR: "for the requests and anything a manager gets, the list based on his scope, the ones
   // he's allowed to respond to or see, only those"): the admin lists and decisions these use are limited to the
   // manager's team by the services themselves (orgUsersWithRows, assertInTeam); the manager's own requests are left
@@ -270,7 +270,7 @@ export function toolAllowed(ctx: SuwiContext, t: SuwiTool): boolean {
   if (t.sendsNotice && !notifyActionsOn(ctx.org)) return false;
   if (teamScoped(ctx.user) && !TEAM_TOOLS.has(t.name)) return false;
   if (t.payroll && !ctx.payroll) return false;
-  if (t.acts && ctx.levels[t.area] !== 'act') return false;
+  if (t.acts && !NOTE_TOOLS.has(t.name) && ctx.levels[t.area] !== 'act') return false;
   if (hasAllDashboardTabs(ctx.user)) return true;
   const needed = tabsForRequest(t.api.method, t.api.path);
   if (needed === null) return true;
