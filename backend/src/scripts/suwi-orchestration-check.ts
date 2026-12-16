@@ -390,6 +390,49 @@ async function main() {
   for (const p of u1.proposals) await proposalsMod.cancelProposal(hr.userId, ORG, p.id).catch(() => undefined);
   openTask.__clearTasksForCheck();
 
+  // A copy is not made under a name HR never gave: HR is asked what to call it, with the made-up name to tap.
+  openTask.__clearTasksForCheck();
+  await flush(); calls.length = 0;
+  const DUP = 'make a copy of the general shift with a 20 minute grace';
+  const dupCall = T('prepare_create_shift_template', { name: 'General - 20 min grace', copyFrom: 'General', lateGraceMinutes: 20 });
+  QUESTIONS.push({ q: DUP, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ tools: [dupCall] }, { tools: [dupCall] }, { text: 'The copy is ready.' }] });
+  const d1 = await ask(hr, DUP);
+  ok('a copy under a made-up name is not prepared: Suwi asks what to call it, offering that name', d1.kind === 'question' && d1.proposals.length === 0 && d1.text === 'What should the copy of General be called?' && d1.ask?.choices.map((c) => c.label).join() === 'General - 20 min grace', `${d1.kind} ${d1.text} ${JSON.stringify(d1.ask?.choices)} cards ${d1.proposals.length}`);
+  calls.length = 0;
+  QUESTIONS.push({ q: 'General - 20 min grace', area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'], task: 'reply' }, legacy: [{ text: 'x' }] });
+  const d2 = await turn('General - 20 min grace', [{ role: 'user', text: DUP }, { role: 'assistant', text: d1.text }], { askId: d1.ask!.id, id: 'suggested' });
+  ok('…and once HR taps or types the name, the copy is prepared under it', d2.kind === 'preview' && d2.proposals.length === 1 && /General - 20 min grace/.test(d2.proposals[0].title), `${d2.kind} ${d2.proposals[0]?.title}`);
+  for (const p of d2.proposals) await proposalsMod.cancelProposal(hr.userId, ORG, p.id).catch(() => undefined);
+
+  // A question that asks two things, or a "which" with nothing to tap, is sent back once.
+  openTask.__clearTasksForCheck();
+  await flush(); calls.length = 0;
+  const TWO = 'move two people on the shift template to the general one';
+  QUESTIONS.push({ q: TWO, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [
+    { tools: [T('shift_templates', {})] },
+    { tools: [T('ask_user', { question: 'Which shift template are the two people on, and who are they?' })] },
+    { tools: [T('ask_user', { question: 'Which shift template are they on?' })] },
+    { tools: [T('ask_user', { question: 'Which shift template are they on?', choices: [{ id: 'a', label: 'Auto' }, { id: 'g', label: 'General' }] })] },
+    { text: 'x' },
+  ] });
+  const q1 = await ask(hr, TWO);
+  const loopsQ = calls.filter((c) => c.kind === 'loop');
+  ok('two questions in one are sent back', /Not asked: that is two questions in one/.test(loopsQ[2]?.results ?? ''), loopsQ[2]?.results?.slice(0, 200));
+  ok('…once only: the next question is asked as it is (here still without choices)', q1.kind === 'question' && q1.text === 'Which shift template are they on?' && loopsQ.length === 3, `${q1.kind} ${q1.text} loops ${loopsQ.length}`);
+  openTask.__clearTasksForCheck();
+  await flush(); calls.length = 0;
+  const WHICH = 'move the two of them to the general one';
+  QUESTIONS.push({ q: WHICH, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [
+    { tools: [T('shift_templates', {})] },
+    { tools: [T('ask_user', { question: 'Which shift template are they on?' })] },
+    { tools: [T('ask_user', { question: 'Which shift template are they on?', choices: [{ id: 'a', label: 'Auto' }, { id: 'g', label: 'General' }] })] },
+    { text: 'x' },
+  ] });
+  const q2 = await ask(hr, WHICH);
+  ok('a "which" with nothing to tap is sent back, and comes back with the real choices', /a "which" question needs the real options/.test(calls.filter((c) => c.kind === 'loop')[2]?.results ?? '') && q2.kind === 'question' && q2.ask?.choices.map((c) => c.label).join() === 'Auto,General', `${q2.kind} ${JSON.stringify(q2.ask?.choices)}`);
+  ok('up to eight choices are kept', openTask.choicesOf(['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7', 'h8', 'i9']).length === 8);
+  openTask.__clearTasksForCheck();
+
   // Opening another guide mid-way adds that feature's tools from the next round.
   await flush(); calls.length = 0;
   const MOVE = 'shift everyone on the second one to the first';

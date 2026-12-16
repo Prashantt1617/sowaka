@@ -93,7 +93,7 @@ export function describeTask(task: OpenTask | null): string {
   return `Open task in this chat:\n${lines.join('\n')}`;
 }
 
-/** The choices of an ask_user call, as the panel shows them: a label each, an id each, at most six. */
+/** The choices of an ask_user call, as the panel shows them: a label each, an id each, at most eight. */
 export function choicesOf(raw: unknown): AskChoice[] {
   const out: AskChoice[] = [];
   for (const c of Array.isArray(raw) ? raw : []) {
@@ -101,7 +101,7 @@ export function choicesOf(raw: unknown): AskChoice[] {
     if (!label || out.some((o) => o.label.toLowerCase() === label.toLowerCase())) continue;
     const given = typeof (c as { id?: unknown })?.id === 'string' ? (c as { id: string }).id.trim().slice(0, 80) : '';
     out.push({ id: given || `choice-${out.length + 1}`, label });
-    if (out.length >= 6) break;
+    if (out.length >= 8) break;
   }
   return out;
 }
