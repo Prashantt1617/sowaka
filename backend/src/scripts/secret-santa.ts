@@ -84,4 +84,5 @@ main()
     console.error(error);
     process.exitCode = 1;
   })
-  .finally(() => closeDb());
+  // The app's modules keep the process alive (timers, the cache's connection): leave once the work is written.
+  .finally(() => closeDb().finally(() => process.exit(process.exitCode ?? 0)));
