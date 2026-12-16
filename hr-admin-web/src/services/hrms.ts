@@ -681,8 +681,8 @@ export type LeaveTypeRule = {
   creditAt?: 'monthly' | 'year_start';
   /** Rule based on joining date: nothing until this many months after joining. */
   eligibleAfterMonths?: number;
-  /** Until then: 'apply' they can still apply (manager decides), else they cannot. */
-  beforeEligible?: 'apply' | 'cannot_apply';
+  /** Until then: 'apply' they can still apply (manager decides), 'apply_unpaid' they can apply but it is loss of pay, else they cannot. */
+  beforeEligible?: 'apply' | 'apply_unpaid' | 'cannot_apply';
   /** Off means nobody can apply for it; leave already taken keeps reading. */
   active: boolean;
 };

@@ -490,7 +490,8 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     const leave = leaveOn(user.userId, day);
     if (leave) {
       // The shift covering the day says whether its type is paid.
-      const status: DayStatus = isUnpaidLeaveType(onDay.leave?.types, leave.type) ? 'unpaid_leave' : 'on_leave';
+      // A leave taken unpaid in its type's waiting period after joining says so itself.
+      const status: DayStatus = leave.unpaid === true || isUnpaidLeaveType(onDay.leave?.types, leave.type) ? 'unpaid_leave' : 'on_leave';
       return { key, day: [user.userId, key, status, 0, null, null, leave.type, null, 0], halfDayLeave: Boolean(leave.halfDay) };
     }
 
@@ -951,7 +952,7 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
     if (isWeekOffDay(day, onDay.weeklyOff)) { add(key, 'week_off', 'Week off'); continue; }
     const leave = approvedLeaves.find((l) => l.startDate <= day && l.endDate >= day);
     if (leave) {
-      if (isUnpaidLeaveType(onDay.leave?.types, leave.type)) add(key, 'unpaid_leave', leave.type, null, null, 0, 0, undefined, leave.halfDay === true);
+      if (leave.unpaid === true || isUnpaidLeaveType(onDay.leave?.types, leave.type)) add(key, 'unpaid_leave', leave.type, null, null, 0, 0, undefined, leave.halfDay === true);
       else add(key, 'on_leave', leave.type);
       continue;
     }

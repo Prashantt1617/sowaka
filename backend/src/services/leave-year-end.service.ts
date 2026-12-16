@@ -40,7 +40,7 @@ function yearWindow(rule: LeaveTypeRule, year: number): { start: Date; end: Date
 /** Days of a type approved inside a window. */
 async function usedIn(userId: string, type: LeaveTypeKey, start: Date, end: Date): Promise<number> {
   const rows = await leaves()
-    .find({ userId, type, status: 'approved', startDate: { $lte: end }, endDate: { $gte: start } })
+    .find({ userId, type, status: 'approved', unpaid: { $ne: true }, startDate: { $lte: end }, endDate: { $gte: start } })
     .toArray();
   return rows.reduce((total, leave) => total + (leave.days ?? 0), 0);
 }

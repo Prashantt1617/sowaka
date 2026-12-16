@@ -259,8 +259,8 @@ function creditFields(source: Record<string, unknown>, resetOn: LeaveTypeRule['r
   }
   if (out.eligibleAfterMonths) {
     const before = String(source.beforeEligible ?? 'cannot_apply').trim();
-    if (!['apply', 'cannot_apply'].includes(before)) throw new ShiftError(400, 'Until then they either can still apply or cannot apply');
-    if (before === 'apply') out.beforeEligible = 'apply';
+    if (!['apply', 'apply_unpaid', 'cannot_apply'].includes(before)) throw new ShiftError(400, 'Until then they can still apply, can apply unpaid, or cannot apply');
+    if (before === 'apply' || before === 'apply_unpaid') out.beforeEligible = before;
   }
   return out;
 }
