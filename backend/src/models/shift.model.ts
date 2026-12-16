@@ -246,9 +246,12 @@ export interface LeaveTypeRule {
   /**
    * Until `eligibleAfterMonths` have passed (the dashboard's "Rule based on joining date"): 'apply',
    * they can still apply with no balance and their manager approves or declines, kept like any other
-   * leave; 'cannot_apply' (absent), they cannot apply and the type has no days for them.
+   * leave; 'apply_unpaid', they can still apply and their manager decides, but every day of it is
+   * leave without pay (the leave is stamped `unpaid` when applied for, takes nothing from the balance
+   * and is loss of pay in payroll); 'cannot_apply' (absent), they cannot apply and the type has no
+   * days for them.
    */
-  beforeEligible?: 'apply' | 'cannot_apply';
+  beforeEligible?: 'apply' | 'apply_unpaid' | 'cannot_apply';
 }
 
 /** Whether a type uses any rule only the `leaveCreditRules` feature allows. */

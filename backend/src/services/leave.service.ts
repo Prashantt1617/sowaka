@@ -44,6 +44,8 @@ export interface LeaveView {
   endDate: string;
   days: number;
   halfDay: boolean;
+  /** Leave without pay: its type is unpaid, or it was taken unpaid in a waiting period after joining. */
+  unpaid?: true;
   reason: string;
   /** Present only when a document was attached. */
   documentName?: string;
@@ -165,10 +167,19 @@ export async function applyForLeave(
   // unlimited the same way, type by type: its days are paid for in payroll.
   // A type that waits some months after joining (Rule based on joining date): before then, either
   // no leave of it at all, or leave with no balance that the manager decides.
+  // Or, the third choice, leave they may apply for but that is unpaid: stamped so on the row, it takes
+  // nothing from the balance and payroll docks it like leave without pay.
   const waiting = inWaitingPeriod(rule, startDate, employee.joiningDate);
-  if (waiting && rule.beforeEligible !== 'apply') {
-    const from = creditsStartFrom(rule, employee.joiningDate)!;
-    throw new LeaveError(400, `${rule.name} can be taken from ${from.toISOString().slice(0, 10).split('-').reverse().join('-')}, ${rule.eligibleAfterMonths} months after joining`);
+  const eligibleFrom = waiting ? creditsStartFrom(rule, employee.joiningDate)! : null;
+  const ddmmyyyy = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('-');
+  if (waiting && rule.beforeEligible !== 'apply' && rule.beforeEligible !== 'apply_unpaid') {
+    throw new LeaveError(400, `${rule.name} can be taken from ${ddmmyyyy(eligibleFrom!)}, ${rule.eligibleAfterMonths} months after joining`);
+  }
+  const unpaidInWaiting = waiting && rule.beforeEligible === 'apply_unpaid' && rule.unpaid !== true;
+  if (unpaidInWaiting && endDate >= eligibleFrom!) {
+    // One leave is either unpaid or from the balance, never half of each: ask for two.
+    const lastUnpaid = new Date(eligibleFrom!.getTime() - 86_400_000);
+    throw new LeaveError(400, `${rule.name} is unpaid until ${ddmmyyyy(lastUnpaid)} and paid from ${ddmmyyyy(eligibleFrom!)}: apply for the two parts separately`);
   }
   const tracksBalance = !waiting && rule.unpaid !== true && ((await leaveRulesFor(userId)).balanceTracked ?? true);
 
@@ -179,7 +190,7 @@ export async function applyForLeave(
   // together. A range that crosses a boundary is charged to both sides, each
   // checked against its own balance.
   const windows = tracksBalance ? balanceWindows(startDate, endDate, rule.resetOn === 'monthly') : [];
-  const pending = await leaves().find({ userId, type, status: 'pending' }).toArray();
+  const pending = await leaves().find({ userId, type, status: 'pending', unpaid: { $ne: true } }).toArray();
   for (const window of windows) {
     // Leave is credited monthly, so a yearly window counts what will have been credited by the time the
     // leave starts (or by today, for a backdated one): a December day may use December's credit.
@@ -241,6 +252,7 @@ export async function applyForLeave(
     endDate,
     days,
     halfDay: halfDay || undefined,
+    ...(unpaidInWaiting ? { unpaid: true } : {}),
     reason,
     documentKey: stored?.objectKey,
     documentName: stored ? input.document!.originalName : undefined,
@@ -418,6 +430,9 @@ async function leaveBalanceOf(userId: string, year: number, asOf: Date, pre?: Ba
   const item = (key: Leave['type']) => monthly[key] ?? { ...balanceItem(entitlement(key), used[key] ?? 0), editable: true as const };
   // Still in a type's waiting period, where they may apply anyway: no balance yet, the manager decides.
   const waitingOpen = (rule: LeaveTypeRule) => rule.beforeEligible === 'apply' && inWaitingPeriod(rule, asOf, employee.joiningDate);
+  // Still waiting where they may apply but unpaid: like leave without pay for now (no balance, every
+  // day loss of pay), which is also how app builds that predate `noBalanceYet` let them pick it.
+  const waitingUnpaid = (rule: LeaveTypeRule) => rule.beforeEligible === 'apply_unpaid' && inWaitingPeriod(rule, asOf, employee.joiningDate);
   // Leave without pay has no balance: nothing accrues, nothing runs out, and
   // the app says "Unlimited · unpaid" instead of a count. What was taken this
   // year is still told.
@@ -427,7 +442,7 @@ async function leaveBalanceOf(userId: string, year: number, asOf: Date, pre?: Ba
     year,
     // Every type on their template, in the template's order — what the app
     // shows. A type HR adds appears here without an app release.
-    types: allRules.map((rule) => ({ key: rule.key, name: rule.name, ...(rule.unpaid ? unpaidItem(rule.key) : waitingOpen(rule) ? { ...item(rule.key), noBalanceYet: true as const } : item(rule.key)) })),
+    types: allRules.map((rule) => ({ key: rule.key, name: rule.name, ...(rule.unpaid ? unpaidItem(rule.key) : waitingUnpaid(rule) ? { ...balanceItem(0, 0), unlimited: true as const, unpaid: true as const, noBalanceYet: true as const } : waitingOpen(rule) ? { ...item(rule.key), noBalanceYet: true as const } : item(rule.key)) })),
     // The four original types by name, for app builds that predate `types`.
     ...(Object.fromEntries(LEAVE_TYPE_KEYS.map((key) => [key, item(key)])) as Record<'sick' | 'casual' | 'earned' | 'comp_off', ReturnType<typeof item>>),
   };
@@ -510,7 +525,8 @@ function balanceReads(userId: string, year: number) {
   const yearEnd = new Date(Date.UTC(year, 11, 31));
   const reads = {
     approved: leaves()
-      .find({ userId, status: 'approved', startDate: { $lte: yearEnd }, endDate: { $gte: priorStart } })
+      // A leave taken unpaid (in a waiting period after joining) took nothing from any balance.
+      .find({ userId, status: 'approved', unpaid: { $ne: true }, startDate: { $lte: yearEnd }, endDate: { $gte: priorStart } })
       .toArray(),
     overtime: Promise.all([
       overtimeRequests().find({ userId, status: 'approved', workDate: { $gte: priorStart, $lte: yearEnd } }).toArray(),
@@ -563,7 +579,7 @@ export function leaveBalancesFor(people: User[], year = new Date().getUTCFullYea
     const yearEnd = new Date(Date.UTC(year, 11, 31));
     const [, approved, overtime, leftLeaveLastYear, yearEndRows, adjustmentRows] = await Promise.all([
       primePolicyMemo(people),
-      leaves().find({ userId: { $in: ids }, status: 'approved', startDate: { $lte: yearEnd }, endDate: { $gte: priorStart } }).toArray(),
+      leaves().find({ userId: { $in: ids }, status: 'approved', unpaid: { $ne: true }, startDate: { $lte: yearEnd }, endDate: { $gte: priorStart } }).toArray(),
       overtimeRequests().find({ userId: { $in: ids }, status: 'approved', workDate: { $gte: priorStart, $lte: yearEnd } }).toArray(),
       // A leave taken back is no sign the year was tracked (as `yearWasTracked`).
       leaves().distinct('userId', { userId: { $in: ids }, status: { $ne: 'cancelled' }, startDate: { $lte: priorEnd }, endDate: { $gte: priorStart } }),
@@ -1206,7 +1222,7 @@ export async function listAllLeavesForAdmin(adminUserId: string, opts: { status?
       const employee = employeeById.get(leave.userId);
       const types = policies?.get(leave.userId)?.leave.types;
       if (!employee) return [];
-      return [toLeaveView(leave, employee, types).then((view) => (isUnpaidLeaveType(types, leave.type) ? { ...view, unpaid: true as const } : view))];
+      return [toLeaveView(leave, employee, types).then((view) => (leave.unpaid === true || isUnpaidLeaveType(types, leave.type) ? { ...view, unpaid: true as const } : view))];
     }),
   );
 }
@@ -1457,6 +1473,8 @@ async function toLeaveView(leave: Leave & { _id: ObjectId }, employee: User, typ
     // Rows written before `days` existed fall back to the raw calendar span.
     days: leave.days ?? inclusiveDays(leave.startDate, leave.endDate),
     halfDay: leave.halfDay === true,
+    // Taken unpaid in a waiting period after joining (a leave-without-pay type is flagged by its readers).
+    ...(leave.unpaid === true ? { unpaid: true as const } : {}),
     reason: leave.reason,
     documentName: leave.documentName,
     documentUrl,

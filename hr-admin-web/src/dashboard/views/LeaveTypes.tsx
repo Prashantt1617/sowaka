@@ -318,17 +318,20 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 12 }}>
                   <div style={fieldLabel}>Until then</div>
                   <select
-                    value={row.beforeEligible === 'apply' ? 'apply' : 'cannot_apply'}
+                    value={row.beforeEligible === 'apply' || row.beforeEligible === 'apply_unpaid' ? row.beforeEligible : 'cannot_apply'}
                     onChange={(e) => onChange({ beforeEligible: e.target.value as LeaveTypeRule['beforeEligible'] })}
                     style={{ ...input, width: 'auto', minWidth: 260, cursor: 'pointer' }}
                   >
                     <option value="apply">They can still apply</option>
+                    <option value="apply_unpaid">They can apply, but unpaid</option>
                     <option value="cannot_apply">They cannot apply</option>
                   </select>
                 </div>
                 <div style={{ ...helperText, marginTop: 10 }}>
                   {row.beforeEligible === 'apply'
                     ? `There is no balance yet. They can still apply for ${row.name || 'this leave'}, and their manager approves or declines it. The leave stays on record like any other leave type.`
+                    : row.beforeEligible === 'apply_unpaid'
+                    ? `There is no balance yet. They can still apply for ${row.name || 'this leave'} and their manager approves or declines it, but every day of it is leave without pay (loss of pay in payroll).`
                     : `${row.name || 'This leave'} doesn't show for them in the app until the time is up.`}
                   {' '}After {waitText} from joining, {upFront ? `they get the months left of that year at once, then all of it every ${startWord}` : `${row.perMonth} is credited every month from that month on`}.
                 </div>

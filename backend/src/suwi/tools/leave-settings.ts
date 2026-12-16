@@ -37,7 +37,7 @@ export function ruleWords(t: LeaveTypeRule): string {
   const given = t.creditAt === 'year_start'
     ? `${year} a year, all given on ${YEAR_START[t.resetOn]} (joiners: ${r2(year / 12)} for each month left)`
     : `${t.perMonth} a month (${year} a year)`;
-  const wait = t.eligibleAfterMonths ? `, only after ${monthsWords(t.eligibleAfterMonths)} from joining (until then ${t.beforeEligible === 'apply' ? 'they can still apply, the manager decides' : 'they cannot apply'})` : '';
+  const wait = t.eligibleAfterMonths ? `, only after ${monthsWords(t.eligibleAfterMonths)} from joining (until then ${t.beforeEligible === 'apply' ? 'they can still apply, the manager decides' : t.beforeEligible === 'apply_unpaid' ? 'they can apply, but unpaid (loss of pay)' : 'they cannot apply'})` : '';
   const carry = t.carryForwardDays >= 365 ? 'never lapses' : `carry forward up to ${t.carryForwardDays}, encash ${t.encashment === 'all' ? 'the rest' : t.encashment === 'limit' ? `up to ${t.encashLimitDays}` : 'none'}`;
   return `${t.name}: ${given}${wait}, ${t.resetOn === 'monthly' ? 'closes every month' : `closes at the end of the ${RESET_WORDS[t.resetOn]}`}, ${carry}; apply up to ${t.advanceDays} days ahead${t.allowBackdated ? `, ${t.backdatedDays} back` : ', not backdated'}`;
 }
@@ -151,7 +151,7 @@ defineTools(
         templates: { type: 'array', items: { type: 'string' }, description: 'Only these shift templates' },
         allTemplates: { type: 'boolean', description: 'HR said every template' },
         creditAt: { type: 'string', enum: ['monthly', 'year_start'] }, eligibleAfterMonths: { type: 'number' },
-        beforeEligible: { type: 'string', enum: ['apply', 'cannot_apply'], description: 'During those months: apply = they can still apply (no balance, manager decides); cannot_apply = they cannot' },
+        beforeEligible: { type: 'string', enum: ['apply', 'apply_unpaid', 'cannot_apply'], description: 'During those months: apply = they can still apply (no balance, manager decides); apply_unpaid = they can apply but it is unpaid (loss of pay); cannot_apply = they cannot' },
         newName: { type: 'string' }, perMonth: { type: 'number' }, daysPerYear: { type: 'number' },
         resetOn: { type: 'string', enum: ['calendar_year', 'financial_year', 'monthly'] }, carryForwardDays: { type: 'number' },
         encashment: { type: 'string', enum: ['none', 'all', 'limit'] }, encashLimitDays: { type: 'number' },
@@ -188,14 +188,14 @@ defineTools(
       }
       if (i.beforeEligible !== undefined) {
         const b = str(i.beforeEligible);
-        if (!['apply', 'cannot_apply'].includes(b)) problems.push('beforeEligible must be apply or cannot_apply');
+        if (!['apply', 'apply_unpaid', 'cannot_apply'].includes(b)) problems.push('beforeEligible must be apply, apply_unpaid or cannot_apply');
         else set.beforeEligible = b as LeaveTypeRule['beforeEligible'];
       }
       if (set.eligibleAfterMonths && set.beforeEligible === undefined) {
         return {
           data: { needs: ['beforeEligible'] },
-          say: `Until ${monthsWords(set.eligibleAfterMonths)} after joining, can they still apply (their manager decides), or not at all?`,
-          followUps: ['They can still apply', 'They cannot apply'],
+          say: `Until ${monthsWords(set.eligibleAfterMonths)} after joining, can they still apply (their manager decides), apply but unpaid, or not at all?`,
+          followUps: ['They can still apply', 'They can apply, unpaid', 'They cannot apply'],
         };
       }
       if (i.creditAt !== undefined) {
