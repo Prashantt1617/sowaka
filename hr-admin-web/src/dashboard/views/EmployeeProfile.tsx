@@ -345,7 +345,7 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, focus, backLa
           </Section></div>
             {canEditDetails && (
               <div data-focus="shift"><Section title="Shift template" icon={<PdClock />}>
-                <ShiftPicker emp={emp} onChanged={() => getEmployeeCalendar(emp.id, thisMonth()).then(setCurrentMonth).catch(() => undefined)} />
+                <ShiftPicker emp={emp} todayShift={currentMonth?.shift} onChanged={() => getEmployeeCalendar(emp.id, thisMonth()).then(setCurrentMonth).catch(() => undefined)} />
               </Section></div>
             )}
             {/* Only when something is filed or uploaded; an empty box said nothing useful. */}
@@ -1317,7 +1317,7 @@ export function BasicDetailsEditor({ emp, onDone }: { emp: Emp; onDone: () => vo
  * Which shift template this person follows, changeable here (for someone with
  * the edit right). A change starts the next day; today stays on the old one.
  */
-export function ShiftPicker({ emp, onChanged }: { emp: Emp; onChanged: () => void }) {
+export function ShiftPicker({ emp, onChanged, todayShift }: { emp: Emp; onChanged: () => void; /** The template in force today (the header's), when known. */ todayShift?: string }) {
   const { flash } = useStore();
   const [shifts, setShifts] = useState<ShiftDTO[] | null>(null);
   const [picked, setPicked] = useState('');
@@ -1342,6 +1342,9 @@ export function ShiftPicker({ emp, onChanged }: { emp: Emp; onChanged: () => voi
   const assigned = shifts.find((t) => t.assignedUserIds.includes(emp.id));
   const current = assigned ?? shifts.find((t) => t.isDefault);
   const nameOf = (t: ShiftDTO) => `${t.name}${t.isDefault ? ' (default)' : ''}`;
+  // Just moved: the new template starts tomorrow, so today they are still on the old one.
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const startsTomorrow = Boolean(assigned && todayShift && !same(todayShift, assigned.name));
   const save = async () => {
     const target = usable.find((t) => t.id === picked);
     if (!target || target.id === current?.id) return;
@@ -1360,8 +1363,12 @@ export function ShiftPicker({ emp, onChanged }: { emp: Emp; onChanged: () => voi
   return (
     <div style={{ paddingTop: 6 }}>
       <div style={{ fontSize: 13, color: 'var(--ink-3)', marginBottom: 12 }}>
-        Now on <strong style={{ color: 'var(--ink)', fontWeight: 500 }}>{current ? nameOf(current) : 'the company policy'}</strong>
-        {current && !assigned && ' · nobody picked one for them, so the default applies'}
+        {startsTomorrow ? (
+          <>Today on <strong style={{ color: 'var(--ink)', fontWeight: 500 }}>{todayShift!.trim()}</strong> · <strong style={{ color: 'var(--ink)', fontWeight: 500 }}>{nameOf(assigned!)}</strong> from tomorrow</>
+        ) : (
+          <>Now on <strong style={{ color: 'var(--ink)', fontWeight: 500 }}>{current ? nameOf(current) : 'the company policy'}</strong>
+          {current && !assigned && ' · nobody picked one for them, so the default applies'}</>
+        )}
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <select aria-label="Shift template" value={picked} onChange={(e) => setPicked(e.target.value)} className="pd-inp" style={{ width: 'auto', minWidth: 260, flex: '1 1 260px', height: 40, borderRadius: 999 }}>
