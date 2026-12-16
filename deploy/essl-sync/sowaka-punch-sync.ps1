@@ -5,7 +5,7 @@
 # It only reads the eSSL database. What it has sent is remembered per table in
 # state.json (the last DeviceLogId), and only moves on after Sowaka has answered,
 # so a failed run is simply repeated by the next one. Sending a punch twice is
-# harmless: Sowaka keeps a day's first and last swipe.
+# harmless: Sowaka keeps each swipe of a day once.
 #
 # config.json, beside this file:
 #   { "apiBase": "https://...", "deviceKey": "swk_dev_...", "sqlConnectionString": "Server=...;Database=...;..." }

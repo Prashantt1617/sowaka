@@ -781,6 +781,8 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await attendanceCollection.createIndex({ sourceKey: 1 }, { unique: true });
   await attendanceCollection.createIndex({ userId: 1, workDate: 1 });
   await attendanceCollection.createIndex({ employeeId: 1, workDate: 1 });
+  // Machine days still waiting for their window to close (device-punch.service settleMachineDays): a handful at most.
+  await attendanceCollection.createIndex({ machineOutPending: 1, workDate: 1 }, { partialFilterExpression: { machineOutPending: true } });
   // A sender's key is looked up by its hash on every call.
   await database.collection('attendance_device_keys').createIndex({ keyHash: 1 }, { unique: true });
   const regularizationsCollection =
