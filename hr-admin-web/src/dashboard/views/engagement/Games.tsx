@@ -2,8 +2,10 @@
 // who plays them and when, the org board, and a page per game (how to play,
 // leaderboard, tournaments with the Tournament TV, analytics, relay teams).
 // Read only: which games a company has is set by Sowaka, not from here.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getGamesOverview, type GameLine } from '../../../services/engagement-games';
+import { getSanta, type SantaOverview } from '../../../services/secret-santa';
+import { useAuth } from '../../auth/AuthContext';
 import { useLoad } from '../../useLoad';
 import { Card, EmptyRow, LoadError, SearchInput, SkeletonCards, SkeletonRows, SummaryCard } from '../../ui';
 import { IconChevronRight } from '../../icons';
@@ -13,17 +15,30 @@ import './games/games.css';
 import { GameIcon } from './games/art';
 import { PersonCell, PlayAnalytics, cardStyle } from './games/Analytics';
 import { GamePage } from './games/GamePage';
+import { SecretSantaCard, SecretSantaPage } from './games/SecretSanta';
 import { addDays, shortDate, today, type Play, type Time } from './games/when';
 import { dur } from './usage/format';
 
 type Tab = 'games' | 'an' | 'lb';
 const DAY = 86_400;
+/** Secret Santa is on a company's list of games so its page opens in the app, but here it is the pinned card, not a row. */
+const SANTA_KEY = 'secret-santa';
 
 export function Games() {
   const load = useLoad(getGamesOverview, []);
   const [tab, setTab] = useState<Tab>('games');
   const [openKey, setOpenKey] = useState<string | null>(null);
   const data = load.data;
+  // Secret Santa, where the company has it (features.secretSanta): the card pinned above the games.
+  const { user } = useAuth();
+  const hasSanta = user?.features?.secretSanta === true;
+  const [santa, setSanta] = useState<SantaOverview | null>(null);
+  useEffect(() => {
+    if (!hasSanta) return;
+    let live = true;
+    getSanta().then((s) => { if (live) setSanta(s); }, () => undefined);
+    return () => { live = false; };
+  }, [hasSanta]);
 
   const plays = (data?.plays ?? []) as Play[];
   const people = data?.people ?? [];
@@ -64,6 +79,9 @@ export function Games() {
     );
   }
 
+  if (openKey === SANTA_KEY && santa?.on) {
+    return <SecretSantaPage data={santa} onChange={setSanta} onBack={() => setOpenKey(null)} />;
+  }
   const open = openKey ? games.find((g) => g.key === openKey) : null;
   if (open) {
     const gi = games.indexOf(open);
@@ -81,6 +99,7 @@ export function Games() {
     );
   }
 
+  const listed = games.filter((g) => g.key !== SANTA_KEY);
   const now = today();
   const last30 = `${shortDate(addDays(now, -29))} – ${shortDate(now)}`;
   const board = [...data.board].sort((a, b) => b[1] - a[1]);
@@ -91,7 +110,7 @@ export function Games() {
   return (
     <div style={{ animation: 'fade .3s ease both' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 16, marginBottom: 20 }}>
-        <SummaryCard label="Games on the app" value={games.length} sub={games.some((g) => g.liveOnly) ? `${games.filter((g) => g.liveOnly).length} only during events` : undefined} />
+        <SummaryCard label="Games on the app" value={listed.length} sub={games.some((g) => g.liveOnly) ? `${games.filter((g) => g.liveOnly).length} only during events` : undefined} />
         <SummaryCard label="People who played" value={`${playingPct}%`} sub={`${stats.anyone} of ${stats.everyone} · ${last30}`} />
         <SummaryCard label="Tournaments on or coming up" value={upcoming} />
         <SummaryCard label="Leads the org board" value={lead ? lead.name.split(' ')[0] : '—'} sub={lead ? `${board[0][1].toLocaleString('en-IN')} pts from games` : 'Nobody has game points yet'} />
@@ -103,16 +122,17 @@ export function Games() {
         ))}
       </div>
 
+      {tab === 'games' && santa?.on && <SecretSantaCard data={santa} onOpen={() => setOpenKey(SANTA_KEY)} />}
       {tab === 'games' && (
         <section style={cardStyle}>
           <div style={{ marginBottom: 8 }}>
             <div style={L.cardTitle}>Games on the app</div>
             <div style={L.cardNote}>In the order employees see them. Open a game for how to play, its leaderboard, tournaments and who’s playing.</div>
           </div>
-          {games.length === 0 ? (
+          {listed.length === 0 ? (
             <EmptyRow text="Your company has no games on the app yet." />
           ) : (
-            games.map((g, i) => <GameRow key={g.key} game={g} played={stats.perGame[i]?.recent.size ?? 0} fresh={stats.perGame[i]?.fresh ?? 0} screen={screen30[i] ?? 0} last30={last30} onOpen={() => setOpenKey(g.key)} />)
+            games.map((g, i) => g.key === SANTA_KEY ? null : <GameRow key={g.key} game={g} played={stats.perGame[i]?.recent.size ?? 0} fresh={stats.perGame[i]?.fresh ?? 0} screen={screen30[i] ?? 0} last30={last30} onOpen={() => setOpenKey(g.key)} />)
           )}
         </section>
       )}

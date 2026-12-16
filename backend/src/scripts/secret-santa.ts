@@ -1,0 +1,87 @@
+/**
+ * Secret Santa for a company: the switch, and the game on its list. No deploy,
+ * but a production change: the database is shared, and switching a company on
+ * is a product decision (ask first).
+ *
+ *   # On: features.secretSanta, and `secret-santa` on the company's games.
+ *   node --env-file=.env --import tsx src/scripts/secret-santa.ts on sowaka
+ *   # A company that came for Secret Santa alone also adds its people from a sheet:
+ *   node --env-file=.env --import tsx src/scripts/secret-santa.ts on acme --people
+ *
+ *   # Off: the card, the poster and the page go; the event and wishlists are kept.
+ *   node --env-file=.env --import tsx src/scripts/secret-santa.ts off sowaka
+ *
+ *   node --env-file=.env --import tsx src/scripts/secret-santa.ts status
+ *
+ * The page itself goes up like any game's (docs/secret-santa.md):
+ *   node --env-file=.env --import tsx src/scripts/game-catalog.ts upsert game-pages/secret-santa.html --key secret-santa --name "Secret Santa" ...
+ * and the poster needs the Games tab's page (`app-pages.ts enable <org> games-home`).
+ */
+import { appPages, closeDb, companies, connectDb, gameCatalog, santaEvents } from '../config/db';
+import { DEFAULT_ENABLED_GAMES } from '../models/game-catalog.model';
+import { SANTA_GAME_KEY } from '../services/secret-santa-rules';
+
+const [command, org, ...flags] = process.argv.slice(2);
+
+async function main() {
+  await connectDb();
+  if (command === 'status') {
+    const rows = await companies()
+      .find({ 'features.secretSanta': true }, { projection: { _id: 0, id: 1, name: 1, features: 1, enabledGames: 1, enabledTabs: 1 } })
+      .toArray();
+    const page = await gameCatalog().findOne({ key: SANTA_GAME_KEY }, { projection: { _id: 0, active: 1, updatedAt: 1 } });
+    const home = await appPages().findOne({ key: 'games-home' }, { projection: { _id: 0, enabledOrgs: 1 } });
+    console.log(`page in the catalog: ${page ? `${page.active ? 'active' : 'INACTIVE'}, updated ${new Date(page.updatedAt).toISOString()}` : 'NOT UPLOADED'}`);
+    if (rows.length === 0) console.log('on for no company');
+    for (const row of rows) {
+      const event = await santaEvents().findOne({ org: row.id, active: true }, { projection: { _id: 0, status: 1, closesAt: 1, giftDay: 1 } });
+      const problems = [
+        row.enabledTabs?.includes('games') ? '' : 'no Games tab',
+        Array.isArray(row.enabledGames) && row.enabledGames.includes(SANTA_GAME_KEY) ? '' : 'game not on its list',
+        home?.enabledOrgs?.includes(row.id) ? '' : 'Games tab page (games-home) not enabled: no poster',
+      ].filter(Boolean);
+      console.log(
+        `${row.id} (${row.name})${row.features?.secretSantaPeople ? ', adds people from a sheet' : ''}: ` +
+          (event ? `${event.status}, wishlist closes ${event.closesAt.toISOString()}, gift day ${event.giftDay}` : 'no event set up') +
+          (problems.length ? `  !! ${problems.join('; ')}` : ''),
+      );
+    }
+    return;
+  }
+  if ((command !== 'on' && command !== 'off') || !org) {
+    console.error('Usage: secret-santa.ts on <org> [--people] | off <org> | status');
+    process.exitCode = 1;
+    return;
+  }
+  const company = await companies().findOne({ id: org }, { projection: { _id: 0, id: 1, name: 1, features: 1, enabledGames: 1, enabledTabs: 1 } });
+  if (!company) {
+    console.error(`No company "${org}"`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`before: ${JSON.stringify({ features: { secretSanta: company.features?.secretSanta, secretSantaPeople: company.features?.secretSantaPeople }, enabledGames: company.enabledGames })}`);
+  if (command === 'off') {
+    await companies().updateOne({ id: org }, { $set: { 'features.secretSanta': false, 'features.secretSantaPeople': false }, $pull: { enabledGames: SANTA_GAME_KEY } });
+    console.log(`Secret Santa is OFF for ${company.name} (${org}). Its event and wishlists are kept.`);
+    return;
+  }
+  const people = flags.includes('--people');
+  // A company with no list of its own has the default games: keep those, and add this one.
+  const games = Array.isArray(company.enabledGames) ? company.enabledGames : [...DEFAULT_ENABLED_GAMES];
+  await companies().updateOne(
+    { id: org },
+    { $set: { 'features.secretSanta': true, 'features.secretSantaPeople': people, enabledGames: [...new Set([...games, SANTA_GAME_KEY])] } },
+  );
+  console.log(`Secret Santa is ON for ${company.name} (${org})${people ? ', with people from a sheet' : ''}.`);
+  if (!company.enabledTabs?.includes('games')) console.log('!! The company has no Games tab: the page cannot be opened until it does.');
+  const home = await appPages().findOne({ key: 'games-home' }, { projection: { _id: 0, enabledOrgs: 1 } });
+  if (!home?.enabledOrgs?.includes(org)) console.log('!! The Games tab page is not enabled for it (app-pages.ts enable ' + org + ' games-home): no poster until it is.');
+  if (!(await gameCatalog().findOne({ key: SANTA_GAME_KEY, active: true }, { projection: { _id: 0, key: 1 } }))) console.log('!! The page is not in the catalog yet: upload game-pages/secret-santa.html.');
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => closeDb());

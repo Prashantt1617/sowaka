@@ -61,6 +61,8 @@ import { phaseOf as pokerPhaseOf } from './poker-floor';
 import { optional } from '../utils/optional';
 import { keptFaceUrlsFor } from './face-photos';
 import { requestViewer } from '../middleware/request-viewer';
+import { posterFor as santaPosterFor, type SantaPoster } from './secret-santa.service';
+import { SANTA_GAME_KEY } from './secret-santa-rules';
 
 const CONTEST_TYPES: ConnectPostType[] = ['caption_challenge', 'photo_story_challenge', 'most_likely'];
 const CONTEST_KIND: Record<string, 'caption' | 'photo' | 'mostLikely'> = {
@@ -681,7 +683,13 @@ export async function gamesHomeFor(viewerUserId: string, now = new Date()) {
   );
   // The Diwali Mehfil's line-up, at a company that has it.
   const mehfilP = optional('Games home Mehfil', () => mehfilOn(viewer.org).then((on) => mehfilFor(on, now)).then((m) => withLiveGames(m, viewer)), null, context);
-  const [roster, games, banner, liveContests, liveRelay, challenges, invites, yourGames, playingNow, liveSquad, mehfil] = await Promise.all([
+  // Secret Santa's poster, at a company that has the game: the viewer's next step in it.
+  const santaP = gamesP.then((games) =>
+    games.some((game) => game.key === SANTA_GAME_KEY)
+      ? optional('Games home Secret Santa', () => santaPosterFor(viewer, now), null as SantaPoster | null, context)
+      : null,
+  );
+  const [roster, games, banner, liveContests, liveRelay, challenges, invites, yourGames, playingNow, liveSquad, mehfil, santa] = await Promise.all([
     rosterP,
     gamesP,
     optional(
@@ -709,6 +717,7 @@ export async function gamesHomeFor(viewerUserId: string, now = new Date()) {
     ),
     squadP,
     mehfilP,
+    santaP,
   ]);
   const ranked = rankByPoints(roster);
   const own = ranked.find((entry) => entry.userId === viewer.userId);
@@ -726,9 +735,13 @@ export async function gamesHomeFor(viewerUserId: string, now = new Date()) {
     yourGames,
     // Secret Squad is played only when an office's game is on: it shows under
     // Live then (liveSquad), never in the list of games to play any time.
-    games: games.map((game) => (game.key === LIVE_ONLY_GAME || game.key === TOURNAMENT_GAME ? { ...game, liveOnly: true } : game)),
+    // Secret Santa is opened from its poster alone, and only while there is one.
+    games: games.map((game) =>
+      game.key === LIVE_ONLY_GAME || game.key === TOURNAMENT_GAME || game.key === SANTA_GAME_KEY ? { ...game, liveOnly: true } : game,
+    ),
     playingNow,
     mehfil,
+    santa,
   };
 }
 

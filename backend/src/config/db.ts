@@ -26,6 +26,7 @@ import { AudienceList } from '../models/audience-list.model';
 import { Game, GameScore } from '../models/game.model';
 import { GameCatalogEntry } from '../models/game-catalog.model';
 import { GameProgress } from '../models/game-progress.model';
+import { SantaEvent, SantaMember } from '../models/secret-santa.model';
 import { GameChallenge } from '../models/game-challenge.model';
 import {
   RelayEvent,
@@ -252,6 +253,15 @@ export function gameScores(): Collection<GameScore> {
 /** How far each person has got in a levelled web game (Meow); see game-progress.service. */
 export function gameProgress(): Collection<GameProgress> {
   return getDb().collection<GameProgress>('game_progress');
+}
+
+/** Secret Santa: a company's events (the current one is `active`), and each person's answer and wishlist. */
+export function santaEvents(): Collection<SantaEvent> {
+  return getDb().collection<SantaEvent>('santa_events');
+}
+
+export function santaMembers(): Collection<SantaMember> {
+  return getDb().collection<SantaMember>('santa_members');
 }
 
 /** The Games tab's games, one document per game; see GameCatalogEntry. */
@@ -733,6 +743,9 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await scoresCollection.createIndex({ gameId: 1, score: -1, achievedAt: 1 });
   // One row per person per company per game. A new collection, so the build costs nothing.
   await database.collection<GameProgress>('game_progress').createIndex({ org: 1, userId: 1, gameKey: 1 }, { unique: true });
+  // Secret Santa: one current event a company, one row a person an event.
+  await database.collection<SantaEvent>('santa_events').createIndex({ org: 1 }, { unique: true, partialFilterExpression: { active: true }, name: 'santa_one_active_per_org' });
+  await database.collection<SantaMember>('santa_members').createIndex({ eventId: 1, userId: 1 }, { unique: true });
   await database.collection<GameCatalogEntry>('game_catalog').createIndex({ key: 1 }, { unique: true });
   // Which version each game is at, read from the index alone (keptReads.ts): a game's document carries its
   // whole page, and the Games list only needs to know whether one changed.

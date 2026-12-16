@@ -38,6 +38,7 @@ import { engagementUsageRouter } from './engagement-usage.routes';
 import { engagementFeedRouter } from './engagement-feed.routes';
 import { engagementPlanRouter, engagementContestsRouter } from './engagement-plan.routes';
 import { engagementGamesRouter } from './engagement-games.routes';
+import { santaAdminRouter, santaPageRouter } from './secret-santa.routes';
 import { policiesRouter } from './policy-document.routes';
 import { appPagesRouter } from './app-page.routes';
 import { appUpdateRouter } from './app-update.routes';
@@ -84,6 +85,8 @@ router.use('/admin/engagement/usage', engagementUsageRouter);
 router.use('/admin/engagement/feed', engagementFeedRouter);
 router.use('/admin/engagement/plan', engagementPlanRouter);
 router.use('/admin/engagement/contests', engagementContestsRouter);
+// Secret Santa's card on the Games page (features.secretSanta), ahead of the Games routes' `/:key`.
+router.use('/admin/engagement/games/santa', santaAdminRouter);
 router.use('/admin/engagement/games', engagementGamesRouter);
 // Employee lifecycle: offers, documents and letters (each route guards itself; others fall through).
 router.use('/admin/lifecycle', lifecycleOfferRouter);
@@ -147,6 +150,8 @@ router.use('/cup/tv', cupTvPublicRouter);
 // The same at livetv.getsowaka.com/tv/<token> (its CloudFront sends `/tv/*` here).
 router.use('/tv', cupTvPublicRouter);
 router.use('/cup', cupRouter);
+// Secret Santa's page API, signed in by the page's ticket (see secret-santa.routes).
+router.use('/santa', santaPageRouter);
 // Pages the app shows inside a tab (the Games home), when on for the company.
 router.use('/app-pages', appPagesRouter);
 // Whether the app must, or may, update: set per company by Sowaka.

@@ -1,0 +1,290 @@
+/**
+ * Secret Santa (services/secret-santa.service.ts), end to end on a scratch
+ * database: the rules (budget, wishlist, the draw), the page as the app is
+ * served it and its `/santa/api` by ticket, the Games tab's poster in
+ * `/games/home`, and HR's card under `/admin/engagement/games/santa`.
+ *
+ *   MONGODB_URI=mongodb://127.0.0.1:27133 MONGODB_DB=santa_scratch npx tsx src/scripts/secret-santa-check.ts
+ *
+ * The database is dropped before and after.
+ */
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { app } from '../app';
+import { authSessions, closeDb, companies, connectDb, gameCatalog, getDb, santaEvents, santaMembers, users } from '../config/db';
+import { env } from '../config/env';
+import type { User } from '../models/user.model';
+import { hashSessionToken } from '../services/auth.service';
+import { mintTicket } from '../services/scribble-ticket.service';
+import { forgetSantaSwitches, inviteEmail } from '../services/secret-santa.service';
+import {
+  SANTA_GAME_KEY,
+  cleanWishlist,
+  daysBetween,
+  drawNames,
+  giftsForBudget,
+  indiaDay,
+  parseBudget,
+  parseDay,
+  posterPhase,
+} from '../services/secret-santa-rules';
+
+let failures = 0;
+let passes = 0;
+const check = (label: string, passed: boolean, detail = '') => {
+  if (!passed) failures += 1;
+  else passes += 1;
+  console.log(`  ${passed ? 'ok  ' : 'FAIL'} ${label}${detail ? ` — ${detail}` : ''}`);
+};
+
+const ORG = 'sowaka';
+const OFF = 'elsewhere';
+const PORT = Number(process.env.CHECK_PORT ?? 4388);
+const BASE = `http://127.0.0.1:${PORT}`;
+const PAGE = readFileSync(join(__dirname, '..', '..', 'game-pages', 'secret-santa.html'), 'utf8');
+
+const person = (id: string, name: string, department: string, org = ORG, more: Partial<User> = {}): User =>
+  ({ userId: id, name, email: `${id}@${org}.local`, employeeId: id.toUpperCase(), org, department, lifecycleStatus: 'active', ...more }) as User;
+
+function rulesChecks() {
+  console.log('the rules');
+  check('a budget is whole rupees from ₹100', parseBudget('1,000') === 1000 && parseBudget(500) === 500 && parseBudget(99) === null && parseBudget('abc') === null && parseBudget(10.5) === null);
+  check('₹1,000 allows all 13 gifts; ₹300 only the keychain; ₹100 none', giftsForBudget(1000).length === 13 && giftsForBudget(300).map((g) => g.id).join() === 'lock' && giftsForBudget(100).length === 0);
+  check('a day is a real YYYY-MM-DD', parseDay('2026-12-23') === '2026-12-23' && parseDay('2026-02-30') === null && parseDay('23 Dec') === null);
+  check('India days', indiaDay(new Date('2026-12-16T19:00:00.000Z')) === '2026-12-17' && daysBetween('2026-12-16', '2026-12-23') === 7);
+  const wl = cleanWishlist({ picks: ['food', 'food', 'headphones', 'c1', 'c9', 'nope'], customs: [{ id: 'c1', name: '  Scented   candle ' }, { id: 'c2', name: 'Unhearted' }, { id: 'bad id', name: 'x' }], note: ' Size M '.padEnd(200, '!') }, 500);
+  check('a wishlist keeps gifts in budget and hearted ideas, once each', wl.picks.join() === 'food,c1' && wl.customs.length === 1 && wl.customs[0].name === 'Scented candle' && wl.note.length === 120);
+  check('junk is an empty wishlist, never an error', cleanWishlist(null, 1000).picks.length === 0 && cleanWishlist('x', 1000).note === '');
+
+  const people = Array.from({ length: 12 }, (_, i) => ({ userId: `p${i}`, team: i < 6 ? 'A' : 'B' }));
+  let ok = true;
+  let mixed = 0;
+  for (let run = 0; run < 50; run++) {
+    const pairs = drawNames(people);
+    const receivers = new Set(pairs.values());
+    if (pairs.size !== 12 || receivers.size !== 12) ok = false;
+    for (const [giver, receiver] of pairs) {
+      if (giver === receiver || pairs.get(receiver) === giver) ok = false;
+      if (Number(giver.slice(1)) < 6 !== Number(receiver.slice(1)) < 6) mixed += 1;
+    }
+  }
+  check('the draw: everyone gives once and gets once, nobody themselves, no two swap', ok);
+  check('the draw keeps teams apart where it can (two teams of 6: every pair crosses)', mixed === 50 * 12, `${mixed} of 600`);
+  check('two people swap; one or none draw nothing', drawNames([{ userId: 'a' }, { userId: 'b' }]).get('a') === 'b' && drawNames([{ userId: 'a' }]).size === 0);
+
+  const now = new Date('2026-12-16T10:00:00.000Z');
+  const open = { status: 'open' as const, closesAt: new Date('2026-12-17T10:30:00.000Z'), giftDay: '2026-12-23' };
+  const drawn = { ...open, status: 'drawn' as const };
+  check('poster: join, then wishlist once in', posterPhase(open, null, now) === 'join' && posterPhase(open, { state: 'out' }, now) === 'join' && posterPhase(open, { state: 'in' }, now) === 'wishlist');
+  check('poster: drawn for those in, nothing for those not', posterPhase(drawn, { state: 'in', giftTo: 'x' }, new Date('2026-12-18T10:00:00.000Z')) === 'drawn' && posterPhase(drawn, null, new Date('2026-12-18T10:00:00.000Z')) === null);
+  check('poster: gift day on the day, gone the day after', posterPhase(drawn, { state: 'in', giftTo: 'x' }, new Date('2026-12-23T05:00:00.000Z')) === 'giftday' && posterPhase(drawn, { state: 'in', giftTo: 'x' }, new Date('2026-12-23T19:00:00.000Z')) === null);
+  const mail = inviteEmail('Acme', { name: 'Asha Rao', email: 'asha@acme.test' }, { budget: 1000, closesAt: new Date('2026-12-17T10:30:00.000Z'), giftDay: '2026-12-23' });
+  check('the invite names the company, budget, dates and their sign-in email', mail.subject === "You're invited to Acme's Secret Santa" && mail.body.includes('Hi Asha,') && mail.body.includes('₹1,000') && mail.body.includes('Wed, 23 Dec') && mail.body.includes('Thu, 17 Dec, 4:00 PM') && mail.body.includes('asha@acme.test'), mail.body.split('\n')[2]);
+}
+
+async function main() {
+  if (!/scratch/i.test(env.mongoDbName)) {
+    console.error(`Refusing to run against database "${env.mongoDbName}". Use MONGODB_DB=santa_scratch.`);
+    process.exit(1);
+  }
+  if (!/^mongodb:\/\/(127\.0\.0\.1|localhost)[:/]/.test(env.mongoUri)) {
+    console.error('Refusing to run against a database that is not on this machine. Use MONGODB_URI=mongodb://127.0.0.1:27133.');
+    process.exit(1);
+  }
+  rulesChecks();
+  let server: ReturnType<typeof app.listen> | undefined;
+  try {
+    await connectDb();
+    await getDb().dropDatabase();
+    await connectDb();
+    await santaEvents().createIndex({ org: 1 }, { unique: true, partialFilterExpression: { active: true } });
+    await santaMembers().createIndex({ eventId: 1, userId: 1 }, { unique: true });
+    const team = [
+      person('hr', 'Hema Rao', 'People', ORG, { dashboardAccess: true, dashboardAdmin: true } as Partial<User>),
+      person('u1', 'Asha Verma', 'Design'),
+      person('u2', 'Bala Iyer', 'Design'),
+      person('u3', 'Chitra Nair', 'Sales'),
+      person('u4', 'Dev Malhotra', 'Sales'),
+      person('u5', 'Esha Kapoor', 'Tech'),
+      person('gone', 'Farid Left', 'Tech', ORG, { lifecycleStatus: 'offboarded' } as Partial<User>),
+      person('x1', 'Xavier Else', 'Ops', OFF, { dashboardAccess: true, dashboardAdmin: true } as Partial<User>),
+    ];
+    await users().insertMany(team);
+    await companies().insertMany([
+      { id: ORG, name: 'Sowaka Test', enabledTabs: ['games'], enabledGames: [SANTA_GAME_KEY, 'odd-one-out'], features: { secretSanta: true, secretSantaPeople: true } },
+      { id: OFF, name: 'Elsewhere', enabledTabs: ['games'], enabledGames: ['odd-one-out'], features: {} },
+    ] as never[]);
+    const created = new Date();
+    await gameCatalog().insertMany([
+      { key: SANTA_GAME_KEY, name: 'Secret Santa', kind: 'web', order: -1000, active: true, html: PAGE, createdAt: created, updatedAt: created },
+      { key: 'odd-one-out', name: 'Odd One Out', kind: 'web', order: 10, active: true, html: '<!doctype html><html><head></head><body>x</body></html>', createdAt: created, updatedAt: created },
+    ] as never[]);
+    forgetSantaSwitches();
+    const session = async (userId: string) => {
+      const token = `tok-${randomUUID()}`;
+      await authSessions().insertOne({ tokenHash: hashSessionToken(token), userId, createdAt: created, expiresAt: new Date(Date.now() + 3_600_000) } as never);
+      return token;
+    };
+    const tokens: Record<string, string> = {};
+    for (const p of team) tokens[p.userId] = await session(p.userId);
+    const ticketOf = (userId: string, org = ORG) => mintTicket({ userId, org, name: userId });
+
+    server = app.listen(PORT, '127.0.0.1');
+    await new Promise<void>((resolve) => server!.once('listening', () => resolve()));
+    const asJson = async (res: Response) => ({ status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, any> });
+    const hr = (method: string, path: string, body?: unknown, who = 'hr') =>
+      fetch(`${BASE}/admin/engagement/games/santa${path}`, { method, headers: { authorization: `Bearer ${tokens[who]}`, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(asJson);
+    const page = (method: string, path: string, who: string, body?: unknown, ticket = ticketOf(who)) =>
+      fetch(`${BASE}/santa/api/${path}`, { method, headers: { 'x-santa-ticket': ticket, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(asJson);
+    const home = (who: string) => fetch(`${BASE}/games/home`, { headers: { authorization: `Bearer ${tokens[who]}` } }).then(asJson);
+
+    // ------------------------------------------------------------ the page as served
+    console.log('\nthe page');
+    const served = await fetch(`${BASE}/play/${SANTA_GAME_KEY}`, { headers: { authorization: `Bearer ${tokens.u1}` } });
+    const html = await served.text();
+    const g = html.match(/<script>window\.__SANTA=(\{.*?\})<\/script>/);
+    const globals = g ? (JSON.parse(g[1]) as { ticket: string; hopTicket: string }) : null;
+    check('served with window.__SANTA {ticket, hopTicket} where it left its marker', served.status === 200 && !!globals && /^s1\./.test(globals.ticket) && /^s1\./.test(globals.hopTicket) && !html.includes('<!--SANTA-TICKET-->'));
+    const hop = await fetch(`${BASE}/play/${SANTA_GAME_KEY}?ticket=${encodeURIComponent(globals?.hopTicket ?? '')}`);
+    const hopHtml = await hop.text();
+    check('the reload with the hop token gets the page under a policy that reaches this server', hop.status === 200 && (hop.headers.get('content-security-policy') ?? '').includes("connect-src 'self'") && /window\.__SANTA=\{"ticket":"s1\.[^"]+"\}</.test(hopHtml));
+    check('a company without the game is refused the page', (await fetch(`${BASE}/play/${SANTA_GAME_KEY}`, { headers: { authorization: `Bearer ${tokens.x1}` } })).status === 403);
+    check('the page carries no canvas upload address, no prototype button, no outside request', !/\/_blob\//.test(PAGE) && !PAGE.includes('Prototype only') && !/https?:\/\/(?!www\.w3\.org)/.test(PAGE.replace(/claude\.ai\/artifact\/\w+/g, '')));
+
+    // ------------------------------------------------------------ before there is an event
+    console.log('\nno event yet');
+    check('the page API needs a ticket', (await fetch(`${BASE}/santa/api/state`).then(asJson)).status === 401 && (await page('GET', 'state', 'u1', undefined, mintTicket({ userId: 'u1', org: ORG, name: '' }, { kind: 'hop' }))).status === 401);
+    check('a company without the switch gets 403 on the page API and the card', (await page('GET', 'state', 'x1', undefined, ticketOf('x1', OFF))).status === 403 && (await hr('GET', '', undefined, 'x1')).body.on === false && (await hr('PUT', '/event', { budget: 500 }, 'x1')).status === 403);
+    check('someone without the dashboard cannot reach the card', (await hr('GET', '', undefined, 'u1')).status === 403);
+    const empty = await page('GET', 'state', 'u1');
+    check('state says there is no event', empty.status === 200 && empty.body.event === null);
+    check('no poster on the Games tab', (await home('u1')).body.santa === null);
+    const card0 = await hr('GET', '');
+    check('the card: on, no event, the 6 people here (not the one who left), may add people', card0.body.on === true && card0.body.event === null && card0.body.people.length === 6 && card0.body.canAddPeople === true && !card0.body.people.some((p: any) => p.userId === 'gone'));
+
+    // ------------------------------------------------------------ set up
+    console.log('\nset up');
+    const closesAt = new Date(Date.now() + 2 * 86_400_000);
+    const giftDay = indiaDay(new Date(Date.now() + 7 * 86_400_000));
+    check('a budget under ₹100 is refused', (await hr('PUT', '/event', { budget: 50, closesAt, giftDay })).status === 400);
+    check('a closing time in the past is refused', (await hr('PUT', '/event', { budget: 1000, closesAt: new Date(Date.now() - 1000), giftDay })).status === 400);
+    check('a gift day before the wishlist closes is refused', (await hr('PUT', '/event', { budget: 1000, closesAt, giftDay: indiaDay(new Date()) })).status === 400);
+    const made = await hr('PUT', '/event', { budget: 1000, closesAt, giftDay });
+    check('set up: open, ₹1,000, the dates', made.status === 200 && made.body.event.status === 'open' && made.body.event.budget === 1000 && made.body.event.giftDay === giftDay && made.body.event.wishlistOpen === true);
+    await hr('PUT', '/event', { budget: 1000, closesAt, giftDay });
+    check('saving again changes it; still one event', (await santaEvents().countDocuments({ org: ORG })) === 1);
+
+    // ------------------------------------------------------------ joining and the wishlist
+    console.log('\njoining and the wishlist');
+    const s1 = await page('GET', 'state', 'u1');
+    check('state: open, not answered, 13 gifts, nobody in', s1.body.event.status === 'open' && s1.body.me.state === 'none' && s1.body.gifts.length === 13 && s1.body.joined === 0 && s1.body.match === null);
+    check('poster: join', (await home('u1')).body.santa?.phase === 'join');
+    check('the home marks Secret Santa as not for the games list', (await home('u1')).body.games.find((x: any) => x.key === SANTA_GAME_KEY)?.liveOnly === true);
+    check('a wishlist before joining is refused', (await page('POST', 'wishlist', 'u1', { picks: ['food'] })).status === 409);
+    const j1 = await page('POST', 'join', 'u1');
+    check('join: in, counted', j1.body.me.state === 'in' && j1.body.joined === 1);
+    check('poster: wishlist, with the closing time', (await home('u1')).body.santa?.phase === 'wishlist' && (await home('u1')).body.santa?.closesAt === closesAt.toISOString());
+    const w1 = await page('POST', 'wishlist', 'u1', { picks: ['food', 'palette', 'c1'], customs: [{ id: 'c1', name: 'Scented candle' }], note: 'Size M. No chocolates, please!' });
+    check('the wishlist is saved as sent', w1.status === 200 && w1.body.picks.join() === 'food,palette,c1' && w1.body.note === 'Size M. No chocolates, please!');
+    check('and read back', (await page('GET', 'state', 'u1')).body.me.picks.length === 3);
+    const l2 = await page('POST', 'leave', 'u2');
+    check('"Not this year": out, not counted; poster still says join', l2.body.me.state === 'out' && l2.body.joined === 1 && (await home('u2')).body.santa?.phase === 'join');
+    await page('POST', 'join', 'u2');
+    await page('POST', 'wishlist', 'u2', { picks: ['headphones'], note: '' });
+    check('they can change their mind', (await page('GET', 'state', 'u2')).body.me.state === 'in');
+    check('others see who is in, never themselves', (await page('GET', 'state', 'u3')).body.faces.length === 2 && (await page('GET', 'state', 'u1')).body.faces.length === 1);
+    check('someone from another company cannot join with a ticket for this one', (await page('POST', 'join', 'x1')).status === 403);
+
+    // ------------------------------------------------------------ HR while it is open
+    console.log('\nHR while it is open');
+    const card1 = await hr('GET', '');
+    const row = (id: string) => card1.body.people.find((p: any) => p.userId === id);
+    check('the card: who is in with how many wishes; never a match', row('u1').state === 'in' && row('u1').wishes === 3 && row('u1').note === true && row('u3').state === 'none' && !JSON.stringify(card1.body).includes('giftTo'));
+    check('matches are refused before the draw', (await hr('GET', '/matches')).status === 409);
+    check('drawing with two people is refused', (await hr('POST', '/draw')).status === 409);
+    const lower = await hr('PUT', '/event', { budget: 400, closesAt, giftDay });
+    check('a lower budget drops the hearts it no longer allows', lower.status === 200 && (await page('GET', 'state', 'u2')).body.me.picks.length === 0 && (await page('GET', 'state', 'u1')).body.me.picks.join() === 'food,c1');
+    await hr('PUT', '/event', { budget: 1000, closesAt, giftDay });
+    const preview = await hr('GET', '/invites');
+    check('the invite preview: 3 people have not answered', preview.status === 200 && preview.body.count === 4 && /Secret Santa/.test(preview.body.subject), `count ${preview.body.count}`);
+    const sent = await hr('POST', '/invites');
+    check('send invites: asked 4, none sent on a scratch run (email is switched off here)', sent.status === 200 && sent.body.asked === 4 && sent.body.sent === 0);
+    const up = await hr('POST', '/people', { rows: [{ name: 'Gita Sen', email: 'gita@sowaka.local', phone: '9000000001' }, { name: 'Asha Verma', email: 'u1@sowaka.local' }, { name: '', email: 'x@y.z' }, { name: 'No Mail', email: 'nomail' }, { name: 'Gita Again', email: 'GITA@sowaka.local' }, { name: 'Other Co', email: 'x1@elsewhere.local' }] });
+    const outcomes = (up.body.results ?? []).map((r: any) => r.outcome).join();
+    check('a sheet: added, already here, two invalid, twice in the sheet, in use elsewhere', up.status === 200 && up.body.added === 1 && outcomes === 'added,already,invalid,invalid,duplicate,elsewhere', outcomes);
+    const gita = await users().findOne({ email: 'gita@sowaka.local' });
+    check('the new person is an account at the company, with the phone', gita?.org === ORG && gita?.phone === '9000000001' && gita?.role === 'employee');
+    await companies().updateOne({ id: ORG }, { $set: { 'features.secretSantaPeople': false } });
+    forgetSantaSwitches();
+    check('without the people switch a sheet is refused', (await hr('POST', '/people', { rows: [{ name: 'A', email: 'a@b.co' }] })).status === 403 && (await hr('GET', '')).body.canAddPeople === false);
+
+    // ------------------------------------------------------------ too few at closing time
+    console.log('\nclosing with too few');
+    await santaEvents().updateOne({ org: ORG, active: true }, { $set: { closesAt: new Date(Date.now() - 1000) } });
+    const short = await page('GET', 'state', 'u1');
+    check('two people at closing time: no draw, the page is told', short.body.event.status === 'short' && short.body.match === null);
+    check('joining after the close is refused', (await page('POST', 'join', 'u3')).status === 409);
+    check('no poster while it is closed without a draw', (await home('u1')).body.santa === null);
+    const reopened = await hr('PUT', '/event', { budget: 1000, closesAt, giftDay });
+    check('HR moves the closing time: open again, wishlists kept', reopened.body.event.status === 'open' && (await page('GET', 'state', 'u1')).body.me.picks.length === 2);
+
+    // ------------------------------------------------------------ the draw
+    console.log('\nthe draw');
+    await page('POST', 'join', 'u3');
+    await page('POST', 'join', 'u4');
+    await page('POST', 'wishlist', 'u4', { picks: ['voucher'], customs: [], note: 'Anything green' });
+    await page('POST', 'leave', 'u5');
+    const drawn = await hr('POST', '/draw');
+    check('HR draws now: names drawn', drawn.status === 200 && drawn.body.event.status === 'drawn' && drawn.body.event.wishlistOpen === false);
+    const members = await santaMembers().find({ state: 'in' }).toArray();
+    const gives = new Map(members.map((mb) => [mb.userId, mb.giftTo]));
+    check('all 4 who joined give to one of the 4, nobody to themselves, everyone gets one', gives.size === 4 && [...gives].every(([giver, to]) => !!to && to !== giver && gives.has(to)) && new Set(gives.values()).size === 4);
+    check('whoever said no has no match', !(await santaMembers().findOne({ userId: 'u5' }))?.giftTo);
+    const mine = await page('GET', 'state', 'u1');
+    const to = gives.get('u1')!;
+    const toUser = team.find((p) => p.userId === to)!;
+    check('the page gets their colleague: name, team, wishes and note', mine.body.event.status === 'drawn' && mine.body.match?.name === toUser.name && mine.body.match?.team === `${toUser.department} team` && Array.isArray(mine.body.match?.wishes));
+    const giverOfU4 = [...gives].find(([, receiver]) => receiver === 'u4')![0];
+    const forU4 = (await page('GET', 'state', giverOfU4)).body.match;
+    check('wishes arrive as names (Gift card) with the note', forU4.wishes.length === 1 && forU4.wishes[0].name === 'Gift card' && forU4.note === 'Anything green');
+    check('poster: drawn, not yet opened', (await home('u1')).body.santa?.phase === 'drawn' && (await home('u1')).body.santa?.opened === false);
+    check('poster: nothing for those who did not join', (await home('u5')).body.santa === null && (await home('hr')).body.santa === null);
+    check('the page tells someone who did not join nothing about matches', (await page('GET', 'state', 'u5')).body.match === null);
+    check('the wishlist is locked', (await page('POST', 'wishlist', 'u1', { picks: ['food'] })).status === 409 && (await page('POST', 'leave', 'u1')).status === 409);
+    check('unwrapping is recorded once', (await page('POST', 'opened', 'u1')).status === 200 && (await page('GET', 'state', 'u1')).body.me.opened === true && (await home('u1')).body.santa?.opened === true);
+    check('drawing twice is refused', (await hr('POST', '/draw')).status === 409);
+    const matches = await hr('GET', '/matches');
+    check('HR can open the matches: 4 pairs by name', matches.status === 200 && matches.body.matches.length === 4 && matches.body.matches.every((mt: any) => mt.giver !== mt.receiver));
+    const later = indiaDay(new Date(Date.now() + 9 * 86_400_000));
+    const moved = await hr('PUT', '/event', { budget: 300, closesAt: new Date(Date.now() + 86_400_000), giftDay: later });
+    check('after the draw only the gift day moves', moved.body.event.giftDay === later && moved.body.event.budget === 1000 && moved.body.event.status === 'drawn');
+
+    // ------------------------------------------------------------ gift day and after
+    console.log('\ngift day and after');
+    await santaEvents().updateOne({ org: ORG, active: true }, { $set: { giftDay: indiaDay(new Date()) } });
+    check('poster on gift day', (await home('u1')).body.santa?.phase === 'giftday');
+    await santaEvents().updateOne({ org: ORG, active: true }, { $set: { giftDay: indiaDay(new Date(Date.now() - 86_400_000)) } });
+    check('the poster is gone the day after; the page still shows the match', (await home('u1')).body.santa === null && !!(await page('GET', 'state', 'u1')).body.match);
+    const ended = await hr('POST', '/end');
+    check('HR ends it: back to no event, on the page too', ended.body.event === null && (await page('GET', 'state', 'u1')).body.event === null);
+    check('its rows are kept', (await santaEvents().countDocuments({ org: ORG })) === 1 && (await santaMembers().countDocuments({})) === 5);
+    const again = await hr('PUT', '/event', { budget: 500, closesAt, giftDay });
+    check('a new one can be set up after', again.status === 200 && again.body.event.status === 'open' && again.body.people.every((p: any) => p.state === 'none'));
+  } finally {
+    if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
+    try {
+      await getDb().dropDatabase();
+    } catch {
+      /* not connected */
+    }
+    await closeDb();
+  }
+  console.log(`\n${passes} passed, ${failures} failed`);
+  process.exit(failures ? 1 : 0);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
