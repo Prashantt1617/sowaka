@@ -156,6 +156,7 @@ ${guideIndex()}
 - Before you say something can't be done, read the guide of the feature it belongs to and look for a recipe, a tool or dashboard data that gets there. Say you can't only when the guide shows no way, and then say where on the dashboard it is done.
 - dashboard_api reads any of the dashboard's own data (each guide lists its paths) when no other tool returns what you need. It never changes anything. Prefer a named tool when one fits.
 - You may take several steps: use each result to decide the next. Don't ask HR for something you can look up, and don't stop to ask before a step that only reads.
+- Read first, then change: never call a prepare_ tool in the same step as a lookup whose result it needs. Look up, read the result, then prepare the change with the values you read. A value you have not read is never guessed.
 `;
 
 function instructions(ctx: SuwiContext, companyName: string, page: string, budget: { spentUsd: number; monthlyUsd: number }, voice = false, working = false): string {
@@ -592,10 +593,15 @@ async function answer(
     const calls = reply.content.filter((b): b is Extract<ContentBlock, { type: 'tool_use' }> => b.type === 'tool_use');
     text = reply.content.filter((b): b is Extract<ContentBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
     if (!calls.length || reply.stop_reason !== 'tool_use') break;
+    // A change asked for in the same step as lookups was written before their results were known (16 Dec 2026: "what is
+    // the late grace on Night, and make General the same" read Night and, in the same step, prepared General at 0).
+    // With the first read on, the lookups run and the change waits one step, to be called again with what was read.
+    const readsToo = modelFirst && calls.some((c) => { const t = toolByName(c.name); return Boolean(t && !t.acts); });
     const results = await Promise.all(calls.map(async (c): Promise<ContentBlock> => {
       const t = toolByName(c.name);
       const started = Date.now();
       if (!t || !toolAllowed(ctx, t)) return { type: 'tool_result', tool_use_id: c.id, content: 'Not available to this person.', is_error: true };
+      if (readsToo && t.acts) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared yet: you asked for this change in the same step as lookups, before you had their results. Read the results in this step, then call this again with the values they give (or say what is missing).', is_error: true };
       const label = t.label(c.input ?? {});
       const memoKey = t.acts ? '' : `${t.name}|${stableJson(c.input ?? {})}`;
       const seen = memoKey ? memo.get(memoKey) : undefined;

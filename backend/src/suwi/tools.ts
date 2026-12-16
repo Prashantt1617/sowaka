@@ -10,6 +10,7 @@
  * change only happens when HR presses Confirm (see proposals.ts).
  */
 import { User } from '../models/user.model';
+import { FIRST_READ_TOOLS, firstReadOn } from './firstRead';
 import { tabsForRequest } from '../models/dashboard-tabs';
 import { hasAllDashboardTabs } from '../middleware/admin.middleware';
 import { hasPayrollAccess } from '../services/payrollAccess.service';
@@ -263,6 +264,8 @@ export function notifyActionsOn(org: string): boolean {
 
 /** May this person use this tool? The same checks as the API it stands for. */
 export function toolAllowed(ctx: SuwiContext, t: SuwiTool): boolean {
+  // Opening guides and reading the dashboard's own data belong to the first read (firstRead.ts): off, they don't exist.
+  if (FIRST_READ_TOOLS.has(t.name) && !firstReadOn(ctx.org)) return false;
   if (t.movesPay && !payActionsOn(ctx.org)) return false;
   if (t.sendsNotice && !notifyActionsOn(ctx.org)) return false;
   if (teamScoped(ctx.user) && !TEAM_TOOLS.has(t.name)) return false;

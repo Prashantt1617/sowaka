@@ -217,6 +217,15 @@ async function main() {
   ok('its instructions say how Sowaka is laid out and to work a request out', /one guide per feature/.test(loop3[0]?.system ?? '') && /"Duplicate X" is read X, then create/.test(loop3[0]?.system ?? ''));
   ok('the row records the guides that were open and the read\'s step first', fr3.guides?.join() === 'shifts' && fr3.timing?.rounds?.map((r) => r.step).join() === 'router,model,model', JSON.stringify([fr3.guides, fr3.timing?.rounds]));
 
+  // A change asked for in the same step as a lookup waits for the lookup's result: it is prepared one step later.
+  await flush(); calls.length = 0;
+  const BOTH = 'copy General as Late Shift after checking what is on it';
+  QUESTIONS.push({ q: BOTH, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ tools: [T('shift_templates', {}), T('prepare_create_shift_template', { name: 'Late Shift', copyFrom: 'General' })] }, { tools: [T('prepare_create_shift_template', { name: 'Late Shift', copyFrom: 'General' })] }, { text: 'Late Shift is ready for you to confirm.' }] });
+  const f4 = await ask(hr, BOTH);
+  const loopB = calls.filter((c) => c.kind === 'loop');
+  ok('a change asked for in the same step as a lookup is held until the lookup is read, then prepared once', /Not prepared yet/.test(loopB[1]?.results ?? '') && f4.proposals.length === 1 && /Late Shift/.test(f4.proposals[0]?.title ?? ''), `${loopB[1]?.results?.slice(0, 200)} cards ${f4.proposals.length} ${f4.proposals[0]?.title}`);
+  ok('the first read is not offered the guide tools as lookups', !/\nfeature_guide\(|\ndashboard_api\(/.test(calls[0].system ?? ''));
+
   // Opening another guide mid-way adds that feature's tools from the next round.
   await flush(); calls.length = 0;
   const MOVE = 'shift everyone on the second one to the first';

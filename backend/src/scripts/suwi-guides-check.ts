@@ -10,12 +10,14 @@
  *
  *   npm run suwi-guides:check      (no database, no model)
  */
+// The guide tools exist only where the first read is on (firstRead.ts): on for every company in this check.
+process.env.SUWI_FIRST_READ_ORGS = '*';
 import '../suwi/registry';
 import { APP_SCREENS, VIEWS } from '../suwi/content/help';
 import { dashboardRoutes, GENERAL_TOOLS, guideForPath, guideIndex, GUIDES, guideTools, isFilePath, knownGuides, readRouteFor, renderGuide } from '../suwi/guides';
 import { firstReadOn, parseFirst } from '../suwi/orchestrator';
 import { trimForModel } from '../suwi/tools/guides';
-import { allTools, contextFor, toolByName, type SuwiContext, type SuwiLevel } from '../suwi/tools';
+import { allTools, contextFor, toolAllowed, toolByName, type SuwiContext, type SuwiLevel } from '../suwi/tools';
 import type { User } from '../models/user.model';
 
 let failures = 0;
@@ -103,8 +105,10 @@ async function main() {
   ok('a lookup keeps its read calls (never a change tool), its features and an offered ready answer', look?.plan.calls.length === 1 && look.ready === 'instant' && look.features.join() === 'shifts', look);
   ok('a ready answer that was not offered is not taken', parseFirst(hr, '{"calls":[],"mode":"lookup","ready":"kept"}', offered)?.ready === null);
   ok('an unreadable reply is no decision', parseFirst(hr, 'I think this is a lookup', offered) === null);
+  ok('a tool a recipe names is one of the feature\'s tools', guideTools(GUIDES.find((g) => g.key === 'shifts')!).some((t) => t.name === 'prepare_bulk_assign'));
   const before = process.env.SUWI_FIRST_READ_ORGS;
   delete process.env.SUWI_FIRST_READ_ORGS;
+  ok('first read off: the guide tools are not offered to anyone', !toolAllowed(ctxOf({ org: 'convrse' } as never), toolByName('dashboard_api')!) && !toolAllowed(ctxOf({ org: 'convrse' } as never), toolByName('feature_guide')!) && toolAllowed(ctxOf({ org: 'sowaka' } as never), toolByName('dashboard_api')!));
   ok('unset: on for the test company only', firstReadOn('sowaka') && !firstReadOn('convrse'));
   process.env.SUWI_FIRST_READ_ORGS = '';
   ok('empty: off everywhere', !firstReadOn('sowaka'));

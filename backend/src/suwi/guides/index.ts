@@ -63,9 +63,17 @@ export const guideForPath = (path: string): FeatureGuide | undefined => GUIDES.f
 /** Offered whatever the feature: finding people, help, explanations, and the two tools that open guides and read the dashboard. */
 export const GENERAL_TOOLS = new Set(['search_people', 'person_details', 'dashboard_help', 'explain', 'feature_guide', 'dashboard_api']);
 
-/** The tools of a feature: the ones whose API is on its paths, and the ones its guide names. */
+/** Tool names written in a guide's rules and recipes ("one prepare_bulk_assign call…"). */
+const namedIn = (g: FeatureGuide): Set<string> => new Set([...g.how, ...g.recipes.map((r) => r.do)].flatMap((line) => line.match(/\b[a-z]+(?:_[a-z0-9]+)+\b/g) ?? []));
+
+/**
+ * The tools of a feature: the ones whose API is on its paths, the ones its guide lists, and every tool its rules
+ * or recipes name, so a recipe never points at a tool the loop was not given (16 Dec 2026: the shifts guide said
+ * "one prepare_bulk_assign call", a tool filed under people, and the model had only prepare_assign_shift).
+ */
 export function guideTools(g: FeatureGuide): SuwiTool[] {
-  return allTools().filter((t) => !GENERAL_TOOLS.has(t.name) && (g.tools?.includes(t.name) || guideForPath(t.api.path) === g));
+  const named = namedIn(g);
+  return allTools().filter((t) => !GENERAL_TOOLS.has(t.name) && (g.tools?.includes(t.name) || named.has(t.name) || guideForPath(t.api.path) === g));
 }
 
 /** The tools to offer for these features, for this person (general tools are added by the caller). */

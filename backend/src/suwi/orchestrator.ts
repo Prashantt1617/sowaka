@@ -24,24 +24,15 @@ import { relevantTools } from './areas';
 import { tablesAsked } from './tableFocus';
 import { lessonHints } from './lessons';
 import { guideIndex, knownGuides } from './guides';
+import { FIRST_READ_TOOLS, firstReadOn } from './firstRead';
+
+export { firstReadOn };
 
 /** 'work' (first read only): a question the lookups can't answer in one go; the full loop works it out. */
 export type RouteMode = 'lookup' | 'draft' | 'analysis' | 'act' | 'work';
 export interface RoutedCall { tool: string; args: Record<string, unknown> }
 export interface RouterPlan { calls: RoutedCall[]; mode: RouteMode }
 export interface Round { step: 'router' | 'writer' | 'model'; model: string; ms: number; input: number; output: number }
-/**
- * The first read (SUWI_FIRST_READ_ORGS): the model reads every message before anything answers it. No word list
- * decides whether it is a change, and no shortcut (an instant answer, a kept answer, a fixed lesson reply, the
- * planner) answers on its own: each is offered to the model as a ready answer, and used only when the model says it
- * answers this exact message. On for the test company by default; `*` for every company. Turning it on for a
- * company is the owner's call.
- */
-export function firstReadOn(org: string): boolean {
-  const list = (process.env.SUWI_FIRST_READ_ORGS ?? 'sowaka').split(',').map((x) => x.trim()).filter(Boolean);
-  return list.includes('*') || list.includes(org);
-}
-
 /** An answer worked out with no model, held until the first read says it answers the message. */
 export interface ReadyAnswer { id: 'instant' | 'kept' | 'lesson' | 'plan'; what: string; preview?: string }
 export interface FirstRead {
@@ -133,14 +124,17 @@ function catalogueLine(t: SuwiTool): string {
 
 /** The read tools this person may use, in a fixed order (so the router's prompt caches). */
 export function routerTools(ctx: SuwiContext): SuwiTool[] {
-  return toolsFor(ctx).filter((t) => !t.acts).sort((a, b) => a.name.localeCompare(b.name));
+  // Opening a guide and reading the dashboard's own data are steps of the full loop, never a one-shot lookup: the
+  // loop has the guide that says which path holds what (16 Dec 2026: picked here, feature_guide's general text was
+  // written up as the answer to "what are our overtime rules").
+  return toolsFor(ctx).filter((t) => !t.acts && !FIRST_READ_TOOLS.has(t.name)).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** What the first read adds to the router's rules: it decides what the message is, names its features, and may pick a ready answer. */
 const FIRST_READ_RULES = `
 - You are the first to read this message: nothing has answered it yet. Read it with the chat so far and decide what it is, in whatever wording, language or spelling it comes.
 - mode "act": they want something changed, made, copied, duplicated, renamed, moved, sent, decided, cancelled or undone, also when asked as a question ("can you duplicate General?") or misspelt ("dupliacte"). Asking HOW to do it, or what something is, is not act. A reply to something Suwi just asked them keeps the mode of the task under way. For act: calls = [].
-- mode "work": a question the tools below cannot answer in one go: it needs a setting or record none of them returns, or several steps where one result decides the next. The full loop then works it out with the feature guides and the dashboard's own data. Never when a tool below answers it. For work: calls = [].
+- mode "work": a question the tools below cannot answer in one go. Either it asks for this company's own settings, rules or records and no tool below returns them (dashboard_help and explain only say where a page is and how a thing works in general: they never hold this company's own values, so "what are OUR overtime rules" is work, "how does overtime work" is a lookup), or it needs several steps where one result decides the next ("which template has more people? move the rest into it"). The full loop then works it out with the feature guides and the dashboard's own data. Never when a tool below returns the answer. For work: calls = [].
 - "features": the features the message is about (keys from the Features list), most relevant first, at most 3; [] for small talk. Always name them for act and work. A follow-up keeps the feature of what came before.
 - "ready": under the question there may be ready answers, worked out without you. Give the id of one ONLY when it fully answers this exact message as it stands in this chat: same subject, people, dates and filters. If the message asks for more, for something else or for a change, or you are not sure: null. Never with act or work.`;
 
@@ -389,6 +383,9 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
     // One top-up: the router picks what's missing (new calls only), then the writer answers with what it has.
     const more = await route(need[1].trim()).catch(() => null);
     const fresh = (more?.calls ?? []).filter((c) => !memo.has(`${c.tool}|${stableJson(c.args)}`));
+    // With the first read on, data the lookups cannot find is not the end: the full loop takes the question, with the
+    // feature guides and the dashboard's own data (the caller goes on to it when this returns null).
+    if (input.first && !fresh.length) return null;
     if (fresh.length) { await runCalls(ctx, fresh, gathered, memo, input.onProgress); plan.calls.push(...fresh); }
     text = await write(true);
     if (/^NEED:/i.test(text.trimStart())) text = "I couldn't find everything needed to answer that. Try naming the person, team or dates.";
