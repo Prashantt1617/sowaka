@@ -18,7 +18,7 @@ export const shifts: FeatureGuide = {
   ],
   recipes: [
     { ask: 'duplicate / copy / clone a shift template', do: 'prepare_create_shift_template with copyFrom = the existing template\'s name and name = the new one (ask the new name if it was not given). Changes asked for on top of the copy go in the same call.' },
-    { ask: 'move people from one template to another ("the 4 people on Night to General")', do: 'one prepare_bulk_assign call with fromTemplate = the template they are on now and the template they move to; never one call per person.' },
+    { ask: 'move people from one template to another ("the 4 people on Night to General")', do: 'one prepare_bulk_assign call with fromTemplate = the template they are on now and the template they move to; never one call per person. When HR gives a number ("the two people", "those 4"), pass it as count: if the template holds a different number the tool says so, and you ask which ones.' },
     { ask: 'which shift is a person on, or what are their timings', do: 'person_policy_summary for that person.' },
     { ask: 'what would happen if someone punches in at 10:12', do: 'explain_shift_template with the template (or the person) and punchIn / punchOut.' },
     { ask: 'compare two templates, or a setting no tool shows', do: 'dashboard_api GET /admin/shifts returns every template with all of its settings; read both and compare.' },

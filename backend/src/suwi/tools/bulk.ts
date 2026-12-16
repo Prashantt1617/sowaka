@@ -244,6 +244,12 @@ defineTools({
       const on = await peopleOnTemplate(ctx, field, fromTemplate, picked.people);
       if ('options' in on) return { data: { needs: ['fromTemplate'], options: on.options, message: on.message } };
       picked.people = on.people;
+      // HR gave a number ("the two people on Auto") and the template holds a different one: nobody is picked for them
+      // (16 Dec 2026: "move two people…" from a template of three prepared a card for all three).
+      const said = Number(i.count);
+      if (said > 0 && !listed && !narrowed && on.people.length > 0 && said !== on.people.length) {
+        return { data: { prepared: false, message: `${on.name} has ${on.people.length} ${on.people.length === 1 ? 'person' : 'people'}, not ${said}.`, people: on.people.slice(0, 12).map((p) => p.name), next: `Ask HR which ${said}${on.people.length > said ? `, or whether to move all ${on.people.length}` : ''} (ask_user, the names as choices). Never pick them yourself. When they say, call again with names (or without count for all).` } };
+      }
       picked.how = `everyone on ${on.name}${listed || narrowed ? ` among ${picked.how}` : ''}`;
       if (!picked.people.length) return { data: { nothingToDo: true, skipped: picked.skipped, message: `Nobody active is on ${on.name}${listed || narrowed ? ' among them' : ''}.` } };
     }
