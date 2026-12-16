@@ -351,6 +351,11 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   const gathered: Gathered = { blocks: [], checked: [], links: [], tables: [], live: false, tools: [] };
   const memo = new Map<string, string>();
   await runCalls(ctx, plan.calls, gathered, memo, input.onProgress);
+  // With the first read on, lookups that all failed outright (a name the tool did not know, an input it refused) are
+  // not written up as "there is no such thing": the full loop takes the question, reads the error and tries again
+  // (16 Dec 2026: "every setting on the Night shift" failed on "Night shift"; the template is called "Night"). A
+  // lookup that was only slow keeps its "couldn't load in time" answer.
+  if (input.first && gathered.tools.length > 0 && gathered.tools.every((t) => !t.ok && !t.timedOut)) return null;
 
   // Only the lists the question asked about are drawn (and told to the writer as shown).
   gathered.tables = tablesAsked(input.question, gathered.tables);

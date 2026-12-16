@@ -226,6 +226,13 @@ async function main() {
   ok('a change asked for in the same step as a lookup is held until the lookup is read, then prepared once', /Not prepared yet/.test(loopB[1]?.results ?? '') && f4.proposals.length === 1 && /Late Shift/.test(f4.proposals[0]?.title ?? ''), `${loopB[1]?.results?.slice(0, 200)} cards ${f4.proposals.length} ${f4.proposals[0]?.title}`);
   ok('the first read is not offered the guide tools as lookups', !/\nfeature_guide\(|\ndashboard_api\(/.test(calls[0].system ?? ''));
 
+  // A one-shot lookup that fails outright is not written up as an answer: the loop takes the question.
+  await flush(); calls.length = 0;
+  const WRONG = 'show every setting of the Nightt shift';
+  QUESTIONS.push({ q: WRONG, area: 'act', plan: { calls: [P('explain_shift_template', { template: 'Nightt shift' })], mode: 'lookup', features: ['shifts'] }, legacy: [{ tools: [T('shift_templates', {})] }, { text: 'Here are the settings of General.' }] });
+  const f4b = await ask(hr, WRONG);
+  ok('a lookup that failed outright hands the question to the full loop (no writer, no "there is no such thing")', f4b.path === 'model' && f4b.text === 'Here are the settings of General.' && calls.map((c) => c.kind).join() === 'router,loop,loop', `${f4b.path} ${f4b.text} ${JSON.stringify(calls.map((c) => c.kind))}`);
+
   // Opening another guide mid-way adds that feature's tools from the next round.
   await flush(); calls.length = 0;
   const MOVE = 'shift everyone on the second one to the first';
