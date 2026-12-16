@@ -374,6 +374,22 @@ async function main() {
   await raw.collection('suwi_settings').updateOne({ org: ORG }, { $set: { 'levels.people': 'suggest' } });
   openTask.__clearTasksForCheck();
 
+  // A change aimed at a template HR never named is refused once: the model must ask, or say how HR identified it.
+  openTask.__clearTasksForCheck();
+  await flush(); calls.length = 0;
+  const UNNAMED = 'Change the late grace period to 11 minutes and check payroll';
+  QUESTIONS.push({ q: UNNAMED, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [
+    { tools: [T('prepare_edit_shift_template', { template: 'General', lateGraceMinutes: 11 })] },
+    { tools: [T('prepare_edit_shift_template', { template: 'General', lateGraceMinutes: 11, _because: 'the Default template' })] },
+    { text: 'General is ready.' },
+  ] });
+  const u1 = await ask(hr, UNNAMED);
+  const loopsU = calls.filter((c) => c.kind === 'loop');
+  ok('a change for a template HR never named is refused the first time, with the way out', /Not prepared: HR did not name "General" \(template\); you chose it\..*ask_user.*_because/.test(loopsU[1]?.results ?? ''), loopsU[1]?.results?.slice(0, 300));
+  ok('…and goes through once the model says how HR identified it', u1.kind === 'preview' && u1.proposals.length === 1 && /11/.test(u1.proposals[0].title), `${u1.kind} ${u1.proposals.length} ${u1.proposals[0]?.title}`);
+  for (const p of u1.proposals) await proposalsMod.cancelProposal(hr.userId, ORG, p.id).catch(() => undefined);
+  openTask.__clearTasksForCheck();
+
   // Opening another guide mid-way adds that feature's tools from the next round.
   await flush(); calls.length = 0;
   const MOVE = 'shift everyone on the second one to the first';

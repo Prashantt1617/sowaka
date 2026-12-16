@@ -70,6 +70,32 @@ function fannedOut(calls: { id: string; name: string; input?: Record<string, unk
   return null;
 }
 
+/** The inputs that say WHAT a change is for: a template, a shift, a person. Ids are not here (a name resolves to them). */
+const TARGET_KEYS = ['template', 'shift', 'fromTemplate', 'copyFrom', 'person', 'employee'];
+const PLAIN_WORDS = new Set(['the', 'shift', 'shifts', 'template', 'templates', 'team', 'and', 'for', 'new']);
+
+/**
+ * A change aimed at something HR never named: the model chose the target itself ("Change the late grace period to
+ * 15 minutes…" → a card for the Default template, 16 Dec 2026). Found in code: a target input whose value, and
+ * every distinctive word of it, is absent from all that HR said, saw on screen, was taught or was offered as a
+ * choice. The call is refused once, and the model must either ask, or call again saying in `_because` how HR
+ * identified it ("the Default", "the only one", "they wrote 'genral'"). Returns the input and its value, or null.
+ */
+function unnamedTarget(input: Record<string, unknown>, known: string): { key: string; value: string } | null {
+  if (typeof input._because === 'string' && input._because.trim().length >= 4) return null;
+  const text = known.toLowerCase();
+  for (const key of TARGET_KEYS) {
+    const value = typeof input[key] === 'string' ? (input[key] as string).trim() : '';
+    if (value.length < 2) continue;
+    const v = value.toLowerCase();
+    if (text.includes(v)) continue;
+    const words = v.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !PLAIN_WORDS.has(w));
+    if (words.some((w) => text.includes(w))) continue;
+    return { key, value };
+  }
+  return null;
+}
+
 /** The kinds of template the dashboard has, as people name them. */
 const TEMPLATE_KINDS: [RegExp, string][] = [
   [/\bpaid days templates?\b/i, 'paid days templates'],
@@ -664,6 +690,9 @@ async function answer(
   };
   const lookups: { tool: string; args: Record<string, unknown> }[] = [];
 
+  // Everything a target could have been named in: what HR typed in this chat, what is on their screen, what they
+  // taught Suwi, and the choices Suwi offered them (unnamedTarget and fannedOut read it).
+  const knownToHr = [task?.request ?? '', ...history.filter((h) => h.role === 'user').map((h) => (typeof h.content === 'string' ? h.content : '')), question, onScreen, taught, ...(task?.ask?.choices.map((c) => c.label) ?? []), chosen?.label ?? ''].join(' \n ');
   const maxRounds = modelFirst ? MAX_ROUNDS_WORKING : MAX_ROUNDS;
   for (let round = 0; round < maxRounds; round++) {
     const roundStarted = Date.now();
@@ -689,7 +718,7 @@ async function answer(
     const askCall = modelFirst ? calls.find((c) => c.name === 'ask_user' && str(c.input?.question, 300)) : undefined;
     // …and when it did not ask but prepared the same change for several things HR never named, the question is
     // asked for it (fannedOut above): none of those cards is made.
-    const spread = modelFirst && !askCall ? fannedOut(calls, [task?.request ?? '', ...history.filter((h) => h.role === 'user').map((h) => (typeof h.content === 'string' ? h.content : '')), question].join(' \n ')) : null;
+    const spread = modelFirst && !askCall ? fannedOut(calls, knownToHr) : null;
     // A change the tool itself could not prepare because something specific is missing (several matches, or a value
     // with its real options): the first such blocker of the step becomes the question for HR (openTask.ts blockerOf).
     let blocked: { callId: string; prompt: string; choices: AskChoice[]; context: string } | null = null;
@@ -701,6 +730,9 @@ async function answer(
       if (spread?.ids.has(c.id)) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared: HR did not say which one, and did not say all of them. They are being asked. When they answer, prepare the change only for what they choose.', is_error: true };
       if (askCall && c.name === 'ask_user') return { type: 'tool_result', tool_use_id: c.id, content: 'Not asked: one question at a time. Ask this after HR answers the first, if it is still needed.', is_error: true };
       if (askCall && t.acts) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared: you asked HR a question in the same step. Wait for their answer, then prepare the change with it.', is_error: true };
+      // A change aimed at something HR never named is refused once: ask which, or say how HR identified it.
+      const guessed = modelFirst && t.acts ? unnamedTarget((c.input ?? {}) as Record<string, unknown>, knownToHr) : null;
+      if (guessed) return { type: 'tool_result', tool_use_id: c.id, content: `Not prepared: HR did not name "${guessed.value}" (${guessed.key}); you chose it. If there is more than one it could be, ask which with ask_user, giving the real choices. Only if HR did identify it another way (the Default, the only one there is, the one on their screen, a misspelling of it) call this again with "_because": how they identified it.`, is_error: true };
       // A required input left empty is never run and never guessed: looked up, or asked for.
       const absent = modelFirst ? ((t.input_schema as { required?: string[] }).required ?? []).filter((k) => { const v = (c.input ?? {})[k]; return v === undefined || v === null || v === ''; }) : [];
       if (absent.length) return { type: 'tool_result', tool_use_id: c.id, content: `Not run: ${absent.join(', ')} ${absent.length > 1 ? 'are' : 'is'} missing. Look it up if you can; if only HR can say, ask with ask_user. Never guess.`, is_error: true };
@@ -714,7 +746,8 @@ async function answer(
       if (seen !== undefined) { toolLog.push({ name: t.name, label, ms: 0, ok: true, memo: true }); return { type: 'tool_result', tool_use_id: c.id, content: seen }; }
       onProgress?.(label);
       try {
-        const out = await t.run(ctx, c.input ?? {});
+        const { _because: _why, ...args } = (c.input ?? {}) as Record<string, unknown>;
+        const out = await t.run(ctx, args);
         if (out.say) said = { text: out.say, followUps: out.followUps ?? [] };
         if (!t.acts) lookups.unshift({ tool: t.name, args: (c.input ?? {}) as Record<string, unknown> });
         toolLog.push({ name: t.name, label, ms: Date.now() - started, ok: true });
