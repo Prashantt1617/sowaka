@@ -74,8 +74,9 @@ const BRANDS: Record<string, Brand> = {
     logo: '/brand/maxima-logo.png',
     // A bit smaller than the default on the sign-in card (1 Dec 2026, the owner).
     logoHeight: 72,
-    // The logo the app's home header wears (assets/images/maxima_logo.png), sized for the web (15 Dec 2026, the owner).
-    sideLogo: '/brand/maxima-header-logo.png',
+    // The MAXIMA logo the app's home header wears since 1.4.5 (101): the app's own assets/images/maxima_logo.png,
+    // byte for byte (16 Dec 2026, the owner). The Prime Garments logo stays on the sign-in card and payslips.
+    sideLogo: '/brand/maxima-app-logo.png',
     // Their brand sheet (Maxima and its labels, white on black) behind a glass card (3 Dec 2026, the owner's mock-up).
     splash: { image: '/backgrounds/maxima.jpg', background: '#000000' },
   },
