@@ -356,6 +356,24 @@ async function main() {
   for (const p of s3.proposals) await proposalsMod.cancelProposal(hr.userId, ORG, p.id).catch(() => undefined);
   openTask.__clearTasksForCheck();
 
+  // A change the tool itself could not prepare (an unknown value, with the real options) becomes the question, in code.
+  openTask.__clearTasksForCheck();
+  await raw.collection('suwi_settings').updateOne({ org: ORG }, { $set: { 'levels.people': 'act' } });
+  ok('a tool\'s own blocker is read as a question with its options', JSON.stringify(openTask.blockerOf({ needs: ['value'], options: ['General', 'Auto'], message: 'No shift template called "Gen".' })) === '{"prompt":"No shift template called \\"Gen\\". Which one?","choices":[{"id":"choice-1","label":"General"},{"id":"choice-2","label":"Auto"}]}' && openTask.blockerOf({ ambiguous: true, candidates: [{ userId: 'u1', name: 'Asha Rao', department: 'Design' }, { userId: 'u2', name: 'Asha Rao', department: 'Sales' }] })?.choices.map((c) => `${c.id}:${c.label}`).join() === 'u1:Asha Rao (Design),u2:Asha Rao (Sales)' && openTask.blockerOf({ prepared: true }) === null && openTask.blockerOf({ needs: ['x'], options: ['only one'] }) === null);
+  await flush(); calls.length = 0;
+  const MOVE2 = 'put everyone in Design on the Zebra shift';
+  QUESTIONS.push({ q: MOVE2, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ tools: [T('prepare_bulk_assign', { field: 'shift', value: 'Zebra', department: 'Design' })] }, { tools: [T('prepare_bulk_assign', { field: 'shift', value: 'Auto', department: 'Design' })] }, { text: 'Design is ready to move to Auto.' }] });
+  const b1 = await ask(hr, MOVE2);
+  ok('a change blocked on an unknown value stops with the tool\'s real options as choices', b1.kind === 'question' && b1.proposals.length === 0 && /No shift template called "Zebra"\. Which one\?/.test(b1.text) && (b1.ask?.choices.length ?? 0) >= 2 && b1.ask!.choices.some((c) => c.label === 'Auto') && calls.filter((c) => c.kind === 'loop').length === 1, `${b1.kind} ${b1.text} ${JSON.stringify(b1.ask?.choices)}`);
+  calls.length = 0;
+  QUESTIONS.push({ q: 'the second one', area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'], task: 'reply' }, legacy: [{ text: 'x' }] });
+  const b2 = await turn('the second one', [{ role: 'user', text: MOVE2 }, { role: 'assistant', text: b1.text }]);
+  const back = calls.filter((c) => c.kind === 'loop')[0]?.results ?? '';
+  ok('"the second one" goes back with the numbered choices and what the tool said', /with the choices 1\) .*, 2\) .*\[id choice-2\]/.test(back) && /HR answered: "the second one"/.test(back) && /prepare_bulk_assign could not prepare the change yet/.test(back) && b2.kind === 'preview' && b2.proposals.length >= 1, `${back.slice(0, 500)} | ${b2.kind} ${b2.proposals.length}`);
+  for (const p of b2.proposals) await proposalsMod.cancelProposal(hr.userId, ORG, p.id).catch(() => undefined);
+  await raw.collection('suwi_settings').updateOne({ org: ORG }, { $set: { 'levels.people': 'suggest' } });
+  openTask.__clearTasksForCheck();
+
   // Opening another guide mid-way adds that feature's tools from the next round.
   await flush(); calls.length = 0;
   const MOVE = 'shift everyone on the second one to the first';

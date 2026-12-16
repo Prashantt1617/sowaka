@@ -10,7 +10,7 @@ import { instantAnswer, InstantAnswer } from './instant';
 import { keepAttention, Plan, planFor, preparedAttention, runPlan } from './planner';
 import { asksForChange, canAct, FirstRead, firstReadOn, readFirst, ReadyAnswer, routeAndWrite, saysCant } from './orchestrator';
 import { GENERAL_TOOLS, guideByKey, guideIndex, renderGuide, toolsOfGuides } from './guides';
-import { AskChoice, choicesOf, describeTask, dropTask, loadTask, OpenAsk, saveTask } from './openTask';
+import { AskChoice, blockerOf, choicesOf, describeTask, dropTask, loadTask, OpenAsk, saveTask } from './openTask';
 import { companyCard } from './companyCard';
 import { screenNote } from './screen';
 import { notesBlock } from './notes';
@@ -630,7 +630,7 @@ async function answer(
   const chosen = task?.ask && tapped && tapped.askId === task.ask.id ? task.ask.choices.find((c) => c.id === tapped.id) : undefined;
   const messages: LlmMessage[] = carried && task!.status === 'question' && task!.ask
     // The answer to the question Suwi asked: it goes back as that call's result, beside the results held from the same step.
-    ? [...task!.messages, { role: 'user', content: [...task!.ask.held, { type: 'tool_result', tool_use_id: task!.ask.toolUseId, content: `HR answered: "${question}"${chosen ? ` (they tapped "${chosen.label}", id ${chosen.id})` : ''}. Carry on with the request from where you stopped, keeping everything they said before unless this answer changes it.${day ? ` [${day}]` : ''}${voice ? ` [${replyIn(question)}]` : ''}${onScreen ? ` [${onScreen}]` : ''}${since}` }] }]
+    ? [...task!.messages, { role: 'user', content: [...task!.ask.held, { type: 'tool_result', tool_use_id: task!.ask.toolUseId, content: `${task!.ask.context ? `${task!.ask.context}\n` : ''}HR was asked "${task!.ask.prompt}"${task!.ask.choices.length ? `, with the choices ${task!.ask.choices.map((c, k) => `${k + 1}) ${c.label} [id ${c.id}]`).join(', ')}` : ''}. HR answered: "${question}"${chosen ? ` (they tapped "${chosen.label}", id ${chosen.id})` : ''}. Carry on with the request from where you stopped, keeping everything they said before unless this answer changes it.${day ? ` [${day}]` : ''}${voice ? ` [${replyIn(question)}]` : ''}${onScreen ? ` [${onScreen}]` : ''}${since}` }] }]
     : carried
       ? [...task!.messages, { role: 'user', content: `${askedIn}${onScreen ? `\n\n[${onScreen}]` : ''}${since}` }]
       : [...history, { role: 'user', content: `${memNote ? `${askedIn}\n\n[${memNote}]` : askedIn}${packNote}${since}${guideNote}`, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
@@ -690,6 +690,9 @@ async function answer(
     // …and when it did not ask but prepared the same change for several things HR never named, the question is
     // asked for it (fannedOut above): none of those cards is made.
     const spread = modelFirst && !askCall ? fannedOut(calls, [task?.request ?? '', ...history.filter((h) => h.role === 'user').map((h) => (typeof h.content === 'string' ? h.content : '')), question].join(' \n ')) : null;
+    // A change the tool itself could not prepare because something specific is missing (several matches, or a value
+    // with its real options): the first such blocker of the step becomes the question for HR (openTask.ts blockerOf).
+    let blocked: { callId: string; prompt: string; choices: AskChoice[]; context: string } | null = null;
     const results = await Promise.all(calls.map(async (c): Promise<ContentBlock> => {
       const t = toolByName(c.name);
       const started = Date.now();
@@ -723,6 +726,8 @@ async function answer(
         for (const tb of out.tables ?? []) if (!tables.some((x) => x.title === tb.title)) { tables.push(tb); if (!t.acts) lookupTables.add(tb.title); }
         const json = JSON.stringify((out.tables?.length ? shorterForModel(out.data) : out.data) ?? null);
         const content = json.length > MAX_RESULT_CHARS ? `${json.slice(0, MAX_RESULT_CHARS)}… (cut; ask a narrower question for the rest)` : json;
+        const blocker = modelFirst && t.acts && !out.proposalId && !out.proposalIds?.length && !out.say ? blockerOf(out.data) : null;
+        if (blocker && !blocked) blocked = { callId: c.id, ...blocker, context: `${t.name} could not prepare the change yet: ${json.slice(0, 3000)}` };
         if (memoKey) memo.set(memoKey, content);
         return { type: 'tool_result', tool_use_id: c.id, content };
       } catch (e) {
@@ -737,6 +742,13 @@ async function answer(
     }));
     if (askCall) {
       pendingAsk = { id: new ObjectId().toHexString(), toolUseId: askCall.id, held: results.filter((r) => r.type === 'tool_result' && r.tool_use_id !== askCall.id), prompt: str(askCall.input?.question, 300), choices: choicesOf(askCall.input?.choices) };
+      toolLog.push({ name: 'ask_user', label: 'A question for you', ms: 0, ok: true });
+      text = pendingAsk.prompt; onText(text);
+      break;
+    }
+    const stuck = blocked as { callId: string; prompt: string; choices: AskChoice[]; context: string } | null;
+    if (stuck && !askCall && !spread) {
+      pendingAsk = { id: new ObjectId().toHexString(), toolUseId: stuck.callId, held: results.filter((r) => r.type === 'tool_result' && r.tool_use_id !== stuck.callId), prompt: stuck.prompt, choices: stuck.choices, context: stuck.context };
       toolLog.push({ name: 'ask_user', label: 'A question for you', ms: 0, ok: true });
       text = pendingAsk.prompt; onText(text);
       break;
