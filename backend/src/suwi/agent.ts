@@ -37,6 +37,39 @@ const MAX_ROUNDS = 5;
 const MAX_ROUNDS_WORKING = 12;
 /** How many feature guides are given in full with the request; any other is opened with feature_guide. */
 const GUIDES_GIVEN = 2;
+/** HR said the change is for all of them: several cards of one kind are then what was asked for. */
+const ALL_OF_THEM = /\b(all|every|each|both|everyone|everybody|whole|entire|sab|sabhi|sabko|saare|sare|sari|har)\b/i;
+/** What a fanned-out change was aimed at, by the input that differed: for the question's wording. */
+const WHICH: Record<string, string> = { template: 'template', shift: 'shift', person: 'person', userId: 'person', employee: 'person', name: 'one', department: 'department', location: 'location', type: 'type', leaveType: 'leave type', code: 'template' };
+
+/**
+ * The same change prepared for several things HR never named ("Change the grace period to 7 minutes" → a card for
+ * each of the company's seven shift templates, 16 Dec 2026). Suwi must ask which, not pick all. Found here in code:
+ * two or more calls of one change tool in a step, differing in one text input, none of whose values HR has said,
+ * and no "all / every / both" in what HR said. Returns the question to ask in their place, or null.
+ */
+function fannedOut(calls: { id: string; name: string; input?: Record<string, unknown> }[], said: string): { ids: Set<string>; prompt: string; choices: AskChoice[] } | null {
+  const text = said.toLowerCase();
+  if (ALL_OF_THEM.test(text)) return null;
+  const byTool = new Map<string, typeof calls>();
+  for (const c of calls) { const t = toolByName(c.name); if (t?.acts) byTool.set(c.name, [...(byTool.get(c.name) ?? []), c]); }
+  for (const group of byTool.values()) {
+    if (group.length < 2) continue;
+    const keys = Object.keys(group[0].input ?? {}).filter((k) => group.every((c) => typeof c.input?.[k] === 'string' && (c.input[k] as string).trim().length >= 2) && new Set(group.map((c) => (c.input![k] as string).trim().toLowerCase())).size === group.length);
+    const key = keys.find((k) => WHICH[k]) ?? keys[0];
+    if (!key) continue;
+    const targets = group.map((c) => (c.input![key] as string).trim());
+    if (targets.some((v) => text.includes(v.toLowerCase()))) continue;
+    const noun = WHICH[key] ?? 'one';
+    return {
+      ids: new Set(group.map((c) => c.id)),
+      prompt: `Which ${noun}? There are ${targets.length}.`,
+      choices: [...targets.slice(0, 7).map((v, k) => ({ id: `choice-${k + 1}`, label: v.slice(0, 60) })), { id: 'all', label: `All ${targets.length}` }],
+    };
+  }
+  return null;
+}
+
 /** The kinds of template the dashboard has, as people name them. */
 const TEMPLATE_KINDS: [RegExp, string][] = [
   [/\bpaid days templates?\b/i, 'paid days templates'],
@@ -654,11 +687,15 @@ async function answer(
     // ask_user: Suwi stops here and asks HR. One question at a time, and no change is prepared beside it: the answer
     // may alter it. The other lookups of this step still run, and their results wait with the open task.
     const askCall = modelFirst ? calls.find((c) => c.name === 'ask_user' && str(c.input?.question, 300)) : undefined;
+    // …and when it did not ask but prepared the same change for several things HR never named, the question is
+    // asked for it (fannedOut above): none of those cards is made.
+    const spread = modelFirst && !askCall ? fannedOut(calls, [task?.request ?? '', ...history.filter((h) => h.role === 'user').map((h) => (typeof h.content === 'string' ? h.content : '')), question].join(' \n ')) : null;
     const results = await Promise.all(calls.map(async (c): Promise<ContentBlock> => {
       const t = toolByName(c.name);
       const started = Date.now();
       if (!t || !toolAllowed(ctx, t)) return { type: 'tool_result', tool_use_id: c.id, content: 'Not available to this person.', is_error: true };
       if (askCall && c.id === askCall.id) return { type: 'tool_result', tool_use_id: c.id, content: '' };
+      if (spread?.ids.has(c.id)) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared: HR did not say which one, and did not say all of them. They are being asked. When they answer, prepare the change only for what they choose.', is_error: true };
       if (askCall && c.name === 'ask_user') return { type: 'tool_result', tool_use_id: c.id, content: 'Not asked: one question at a time. Ask this after HR answers the first, if it is still needed.', is_error: true };
       if (askCall && t.acts) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared: you asked HR a question in the same step. Wait for their answer, then prepare the change with it.', is_error: true };
       // A required input left empty is never run and never guessed: looked up, or asked for.
@@ -700,6 +737,14 @@ async function answer(
     }));
     if (askCall) {
       pendingAsk = { id: new ObjectId().toHexString(), toolUseId: askCall.id, held: results.filter((r) => r.type === 'tool_result' && r.tool_use_id !== askCall.id), prompt: str(askCall.input?.question, 300), choices: choicesOf(askCall.input?.choices) };
+      toolLog.push({ name: 'ask_user', label: 'A question for you', ms: 0, ok: true });
+      text = pendingAsk.prompt; onText(text);
+      break;
+    }
+    if (spread) {
+      // The question stands in for the first of those calls: HR's answer comes back as its result, the rest stay refused.
+      const firstId = [...spread.ids][0];
+      pendingAsk = { id: new ObjectId().toHexString(), toolUseId: firstId, held: results.filter((r) => r.type === 'tool_result' && r.tool_use_id !== firstId), prompt: spread.prompt, choices: spread.choices };
       toolLog.push({ name: 'ask_user', label: 'A question for you', ms: 0, ok: true });
       text = pendingAsk.prompt; onText(text);
       break;
