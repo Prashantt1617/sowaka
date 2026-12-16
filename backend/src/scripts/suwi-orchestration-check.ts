@@ -334,6 +334,28 @@ async function main() {
   ok('a forgotten note is gone from the next message', listed.notes.length === 1 && !/What HR here has taught you/.test(calls[0]?.asked ?? ''), (calls[0]?.asked ?? '').slice(-200));
   openTask.__clearTasksForCheck();
 
+  // The same change prepared for several things HR never named is not made: the question is asked instead.
+  openTask.__clearTasksForCheck();
+  await flush(); calls.length = 0;
+  const SEVEN = 'Change the late grace period to 7 minutes';
+  const both = [T('prepare_edit_shift_template', { template: 'General', lateGraceMinutes: 7 }), T('prepare_edit_shift_template', { template: 'Auto', lateGraceMinutes: 7 })];
+  QUESTIONS.push({ q: SEVEN, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ tools: [T('shift_templates', {})] }, { tools: both }, { tools: both }, { text: 'Both are ready.' }] });
+  const s1 = await ask(hr, SEVEN);
+  ok('a change fanned out to templates HR never named is not prepared: Suwi asks which', s1.kind === 'question' && s1.proposals.length === 0 && s1.text === 'Which template? There are 2.' && s1.ask?.choices.map((c) => c.label).join() === 'General,Auto,All 2', `${s1.kind} ${s1.text} ${JSON.stringify(s1.ask?.choices)} cards ${s1.proposals.length}`);
+  calls.length = 0;
+  QUESTIONS.push({ q: 'All 2', area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'], task: 'reply' }, legacy: [{ text: 'x' }] });
+  const s2 = await turn('All 2', [{ role: 'user', text: SEVEN }, { role: 'assistant', text: s1.text }], { askId: s1.ask!.id, id: 'all' });
+  ok('…and when HR says all of them, each is prepared', s2.kind === 'preview' && s2.proposals.length === 2 && /Not prepared: HR did not say which one/.test(calls.filter((c) => c.kind === 'loop')[0]?.results ?? ''), `${s2.kind} cards ${s2.proposals.length} ${calls.filter((c) => c.kind === 'loop')[0]?.results?.slice(0, 200)}`);
+  for (const p of s2.proposals) await proposalsMod.cancelProposal(hr.userId, ORG, p.id).catch(() => undefined);
+  openTask.__clearTasksForCheck();
+  await flush(); calls.length = 0;
+  const NAMED = 'set the late grace to 9 minutes on General and Auto';
+  QUESTIONS.push({ q: NAMED, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ tools: [T('prepare_edit_shift_template', { template: 'General', lateGraceMinutes: 9 }), T('prepare_edit_shift_template', { template: 'Auto', lateGraceMinutes: 9 })] }, { text: 'Both are ready.' }] });
+  const s3 = await ask(hr, NAMED);
+  ok('the same change for templates HR did name is prepared without a question', s3.kind === 'preview' && s3.proposals.length === 2, `${s3.kind} cards ${s3.proposals.length}`);
+  for (const p of s3.proposals) await proposalsMod.cancelProposal(hr.userId, ORG, p.id).catch(() => undefined);
+  openTask.__clearTasksForCheck();
+
   // Opening another guide mid-way adds that feature's tools from the next round.
   await flush(); calls.length = 0;
   const MOVE = 'shift everyone on the second one to the first';
