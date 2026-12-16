@@ -202,7 +202,7 @@ const TEAM_TOOLS = new Set([
   'search_people', 'person_details', 'dashboard_help', 'explain', 'attendance_summary', 'review_draft', 'prepare_save_review_draft',
   // A feature's guide lists only the tools the reader may use (guides/), so a manager's guide shows a manager's tools.
   // dashboard_api is not here: a manager reads through the team-scoped tools only.
-  'feature_guide',
+  'feature_guide', 'ask_user',
   // Requests (26 Nov 2026, HR: "for the requests and anything a manager gets, the list based on his scope, the ones
   // he's allowed to respond to or see, only those"): the admin lists and decisions these use are limited to the
   // manager's team by the services themselves (orgUsersWithRows, assertInTeam); the manager's own requests are left

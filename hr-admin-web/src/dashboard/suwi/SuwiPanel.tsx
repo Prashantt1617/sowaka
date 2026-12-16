@@ -8,7 +8,7 @@ import { useStore, type SuwiBulkArea } from '../store';
 import type { View } from '../theme';
 import { IconClose } from '../icons';
 import { ApiError } from '../../services/http';
-import { askSuwi, cancelSuwiAction, confirmSuwiAction, downloadSuwiFile, sendSuwiFeedback, undoSuwiAction, type SuwiFeedbackReason, type SuwiAnswer, type SuwiHistoryTurn, type SuwiLink, type SuwiProposal, type SuwiTable } from '../../services/suwi';
+import { askSuwi, cancelSuwiAction, confirmSuwiAction, downloadSuwiFile, sendSuwiFeedback, undoSuwiAction, type SuwiFeedbackReason, type SuwiAnswer, type SuwiChoice, type SuwiHistoryTurn, type SuwiLink, type SuwiProposal, type SuwiTable } from '../../services/suwi';
 import { Markdown } from './markdown';
 import { downloadCsv } from '../export';
 import { BULK_GUIDES } from './bulkGuide';
@@ -132,7 +132,7 @@ export function SuwiPanel() {
     setAttached(null);
     setAttachError('');
   };
-  const ask = async (q: string) => {
+  const ask = async (q: string, choice?: SuwiChoice) => {
     const question = q.trim();
     const file = attached;
     if ((!question && !file) || busy || reading) return;
@@ -145,7 +145,7 @@ export function SuwiPanel() {
     try {
       setChecking('');
       setPartial('');
-      const answer = await askSuwi(question, bulk ? `bulk:${bulk}` : s.view, history, file?.send, setChecking, setPartial);
+      const answer = await askSuwi(question, bulk ? `bulk:${bulk}` : s.view, history, file?.send, setChecking, setPartial, choice);
       setMsgs((m) => [...m, { role: 'assistant', answer }]);
     } catch (e) {
       const text = e instanceof ApiError ? e.message : 'Suwi could not answer just now. Try again in a moment.';
@@ -254,7 +254,12 @@ export function SuwiPanel() {
                 </div>
                 {m.answer.proposals.map((p) => <ProposalCard key={p.id} p={p} onChange={updateProposal} />)}
                 {/* What to ask next: on the latest answer only, so the thread stays clean. */}
-                {!busy && i === msgs.length - 1 && (m.answer.followUps ?? []).length > 0 && (
+                {/* A question Suwi asked: its choices, each sent back with its id. Otherwise the next questions to ask. */}
+                {!busy && i === msgs.length - 1 && (m.answer.ask?.choices.length ?? 0) > 0 ? (
+                  <div className="sora-next">
+                    {m.answer.ask!.choices.map((c) => <button key={c.id} type="button" onClick={() => void ask(c.label, { askId: m.answer.ask!.id, id: c.id })} className="sora-chip">{c.label}</button>)}
+                  </div>
+                ) : !busy && i === msgs.length - 1 && (m.answer.followUps ?? []).length > 0 && (
                   <div className="sora-next">
                     {m.answer.followUps!.map((f) => <button key={f} type="button" onClick={() => void ask(f)} className="sora-chip">{f}</button>)}
                   </div>

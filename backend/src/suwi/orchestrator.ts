@@ -41,6 +41,8 @@ export interface FirstRead {
   features: string[];
   /** The ready answer to give as it is, if one fits. */
   ready: ReadyAnswer['id'] | null;
+  /** 'reply': the message answers, corrects or carries on the chat's open task (openTask.ts), which the loop then resumes. */
+  task: 'reply' | 'new';
   rounds: Round[];
   costUsd: number;
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
@@ -136,12 +138,13 @@ const FIRST_READ_RULES = `
 - mode "act": they want something changed, made, copied, duplicated, renamed, moved, sent, decided, cancelled or undone, also when asked as a question ("can you duplicate General?") or misspelt ("dupliacte"). Asking HOW to do it, or what something is, is not act. A reply to something Suwi just asked them keeps the mode of the task under way. For act: calls = [].
 - mode "work": a question the tools below cannot answer in one go. Either it asks for this company's own settings, rules or records and no tool below returns them (dashboard_help and explain only say where a page is and how a thing works in general: they never hold this company's own values, so "what are OUR overtime rules" is work, "how does overtime work" is a lookup), or it needs several steps where one result decides the next ("which template has more people? move the rest into it"). The full loop then works it out with the feature guides and the dashboard's own data. Never when a tool below returns the answer. For work: calls = [].
 - "features": the features the message is about (keys from the Features list), most relevant first, at most 3; [] for small talk. Always name them for act and work. A follow-up keeps the feature of what came before.
+- "task": when an open task is shown under the question: "reply" if this message answers the question Suwi asked, corrects or changes that task ("Gurgaon, but make it 10", "no, the other one", "also do it for Night"), or carries it on; "new" if it is about something else. No open task shown: "new". With "reply" the mode is act or work and ready is null.
 - "ready": under the question there may be ready answers, worked out without you. Give the id of one ONLY when it fully answers this exact message as it stands in this chat: same subject, people, dates and filters. If the message asks for more, for something else or for a change, or you are not sure: null. Never with act or work.`;
 
 function routerSystem(ctx: SuwiContext, tools: SuwiTool[], examples: string[] = [], first = false): string {
   // Fixed part first (cacheable), per-person part last, then the lessons that fit this question (lessons.ts).
   return `You choose the data lookups for Suwi, an HR assistant. Reply with JSON only, no prose:
-${first ? '{"calls":[{"tool":"<name>","args":{...}}],"mode":"lookup|draft|analysis|act|work","features":["<key>"],"ready":null}' : '{"calls":[{"tool":"<name>","args":{...}}],"mode":"lookup|draft|analysis|act"}'}
+${first ? '{"calls":[{"tool":"<name>","args":{...}}],"mode":"lookup|draft|analysis|act|work","features":["<key>"],"ready":null,"task":"new"}' : '{"calls":[{"tool":"<name>","args":{...}}],"mode":"lookup|draft|analysis|act"}'}
 Rules:
 - Pick every lookup needed in one go, at most ${MAX_CALLS}. Prefer one broad lookup over several narrow ones. Use only tools from the list, with their parameters (* = required). Dates are YYYY-MM-DD, months YYYY-MM.
 - A person named in the question: use their name as the query/name argument the tool takes (search_people finds people by name).
@@ -258,14 +261,17 @@ async function runCalls(ctx: SuwiContext, calls: RoutedCall[], into: Gathered, m
 }
 
 /** The first read's reply: the plan, the features it names (known ones only) and the ready answer it picks (only one that was offered). */
-export function parseFirst(ctx: SuwiContext, text: string, offered: ReadyAnswer[]): Pick<FirstRead, 'plan' | 'features' | 'ready'> | null {
-  const plan = parsePlan(ctx, text);
-  if (!plan) return null;
-  let raw: { features?: unknown; ready?: unknown } = {};
+export function parseFirst(ctx: SuwiContext, text: string, offered: ReadyAnswer[], openTask = false): Pick<FirstRead, 'plan' | 'features' | 'ready' | 'task'> | null {
+  const read = parsePlan(ctx, text);
+  if (!read) return null;
+  let raw: { features?: unknown; ready?: unknown; task?: unknown } = {};
   try { raw = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { /* parsePlan read it; never here */ }
+  // A reply to the open task is carried on by the loop, whatever mode was written beside it.
+  const task: FirstRead['task'] = openTask && raw.task === 'reply' ? 'reply' : 'new';
+  const plan: RouterPlan = task === 'reply' && read.mode !== 'act' ? { ...read, mode: 'work' } : read;
   const working = plan.mode === 'act' || plan.mode === 'work';
   const ready = !working && typeof raw.ready === 'string' ? offered.find((r) => r.id === raw.ready)?.id ?? null : null;
-  return { plan: working ? { ...plan, calls: [] } : plan, features: knownGuides(raw.features), ready };
+  return { plan: working ? { ...plan, calls: [] } : plan, features: knownGuides(raw.features), ready, task };
 }
 
 /**
@@ -273,18 +279,18 @@ export function parseFirst(ctx: SuwiContext, text: string, offered: ReadyAnswer[
  * far, every lookup this person may use, the features and the ready answers, and says what the message is. Null
  * when its reply can't be read: the full loop, which reads the message itself, then answers.
  */
-export async function readFirst(ctx: SuwiContext, input: { question: string; page: string; history: LlmMessage[]; memory?: string; ready: ReadyAnswer[] }): Promise<FirstRead | null> {
+export async function readFirst(ctx: SuwiContext, input: { question: string; page: string; history: LlmMessage[]; memory?: string; ready: ReadyAnswer[]; /** The chat's open task in a few lines (openTask.ts describeTask), if there is one. */ openTask?: string }): Promise<FirstRead | null> {
   // Every lookup the person may use, in a fixed order (it caches): no word list narrows them before the model reads.
   const tools = routerTools(ctx);
   const examples = await lessonHints(ctx, input.question, tools).catch(() => [] as string[]);
   const recent = input.history.slice(-4).map((h) => `${h.role === 'user' ? 'Q' : 'A'}: ${typeof h.content === 'string' ? h.content.slice(0, 600) : ''}`).join('\n');
   const day = dayHint(input.question, ctx.today);
   const ready = input.ready.length ? `\nReady answers:\n${input.ready.map((r) => `- ${r.id}: ${r.what}${r.preview ? `. It says: "${r.preview.replace(/\s+/g, ' ')}"` : ''}`).join('\n')}` : '';
-  const asked = `${recent ? `Earlier in this chat:\n${recent}\n\n` : ''}${input.memory ? `${input.memory}\n\n` : ''}Question: ${input.question}${day ? ` (${day})` : ''}\nPage: ${input.page || 'overview'}${ready}`;
+  const asked = `${recent ? `Earlier in this chat:\n${recent}\n\n` : ''}${input.memory ? `${input.memory}\n\n` : ''}Question: ${input.question}${day ? ` (${day})` : ''}\nPage: ${input.page || 'overview'}${input.openTask ? `\n${input.openTask}` : ''}${ready}`;
   const started = Date.now();
   const reply = await callModel({ model: SUWI_SMALL_MODEL, thinking: 'minimal', maxTokens: 400, system: routerSystem(ctx, tools, examples, true), messages: [{ role: 'user', content: asked }] });
   const text = reply.content.filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('');
-  const parsed = parseFirst(ctx, text, input.ready);
+  const parsed = parseFirst(ctx, text, input.ready, Boolean(input.openTask));
   if (!parsed) return null;
   const model = reply.model || SUWI_SMALL_MODEL;
   return {
