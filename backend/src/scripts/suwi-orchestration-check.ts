@@ -14,6 +14,8 @@
  * ahead are served with no model call, per person and per data version. Then before/after for 15 questions.
  */
 process.env.SUWI_PROVIDER = 'claude';
+// The first read (model reads every message first) is off for the checks written before it; its own section turns it on.
+process.env.SUWI_FIRST_READ_ORGS = '';
 process.env.ANTHROPIC_API_KEY = 'stub-key';
 const REDIS = Boolean(process.env.REDIS_URL);
 const STUB_MAIN_MS = Number(process.env.STUB_MAIN_MS ?? 2500);
@@ -21,13 +23,13 @@ const STUB_SMALL_MS = Number(process.env.STUB_SMALL_MS ?? 600);
 
 type Call = { name: string; input: Record<string, unknown> };
 type Step = { tools: Call[] } | { text: string };
-interface Q { q: string; area: string; plan: { calls: { tool: string; args: Record<string, unknown> }[]; mode: string }; legacy: Step[] }
+interface Q { q: string; area: string; plan: { calls: { tool: string; args: Record<string, unknown> }[]; mode: string; features?: string[]; ready?: string | null }; legacy: Step[] }
 
 /** What the stand-in does per question: the router's plan, and the old loop's rounds. */
 const QUESTIONS: Q[] = [];
 let writerScript: string[] = [];
 let routerOverride: string | null = null;
-const calls: { kind: 'router' | 'writer' | 'loop'; model: string; tools: boolean }[] = [];
+const calls: { kind: 'router' | 'writer' | 'loop'; model: string; tools: boolean; names?: string[]; asked?: string; system?: string; results?: string }[] = [];
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -42,8 +44,8 @@ globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
   const asText = (c: unknown) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => (b as { text?: string }).text ?? '').join('') : '');
   let content: unknown[]; let stop = 'end_turn';
   if (system.startsWith('You choose the data lookups')) {
-    calls.push({ kind: 'router', model, tools: Boolean(body.tools?.length) });
     const asked = asText(lastUser?.content);
+    calls.push({ kind: 'router', model, tools: Boolean(body.tools?.length), asked, system });
     const q = QUESTIONS.find((x) => asked.includes(`Question: ${x.q}`));
     const also = /Also needed: (.+)/.exec(asked)?.[1];
     const plan = routerOverride ?? JSON.stringify(also ? { calls: [{ tool: 'headcount', args: { by: 'department' } }], mode: 'lookup' } : q?.plan ?? { calls: [], mode: 'lookup' });
@@ -52,8 +54,9 @@ globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
     calls.push({ kind: 'writer', model, tools: Boolean(body.tools?.length) });
     content = [{ type: 'text', text: writerScript.shift() ?? 'Here is the answer.' }];
   } else {
-    calls.push({ kind: 'loop', model, tools: Boolean(body.tools?.length) });
     const asked = asText(firstUser?.content);
+    const results = Array.isArray(lastUser?.content) ? (lastUser!.content as { type?: string; content?: unknown }[]).filter((b) => b.type === 'tool_result').map((b) => String(b.content)).join('\n') : '';
+    calls.push({ kind: 'loop', model, tools: Boolean(body.tools?.length), names: ((body.tools ?? []) as { name: string }[]).map((t) => t.name), asked, system, results });
     const q = QUESTIONS.find((x) => asked.startsWith(x.q));
     const round = body.messages.filter((m) => m.role === 'assistant').length;
     const steps = q?.legacy ?? [{ text: 'done' }];
@@ -175,6 +178,86 @@ async function main() {
   ok('…and it is recorded once, as the full loop\'s answer', (await lastAudit()).answer === 'What should the copy of General be called?');
   writerScript = [];
 
+
+  // —— The first read (SUWI_FIRST_READ_ORGS): the model reads every message before anything answers it ——
+  console.log('\nThe first read');
+  const LATE = 'Who is late today?';
+  await flush(); calls.length = 0;
+  const f0 = await ask(hr, LATE);
+  ok('first read off: the instant answer is given with no model at all', f0.path === 'instant' && calls.length === 0, `${f0.path} ${calls.length}`);
+
+  process.env.SUWI_FIRST_READ_ORGS = ORG;
+  await flush(); calls.length = 0;
+  QUESTIONS.push({ q: LATE, area: 'act', plan: { calls: [], mode: 'lookup', features: ['attendance'], ready: 'instant' }, legacy: [{ text: 'x' }] });
+  const f1 = await ask(hr, LATE);
+  const fr1 = await lastAudit() as Record<string, unknown> & { read?: { ready?: string; features?: string[] }; timing?: { path?: string; rounds?: { step?: string }[] } };
+  ok('first read on: the model reads the message, is offered the instant answer, and takes it (one small call)', f1.path === 'instant' && f1.text === f0.text && calls.length === 1 && calls[0].kind === 'router' && /Ready answers:\n- instant: /.test(calls[0].asked ?? ''), `${f1.path} ${JSON.stringify(calls.map((c) => c.kind))} ${calls[0]?.asked?.slice(-300)}`);
+  ok('…and the row records the decision and the read\'s own step', fr1.read?.ready === 'instant' && fr1.read.features?.[0] === 'attendance' && fr1.timing?.rounds?.[0]?.step === 'router', JSON.stringify([fr1.read, fr1.timing]));
+  ok('the first read is shown the features, every lookup and what a change is', /Features:\n- exits: /.test(calls[0].system ?? '') && /mode "act": they want something changed/.test(calls[0].system ?? '') && /\nattendance_summary\(/.test(calls[0].system ?? ''));
+
+  // The same words, but the model says the ready answer does not fit (a follow-up that means more): its own plan runs.
+  await flush(); calls.length = 0;
+  QUESTIONS[QUESTIONS.length - 1].plan = { calls: [P('attendance_summary', { from: today, to: today })], mode: 'lookup', features: ['attendance'], ready: null };
+  const f2 = await ask(hr, LATE);
+  ok('a ready answer the model does not pick is not given: its plan runs (one read, one writer)', f2.path === 'router' && calls.map((c) => c.kind).join() === 'router,writer', `${f2.path} ${JSON.stringify(calls.map((c) => c.kind))}`);
+
+  // A change in words no list knows: the model says act and names the feature; the loop gets that feature's guide and tools.
+  // (Attendance is "Act after you confirm" for this part: change tools are only offered where the company lets Suwi act.)
+  await raw.collection('suwi_settings').updateOne({ org: ORG }, { $set: { 'levels.attendance': 'act' } });
+  await flush(); calls.length = 0;
+  const COPY = 'pls make one more like the general shift, call it Evening';
+  QUESTIONS.push({ q: COPY, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ tools: [T('shift_templates', {})] }, { text: 'The copy is ready for you to confirm.' }] });
+  const f3 = await ask(hr, COPY);
+  const loop3 = calls.filter((c) => c.kind === 'loop');
+  const fr3 = await lastAudit() as Record<string, unknown> & { read?: { mode?: string }; guides?: string[]; timing?: { rounds?: { step?: string }[] } };
+  ok('a change said in words no list knows goes to the full loop on the model\'s say', f3.path === 'model' && calls[0].kind === 'router' && loop3.length === 2 && fr3.read?.mode === 'act', `${f3.path} ${JSON.stringify(calls.map((c) => c.kind))}`);
+  ok('the loop is given the feature\'s guide with the request', /\[Guides for this request\]\n# Shifts and shift templates/.test(loop3[0]?.asked ?? '') && /duplicate \/ copy \/ clone a shift template/.test(loop3[0]?.asked ?? ''), loop3[0]?.asked?.slice(0, 300));
+  const names3 = loop3[0]?.names ?? [];
+  ok('…and that feature\'s tools plus the general ones, not the whole list', names3.includes('prepare_create_shift_template') && names3.includes('shift_templates') && names3.includes('feature_guide') && names3.includes('dashboard_api') && names3.includes('search_people') && !names3.includes('payroll_run_check') && names3.length < 40, `${names3.length} ${names3.join(',')}`);
+  ok('its instructions say how Sowaka is laid out and to work a request out', /one guide per feature/.test(loop3[0]?.system ?? '') && /"Duplicate X" is read X, then create/.test(loop3[0]?.system ?? ''));
+  ok('the row records the guides that were open and the read\'s step first', fr3.guides?.join() === 'shifts' && fr3.timing?.rounds?.map((r) => r.step).join() === 'router,model,model', JSON.stringify([fr3.guides, fr3.timing?.rounds]));
+
+  // Opening another guide mid-way adds that feature's tools from the next round.
+  await flush(); calls.length = 0;
+  const MOVE = 'shift everyone on the second one to the first';
+  QUESTIONS.push({ q: MOVE, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ tools: [T('feature_guide', { feature: 'payroll' })] }, { text: 'Which templates do you mean?' }] });
+  await ask(hr, MOVE);
+  const loop4 = calls.filter((c) => c.kind === 'loop');
+  ok('a guide opened mid-way brings its feature\'s tools in the next round', !loop4[0]?.names?.includes('salary_templates') && Boolean(loop4[1]?.names?.includes('salary_templates')) && /# Payroll \(feature: payroll\)/.test(loop4[1]?.results ?? ''), `${loop4[0]?.names?.length} → ${loop4[1]?.names?.length} ${loop4[1]?.results?.slice(0, 120)}`);
+
+  // "work": a question no lookup answers. The loop reads the dashboard's own data, through the real API and its sign-in check.
+  const { app } = await import('../app');
+  const { hashSessionToken } = await import('../services/auth.service');
+  const { setDashboardApiBase } = await import('../suwi/tools/guides');
+  const server = app.listen(0);
+  await new Promise((r) => server.once('listening', r));
+  setDashboardApiBase(`http://127.0.0.1:${(server.address() as { port: number }).port}`);
+  await db.authSessions().deleteMany({ userId: seed.HR });
+  await db.authSessions().insertOne({ tokenHash: hashSessionToken('orch-check-token'), userId: seed.HR, createdAt: new Date(), expiresAt: new Date(Date.now() + 3600_000) } as never);
+  const askAs = (q: string, auth?: string) => askSuwi(hr, { question: q, page: 'overview' }, undefined, undefined, auth ? { apiAuth: auth } : {});
+  await flush(); calls.length = 0;
+  const DIG = 'what exactly is set on every shift template, field by field';
+  QUESTIONS.push({ q: DIG, area: 'act', plan: { calls: [], mode: 'work', features: ['shifts'] }, legacy: [{ tools: [T('dashboard_api', { path: '/admin/shifts' })] }, { text: 'Here is every setting.' }] });
+  const f5 = await askAs(DIG, 'Bearer orch-check-token');
+  const loop5 = calls.filter((c) => c.kind === 'loop');
+  ok('a question no lookup answers ("work") goes to the loop, which reads the dashboard\'s own data', f5.path === 'model' && /"from":"GET \/admin\/shifts"/.test(loop5[1]?.results ?? '') && !/Error:/.test(loop5[1]?.results ?? ''), loop5[1]?.results?.slice(0, 300));
+  await flush(); calls.length = 0;
+  await askAs(`${DIG} `, 'Bearer not-a-session');
+  ok('with a sign-in the API does not know, the read is refused by the API itself', /status 401|Authentication/.test(calls.filter((c) => c.kind === 'loop')[1]?.results ?? ''), calls.filter((c) => c.kind === 'loop')[1]?.results?.slice(0, 200));
+  await flush(); calls.length = 0;
+  await askAs(`${DIG}  `);
+  ok('with no sign-in at all (a check, the exam), dashboard_api says so and nothing is read', /not a signed-in dashboard session/.test(calls.filter((c) => c.kind === 'loop')[1]?.results ?? ''), calls.filter((c) => c.kind === 'loop')[1]?.results?.slice(0, 200));
+  await new Promise((r) => server.close(r));
+  setDashboardApiBase(null);
+
+  // The reader's reply can't be read: the full loop reads the message itself; no shortcut answers on its own.
+  await flush(); calls.length = 0; routerOverride = 'not json at all';
+  const f6 = await ask(hr, LATE);
+  ok('an unreadable first read: the full loop answers, never a shortcut on its own', f6.path === 'model' && calls[0].kind === 'router' && calls.some((c) => c.kind === 'loop'), `${f6.path} ${JSON.stringify(calls.map((c) => c.kind))}`);
+  routerOverride = null;
+  process.env.SUWI_FIRST_READ_ORGS = '';
+  await raw.collection('suwi_settings').updateOne({ org: ORG }, { $set: { 'levels.attendance': 'suggest' } });
+
   // —— Prepared ahead (needs Redis: the answer cache lives there) ——
   if (REDIS) {
     await flush();
@@ -215,7 +298,7 @@ async function main() {
     beforeSum += before; afterSum += after;
     console.log(`| ${x.q} | ${x.area} | ${(before / 1000).toFixed(1)} s | ${(after / 1000).toFixed(1)} s | ${a.path} | ${stepsBefore} → ${calls.length} |`);
   }
-  console.log(`| **All ${QUESTIONS.length - 1}** | | **${(beforeSum / 1000).toFixed(1)} s** | **${(afterSum / 1000).toFixed(1)} s** | | |`);
+  console.log(`| **All ${QUESTIONS.filter((q) => q.area !== 'act').length}** | | **${(beforeSum / 1000).toFixed(1)} s** | **${(afterSum / 1000).toFixed(1)} s** | | |`);
 
   console.log(failures ? `\n${failures} orchestration check(s) failed` : '\nall orchestration checks passed');
   await db.closeDb?.();

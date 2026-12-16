@@ -75,6 +75,12 @@ Root `npm install` covers the `backend` and `hr-admin-web` workspaces. Never run
 - Speed comes first. Don't add a model call on the common path, keep prompt text
   short, and keep new tools out of the router catalogue unless they're needed.
   Before deploying, compare `suwi_audit` timings per path before and after the change.
+- The one exception is the **first read** (`SUWI_FIRST_READ_ORGS`, owner's decision of
+  16 Dec 2026): where it is on, a model reads every message before any shortcut answers,
+  and the full loop works from the feature guides in `backend/src/suwi/guides/` (one file
+  per feature). A new dashboard API, page, app screen or tool must belong to a guide:
+  `npm run suwi-guides:check` fails otherwise. Don't add word lists that decide a
+  request's path; fix the guide or the first read's rules instead.
 
 ## Shipping
 

@@ -23,11 +23,38 @@ import { dayHint, finish, NEXT_RULE, replyIn, streamable, VOICE_RULES, withoutTy
 import { relevantTools } from './areas';
 import { tablesAsked } from './tableFocus';
 import { lessonHints } from './lessons';
+import { guideIndex, knownGuides } from './guides';
 
-export type RouteMode = 'lookup' | 'draft' | 'analysis' | 'act';
+/** 'work' (first read only): a question the lookups can't answer in one go; the full loop works it out. */
+export type RouteMode = 'lookup' | 'draft' | 'analysis' | 'act' | 'work';
 export interface RoutedCall { tool: string; args: Record<string, unknown> }
 export interface RouterPlan { calls: RoutedCall[]; mode: RouteMode }
 export interface Round { step: 'router' | 'writer' | 'model'; model: string; ms: number; input: number; output: number }
+/**
+ * The first read (SUWI_FIRST_READ_ORGS): the model reads every message before anything answers it. No word list
+ * decides whether it is a change, and no shortcut (an instant answer, a kept answer, a fixed lesson reply, the
+ * planner) answers on its own: each is offered to the model as a ready answer, and used only when the model says it
+ * answers this exact message. On for the test company by default; `*` for every company. Turning it on for a
+ * company is the owner's call.
+ */
+export function firstReadOn(org: string): boolean {
+  const list = (process.env.SUWI_FIRST_READ_ORGS ?? 'sowaka').split(',').map((x) => x.trim()).filter(Boolean);
+  return list.includes('*') || list.includes(org);
+}
+
+/** An answer worked out with no model, held until the first read says it answers the message. */
+export interface ReadyAnswer { id: 'instant' | 'kept' | 'lesson' | 'plan'; what: string; preview?: string }
+export interface FirstRead {
+  plan: RouterPlan;
+  /** The features the message is about (guides/), most relevant first. */
+  features: string[];
+  /** The ready answer to give as it is, if one fits. */
+  ready: ReadyAnswer['id'] | null;
+  rounds: Round[];
+  costUsd: number;
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
+}
+
 export interface ToolRun { name: string; label: string; ms: number; ok: boolean; memo?: true; timedOut?: true }
 
 export interface OrchestratedAnswer {
@@ -109,10 +136,18 @@ export function routerTools(ctx: SuwiContext): SuwiTool[] {
   return toolsFor(ctx).filter((t) => !t.acts).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function routerSystem(ctx: SuwiContext, tools: SuwiTool[], examples: string[] = []): string {
+/** What the first read adds to the router's rules: it decides what the message is, names its features, and may pick a ready answer. */
+const FIRST_READ_RULES = `
+- You are the first to read this message: nothing has answered it yet. Read it with the chat so far and decide what it is, in whatever wording, language or spelling it comes.
+- mode "act": they want something changed, made, copied, duplicated, renamed, moved, sent, decided, cancelled or undone, also when asked as a question ("can you duplicate General?") or misspelt ("dupliacte"). Asking HOW to do it, or what something is, is not act. A reply to something Suwi just asked them keeps the mode of the task under way. For act: calls = [].
+- mode "work": a question the tools below cannot answer in one go: it needs a setting or record none of them returns, or several steps where one result decides the next. The full loop then works it out with the feature guides and the dashboard's own data. Never when a tool below answers it. For work: calls = [].
+- "features": the features the message is about (keys from the Features list), most relevant first, at most 3; [] for small talk. Always name them for act and work. A follow-up keeps the feature of what came before.
+- "ready": under the question there may be ready answers, worked out without you. Give the id of one ONLY when it fully answers this exact message as it stands in this chat: same subject, people, dates and filters. If the message asks for more, for something else or for a change, or you are not sure: null. Never with act or work.`;
+
+function routerSystem(ctx: SuwiContext, tools: SuwiTool[], examples: string[] = [], first = false): string {
   // Fixed part first (cacheable), per-person part last, then the lessons that fit this question (lessons.ts).
   return `You choose the data lookups for Suwi, an HR assistant. Reply with JSON only, no prose:
-{"calls":[{"tool":"<name>","args":{...}}],"mode":"lookup|draft|analysis|act"}
+${first ? '{"calls":[{"tool":"<name>","args":{...}}],"mode":"lookup|draft|analysis|act|work","features":["<key>"],"ready":null}' : '{"calls":[{"tool":"<name>","args":{...}}],"mode":"lookup|draft|analysis|act"}'}
 Rules:
 - Pick every lookup needed in one go, at most ${MAX_CALLS}. Prefer one broad lookup over several narrow ones. Use only tools from the list, with their parameters (* = required). Dates are YYYY-MM-DD, months YYYY-MM.
 - A person named in the question: use their name as the query/name argument the tool takes (search_people finds people by name).
@@ -126,7 +161,9 @@ Rules:
 - What to ask, check or survey a new joiner at a point ("after 30 days", "first week", "end of probation") → template_design with stage = that point.
 - Draft run / this month's payroll amount → payroll_run_check. Cost by department, location or salary template → payroll_report report register with groupBy. A register narrowed to consultants (or any salary template) → payroll_report register with template, never department.
 - A follow-up keeps the last question's topic: "how many pending under Rhea" after reviews is reviews; "aur kal?" repeats the last lookup for that day.
-- Hinglish "kal": yesterday with a past verb (tha, the, thi, aaye, aaya, hua, kiya, gaye), tomorrow otherwise. "Parso" likewise two days.
+- Hinglish "kal": yesterday with a past verb (tha, the, thi, aaye, aaya, hua, kiya, gaye), tomorrow otherwise. "Parso" likewise two days.${first ? `${FIRST_READ_RULES}
+Features:
+${guideIndex()}` : ''}
 Tools:
 ${tools.map(catalogueLine).join('\n')}
 Today: ${ctx.today} (India time). Asking: ${ctx.user.name}. "Me", "my team", "my reports" mean ${ctx.user.name}: their team is search_people with reportsTo = "${ctx.user.name}" (includeIndirect true for everyone below them).${teamScoped(ctx.user) ? ` ${ctx.user.name} is a manager: every tool already returns only their own team.` : ''}${examples.length ? `
@@ -155,7 +192,7 @@ export function parsePlan(ctx: SuwiContext, text: string): RouterPlan | null {
   if (start < 0 || end <= start) return null;
   let raw: { calls?: unknown; mode?: unknown };
   try { raw = JSON.parse(text.slice(start, end + 1)); } catch { return null; }
-  const mode: RouteMode = raw.mode === 'draft' || raw.mode === 'analysis' || raw.mode === 'act' ? raw.mode : 'lookup';
+  const mode: RouteMode = raw.mode === 'draft' || raw.mode === 'analysis' || raw.mode === 'act' || raw.mode === 'work' ? raw.mode : 'lookup';
   const calls: RoutedCall[] = [];
   for (const c of Array.isArray(raw.calls) ? raw.calls : []) {
     const name = typeof (c as { tool?: unknown }).tool === 'string' ? (c as { tool: string }).tool : '';
@@ -226,6 +263,44 @@ async function runCalls(ctx: SuwiContext, calls: RoutedCall[], into: Gathered, m
   }));
 }
 
+/** The first read's reply: the plan, the features it names (known ones only) and the ready answer it picks (only one that was offered). */
+export function parseFirst(ctx: SuwiContext, text: string, offered: ReadyAnswer[]): Pick<FirstRead, 'plan' | 'features' | 'ready'> | null {
+  const plan = parsePlan(ctx, text);
+  if (!plan) return null;
+  let raw: { features?: unknown; ready?: unknown } = {};
+  try { raw = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { /* parsePlan read it; never here */ }
+  const working = plan.mode === 'act' || plan.mode === 'work';
+  const ready = !working && typeof raw.ready === 'string' ? offered.find((r) => r.id === raw.ready)?.id ?? null : null;
+  return { plan: working ? { ...plan, calls: [] } : plan, features: knownGuides(raw.features), ready };
+}
+
+/**
+ * The first read of a message (firstReadOn): one call to the small model, which sees the question, the chat so
+ * far, every lookup this person may use, the features and the ready answers, and says what the message is. Null
+ * when its reply can't be read: the full loop, which reads the message itself, then answers.
+ */
+export async function readFirst(ctx: SuwiContext, input: { question: string; page: string; history: LlmMessage[]; memory?: string; ready: ReadyAnswer[] }): Promise<FirstRead | null> {
+  // Every lookup the person may use, in a fixed order (it caches): no word list narrows them before the model reads.
+  const tools = routerTools(ctx);
+  const examples = await lessonHints(ctx, input.question, tools).catch(() => [] as string[]);
+  const recent = input.history.slice(-4).map((h) => `${h.role === 'user' ? 'Q' : 'A'}: ${typeof h.content === 'string' ? h.content.slice(0, 600) : ''}`).join('\n');
+  const day = dayHint(input.question, ctx.today);
+  const ready = input.ready.length ? `\nReady answers:\n${input.ready.map((r) => `- ${r.id}: ${r.what}${r.preview ? `. It says: "${r.preview.replace(/\s+/g, ' ')}"` : ''}`).join('\n')}` : '';
+  const asked = `${recent ? `Earlier in this chat:\n${recent}\n\n` : ''}${input.memory ? `${input.memory}\n\n` : ''}Question: ${input.question}${day ? ` (${day})` : ''}\nPage: ${input.page || 'overview'}${ready}`;
+  const started = Date.now();
+  const reply = await callModel({ model: SUWI_SMALL_MODEL, thinking: 'minimal', maxTokens: 400, system: routerSystem(ctx, tools, examples, true), messages: [{ role: 'user', content: asked }] });
+  const text = reply.content.filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('');
+  const parsed = parseFirst(ctx, text, input.ready);
+  if (!parsed) return null;
+  const model = reply.model || SUWI_SMALL_MODEL;
+  return {
+    ...parsed,
+    rounds: [{ step: 'router', model, ms: Date.now() - started, input: reply.usage.input_tokens ?? 0, output: reply.usage.output_tokens ?? 0 }],
+    costUsd: costUsd(model, reply.usage),
+    tokens: { input: reply.usage.input_tokens ?? 0, output: reply.usage.output_tokens ?? 0, cacheRead: reply.usage.cache_read_input_tokens ?? 0, cacheWrite: reply.usage.cache_creation_input_tokens ?? 0 },
+  };
+}
+
 /** Which model writes: the small one for lookups, the main one for drafts and open-ended analysis. */
 export function writerFor(mode: RouteMode, question: string): { model: string; thinking: string | undefined; maxTokens: number } {
   const big = mode === 'draft' || mode === 'analysis' || DRAFT.test(question) || ANALYSIS.test(question);
@@ -244,10 +319,12 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   /** What Suwi keeps in mind from this chat (memory.ts), and whether the new voice is on (voice.ts). */
   memory?: string; voice?: boolean;
   started: number; onProgress?: (checking: string) => void; onPartial?: (soFar: string) => void;
+  /** The first read already made of this message (readFirst): its plan is used, and its cost and time counted in. */
+  first?: FirstRead;
 }): Promise<OrchestratedAnswer | null> {
   // Only the areas this question is about (areas.ts): a shorter list for the router to read, so it answers sooner.
-  // A follow-up in a chat keeps the whole list: it may reuse a lookup from another area.
-  const tools = input.memory ? routerTools(ctx) : relevantTools(routerTools(ctx), input.question, input.page);
+  // A follow-up in a chat keeps the whole list: it may reuse a lookup from another area. So does the first read.
+  const tools = input.memory || input.first ? routerTools(ctx) : relevantTools(routerTools(ctx), input.question, input.page);
   const rounds: Round[] = [];
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   let cost = 0;
@@ -270,8 +347,12 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
     return parsePlan(ctx, text);
   };
 
-  const plan = await route().catch(() => null);
-  if (!plan || plan.mode === 'act') return null;
+  if (input.first) {
+    rounds.push(...input.first.rounds); cost += input.first.costUsd;
+    tokens.input += input.first.tokens.input; tokens.output += input.first.tokens.output; tokens.cacheRead += input.first.tokens.cacheRead; tokens.cacheWrite += input.first.tokens.cacheWrite;
+  }
+  const plan = input.first ? input.first.plan : await route().catch(() => null);
+  if (!plan || plan.mode === 'act' || plan.mode === 'work') return null;
 
   const gathered: Gathered = { blocks: [], checked: [], links: [], tables: [], live: false, tools: [] };
   const memo = new Map<string, string>();

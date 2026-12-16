@@ -6,9 +6,10 @@
  */
 import { companies, users } from '../config/db';
 import { asLlmTool, contextFor, defaultLinks, notifyActionsOn, payActionsOn, teamScoped, SUWI_AREAS, SuwiArea, SuwiContext, SuwiLink, SuwiTable, SuwiTool, toolByName, toolAllowed, toolsFor } from './tools';
-import { instantAnswer } from './instant';
-import { keepAttention, planFor, preparedAttention, runPlan } from './planner';
-import { asksForChange, canAct, routeAndWrite, saysCant } from './orchestrator';
+import { instantAnswer, InstantAnswer } from './instant';
+import { keepAttention, Plan, planFor, preparedAttention, runPlan } from './planner';
+import { asksForChange, canAct, FirstRead, firstReadOn, readFirst, ReadyAnswer, routeAndWrite, saysCant } from './orchestrator';
+import { GENERAL_TOOLS, guideByKey, guideIndex, renderGuide, toolsOfGuides } from './guides';
 import { hashOf, keptGet, keptSet, normalQuestion, suwiVersion } from './kept';
 import { callModel, ContentBlock, costUsd, LlmMessage, SuwiLlmError, SUWI_MODEL } from './llm';
 import { auditCol, LEVEL_LABEL, settingsFor, spentThisMonthUsd } from './store';
@@ -24,6 +25,13 @@ import { lessonInstant } from './lessons';
 
 /** The full loop (changes, files, sheets) gets this many model rounds; everything else takes at most two steps (orchestrator.ts). */
 const MAX_ROUNDS = 5;
+/**
+ * With the first read on (orchestrator.ts firstReadOn) the loop works a request out step by step (open a guide,
+ * read the thing, prepare the change), so it gets more rounds.
+ */
+const MAX_ROUNDS_WORKING = 8;
+/** How many feature guides are given in full with the request; any other is opened with feature_guide. */
+const GUIDES_GIVEN = 2;
 /** The kinds of template the dashboard has, as people name them. */
 const TEMPLATE_KINDS: [RegExp, string][] = [
   [/\bpaid days templates?\b/i, 'paid days templates'],
@@ -79,16 +87,22 @@ export type SuwiPath = 'instant' | 'model' | 'cache' | 'planner' | 'prepared' | 
  * conversation, since its made-up roles share a real person's id), and its row is kind 'eval', so it is
  * left out of the activity, timings and misses.
  */
-export interface AskOpts { prepare?: boolean; eval?: boolean }
+export interface AskOpts {
+  prepare?: boolean; eval?: boolean;
+  /** The asker's own sign-in header, from their dashboard request: dashboard_api reads the dashboard's data with it. */
+  apiAuth?: string;
+}
 
 /** What the audit row records about how long a question took. */
 interface Timing { path: SuwiPath; totalMs: number; firstTextMs?: number; rounds?: { ms: number; input: number; output: number; model?: string; step?: string }[]; live?: boolean; writer?: string; mode?: string }
+/** What the first read made of a message, kept on its activity row so a wrong answer can be traced to the decision behind it. */
+const readNote = (r: FirstRead | null) => (r ? { read: { mode: r.plan.mode, features: r.features, ready: r.ready } } : {});
 
 /** A kept answer lives this long; one that read today's attendance (punches change it with no write hook) a minute. */
 const ANSWER_TTL_S = 10 * 60;
 const LIVE_ANSWER_TTL_S = 60;
 
-import { relevantTools } from './areas';
+import { MAX_TOOLS, relevantTools } from './areas';
 import { tablesAsked } from './tableFocus';
 
 /** A list the panel already shows as a table: the model gets its first rows only, and a count. */
@@ -131,7 +145,20 @@ function lastWithNote(m: LlmMessage): LlmMessage {
   return { ...m, content: [...m.content, { type: 'text', text: note }] as typeof m.content };
 }
 
-function instructions(ctx: SuwiContext, companyName: string, page: string, budget: { spentUsd: number; monthlyUsd: number }, voice = false): string {
+/**
+ * With the first read on: how Sowaka is laid out, and that a request is worked out from the tools there are. Fixed
+ * text (it caches); the guides a request needs come with the request itself.
+ */
+const WORKING_RULES = `
+How Sowaka is laid out, one guide per feature (the guides this request most likely needs come with it; open any other with feature_guide):
+${guideIndex()}
+- Work a request out from what you have. Few requests have a tool made for them: most are two or three steps with tools you do have. "Duplicate X" is read X, then create a new one from what you read. "Move these people" is find them, then one bulk change. "Same as Y" is read Y, then apply it. A guide's recipes show the steps.
+- Before you say something can't be done, read the guide of the feature it belongs to and look for a recipe, a tool or dashboard data that gets there. Say you can't only when the guide shows no way, and then say where on the dashboard it is done.
+- dashboard_api reads any of the dashboard's own data (each guide lists its paths) when no other tool returns what you need. It never changes anything. Prefer a named tool when one fits.
+- You may take several steps: use each result to decide the next. Don't ask HR for something you can look up, and don't stop to ask before a step that only reads.
+`;
+
+function instructions(ctx: SuwiContext, companyName: string, page: string, budget: { spentUsd: number; monthlyUsd: number }, voice = false, working = false): string {
   const levels = SUWI_AREAS.map((a) => `- ${a.label} (${a.covers}): ${LEVEL_LABEL[ctx.levels[a.key]]}`).join('\n');
   // The fixed part first and identical for everyone, so the provider's prompt cache hits; what changes per question goes last.
   return `You are Suwi, the HR assistant inside Sowaka's HR dashboard. You help HR and managers understand and act on their people data.
@@ -153,6 +180,7 @@ How you work:
 - Link people as [Name](emp:USER_ID) only when a tool gave that person's userId; otherwise write the name as plain text. Never make up an id. Don't print raw ids.
 - Indian formats: ₹ with lakh grouping, DD Mon YYYY dates.
 
+${working ? WORKING_RULES : ''}
 What you may do in each area (set by the company in Settings → Suwi):
 ${levels}
 - "Answer only": give facts, no next steps.
@@ -252,12 +280,16 @@ async function askOnward(
   const version = cacheable ? await suwiVersion(user.org!) : null;
   const today = istToday();
   const cacheKey = version ? `ans:${user.org}:${version}:${hashOf(user.userId, normalQuestion(question), page, today)}` : '';
+  let held: (SuwiAnswer & { prepared?: boolean }) | null = null;
   if (cacheKey) {
     // A kept "I can't" is not replayed (15 Dec 2026: a refusal came back in 21 ms after the fix was live): asked again.
     const found = await keptGet<SuwiAnswer & { prepared?: boolean }>(cacheKey);
     const kept = found && !saysCant(found.text ?? '') ? found : null;
     if (kept && opts.prepare) return { ...kept, proposals: [] };
-    if (kept && (await settingsFor(user.org!)).enabled) {
+    // With the first read on, the kept answer is not given yet: the model reads the message first and says whether
+    // it answers it (answer() below).
+    if (kept && firstReadOn(user.org!)) held = kept;
+    else if (kept && (await settingsFor(user.org!)).enabled) {
       // Made ahead by the warm-up (prepared.ts) or kept from an earlier ask: either way no model call now.
       const path: SuwiPath = kept.prepared ? 'prepared' : 'cache';
       await auditCol().insertOne({ _id: askId, org: user.org!, userId: user.userId, kind: 'question', at: new Date(), page, question, answer: kept.text.slice(0, 50_000), status: 'answered', tools: [], model: SUWI_MODEL, costUsd: 0, timing: { path, totalMs: Date.now() - started } } as never).catch(() => undefined);
@@ -268,8 +300,8 @@ async function askOnward(
   // Every question is kept, with what Suwi answered and whether it worked; a failure too.
   try {
     const sink = { tools: [] as string[] };
-    const { answer: done, live } = await answer(user, question, page, attachment, input, started, onProgress, onPartial, Boolean(opts.prepare), askId, { eval: opts.eval, sink });
-    if (cacheKey && !done.proposals.length && !saysCant(done.text ?? '')) { const { id: _id, ...keep } = done; await keptSet(cacheKey, opts.prepare ? { ...keep, prepared: true } : keep, live ? LIVE_ANSWER_TTL_S : ANSWER_TTL_S); }
+    const { answer: done, live, fromKept } = await answer(user, question, page, attachment, input, started, onProgress, onPartial, Boolean(opts.prepare), askId, { eval: opts.eval, sink, kept: held, apiAuth: opts.apiAuth });
+    if (cacheKey && !fromKept && !done.proposals.length && !saysCant(done.text ?? '')) { const { id: _id, ...keep } = done; await keptSet(cacheKey, opts.prepare ? { ...keep, prepared: true } : keep, live ? LIVE_ANSWER_TTL_S : ANSWER_TTL_S); }
     return opts.prepare ? done : { ...done, id: askId.toHexString(), ...(opts.eval ? { toolsUsed: sink.tools } : {}) };
   } catch (e) {
     if (opts.prepare) throw e;
@@ -290,8 +322,8 @@ async function answer(
   onPartial?: (textSoFar: string) => void,
   prepare = false,
   askId: ObjectId = new ObjectId(),
-  mode: { eval?: boolean; sink?: { tools: string[] } } = {},
-): Promise<{ answer: SuwiAnswer; live: boolean }> {
+  mode: { eval?: boolean; sink?: { tools: string[] }; kept?: (SuwiAnswer & { prepared?: boolean }) | null; apiAuth?: string } = {},
+): Promise<{ answer: SuwiAnswer; live: boolean; fromKept?: boolean }> {
   const evalRun = mode.eval === true;
   // An answer made ahead (prepared.ts) isn't a question anyone asked: only its cost is recorded, as 'prepared'.
   // An exam question (opts.eval) is recorded as 'eval', so it stays out of the activity, timings and misses.
@@ -308,6 +340,7 @@ async function answer(
 
   const ctx = contextFor(user, settings.levels, istToday());
   ctx.question = question;
+  if (mode.apiAuth) ctx.apiAuth = mode.apiAuth;
   const voice = voiceOn(ctx.org);
   const newChat = !(Array.isArray(input.history) && input.history.length > 0);
   const mem = voice && !evalRun ? await recall(ctx.org, ctx.userId, newChat) : null;
@@ -342,54 +375,6 @@ async function answer(
     const here = await users().countDocuments({ org: ctx.org, $or: [{ employeeId: { $in: ids } }, { email: { $in: emails } }, { name: { $in: names } }] } as never).catch(() => -1);
     if (here === 0) ctx.sheetNote = `\n- None of the ${ctx.sheet.rows.length} people in the sheet are employees here yet: it is a list of NEW people. Adding them is prepare_people_import (also when the message only says to look at the sheet); never prepare_bulk_assign for them.`;
   }
-  // The common lookups straight from the kept data, no model (instant.ts); anything else goes on below.
-  if (!attachment && process.env.SUWI_INSTANT !== '0') {
-    const quick = await instantAnswer(ctx, question).catch(() => null);
-    if (quick) {
-      const timing: Timing = { path: 'instant', totalMs: Date.now() - started, live: quick.live };
-      await record({
-        org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: quick.text, status: 'answered',
-        tools: quick.checked.map((label) => ({ name: `instant:${quick.kind}`, label, ms: timing.totalMs, ok: true })), model: 'none', costUsd: 0, timing,
-      } as never);
-      return { answer: { text: quick.text, checked: quick.checked, links: quick.links.slice(0, 6), proposals: [], costUsd: 0, tables: tablesAsked(question, quick.tables ?? []), path: 'instant', ...(voice ? { followUps: FIXED_FOLLOW_UPS[quick.kind] ?? [] } : {}) }, live: quick.live };
-    }
-  }
-  // A "how to" or "Suwi doesn't do that" question HR taught Suwi (Suwi › Lessons): its fixed reply, no model.
-  // Only on a new chat (a follow-up's meaning depends on what came before), and only for roles the lesson allows.
-  if (!attachment && !(Array.isArray(input.history) && input.history.length > 0) && process.env.SUWI_LESSON_ANSWERS !== '0') {
-    const learned = await lessonInstant(ctx, question).catch(() => null);
-    if (learned) {
-      const timing: Timing = { path: 'lesson', totalMs: Date.now() - started };
-      await record({
-        org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: learned.text, status: 'answered',
-        lessonId: String(learned.lesson._id), tools: [{ name: `lesson:${learned.lesson.route}`, label: 'A lesson HR approved', ms: timing.totalMs, ok: true }], model: 'none', costUsd: 0, timing,
-      });
-      return { answer: { text: learned.text, checked: [], links: [], proposals: [], costUsd: 0, path: 'lesson', ...(voice ? { followUps: [] } : {}) }, live: false };
-    }
-  }
-  // Questions the planner knows (planner.ts): no "which tools?" round. "What needs my attention" is usually
-  // prepared already for this person; else its checks run side by side and the small model writes once.
-  const followUp = Array.isArray(input.history) && input.history.length > 0;
-  if (!attachment && !followUp && process.env.SUWI_PLANNER !== '0') {
-    const plan = planFor(ctx, question);
-    if (plan) {
-      const prepared = plan.intent === 'attention' && !evalRun ? await preparedAttention(ctx) : null;
-      let firstTextMs: number | undefined;
-      const done = prepared ?? await runPlan(ctx, plan, onProgress, (soFar) => { if (firstTextMs === undefined && soFar.trim()) firstTextMs = Date.now() - started; onPartial?.(soFar); }, { spentUsd: spent, budgetUsd: settings.monthlyBudgetUsd });
-      if (!prepared && plan.intent === 'attention' && !evalRun) await keepAttention(ctx, done);
-      const path = prepared ? 'prepared' : 'planner';
-      const timing: Timing = {
-        path, totalMs: Date.now() - started, live: done.live,
-        ...(firstTextMs !== undefined ? { firstTextMs } : {}),
-        ...(!prepared && done.writer ? { rounds: [{ ms: done.writer.ms, input: done.writer.input, output: done.writer.output, model: done.writer.model, step: 'writer' }], writer: done.writer.model } : {}),
-      };
-      await record({
-        org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: done.text.slice(0, 50_000), status: 'answered',
-        tools: prepared ? [] : done.tools, model: done.writer?.model ?? 'none', costUsd: prepared ? 0 : done.costUsd, timing,
-      });
-      return { answer: { text: voice ? finish(done.text).text : done.text, checked: done.checked, links: done.links, proposals: [], costUsd: prepared ? 0 : done.costUsd, ...(done.tables.length ? { tables: done.tables } : {}), path, ...(voice ? { followUps: FIXED_FOLLOW_UPS[plan.intent] ?? [] } : {}) }, live: done.live };
-    }
-  }
   const company = await companies().findOne({ id: ctx.org });
   // Earlier turns of this chat, text only (the panel keeps them).
   const history: LlmMessage[] = Array.isArray(input.history)
@@ -398,9 +383,100 @@ async function answer(
         .map((h) => ({ role: h.role as 'user' | 'assistant', content: String(h.text).slice(0, 4000) }))
     : [];
   while (history.length && history[0].role !== 'user') history.shift();
+  const followUp = Array.isArray(input.history) && input.history.length > 0;
+  const sheetWork = Boolean(ctx.sheet) || page.startsWith('bulk');
+  // The first read (orchestrator.ts firstReadOn): a model reads every message before anything answers it. The
+  // shortcuts below (an instant answer, a lesson's fixed reply, the planner, a kept answer) no longer answer on
+  // their own: each is worked out and offered to the model, and given only when the model says it answers this
+  // exact message. A file, a sheet or Bulk assign goes straight to the full loop, which reads the message itself.
+  const modelFirst = firstReadOn(ctx.org) && !prepare;
+  const useReader = modelFirst && !attachment && !sheetWork && process.env.SUWI_ROUTER !== '0';
+
+  // The ways an answer is given without the full loop: the same code whether a shortcut answers on its own (first
+  // read off) or the first read picked it (`r`: its round, cost and decision go on the activity row).
+  const serveInstant = async (quick: InstantAnswer, r: FirstRead | null = null) => {
+    const timing: Timing = { path: 'instant', totalMs: Date.now() - started, live: quick.live, ...(r ? { rounds: r.rounds } : {}) };
+    await record({
+      org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: quick.text, status: 'answered',
+      tools: quick.checked.map((label) => ({ name: `instant:${quick.kind}`, label, ms: timing.totalMs, ok: true })), model: r?.rounds[0]?.model ?? 'none', costUsd: r?.costUsd ?? 0, ...(r ? { tokens: r.tokens } : {}), timing, ...readNote(r),
+    } as never);
+    return { answer: { text: quick.text, checked: quick.checked, links: quick.links.slice(0, 6), proposals: [], costUsd: r?.costUsd ?? 0, tables: tablesAsked(question, quick.tables ?? []), path: 'instant' as const, ...(voice ? { followUps: FIXED_FOLLOW_UPS[quick.kind] ?? [] } : {}) }, live: quick.live };
+  };
+  const serveLesson = async (learned: NonNullable<Awaited<ReturnType<typeof lessonInstant>>>, r: FirstRead | null = null) => {
+    const timing: Timing = { path: 'lesson', totalMs: Date.now() - started, ...(r ? { rounds: r.rounds } : {}) };
+    await record({
+      org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: learned.text, status: 'answered',
+      lessonId: String(learned.lesson._id), tools: [{ name: `lesson:${learned.lesson.route}`, label: 'A lesson HR approved', ms: timing.totalMs, ok: true }], model: r?.rounds[0]?.model ?? 'none', costUsd: r?.costUsd ?? 0, ...(r ? { tokens: r.tokens } : {}), timing, ...readNote(r),
+    });
+    return { answer: { text: learned.text, checked: [], links: [], proposals: [], costUsd: r?.costUsd ?? 0, path: 'lesson' as const, ...(voice ? { followUps: [] } : {}) }, live: false };
+  };
+  const servePlan = async (plan: Plan, r: FirstRead | null = null) => {
+    const prepared = plan.intent === 'attention' && !evalRun ? await preparedAttention(ctx) : null;
+    let firstTextMs: number | undefined;
+    const done = prepared ?? await runPlan(ctx, plan, onProgress, (soFar) => { if (firstTextMs === undefined && soFar.trim()) firstTextMs = Date.now() - started; onPartial?.(soFar); }, { spentUsd: spent, budgetUsd: settings.monthlyBudgetUsd });
+    if (!prepared && plan.intent === 'attention' && !evalRun) await keepAttention(ctx, done);
+    const path = prepared ? 'prepared' : 'planner';
+    const writerRound = !prepared && done.writer ? [{ ms: done.writer.ms, input: done.writer.input, output: done.writer.output, model: done.writer.model, step: 'writer' }] : [];
+    const rounds = [...(r?.rounds ?? []), ...writerRound];
+    const cost = (prepared ? 0 : done.costUsd) + (r?.costUsd ?? 0);
+    const timing: Timing = {
+      path, totalMs: Date.now() - started, live: done.live,
+      ...(firstTextMs !== undefined ? { firstTextMs } : {}),
+      ...(rounds.length ? { rounds } : {}),
+      ...(!prepared && done.writer ? { writer: done.writer.model } : {}),
+    };
+    await record({
+      org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: done.text.slice(0, 50_000), status: 'answered',
+      tools: prepared ? [] : done.tools, model: done.writer?.model ?? r?.rounds[0]?.model ?? 'none', costUsd: cost, timing, ...readNote(r),
+    });
+    return { answer: { text: voice ? finish(done.text).text : done.text, checked: done.checked, links: done.links, proposals: [], costUsd: cost, ...(done.tables.length ? { tables: done.tables } : {}), path: path as SuwiPath, ...(voice ? { followUps: FIXED_FOLLOW_UPS[plan.intent] ?? [] } : {}) }, live: done.live };
+  };
+
+  let first: FirstRead | null = null;
+  if (useReader) {
+    // Everything a shortcut could answer with, worked out now (a few milliseconds each) and held.
+    const [quick, learned] = await Promise.all([
+      process.env.SUWI_INSTANT !== '0' ? instantAnswer(ctx, question).catch(() => null) : null,
+      !followUp && process.env.SUWI_LESSON_ANSWERS !== '0' ? lessonInstant(ctx, question).catch(() => null) : null,
+    ]);
+    const plan = !followUp && process.env.SUWI_PLANNER !== '0' ? planFor(ctx, question) : null;
+    const kept = mode.kept ?? null;
+    const ready: ReadyAnswer[] = [];
+    if (kept) ready.push({ id: 'kept', what: 'the answer Suwi gave to these exact words earlier, with nothing changed in the data since', preview: kept.text.slice(0, 240) });
+    if (quick) ready.push({ id: 'instant', what: `read straight from today's records (${quick.checked.join(', ') || quick.kind})`, preview: quick.text.slice(0, 240) });
+    if (learned) ready.push({ id: 'lesson', what: `the fixed reply HR approved for "${learned.lesson.questionPattern}"`, preview: learned.text.slice(0, 240) });
+    if (plan) ready.push({ id: 'plan', what: plan.intent === 'attention' ? 'the round-up of everything that needs this person\'s attention today' : `the report of who was ${plan.period?.noun ?? 'late or absent'} ${plan.period?.label ?? 'in that period'}` });
+    first = await readFirst(ctx, { question, page, history, memory: describeMemory(mem), ready }).catch(() => null);
+    if (first?.ready === 'kept' && kept) {
+      const path: SuwiPath = kept.prepared ? 'prepared' : 'cache';
+      await record({ org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: kept.text.slice(0, 50_000), status: 'answered', tools: [], model: first.rounds[0]?.model ?? SUWI_MODEL, costUsd: first.costUsd, tokens: first.tokens, timing: { path, totalMs: Date.now() - started, rounds: first.rounds } satisfies Timing, ...readNote(first) });
+      const { prepared: _p, id: _id, ...answerOnly } = kept;
+      return { answer: { ...answerOnly, path, proposals: [], costUsd: first.costUsd }, live: false, fromKept: true };
+    }
+    if (first?.ready === 'instant' && quick) return serveInstant(quick, first);
+    if (first?.ready === 'lesson' && learned) return serveLesson(learned, first);
+    if (first?.ready === 'plan' && plan) return servePlan(plan, first);
+  }
+  // First read off: the shortcuts answer on their own, in this order, before any model.
+  // The common lookups straight from the kept data, no model (instant.ts); anything else goes on below.
+  if (!modelFirst && !attachment && process.env.SUWI_INSTANT !== '0') {
+    const quick = await instantAnswer(ctx, question).catch(() => null);
+    if (quick) return serveInstant(quick);
+  }
+  // A "how to" or "Suwi doesn't do that" question HR taught Suwi (Suwi › Lessons): its fixed reply, no model.
+  // Only on a new chat (a follow-up's meaning depends on what came before), and only for roles the lesson allows.
+  if (!modelFirst && !attachment && !followUp && process.env.SUWI_LESSON_ANSWERS !== '0') {
+    const learned = await lessonInstant(ctx, question).catch(() => null);
+    if (learned) return serveLesson(learned);
+  }
+  // Questions the planner knows (planner.ts): no "which tools?" round. "What needs my attention" is usually
+  // prepared already for this person; else its checks run side by side and the small model writes once.
+  if (!modelFirst && !attachment && !followUp && process.env.SUWI_PLANNER !== '0') {
+    const plan = planFor(ctx, question);
+    if (plan) return servePlan(plan);
+  }
   // Everything else that isn't a change, a file or a sheet: two steps (orchestrator.ts): the small model picks
   // the lookups, they run side by side, one writer answers, streamed. A change goes on to the full loop below.
-  const sheetWork = Boolean(ctx.sheet) || page.startsWith('bulk');
   // Carrying on a task (30 Nov 2026, testing: "can you do it for me?" → Suwi asked who → "vikrant's" was answered as a new
   // question): when Suwi's last reply asked something, or the person's last message asked for a change, the reply
   // goes to the full loop, which has the whole chat and can prepare the card.
@@ -412,8 +488,16 @@ async function answer(
   const continuing = (typeof lastSuwi?.content === 'string' && /\?\s*$/.test(lastSuwi.content.trim()))
     || DO_IT.test(question)
     || recentAsks.some((t) => asksForChange(ctx, t) || DO_IT.test(t));
-  if (!attachment && !sheetWork && process.env.SUWI_ROUTER !== '0' && !asksForChange(ctx, question) && !continuing) {
-    const routed = await routeAndWrite(ctx, { question, page, companyName: company?.name ?? ctx.org, history, started, onProgress, onPartial, voice, memory: describeMemory(mem) }).catch(() => null);
+  // With the first read on, the model has already said what the message is: a lookup, a draft or an analysis takes
+  // the two steps with its plan; a change ("act") or a question the lookups can't answer ("work") goes to the full
+  // loop. No word list decides. When its reply could not be read, the full loop reads the message itself.
+  const viaRouter = modelFirst
+    ? Boolean(first && first.plan.mode !== 'act' && first.plan.mode !== 'work')
+    : !attachment && !sheetWork && process.env.SUWI_ROUTER !== '0' && !asksForChange(ctx, question) && !continuing;
+  if (first && !viaRouter) routedCostUsd = first.costUsd;
+  if (viaRouter) {
+    const routed = await routeAndWrite(ctx, { question, page, companyName: company?.name ?? ctx.org, history, started, onProgress, onPartial, voice, memory: describeMemory(mem), ...(first ? { first } : {}) }).catch(() => null);
+    if (!routed && first) routedCostUsd = first.costUsd;
     // The lookups ended in "I can't" for someone Suwi may prepare changes for: the full loop below answers instead,
     // with the tools that change things (a request the verb list missed: a typo, another word for it).
     if (routed && canAct(ctx) && saysCant(routed.text)) routedCostUsd = routed.costUsd;
@@ -422,7 +506,7 @@ async function answer(
       const timing: Timing = { path: 'router', totalMs: Date.now() - started, ...(routed.firstTextMs !== undefined ? { firstTextMs: routed.firstTextMs } : {}), rounds: routed.rounds, live: routed.live, writer: routed.writer, mode: routed.mode };
       await record({
         org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: routed.text.slice(0, 50_000), status: 'answered',
-        tools: routed.tools, model: routed.writer, costUsd: routed.costUsd, tokens: routed.tokens, timing,
+        tools: routed.tools, model: routed.writer, costUsd: routed.costUsd, tokens: routed.tokens, timing, ...readNote(first),
       });
       return { answer: { text: routed.text, checked: routed.checked, links: routed.links, proposals: [], costUsd: routed.costUsd, ...(routed.tables.length ? { tables: routed.tables } : {}), path: 'router', ...(voice ? { followUps: routed.followUps } : {}) }, live: routed.live };
     }
@@ -435,7 +519,25 @@ async function answer(
   // employees", 15 Dec 2026 Maxima: no payroll word, so the payroll tools were not offered and Suwi said it can't) also
   // takes its areas from the last asks.
   const topic = continuing || question.split(/\s+/).length <= 6 || REFERS_BACK.test(question) ? [...recentAsks.slice(-2), question].join(' \n ') : question;
-  const tools = relevantTools(toolsFor(ctx), topic, page, ctx.sheet).sort((a, b) => a.name.localeCompare(b.name));
+  // With the first read on, the features the model named decide the tools instead (guides/): each feature's own
+  // tools, plus the general ones (finding people, help, opening a guide, reading the dashboard's data). A guide
+  // opened mid-way (feature_guide) adds its feature's tools from the next round. No features named (the reply
+  // could not be read, or a file or sheet came with the message): the areas as before, plus the general tools.
+  if (modelFirst) ctx.guides = new Set(first?.features ?? []);
+  const pickTools = (): SuwiTool[] => {
+    const byArea = () => relevantTools(toolsFor(ctx), topic, page, ctx.sheet);
+    if (!modelFirst) return byArea().sort((a, b) => a.name.localeCompare(b.name));
+    const general = toolsFor(ctx).filter((t) => GENERAL_TOOLS.has(t.name));
+    const rest = (ctx.guides!.size ? toolsOfGuides(ctx, ctx.guides!) : byArea()).filter((t) => !GENERAL_TOOLS.has(t.name));
+    return [...general, ...rest.slice(0, MAX_TOOLS - general.length)].sort((a, b) => a.name.localeCompare(b.name));
+  };
+  let tools = pickTools();
+  let guidesOpen = ctx.guides?.size ?? 0;
+  // The guides of the first features named go with the request in full; a third is named for feature_guide to open.
+  const given = [...(ctx.guides ?? [])].slice(0, GUIDES_GIVEN);
+  const guideText = (await Promise.all(given.map((k) => renderGuide(ctx, k).catch(() => null)))).filter(Boolean).join('\n\n');
+  const others = [...(ctx.guides ?? [])].slice(GUIDES_GIVEN).map((k) => guideByKey(k)?.key).filter(Boolean);
+  const guideNote = guideText ? `\n\n[Guides for this request]\n${guideText}${others.length ? `\n\n(Also likely relevant, open with feature_guide: ${others.join(', ')})` : ''}` : '';
   // The file goes with this message only: an image for the model to see, a spreadsheet as its rows.
   // A people sheet is read on the server, so the model sees its first rows only; Bulk assign reads them all.
   const tableLines = attachment?.table?.split('\n') ?? [];
@@ -447,7 +549,7 @@ async function answer(
   const day = dayHint(question, ctx.today);
   const kind = templateKindHint(question, history);
   const askedIn = `${asked}${day ? `\n\n[${day}]` : ''}${kind ? `\n\n[${kind}]` : ''}${voice ? `\n\n[${replyIn(question)}]` : ''}`;
-  const messages: LlmMessage[] = [...history, { role: 'user', content: memNote ? `${askedIn}\n\n[${memNote}]` : askedIn, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
+  const messages: LlmMessage[] = [...history, { role: 'user', content: `${memNote ? `${askedIn}\n\n[${memNote}]` : askedIn}${guideNote}`, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
 
   const checked: string[] = [];
   const links: SuwiLink[] = [];
@@ -463,7 +565,8 @@ async function answer(
   const tables: SuwiTable[] = [];
   const lookupTables = new Set<string>();
   let live = false;
-  const rounds: { ms: number; input: number; output: number; model?: string; step?: string }[] = [];
+  const rounds: { ms: number; input: number; output: number; model?: string; step?: string }[] = first ? [...first.rounds] : [];
+  if (first) { tokens.input += first.tokens.input; tokens.output += first.tokens.output; tokens.cacheRead += first.tokens.cacheRead; tokens.cacheWrite += first.tokens.cacheWrite; }
   // A tool that knows exactly what to say (a question it needs answered, "the card is ready"): its words are the reply.
   let said: { text: string; followUps: string[] } | null = null;
   let firstTextMs: number | undefined;
@@ -473,11 +576,14 @@ async function answer(
   };
   const lookups: { tool: string; args: Record<string, unknown> }[] = [];
 
-  for (let round = 0; round < MAX_ROUNDS; round++) {
+  const maxRounds = modelFirst ? MAX_ROUNDS_WORKING : MAX_ROUNDS;
+  for (let round = 0; round < maxRounds; round++) {
     const roundStarted = Date.now();
+    // A guide opened in the last round: its feature's tools are offered from this one.
+    if (ctx.guides && ctx.guides.size !== guidesOpen) { tools = pickTools(); guidesOpen = ctx.guides.size; }
     // Once the lists are on screen as tables, the answer is a sentence or two: no room to write them out.
-    const last = round === MAX_ROUNDS - 1;
-    const reply = await callModel({ system: instructions(ctx, company?.name ?? ctx.org, page, { spentUsd: spent, monthlyUsd: settings.monthlyBudgetUsd }, voice), tools: tools.map(asLlmTool), noTools: last, messages: last ? [...messages.slice(0, -1), lastWithNote(messages[messages.length - 1])] : messages, onText, ...(tables.length ? { maxTokens: 400 } : {}) });
+    const last = round === maxRounds - 1;
+    const reply = await callModel({ system: instructions(ctx, company?.name ?? ctx.org, page, { spentUsd: spent, monthlyUsd: settings.monthlyBudgetUsd }, voice, modelFirst), tools: tools.map(asLlmTool), noTools: last, messages: last ? [...messages.slice(0, -1), lastWithNote(messages[messages.length - 1])] : messages, onText, ...(tables.length ? { maxTokens: 400 } : {}) });
     rounds.push({ ms: Date.now() - roundStarted, input: reply.usage.input_tokens ?? 0, output: reply.usage.output_tokens ?? 0, model: reply.model || SUWI_MODEL, step: 'model' });
     total += costUsd(reply.model || SUWI_MODEL, reply.usage);
     tokens.input += reply.usage.input_tokens ?? 0; tokens.output += reply.usage.output_tokens ?? 0;
@@ -518,7 +624,7 @@ async function answer(
     // Said as it is when the reply is in English; in another language the model says it in that language, next round.
     if (said && (!voice || replyLanguage(question) === 'english')) { text = (said as { text: string }).text; onText(text); break; }
     messages.push({ role: 'user', content: results });
-    if (round === MAX_ROUNDS - 2) incomplete = true;
+    if (round === maxRounds - 2) incomplete = true;
   }
 
   if (!text) text = 'That needed more steps than I can take at once. Try a narrower question.';
@@ -551,6 +657,8 @@ async function answer(
     ...(attachment ? { attachment: { name: attachment.name, kind: attachment.image ? 'image' : 'spreadsheet' } } : {}),
     tools: toolLog, model: SUWI_MODEL, costUsd: total, tokens,
     timing: { path: 'model', totalMs: Date.now() - started, ...(firstTextMs !== undefined ? { firstTextMs } : {}), rounds, live } satisfies Timing,
+    ...readNote(first),
+    ...(modelFirst && ctx.guides?.size ? { guides: [...ctx.guides] } : {}),
   });
   return { answer: { text: text || "I couldn't find an answer to that.", checked, links: links.slice(0, 6), proposals, costUsd: total, ...(tables.length ? { tables: tablesAsked(question, tables) } : {}), path: 'model', ...(voice || fixed ? { followUps } : {}) }, live };
 }

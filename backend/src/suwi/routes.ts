@@ -59,7 +59,8 @@ const failed = (e: unknown) => {
 suwiRouter.post('/ask', async (req, res, next) => {
   const u = me(req);
   const job: AskJob = { userId: u.userId, at: Date.now() };
-  const run = askSuwi(u, req.body ?? {}, (checking) => { job.checking = checking; }, (partial) => { job.partial = partial; }).then(
+  // The asker's own sign-in goes along: dashboard_api (tools/guides.ts) reads the dashboard's data with it, so the API's access rules apply unchanged.
+  const run = askSuwi(u, req.body ?? {}, (checking) => { job.checking = checking; }, (partial) => { job.partial = partial; }, { apiAuth: req.header('authorization') ?? undefined }).then(
     (answer) => { job.answer = answer; },
     (e: unknown) => { job.error = e; },
   );
