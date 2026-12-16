@@ -666,7 +666,11 @@ async function answer(
         return { type: 'tool_result', tool_use_id: c.id, content };
       } catch (e) {
         toolLog.push({ name: t.name, label, ms: Date.now() - started, ok: false });
-        return { type: 'tool_result', tool_use_id: c.id, content: `Error: ${(e as Error).message}`, is_error: true };
+        // A change that fails while another card of this turn waits for Confirm usually needs what that card creates
+        // (16 Dec 2026: "create Field … and move the people on Auto to it": the move failed, Field not existing yet,
+        // and HR was asked which other template to use). The model is told so at the moment it fails.
+        const waits = modelFirst && t.acts && (proposalIds.length > 0 || calls.some((o) => o.id !== c.id && toolByName(o.name)?.acts === true));
+        return { type: 'tool_result', tool_use_id: c.id, content: `Error: ${(e as Error).message}${waits ? ' (Another change of this turn is on a card waiting for Confirm. If this step needs what that card creates, do not retry it and do not ask HR to pick something else: end with one short line saying you will do it after they confirm, like "After you confirm, I\'ll move the 3 people on Auto to Field.")' : ''}`, is_error: true };
       }
     }));
     if (askCall) {
