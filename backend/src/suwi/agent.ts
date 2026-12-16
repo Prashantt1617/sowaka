@@ -8,7 +8,7 @@ import { companies, users } from '../config/db';
 import { asLlmTool, contextFor, defaultLinks, notifyActionsOn, payActionsOn, teamScoped, SUWI_AREAS, SuwiArea, SuwiContext, SuwiLink, SuwiTable, SuwiTool, toolByName, toolAllowed, toolsFor } from './tools';
 import { instantAnswer } from './instant';
 import { keepAttention, planFor, preparedAttention, runPlan } from './planner';
-import { asksForChange, routeAndWrite } from './orchestrator';
+import { asksForChange, canAct, routeAndWrite, saysCant } from './orchestrator';
 import { hashOf, keptGet, keptSet, normalQuestion, suwiVersion } from './kept';
 import { callModel, ContentBlock, costUsd, LlmMessage, SuwiLlmError, SUWI_MODEL } from './llm';
 import { auditCol, LEVEL_LABEL, settingsFor, spentThisMonthUsd } from './store';
@@ -253,7 +253,9 @@ async function askOnward(
   const today = istToday();
   const cacheKey = version ? `ans:${user.org}:${version}:${hashOf(user.userId, normalQuestion(question), page, today)}` : '';
   if (cacheKey) {
-    const kept = await keptGet<SuwiAnswer & { prepared?: boolean }>(cacheKey);
+    // A kept "I can't" is not replayed (15 Dec 2026: a refusal came back in 21 ms after the fix was live): asked again.
+    const found = await keptGet<SuwiAnswer & { prepared?: boolean }>(cacheKey);
+    const kept = found && !saysCant(found.text ?? '') ? found : null;
     if (kept && opts.prepare) return { ...kept, proposals: [] };
     if (kept && (await settingsFor(user.org!)).enabled) {
       // Made ahead by the warm-up (prepared.ts) or kept from an earlier ask: either way no model call now.
@@ -267,7 +269,7 @@ async function askOnward(
   try {
     const sink = { tools: [] as string[] };
     const { answer: done, live } = await answer(user, question, page, attachment, input, started, onProgress, onPartial, Boolean(opts.prepare), askId, { eval: opts.eval, sink });
-    if (cacheKey && !done.proposals.length) { const { id: _id, ...keep } = done; await keptSet(cacheKey, opts.prepare ? { ...keep, prepared: true } : keep, live ? LIVE_ANSWER_TTL_S : ANSWER_TTL_S); }
+    if (cacheKey && !done.proposals.length && !saysCant(done.text ?? '')) { const { id: _id, ...keep } = done; await keptSet(cacheKey, opts.prepare ? { ...keep, prepared: true } : keep, live ? LIVE_ANSWER_TTL_S : ANSWER_TTL_S); }
     return opts.prepare ? done : { ...done, id: askId.toHexString(), ...(opts.eval ? { toolsUsed: sink.tools } : {}) };
   } catch (e) {
     if (opts.prepare) throw e;
@@ -403,6 +405,7 @@ async function answer(
   // question): when Suwi's last reply asked something, or the person's last message asked for a change, the reply
   // goes to the full loop, which has the whole chat and can prepare the card.
   const lastSuwi = [...history].reverse().find((h) => h.role === 'assistant');
+  let routedCostUsd = 0;
   const recentAsks = history.filter((h) => h.role === 'user').slice(-3).map((h) => (typeof h.content === 'string' ? h.content : ''));
   // "do it for me", "can you do that", "why can't you…": the person wants Suwi to act, in this message or the last few.
   const DO_IT = /\b(do it|do that|for me|you do|can'?t you|cannot you|why (can'?t|don'?t|won'?t) you|go ahead|karo|kar do|kardo)\b/i;
@@ -411,7 +414,10 @@ async function answer(
     || recentAsks.some((t) => asksForChange(ctx, t) || DO_IT.test(t));
   if (!attachment && !sheetWork && process.env.SUWI_ROUTER !== '0' && !asksForChange(ctx, question) && !continuing) {
     const routed = await routeAndWrite(ctx, { question, page, companyName: company?.name ?? ctx.org, history, started, onProgress, onPartial, voice, memory: describeMemory(mem) }).catch(() => null);
-    if (routed) {
+    // The lookups ended in "I can't" for someone Suwi may prepare changes for: the full loop below answers instead,
+    // with the tools that change things (a request the verb list missed: a typo, another word for it).
+    if (routed && canAct(ctx) && saysCant(routed.text)) routedCostUsd = routed.costUsd;
+    else if (routed) {
       if (voice && !prepare && !evalRun) await remember(ctx.org, ctx.userId, mem, routed.lookups, peopleIn(routed.text, routed.links));
       const timing: Timing = { path: 'router', totalMs: Date.now() - started, ...(routed.firstTextMs !== undefined ? { firstTextMs: routed.firstTextMs } : {}), rounds: routed.rounds, live: routed.live, writer: routed.writer, mode: routed.mode };
       await record({
@@ -450,7 +456,7 @@ async function answer(
   // A read already made in this question is answered from here: models sometimes ask again with the
   // same inputs. Prepared changes (`acts`) always run, so each one makes its own card.
   const memo = new Map<string, string>();
-  let total = 0;
+  let total = routedCostUsd;
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   let text = '';
   let incomplete = false;

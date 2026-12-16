@@ -58,7 +58,9 @@ const MAX_RESULT_CHARS = 8_000;
 const DRAFT = /\b(draft|write|compose|letter|policy|announce|announcement|post (a|an|about)|email|message to|appraisal|review (comment|text|summary)|feedback for|job description|offer letter|caption|poll)\b/i;
 const ANALYSIS = /\b(why|compare|comparison|trend|pattern|insight|analy[sz]e|analysis|recommend|suggest|should (i|we)|plan|forecast|risk|explain why|what if|root cause|improve)\b/i;
 /** Asking for a change: the full loop (agent.ts) prepares confirm cards. */
-const ACT = /\b(approve|reject|decline|assign|create|add|make|set up|move|delete|remove|remind|nudge|send|publish|post it|correct|fix (the|his|her|their)|mark|enable|disable|turn (on|off)|run payroll|bulk|change (the|his|her|their)|update (the|his|her|their))\b/i;
+// 15 Dec 2026 (Maxima): "duplicate the general shift template" had no verb from this list, went to the lookups-only
+// router and was answered "I can't". Copying, renaming, editing, cancelling and the like are changes too.
+const ACT = /\b(approve|reject|decline|assign|unassign|create|add|make|set up|move|delete|remove|remind|nudge|send|publish|post it|correct|fix (the|his|her|their)|mark|enable|disable|turn (on|off)|run payroll|bulk|change (?!requests?\b|in\b|log\b|history\b)|update (?!on\b|about\b|from\b)|set (?!of\b)|duplicate|copy|clone|replicate|rename|edit|modify|cancel|withdraw|reset|undo|restore|archive|activate|deactivate|swap|replace|transfer|reschedule|recalculate|increase|decrease|reduce|extend|promote|terminate|submit|unlock|pause|resume|allot|allocate|credit|adjust|deduct|waive|regulari[sz]e|apply|upload)\b/i;
 /** People changes said other ways: access, exits, imports, company details. */
 const ACT_PEOPLE = /\b(give|grant|revoke|take away|start an? exit|record an? exit|offboard|import|change (our|my)|update (our|my))\b/i;
 
@@ -67,9 +69,21 @@ const ASKING = /^\s*(how|where|what|which|who|whom|whose|when|why|is|are|was|wer
 /** …unless it's phrased as a request: "can you approve…", "please add…". */
 const REQUESTING = /^\s*(can you|could you|would you|will you|please|pls|kindly|go ahead)\b/i;
 
+/** May this person have Suwi prepare changes anywhere? */
+export const canAct = (ctx: SuwiContext): boolean => Object.values(ctx.levels).some((l) => l === 'act');
+
+/**
+ * An answer that says Suwi can't do the thing ("I can't duplicate it here…"), as against not finding or not being
+ * shown something. From the router it means the lookups had no way to do it: the full loop, which can prepare
+ * changes, gets the question before the person hears "can't" (15 Dec 2026: "can you dupliacte the general shift
+ * template", a typo no verb list catches). Such an answer is never kept for replay either.
+ */
+const CANT = /\bI\s*(?:can[’']?t|cannot|(?:am|[’']m) (?:not able|unable) to)\s+(?!find|see|tell|locate|access|show|view|say|confirm|determine|share|give you)|\b(?:isn[’']?t|not) (?:something I can do|possible (?:here|from here))\b/i;
+export const saysCant = (text: string): boolean => CANT.test(text.slice(0, 400));
+
 /** Would a change request go to the full loop? Only where some area lets Suwi prepare changes. */
 export function asksForChange(ctx: SuwiContext, question: string): boolean {
-  if (!Object.values(ctx.levels).some((l) => l === 'act')) return false;
+  if (!canAct(ctx)) return false;
   if (ASKING.test(question) && !REQUESTING.test(question)) return false;
   return ACT.test(question) || ACT_PEOPLE.test(question);
 }
