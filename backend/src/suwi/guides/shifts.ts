@@ -13,6 +13,7 @@ export const shifts: FeatureGuide = {
     'A new assignment starts tomorrow, never today.',
     'Changing a template in place also changes how earlier days of the people on it are graded. Say so when a change to timings or rules is prepared.',
     'A Default template that people follow cannot be deleted; another template must be made the Default first.',
+    'Times said without am or pm ("10 to 7", "9 se 6") are a day shift: 10:00–19:00, 09:00–18:00. A shift that ends before it starts runs overnight; read it that way only when they say night or give 24-hour times like 21:00–06:00.',
   ],
   recipes: [
     { ask: 'duplicate / copy / clone a shift template', do: 'prepare_create_shift_template with copyFrom = the existing template\'s name and name = the new one (ask the new name if it was not given). Changes asked for on top of the copy go in the same call.' },
