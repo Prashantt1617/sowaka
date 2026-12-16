@@ -228,6 +228,7 @@ ${guideIndex()}
 - dashboard_api reads any of the dashboard's own data (each guide lists its paths) when no other tool returns what you need. It never changes anything. Prefer a named tool when one fits.
 - You may take several steps: use each result to decide the next. Don't ask HR for something you can look up, and don't stop to ask before a step that only reads.
 - Read first, then change: never call a prepare_ tool in the same step as a lookup whose result it needs. Look up, read the result, then prepare the change with the values you read. A value you have not read is never guessed.
+- Settle what a change is for before anything else: when HR has not said which template, person or record, and there is more than one it could be, that is the first question, before any other.
 - When a value a change needs was not given and you cannot look it up, when a lookup returns several matches, or when the request could mean two things: call ask_user with ONE short question and the real choices. Never pick for HR. Everything they already said is kept while you wait; when they answer, carry on with it, and if the answer changes something they said earlier, the new value wins.
 - A message with several jobs: do them in order, one card per change. If one of them needs an answer from HR, finish the jobs before it, ask, and carry on with the rest after the answer. A job that needs an earlier card confirmed first (it uses what that card creates, like moving people to a template not made yet) waits: end with one short line saying what comes next, exactly like "After you confirm, I'll move the 3 people on Auto to Field.", with no reason why, and when HR comes back after confirming, do it. Never drop a job without saying so. Don't try a step you know must wait.
 - "Template" with no kind said, and nothing in this chat that settles it (shift, salary, paid days, overtime, KPI, onboarding, letter): ask which kind with ask_user, the kinds as choices. Never assume one.
@@ -760,6 +761,11 @@ async function answer(
         const json = JSON.stringify((out.tables?.length ? shorterForModel(out.data) : out.data) ?? null);
         const content = json.length > MAX_RESULT_CHARS ? `${json.slice(0, MAX_RESULT_CHARS)}… (cut; ask a narrower question for the rest)` : json;
         const blocker = modelFirst && t.acts && !out.proposalId && !out.proposalIds?.length && !out.say ? blockerOf(out.data) : null;
+        // …unless another change of this turn is on a card: what is missing is then most likely what that card creates
+        // (16 Dec 2026: "create Field … and move the people on Auto to it" asked "No shift template called Field. Which
+        // one?" beside the card that creates Field). The model is told to say it follows after Confirm instead.
+        const afterCard = proposalIds.length > 0 || calls.some((o) => o.id !== c.id && toolByName(o.name)?.acts === true);
+        if (blocker && afterCard) return { type: 'tool_result', tool_use_id: c.id, content: `${content} (Another change of this turn is on a card waiting for Confirm. If this step needs what that card creates, do not ask HR to pick something else: end with one short line saying you will do it after they confirm, like "After you confirm, I'll move the 3 people on Auto to Field.")` };
         if (blocker && !blocked) blocked = { callId: c.id, ...blocker, context: `${t.name} could not prepare the change yet: ${json.slice(0, 3000)}` };
         if (memoKey) memo.set(memoKey, content);
         return { type: 'tool_result', tool_use_id: c.id, content };
