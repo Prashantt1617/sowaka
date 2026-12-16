@@ -16,5 +16,6 @@ export const engagement: FeatureGuide = {
     { ask: 'draft a post or a poll', do: 'gather the facts with post_facts or the matching lookup, then prepare_connect_post; leave a [blank] for anything not in the data.' },
     { ask: 'how much is the app being used', do: 'app_usage; engagement_summary for activity by team.' },
     { ask: 'what is planned this month', do: 'engagement_calendar or engagement_plan.' },
+    { ask: 'Secret Santa: who has joined, the budget and dates', do: 'dashboard_api /admin/engagement/games/santa. It is set up and run on Engagement › Games › Secret Santa; never say who gifts whom.' },
   ],
 };

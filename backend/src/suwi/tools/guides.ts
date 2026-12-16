@@ -56,6 +56,8 @@ async function readDashboard(ctx: SuwiContext, i: Record<string, unknown>) {
   const route = await readRouteFor(path);
   if (!route) throw new Error(`There is no dashboard data at ${path}.${await nearby(path)}`);
   if (isFilePath(route.path)) throw new Error(`${route.path} returns a file, not data that can be read here.`);
+  // Secret Santa's matches are a secret: HR opens them on purpose on the Games page, never through Suwi.
+  if (/\/santa\/matches$/.test(route.path)) throw new Error('Who gifts whom in Secret Santa is opened only by HR, on the Games page (Secret Santa › Show matches).');
   if (guideForPath(route.path)?.area === 'payroll' && !ctx.payroll) throw new Error('This person does not have payroll access.');
   if (!ctx.apiAuth) throw new Error('Dashboard data cannot be read in this run (it is not a signed-in dashboard session). Use your other tools.');
 

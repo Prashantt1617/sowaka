@@ -138,7 +138,6 @@ function HowToPlay({ game, accent }: { game: GameLine; accent: string }) {
           ) : (
             <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-3)', textAlign: 'center' }}>No how-to-play is stored for this game.</p>
           )}
-          <div className="eg-cta">Play now</div>
         </div>
         <div className="eg-facts">
           <div><small>Type</small><b>{game.kind}</b></div>

@@ -226,6 +226,19 @@ export interface CompanyFeatures {
    */
   claimProjects?: boolean;
   /**
+   * Secret Santa (16 Dec 2026, Sowaka Test first): HR's card on Engagement › Games, the
+   * page in the app and its poster on the Games tab (services/secret-santa.service.ts).
+   * The game `secret-santa` must also be on the company's `enabledGames`. Off: no card,
+   * no poster, and the routes answer 403.
+   */
+  secretSanta?: boolean;
+  /**
+   * With Secret Santa: HR may add people from a sheet (name, work email, phone), each
+   * becoming an account. For a company that came for Secret Santa alone; a company
+   * already on Sowaka adds its people the usual way and keeps this off.
+   */
+  secretSantaPeople?: boolean;
+  /**
    * Paid days templates may dock a set part of a day for each arrival late by a set time
    * (PaidDaysTemplate.lateBy). Off: the setting is not shown and the server refuses it.
    * Sowaka Demo first (8 Dec 2026).
