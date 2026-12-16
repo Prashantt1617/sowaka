@@ -164,7 +164,8 @@ async function hrJourney(req: Request) {
   if (j.kind !== 'onboarding') throw new LifecycleError(404, 'Journey not found');
   return { me, j };
 }
-lifecycleAdminRouter.get('/journeys/:id/profile', lifecycleHandler(async (req) => hrProfileView((await hrJourney(req)).j)));
+// Suwi's own read of this route (dashboard_api marks it) keeps the Aadhaar and PAN as their last four.
+lifecycleAdminRouter.get('/journeys/:id/profile', lifecycleHandler(async (req) => hrProfileView((await hrJourney(req)).j, { maskIds: Boolean(req.headers['x-suwi-read']) })));
 lifecycleAdminRouter.put('/journeys/:id/profile/:section', lifecycleHandler(async (req) => {
   const { me, j } = await hrJourney(req);
   // Basic details (employee ID, work email, role, team, location, type, Tj) live on the journey itself.
