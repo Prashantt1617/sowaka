@@ -3,7 +3,8 @@
  *   - a year's days given at once at its start, joiners getting 7/12 for each month left (2 decimals);
  *   - an exact number of days a year (7 = 0.58 a month that still adds up to 7);
  *   - a rule based on joining date: nothing until N months after joining, and until then either
- *     "they can still apply" (no balance, the manager decides) or "they cannot apply";
+ *     "they can still apply" (no balance, the manager decides), "they can apply, but unpaid" (16 Dec 2026:
+ *     no balance, every day leave without pay) or "they cannot apply";
  *   - days taken before the company moved to Sowaka, counted as taken (over-use shows as short);
  *   - Suwi asks first (all at once or monthly? which templates?) and offers a ticket where the switch is off.
  * On a scratch database:
@@ -12,7 +13,9 @@
  */
 import { companies, connectDb, getDb, leaveBalanceAdjustments, users } from '../config/db';
 import { createShift, setDefaultShift, updateShift } from '../services/shift.service';
-import { applyForLeave, getMyLeaveBalance, LeaveError } from '../services/leave.service';
+import { adminDecideLeave, applyForLeave, getMyLeaveBalance, LeaveError, listAllLeavesForAdmin } from '../services/leave.service';
+import { employeeDayStatuses, reportDaysOfPerson } from '../services/attendance-report.service';
+import { leaves } from '../config/db';
 import { closeYearForUser } from '../services/leave-year-end.service';
 import { creditedDays, LeaveTypeRule } from '../models/shift.model';
 import type { User } from '../models/user.model';
@@ -114,6 +117,51 @@ const refusedFor = async (run: () => Promise<unknown>) => { try { await run(); r
   ok('"they can still apply": the balance says no balance yet', open?.noBalanceYet === true, open);
   const applied = await refusedFor(() => applyForLeave('april', { type: 'earned', startDate: iso, endDate: iso, reason: 'x' } as never));
   ok('…and the leave goes in for the manager to decide', applied === '' || !/left in|can be taken from/.test(applied), applied);
+
+  console.log('rule based on joining date: they can apply, but unpaid');
+  await updateShift('hr', shift.id, { name: 'General', policy: leave([types[0], types[1], { ...types[2], beforeEligible: 'apply_unpaid' }]) } as never);
+  const savedU = (await db.collection('shift_templates').findOne({ _id: new (await import('mongodb')).ObjectId(shift.id) }))!.policy.leave.types[2] as LeaveTypeRule;
+  ok('"apply, but unpaid" is saved', savedU.beforeEligible === 'apply_unpaid', savedU);
+  const unpaidBal = (await getMyLeaveBalance('april', now.getUTCFullYear())).types.find((t) => t.key === 'earned') as { unpaid?: boolean; unlimited?: boolean; noBalanceYet?: boolean } | undefined;
+  ok('the balance reads like leave without pay for now (today\'s app lets them pick it)', unpaidBal?.unpaid === true && unpaidBal.unlimited === true && unpaidBal.noBalanceYet === true, unpaidBal);
+  const later = new Date(day); later.setUTCDate(later.getUTCDate() + 7);
+  while (later.getUTCDay() === 0 || later.getUTCDay() === 6) later.setUTCDate(later.getUTCDate() + 1);
+  const laterIso = later.toISOString().slice(0, 10);
+  const appliedU = await refusedFor(() => applyForLeave('april', { type: 'earned', startDate: laterIso, endDate: laterIso, reason: 'x' } as never));
+  ok('the leave goes in', appliedU === '', appliedU);
+  const rowU = await leaves().findOne({ userId: 'april', startDate: new Date(`${laterIso}T00:00:00.000Z`) });
+  ok('…stamped unpaid', rowU?.unpaid === true, rowU);
+  const aprilJoined = (await users().findOne({ userId: 'april' }))!.joiningDate!;
+  const eligible = new Date(Date.UTC(aprilJoined.getUTCFullYear(), aprilJoined.getUTCMonth() + 12, aprilJoined.getUTCDate()));
+  const crossFrom = new Date(eligible.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
+  const crossTo = new Date(eligible.getTime() + 2 * 86_400_000).toISOString().slice(0, 10);
+  ok('a leave that runs past the waiting period is asked for in two parts', /apply for the two parts separately/.test(await refusedFor(() => applyForLeave('april', { type: 'earned', startDate: crossFrom, endDate: crossTo, reason: 'x' } as never))));
+  await adminDecideLeave('hr', String(rowU!._id), { decision: 'approved' });
+  const statuses = await employeeDayStatuses(ORG, 'april', laterIso, laterIso);
+  ok('approved, the day is leave without pay on the calendar', statuses?.[0]?.status === 'unpaid_leave', statuses);
+  const view = (await listAllLeavesForAdmin('hr')).find((l) => l.id === String(rowU!._id));
+  ok('HR\'s list says unpaid', view?.unpaid === true, view);
+  // A past day, graded the way payroll counts loss of pay.
+  const past = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 3));
+  while (past.getUTCDay() === 0 || past.getUTCDay() === 6) past.setUTCDate(past.getUTCDate() - 1);
+  const pastIso = past.toISOString().slice(0, 10);
+  if (past >= aprilJoined) {
+    await refusedFor(() => applyForLeave('april', { type: 'earned', startDate: pastIso, endDate: pastIso, reason: 'x' } as never));
+    const pastRow = await leaves().findOne({ userId: 'april', startDate: new Date(`${pastIso}T00:00:00.000Z`) });
+    if (pastRow) await adminDecideLeave('hr', String(pastRow._id), { decision: 'approved' });
+    const graded = await reportDaysOfPerson(ORG, 'april', pastIso, pastIso);
+    ok('payroll\'s report grades the past day unpaid_leave', graded?.days.some((r) => r[1] === pastIso && r[2] === 'unpaid_leave') === true, graded?.days);
+  }
+  // An unpaid-stamped leave takes nothing from a balance, and a pending one holds nothing back.
+  const before = await bal('veteran', 'casual', '2026-12-05');
+  await leaves().insertOne({ userId: 'veteran', type: 'casual', startDate: new Date('2026-03-02T00:00:00Z'), endDate: new Date('2026-03-03T00:00:00Z'), days: 2, unpaid: true, reason: 'x', status: 'approved', createdAt: Date.now() } as never);
+  const after = await bal('veteran', 'casual', '2026-12-05');
+  ok('an unpaid leave leaves the balance as it was', after?.used === before?.used && after?.remaining === before?.remaining, { before, after });
+  await db.collection('leave_year_ends').deleteMany({ userId: 'veteran', year: 2026 });
+  const yearEndAfter = await closeYearForUser('veteran', 2026, d('2027-01-01'), true);
+  ok('…and the year end too', yearEndAfter.rows.find((r) => r.type === 'casual')?.carried === 0 && yearEndAfter.rows.find((r) => r.type === 'earned')?.carried === 13.5, yearEndAfter.rows);
+  const q3u = await toolByName('prepare_leave_type_change')!.run({ userId: 'hr', org: ORG, user: (await users().findOne({ userId: 'hr' }))!, payroll: true, levels: {} as never, today: now.toISOString().slice(0, 10) } as never, { action: 'edit', name: 'earned', eligibleAfterMonths: 3, allTemplates: true }) as { followUps?: string[] };
+  ok('Suwi offers the three choices', q3u.followUps?.includes('They can apply, unpaid') === true, q3u);
 
   console.log('Suwi asks first');
   const hr = (await users().findOne({ userId: 'hr' }))!;

@@ -157,7 +157,7 @@ defineTools(
         office: { type: 'string' }, radiusMeters: { type: 'number' },
         outsideLocation: { type: 'string', enum: OUTSIDE_LOCATION_OUTCOMES }, outsideLocationReasons: { type: 'array', items: { type: 'string' } },
         correctionBackdateDays: { type: 'number' }, absentCorrectionOutcomes: { type: 'array', items: { type: 'string', enum: CORRECTION_OUTCOMES } },
-        leaveTypes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, perMonth: { type: 'number' }, daysPerYear: { type: 'number' }, creditAt: { type: 'string', enum: ['monthly', 'year_start'] }, eligibleAfterMonths: { type: 'number' }, beforeEligible: { type: 'string', enum: ['apply', 'cannot_apply'] } }, required: ['name'] } },
+        leaveTypes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, perMonth: { type: 'number' }, daysPerYear: { type: 'number' }, creditAt: { type: 'string', enum: ['monthly', 'year_start'] }, eligibleAfterMonths: { type: 'number' }, beforeEligible: { type: 'string', enum: ['apply', 'apply_unpaid', 'cannot_apply'] } }, required: ['name'] } },
       },
     },
     api: { method: 'POST', path: '/admin/shifts' },
@@ -207,7 +207,7 @@ defineTools(
           return { data: { needs: [`leaveTypes.${nm}.creditAt`] }, say: `${nm}: give all ${y} days at the start of the year, or ${Math.round((y / 12) * 100) / 100} every month?`, followUps: [`All ${y} at the start of the year`, `${Math.round((y / 12) * 100) / 100} every month`] };
         }
         if (wait > 0 && t.beforeEligible === undefined) {
-          return { data: { needs: [`leaveTypes.${nm}.beforeEligible`] }, say: `${nm}: until ${monthsWords(wait)} after joining, can they still apply (their manager decides), or not at all?`, followUps: ['They can still apply', 'They cannot apply'] };
+          return { data: { needs: [`leaveTypes.${nm}.beforeEligible`] }, say: `${nm}: until ${monthsWords(wait)} after joining, can they still apply (their manager decides), apply but unpaid, or not at all?`, followUps: ['They can still apply', 'They can apply, unpaid', 'They cannot apply'] };
         }
       }
 
@@ -256,7 +256,7 @@ defineTools(
           if (t.creditAt === 'year_start') rule.creditAt = 'year_start'; else if (t.creditAt === 'monthly') delete rule.creditAt;
           if (t.eligibleAfterMonths !== undefined) {
             const w = Math.round(num(t.eligibleAfterMonths, 0, 0, 120));
-            if (w > 0) { rule.eligibleAfterMonths = w; if (t.beforeEligible === 'apply') rule.beforeEligible = 'apply'; else delete rule.beforeEligible; } else { delete rule.eligibleAfterMonths; delete rule.beforeEligible; }
+            if (w > 0) { rule.eligibleAfterMonths = w; if (t.beforeEligible === 'apply' || t.beforeEligible === 'apply_unpaid') rule.beforeEligible = t.beforeEligible; else delete rule.beforeEligible; } else { delete rule.eligibleAfterMonths; delete rule.beforeEligible; }
           }
           return rule;
         });
