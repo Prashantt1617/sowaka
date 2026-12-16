@@ -23,7 +23,7 @@ const STUB_SMALL_MS = Number(process.env.STUB_SMALL_MS ?? 600);
 
 type Call = { name: string; input: Record<string, unknown> };
 type Step = { tools: Call[] } | { text: string };
-interface Q { q: string; area: string; plan: { calls: { tool: string; args: Record<string, unknown> }[]; mode: string; features?: string[]; ready?: string | null }; legacy: Step[] }
+interface Q { q: string; area: string; plan: { calls: { tool: string; args: Record<string, unknown> }[]; mode: string; features?: string[]; ready?: string | null; task?: string }; legacy: Step[] }
 
 /** What the stand-in does per question: the router's plan, and the old loop's rounds. */
 const QUESTIONS: Q[] = [];
@@ -232,6 +232,107 @@ async function main() {
   QUESTIONS.push({ q: WRONG, area: 'act', plan: { calls: [P('explain_shift_template', { template: 'Nightt shift' })], mode: 'lookup', features: ['shifts'] }, legacy: [{ tools: [T('shift_templates', {})] }, { text: 'Here are the settings of General.' }] });
   const f4b = await ask(hr, WRONG);
   ok('a lookup that failed outright hands the question to the full loop (no writer, no "there is no such thing")', f4b.path === 'model' && f4b.text === 'Here are the settings of General.' && calls.map((c) => c.kind).join() === 'router,loop,loop', `${f4b.path} ${f4b.text} ${JSON.stringify(calls.map((c) => c.kind))}`);
+
+  // —— The open task: Suwi stops to ask, and carries on from the same place when HR answers ——
+  const openTask = await import('../suwi/openTask');
+  openTask.__clearTasksForCheck();
+  const GRACE = 'Change the grace period to 15 minutes';
+  const said1 = { role: 'assistant' as const, text: 'Which shift template?' };
+  const turn = (q: string, history: { role: 'user' | 'assistant'; text: string }[], choice?: { askId: string; id: string }) => askSuwi(hr, { question: q, page: 'overview', history, ...(choice ? { choice } : {}) });
+  await flush(); calls.length = 0;
+  QUESTIONS.push({ q: GRACE, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [
+    { tools: [T('shift_templates', {}), T('ask_user', { question: 'Which shift template?', choices: [{ id: 't-general', label: 'General' }, { id: 't-auto', label: 'Auto' }] })] },
+    { tools: [T('prepare_edit_shift_template', { template: 'General', lateGraceMinutes: 15 })] },
+    { text: 'General is ready at 15 minutes.' },
+  ] });
+  const o1 = await ask(hr, GRACE);
+  const or1 = await lastAudit() as Record<string, unknown> & { turn?: { kind?: string; resumed?: boolean } };
+  ok('a missing value: Suwi stops with one question and its choices, and prepares nothing', o1.kind === 'question' && o1.text === 'Which shift template?' && o1.ask?.choices.map((c) => c.label).join() === 'General,Auto' && o1.followUps?.join() === 'General,Auto' && o1.proposals.length === 0 && !o1.tables?.length && calls.filter((c) => c.kind === 'loop').length === 1 && or1.turn?.kind === 'question', `${o1.kind} ${o1.text} ${JSON.stringify(o1.ask)} loops ${calls.filter((c) => c.kind === 'loop').length}`);
+
+  // HR taps a choice: the first read sees the open task and says "reply"; the loop carries on from where it stopped.
+  calls.length = 0;
+  QUESTIONS.push({ q: 'General', area: 'act', plan: { calls: [], mode: 'lookup', features: ['shifts'], task: 'reply' }, legacy: [{ text: 'x' }] });
+  const o2 = await turn('General', [{ role: 'user', text: GRACE }, said1], { askId: o1.ask!.id, id: 't-general' });
+  const or2 = await lastAudit() as Record<string, unknown> & { turn?: { kind?: string; resumed?: boolean } };
+  const loops2 = calls.filter((c) => c.kind === 'loop');
+  ok('the first read is shown the open task and its question', /Open task in this chat:\n- It began with: "Change the grace period to 15 minutes"\n- Suwi then asked: "Which shift template\?" \(choices: General \| Auto\)/.test(calls[0]?.asked ?? ''), calls[0]?.asked?.slice(-400));
+  ok('the answer goes back into the same loop: the request, the lookup already made and the tapped choice are all there', loops2[0]?.asked?.startsWith(GRACE) === true && /HR answered: "General" \(they tapped "General", id t-general\)/.test(loops2[0]?.results ?? '') && /"templates"/.test(loops2[0]?.results ?? ''), `${loops2[0]?.asked?.slice(0, 60)} | ${loops2[0]?.results?.slice(0, 300)}`);
+  ok('…and the change is prepared with the value given before the question (15 minutes)', o2.kind === 'preview' && o2.proposals.length === 1 && /15/.test(`${o2.proposals[0]?.title} ${o2.proposals[0]?.summary}`) && or2.turn?.resumed === true && or2.turn.kind === 'preview', `${o2.kind} ${o2.proposals[0]?.title} ${JSON.stringify(or2.turn)}`);
+  ok('a reply to an open task is never answered by the lookups alone', !calls.some((c) => c.kind === 'writer'), JSON.stringify(calls.map((c) => c.kind)));
+
+  // A correction after the card: the same task carries on, with its transcript.
+  calls.length = 0;
+  QUESTIONS.push({ q: 'make it 20 instead', area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'], task: 'reply' }, legacy: [{ text: 'x' }] });
+  await turn('make it 20 instead', [{ role: 'user', text: GRACE }, said1, { role: 'user', text: 'General' }, { role: 'assistant', text: o2.text }]);
+  const or3 = await lastAudit() as Record<string, unknown> & { turn?: { resumed?: boolean } };
+  ok('a correction after the card carries on the same task (its transcript, not a fresh start)', calls.filter((c) => c.kind === 'loop')[0]?.asked?.startsWith(GRACE) === true && /A card is waiting for Confirm/.test(calls[0]?.asked ?? '') && or3.turn?.resumed === true, `${calls.filter((c) => c.kind === 'loop')[0]?.asked?.slice(0, 60)} ${calls[0]?.asked?.slice(-200)}`);
+
+  // HR moves on while a question is waiting: the task is dropped, and a later "General" is not taken as its answer.
+  calls.length = 0;
+  const EARLY = 'Set the early exit grace to 5 minutes';
+  QUESTIONS.push({ q: EARLY, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ tools: [T('ask_user', { question: 'Which shift template?' }), T('prepare_create_shift_template', { name: 'Stray', copyFrom: 'General' })] }, { text: 'x' }] });
+  const o4 = await ask(hr, EARLY);
+  ok('a change asked for beside a question is not prepared', o4.kind === 'question' && o4.proposals.length === 0 && o4.ask?.choices.length === 0, `${o4.kind} cards ${o4.proposals.length}`);
+  calls.length = 0;
+  const o5 = await turn('Who has no manager?', [{ role: 'user', text: EARLY }, said1]);
+  ok('something else asked while a question waits is answered as usual', o5.path === 'router' && /Suwi then asked/.test(calls[0]?.asked ?? ''), `${o5.path}`);
+  calls.length = 0;
+  const o6 = await turn('General', [{ role: 'user', text: EARLY }, said1, { role: 'user', text: 'Who has no manager?' }, { role: 'assistant', text: o5.text }]);
+  ok('…and the dropped task is gone: a later "General" is not taken as its answer', !/Open task in this chat/.test(calls[0]?.asked ?? '') && o6.path === 'router', `${o6.path} ${calls[0]?.asked?.slice(-160)}`);
+
+  // A required input left empty is never run.
+  await flush(); calls.length = 0;
+  const EMPTY = 'rename that template';
+  QUESTIONS.push({ q: EMPTY, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ tools: [T('feature_guide', {})] }, { text: 'Which template, and what should it be called?' }] });
+  await ask(hr, EMPTY);
+  ok('a tool call with a required input missing is not run, and says to look it up or ask', /Not run: feature is missing\. .*ask_user/.test(calls.filter((c) => c.kind === 'loop')[1]?.results ?? ''), calls.filter((c) => c.kind === 'loop')[1]?.results?.slice(0, 200));
+  ok('the loop\'s instructions ask for short replies and one question at a time', /one or two short lines/.test(calls.filter((c) => c.kind === 'loop')[0]?.system ?? '') && /call ask_user with ONE short question/.test(calls.filter((c) => c.kind === 'loop')[0]?.system ?? ''));
+  openTask.__clearTasksForCheck();
+
+  // —— The pack: what is on screen, the company's kept facts, and what HR has taught Suwi ——
+  const proposalsMod = await import('../suwi/proposals');
+  const { toolByName: toolNamed, contextFor: ctxFor } = await import('../suwi/tools');
+  const someone = (await db.users().findOne({ org: ORG, userId: { $ne: seed.HR }, dashboardAccess: { $ne: true } } as never))!;
+  const outsider = await db.users().findOne({ org: { $ne: ORG } } as never);
+  const withScreen = (q: string, screen: unknown) => askSuwi(hr, { question: q, page: 'employees', screen });
+  await flush(); calls.length = 0;
+  const HIS = 'change his shift to Auto';
+  QUESTIONS.push({ q: HIS, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ text: 'Which shift?' }] });
+  await withScreen(HIS, { view: 'employees', param: 'dept=Design&bogus=1', person: { userId: someone.userId, tab: 'calendar' } });
+  const readAsked = calls[0]?.asked ?? '';
+  ok('the first read is told the page, the open profile and the filters on screen', new RegExp(`On their screen: the .* page \\(.*\\), with the profile of ${someone.name} open \\(userId ${someone.userId}`).test(readAsked) && /on its calendar tab/.test(readAsked) && /filtered to department Design/.test(readAsked) && !/bogus/.test(readAsked), readAsked.slice(-900));
+  ok('…and the facts kept about the company: people, the shift templates and which is the Default', /About .*\n- People: \d+ on the roll\./.test(readAsked) && /- Shift templates, most people first: .*General \(the Default, \d+\)/.test(readAsked), readAsked.slice(-900));
+  ok('the loop is given the same with the request', /\[On their screen: /.test(calls.find((c) => c.kind === 'loop')?.asked ?? '') && /About .*\n- People: /.test(calls.find((c) => c.kind === 'loop')?.asked ?? ''), calls.find((c) => c.kind === 'loop')?.asked?.slice(0, 500));
+  if (outsider) {
+    await flush(); calls.length = 0;
+    await withScreen(`${HIS} `, { view: 'employees', person: { userId: outsider.userId } });
+    ok('a profile id from another company is not taken as on screen', !/with the profile of/.test(calls[0]?.asked ?? '') && !(calls[0]?.asked ?? '').includes(outsider.name), (calls[0]?.asked ?? '').slice(-300));
+  }
+
+  // A correction becomes a note on a card; once confirmed, every later message is given it.
+  await flush(); calls.length = 0;
+  const TEACH = 'no, GM shift means the General template here';
+  QUESTIONS.push({ q: TEACH, area: 'act', plan: { calls: [], mode: 'act', features: ['shifts'] }, legacy: [{ tools: [T('prepare_suwi_note', { note: '"GM shift" means the General shift template.' })] }, { text: 'Noted for next time.' }] });
+  const n1 = await ask(hr, TEACH);
+  ok('a correction is prepared as a note to remember, on a card (Settings is not "Act" here: a note is Suwi\'s own memory)', n1.proposals.length === 1 && n1.proposals[0].kind === 'suwi_note' && /GM shift/.test(n1.proposals[0].title) && /everyone who uses Suwi/.test(n1.proposals[0].summary), JSON.stringify(n1.proposals.map((p) => [p.kind, p.title])));
+  await flush(); calls.length = 0;
+  await ask(hr, LATE);
+  ok('nothing is remembered before Confirm', !/What HR here has taught you/.test(calls[0]?.asked ?? ''));
+  const savedNote = await proposalsMod.confirmProposal(hr.userId, ORG, n1.proposals[0].id);
+  await flush(); calls.length = 0;
+  await ask(hr, LATE);
+  ok('once confirmed, the note is given with every message', savedNote.status === 'done' && /What HR here has taught you[^\n]*\n- "GM shift" means the General shift template\./.test(calls[0]?.asked ?? ''), `${savedNote.status} ${(calls[0]?.asked ?? '').slice(-300)}`);
+  await flush(); calls.length = 0;
+  await ask(hr2, LATE);
+  ok('an admin\'s note is for everyone at the company', /"GM shift" means the General shift template\./.test(calls[0]?.asked ?? ''));
+  const hrCtx = ctxFor(hr, { requests: 'act', attendance: 'act', people: 'suggest', payroll: 'suggest', claims: 'suggest', performance: 'suggest', connect: 'suggest', settings: 'suggest' } as never, today);
+  const listed = (await toolNamed('suwi_notes')!.run(hrCtx, {})).data as { notes: { id: string }[] };
+  const forget = await toolNamed('prepare_forget_suwi_note')!.run(hrCtx, { noteId: listed.notes[0].id });
+  await proposalsMod.confirmProposal(hr.userId, ORG, forget.proposalId!);
+  await flush(); calls.length = 0;
+  await ask(hr, LATE);
+  ok('a forgotten note is gone from the next message', listed.notes.length === 1 && !/What HR here has taught you/.test(calls[0]?.asked ?? ''), (calls[0]?.asked ?? '').slice(-200));
+  openTask.__clearTasksForCheck();
 
   // Opening another guide mid-way adds that feature's tools from the next round.
   await flush(); calls.length = 0;

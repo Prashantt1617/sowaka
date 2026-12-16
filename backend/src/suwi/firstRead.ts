@@ -13,5 +13,7 @@ export function firstReadOn(org: string): boolean {
   return list.includes('*') || list.includes(org);
 }
 
-/** The tools that exist only with the first read on: opening a feature guide, and reading the dashboard's own data. */
-export const FIRST_READ_TOOLS = new Set(['feature_guide', 'dashboard_api']);
+/** The tools that exist only with the first read on: opening a feature guide, reading the dashboard's own data, and asking HR a question. */
+export const FIRST_READ_TOOLS = new Set(['feature_guide', 'dashboard_api', 'ask_user', 'suwi_notes', 'prepare_suwi_note', 'prepare_forget_suwi_note']);
+/** Remembering and forgetting a note is Suwi's own memory, not a change to the company's setup: offered whatever the Settings level. */
+export const NOTE_TOOLS = new Set(['prepare_suwi_note', 'prepare_forget_suwi_note']);

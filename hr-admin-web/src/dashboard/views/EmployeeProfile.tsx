@@ -232,6 +232,12 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, focus, backLa
   const s = useStore();
   const d = derive(emp);
   const [tab, setTab] = useState<ProfileTab>(initialTab ?? 'profile');
+  // Suwi is told whose profile is open and on which tab; cleared when the profile closes.
+  const { setSuwiPerson } = s;
+  useEffect(() => {
+    setSuwiPerson({ userId: emp.id, tab });
+    return () => setSuwiPerson(null);
+  }, [emp.id, tab, setSuwiPerson]);
   // The section to bring into view once it has loaded (some load their own data).
   useEffect(() => {
     if (!focus) return;

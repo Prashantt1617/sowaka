@@ -5,11 +5,16 @@
  * prepared action. Every question is written to the audit log.
  */
 import { companies, users } from '../config/db';
-import { asLlmTool, contextFor, defaultLinks, notifyActionsOn, payActionsOn, teamScoped, SUWI_AREAS, SuwiArea, SuwiContext, SuwiLink, SuwiTable, SuwiTool, toolByName, toolAllowed, toolsFor } from './tools';
+import { asLlmTool, contextFor, defaultLinks, notifyActionsOn, payActionsOn, teamScoped, SUWI_AREAS, SuwiArea, SuwiContext, SuwiLink, SuwiTable, SuwiTool, str, toolByName, toolAllowed, toolsFor } from './tools';
 import { instantAnswer, InstantAnswer } from './instant';
 import { keepAttention, Plan, planFor, preparedAttention, runPlan } from './planner';
 import { asksForChange, canAct, FirstRead, firstReadOn, readFirst, ReadyAnswer, routeAndWrite, saysCant } from './orchestrator';
 import { GENERAL_TOOLS, guideByKey, guideIndex, renderGuide, toolsOfGuides } from './guides';
+import { AskChoice, choicesOf, describeTask, dropTask, loadTask, OpenAsk, saveTask } from './openTask';
+import { companyCard } from './companyCard';
+import { screenNote } from './screen';
+import { notesBlock } from './notes';
+import { lessonHints } from './lessons';
 import { hashOf, keptGet, keptSet, normalQuestion, suwiVersion } from './kept';
 import { callModel, ContentBlock, costUsd, LlmMessage, SuwiLlmError, SUWI_MODEL } from './llm';
 import { auditCol, LEVEL_LABEL, settingsFor, spentThisMonthUsd } from './store';
@@ -29,7 +34,7 @@ const MAX_ROUNDS = 5;
  * With the first read on (orchestrator.ts firstReadOn) the loop works a request out step by step (open a guide,
  * read the thing, prepare the change), so it gets more rounds.
  */
-const MAX_ROUNDS_WORKING = 8;
+const MAX_ROUNDS_WORKING = 12;
 /** How many feature guides are given in full with the request; any other is opened with feature_guide. */
 const GUIDES_GIVEN = 2;
 /** The kinds of template the dashboard has, as people name them. */
@@ -76,6 +81,13 @@ export interface SuwiAnswer {
   id?: string;
   /** The playbook exam only (opts.eval): every tool the answer used, by name. */
   toolsUsed?: string[];
+  /**
+   * With the first read on, what kind of message this is: a question Suwi stopped to ask (`ask` has its choices), a
+   * preview (cards waiting for Confirm), or an answer. The panel draws each its own way.
+   */
+  kind?: 'question' | 'preview' | 'answer';
+  /** The question asked: tapping a choice sends its id back with the reply ({ choice: { askId, id } }). */
+  ask?: { id: string; prompt: string; choices: AskChoice[] };
 }
 
 /** 'lesson': a fixed reply from a lesson HR approved (lessons.ts), no model. */
@@ -157,6 +169,13 @@ ${guideIndex()}
 - dashboard_api reads any of the dashboard's own data (each guide lists its paths) when no other tool returns what you need. It never changes anything. Prefer a named tool when one fits.
 - You may take several steps: use each result to decide the next. Don't ask HR for something you can look up, and don't stop to ask before a step that only reads.
 - Read first, then change: never call a prepare_ tool in the same step as a lookup whose result it needs. Look up, read the result, then prepare the change with the values you read. A value you have not read is never guessed.
+- When a value a change needs was not given and you cannot look it up, when a lookup returns several matches, or when the request could mean two things: call ask_user with ONE short question and the real choices. Never pick for HR. Everything they already said is kept while you wait; when they answer, carry on with it, and if the answer changes something they said earlier, the new value wins.
+- A message with several jobs: do them in order, one card per change. If one of them needs an answer from HR, finish the jobs before it, ask, and carry on with the rest after the answer. A job that needs an earlier card confirmed first (it uses what that card creates, like moving people to a template not made yet) waits: end with one short line saying what comes next, exactly like "After you confirm, I'll move the 3 people on Auto to Field.", with no reason why, and when HR comes back after confirming, do it. Never drop a job without saying so. Don't try a step you know must wait.
+- "Template" with no kind said, and nothing in this chat that settles it (shift, salary, paid days, overtime, KPI, onboarding, letter): ask which kind with ask_user, the kinds as choices. Never assume one.
+- When nothing needs changing (it is already so), say that in one line and stop; don't ask what else to change.
+- With the request you may be given what is on HR's screen, facts kept about this company, and what HR here has taught you. A person on screen is who "he", "she" or "this employee" means. A kept fact needs no lookup. What HR taught you outranks your own reading.
+- When HR corrects you, or tells you what a word means here or how they want something done ("no, GM shift means General", "that was wrong", "from now on…", "remember…"): put the answer right, and prepare prepare_suwi_note with the lesson in one plain sentence so it is kept. "Forget that": suwi_notes for its id, then prepare_forget_suwi_note. Never note a person's details or pay.
+- Write like a colleague on chat: one or two short lines. After a card: one line naming what is ready, like "Evening is ready as a copy of General." Never describe what is on the card, never say nothing is saved until Confirm (the card says both), never repeat the request back, never offer more help. A fact they asked for: the fact, in one line.
 `;
 
 function instructions(ctx: SuwiContext, companyName: string, page: string, budget: { spentUsd: number; monthlyUsd: number }, voice = false, working = false): string {
@@ -239,7 +258,7 @@ function attachmentOf(raw: unknown): { name: string; image?: { mimeType: string;
 
 export async function askSuwi(
   user: Omit<User, 'profilePhotoUrl'>,
-  input: { question?: unknown; page?: unknown; history?: unknown; attachments?: unknown },
+  input: { question?: unknown; page?: unknown; history?: unknown; attachments?: unknown; choice?: unknown; screen?: unknown },
   onProgress?: (checking: string) => void,
   onPartial?: (textSoFar: string) => void,
   opts: AskOpts = {},
@@ -267,7 +286,7 @@ export async function askSuwi(
 /** Everything after the review conversation: a kept answer, or a new one (and the audit row either way). */
 async function askOnward(
   user: Omit<User, 'profilePhotoUrl'>,
-  input: { question?: unknown; page?: unknown; history?: unknown; attachments?: unknown },
+  input: { question?: unknown; page?: unknown; history?: unknown; attachments?: unknown; choice?: unknown; screen?: unknown },
   question: string, page: string, attachment: ReturnType<typeof attachmentOf>, started: number,
   onProgress: ((checking: string) => void) | undefined, onPartial: ((textSoFar: string) => void) | undefined, opts: AskOpts,
 ): Promise<SuwiAnswer> {
@@ -302,7 +321,7 @@ async function askOnward(
   try {
     const sink = { tools: [] as string[] };
     const { answer: done, live, fromKept } = await answer(user, question, page, attachment, input, started, onProgress, onPartial, Boolean(opts.prepare), askId, { eval: opts.eval, sink, kept: held, apiAuth: opts.apiAuth });
-    if (cacheKey && !fromKept && !done.proposals.length && !saysCant(done.text ?? '')) { const { id: _id, ...keep } = done; await keptSet(cacheKey, opts.prepare ? { ...keep, prepared: true } : keep, live ? LIVE_ANSWER_TTL_S : ANSWER_TTL_S); }
+    if (cacheKey && !fromKept && !done.proposals.length && done.kind !== 'question' && !saysCant(done.text ?? '')) { const { id: _id, ...keep } = done; await keptSet(cacheKey, opts.prepare ? { ...keep, prepared: true } : keep, live ? LIVE_ANSWER_TTL_S : ANSWER_TTL_S); }
     return opts.prepare ? done : { ...done, id: askId.toHexString(), ...(opts.eval ? { toolsUsed: sink.tools } : {}) };
   } catch (e) {
     if (opts.prepare) throw e;
@@ -317,7 +336,7 @@ async function askOnward(
 
 async function answer(
   user: Omit<User, 'profilePhotoUrl'>, question: string, page: string,
-  attachment: ReturnType<typeof attachmentOf>, input: { history?: unknown },
+  attachment: ReturnType<typeof attachmentOf>, input: { history?: unknown; choice?: unknown; screen?: unknown },
   started: number,
   onProgress?: (checking: string) => void,
   onPartial?: (textSoFar: string) => void,
@@ -433,7 +452,19 @@ async function answer(
     return { answer: { text: voice ? finish(done.text).text : done.text, checked: done.checked, links: done.links, proposals: [], costUsd: cost, ...(done.tables.length ? { tables: done.tables } : {}), path: path as SuwiPath, ...(voice ? { followUps: FIXED_FOLLOW_UPS[plan.intent] ?? [] } : {}) }, live: done.live };
   };
 
+  // The chat's open task (openTask.ts): what Suwi stopped in the middle of. The first read says whether this message
+  // answers or carries it on ("reply": the loop resumes where it stopped) or is something else (it is dropped).
+  const task = modelFirst && !evalRun ? await loadTask(ctx.org, ctx.userId, newChat) : null;
+  // What Suwi is told before it reads the message, beyond the message itself: what is on HR's screen (screen.ts),
+  // the facts kept about this company (companyCard.ts, never waited for past its limit) and what HR here has
+  // taught it (notes.ts). All three are read from what is already kept: no model call, and no lookup of its own.
+  const [onScreen, facts, taught] = modelFirst
+    ? await Promise.all([screenNote(ctx, input.screen).catch(() => ''), companyCard(ctx, company?.name ?? ctx.org).catch(() => ''), notesBlock(ctx).catch(() => '')])
+    : ['', '', ''];
+  const pack = [onScreen, facts, taught].filter(Boolean).join('\n\n');
+  let resumed = false;
   let first: FirstRead | null = null;
+  if (task && !useReader) await dropTask(ctx.org, ctx.userId);
   if (useReader) {
     // Everything a shortcut could answer with, worked out now (a few milliseconds each) and held.
     const [quick, learned] = await Promise.all([
@@ -447,7 +478,10 @@ async function answer(
     if (quick) ready.push({ id: 'instant', what: `read straight from today's records (${quick.checked.join(', ') || quick.kind})`, preview: quick.text.slice(0, 240) });
     if (learned) ready.push({ id: 'lesson', what: `the fixed reply HR approved for "${learned.lesson.questionPattern}"`, preview: learned.text.slice(0, 240) });
     if (plan) ready.push({ id: 'plan', what: plan.intent === 'attention' ? 'the round-up of everything that needs this person\'s attention today' : `the report of who was ${plan.period?.noun ?? 'late or absent'} ${plan.period?.label ?? 'in that period'}` });
-    first = await readFirst(ctx, { question, page, history, memory: describeMemory(mem), ready }).catch(() => null);
+    first = await readFirst(ctx, { question, page, history, memory: describeMemory(mem), ready, openTask: describeTask(task), screen: onScreen, facts, notes: taught }).catch(() => null);
+    // No readable first read while a question is waiting: the message is taken as its answer.
+    resumed = Boolean(task && (first ? first.task === 'reply' : task.status === 'question'));
+    if (task && !resumed) await dropTask(ctx.org, ctx.userId);
     if (first?.ready === 'kept' && kept) {
       const path: SuwiPath = kept.prepared ? 'prepared' : 'cache';
       await record({ org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: kept.text.slice(0, 50_000), status: 'answered', tools: [], model: first.rounds[0]?.model ?? SUWI_MODEL, costUsd: first.costUsd, tokens: first.tokens, timing: { path, totalMs: Date.now() - started, rounds: first.rounds } satisfies Timing, ...readNote(first) });
@@ -497,7 +531,7 @@ async function answer(
     : !attachment && !sheetWork && process.env.SUWI_ROUTER !== '0' && !asksForChange(ctx, question) && !continuing;
   if (first && !viaRouter) routedCostUsd = first.costUsd;
   if (viaRouter) {
-    const routed = await routeAndWrite(ctx, { question, page, companyName: company?.name ?? ctx.org, history, started, onProgress, onPartial, voice, memory: describeMemory(mem), ...(first ? { first } : {}) }).catch(() => null);
+    const routed = await routeAndWrite(ctx, { question, page, companyName: company?.name ?? ctx.org, history, started, onProgress, onPartial, voice, memory: describeMemory(mem), ...(first ? { first } : {}), ...(pack ? { context: pack } : {}) }).catch(() => null);
     if (!routed && first) routedCostUsd = first.costUsd;
     // The lookups ended in "I can't" for someone Suwi may prepare changes for: the full loop below answers instead,
     // with the tools that change things (a request the verb list missed: a typo, another word for it).
@@ -524,7 +558,9 @@ async function answer(
   // tools, plus the general ones (finding people, help, opening a guide, reading the dashboard's data). A guide
   // opened mid-way (feature_guide) adds its feature's tools from the next round. No features named (the reply
   // could not be read, or a file or sheet came with the message): the areas as before, plus the general tools.
-  if (modelFirst) ctx.guides = new Set(first?.features ?? []);
+  // Carrying on an open task: the transcript it stopped with (every lookup and its result) is the start of this one.
+  const carried = resumed && task !== null && task.messages.length > 0;
+  if (modelFirst) ctx.guides = new Set([...(resumed && task ? task.guides : []), ...(first?.features ?? [])]);
   const pickTools = (): SuwiTool[] => {
     const byArea = () => relevantTools(toolsFor(ctx), topic, page, ctx.sheet);
     if (!modelFirst) return byArea().sort((a, b) => a.name.localeCompare(b.name));
@@ -535,7 +571,8 @@ async function answer(
   let tools = pickTools();
   let guidesOpen = ctx.guides?.size ?? 0;
   // The guides of the first features named go with the request in full; a third is named for feature_guide to open.
-  const given = [...(ctx.guides ?? [])].slice(0, GUIDES_GIVEN);
+  // (A carried-on task already has its guides in the transcript; any other is opened with feature_guide.)
+  const given = carried ? [] : [...(ctx.guides ?? [])].slice(0, GUIDES_GIVEN);
   const guideText = (await Promise.all(given.map((k) => renderGuide(ctx, k).catch(() => null)))).filter(Boolean).join('\n\n');
   const others = [...(ctx.guides ?? [])].slice(GUIDES_GIVEN).map((k) => guideByKey(k)?.key).filter(Boolean);
   const guideNote = guideText ? `\n\n[Guides for this request]\n${guideText}${others.length ? `\n\n(Also likely relevant, open with feature_guide: ${others.join(', ')})` : ''}` : '';
@@ -550,7 +587,20 @@ async function answer(
   const day = dayHint(question, ctx.today);
   const kind = templateKindHint(question, history);
   const askedIn = `${asked}${day ? `\n\n[${day}]` : ''}${kind ? `\n\n[${kind}]` : ''}${voice ? `\n\n[${replyIn(question)}]` : ''}`;
-  const messages: LlmMessage[] = [...history, { role: 'user', content: `${memNote ? `${askedIn}\n\n[${memNote}]` : askedIn}${guideNote}`, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
+  // The pack goes with the request (it changes with the screen and the data, so it stays out of the cached
+  // instructions), and so do the examples this company's HR approved for questions like this one (Suwi › Lessons).
+  const examples = modelFirst ? await lessonHints(ctx, question, tools).catch(() => [] as string[]) : [];
+  const packNote = `${pack ? `\n\n[${pack}]` : ''}${examples.length ? `\n\n[Approved by this company's HR for questions like this: ${examples.join(' ; ')}]` : ''}`;
+  const since = resumed && task?.notes.length ? `\n\n[Since then: ${task.notes.join('; ')}]` : '';
+  // A tapped choice comes with its id (the panel sends { choice: { askId, id } }); a typed reply is read as it is.
+  const tapped = input.choice && typeof input.choice === 'object' ? input.choice as { askId?: unknown; id?: unknown } : null;
+  const chosen = task?.ask && tapped && tapped.askId === task.ask.id ? task.ask.choices.find((c) => c.id === tapped.id) : undefined;
+  const messages: LlmMessage[] = carried && task!.status === 'question' && task!.ask
+    // The answer to the question Suwi asked: it goes back as that call's result, beside the results held from the same step.
+    ? [...task!.messages, { role: 'user', content: [...task!.ask.held, { type: 'tool_result', tool_use_id: task!.ask.toolUseId, content: `HR answered: "${question}"${chosen ? ` (they tapped "${chosen.label}", id ${chosen.id})` : ''}. Carry on with the request from where you stopped, keeping everything they said before unless this answer changes it.${day ? ` [${day}]` : ''}${voice ? ` [${replyIn(question)}]` : ''}${onScreen ? ` [${onScreen}]` : ''}${since}` }] }]
+    : carried
+      ? [...task!.messages, { role: 'user', content: `${askedIn}${onScreen ? `\n\n[${onScreen}]` : ''}${since}` }]
+      : [...history, { role: 'user', content: `${memNote ? `${askedIn}\n\n[${memNote}]` : askedIn}${packNote}${since}${guideNote}`, ...(attachment?.image ? { images: [attachment.image] } : {}) }];
 
   const checked: string[] = [];
   const links: SuwiLink[] = [];
@@ -559,6 +609,8 @@ async function answer(
   // A read already made in this question is answered from here: models sometimes ask again with the
   // same inputs. Prepared changes (`acts`) always run, so each one makes its own card.
   const memo = new Map<string, string>();
+  // A change that failed is not tried again with the same inputs in the same turn: the error is given back at once.
+  const failedChanges = new Map<string, string>();
   let total = routedCostUsd;
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   let text = '';
@@ -570,6 +622,8 @@ async function answer(
   if (first) { tokens.input += first.tokens.input; tokens.output += first.tokens.output; tokens.cacheRead += first.tokens.cacheRead; tokens.cacheWrite += first.tokens.cacheWrite; }
   // A tool that knows exactly what to say (a question it needs answered, "the card is ready"): its words are the reply.
   let said: { text: string; followUps: string[] } | null = null;
+  // The question Suwi stopped to ask (ask_user), kept with the open task until HR answers.
+  let pendingAsk: OpenAsk | null = null;
   let firstTextMs: number | undefined;
   const onText = (soFar: string) => {
     if (firstTextMs === undefined && soFar.trim()) firstTextMs = Date.now() - started;
@@ -596,13 +650,25 @@ async function answer(
     // A change asked for in the same step as lookups was written before their results were known (16 Dec 2026: "what is
     // the late grace on Night, and make General the same" read Night and, in the same step, prepared General at 0).
     // With the first read on, the lookups run and the change waits one step, to be called again with what was read.
-    const readsToo = modelFirst && calls.some((c) => { const t = toolByName(c.name); return Boolean(t && !t.acts); });
+    const readsToo = modelFirst && calls.some((c) => { const t = toolByName(c.name); return Boolean(t && !t.acts && t.name !== 'ask_user'); });
+    // ask_user: Suwi stops here and asks HR. One question at a time, and no change is prepared beside it: the answer
+    // may alter it. The other lookups of this step still run, and their results wait with the open task.
+    const askCall = modelFirst ? calls.find((c) => c.name === 'ask_user' && str(c.input?.question, 300)) : undefined;
     const results = await Promise.all(calls.map(async (c): Promise<ContentBlock> => {
       const t = toolByName(c.name);
       const started = Date.now();
       if (!t || !toolAllowed(ctx, t)) return { type: 'tool_result', tool_use_id: c.id, content: 'Not available to this person.', is_error: true };
+      if (askCall && c.id === askCall.id) return { type: 'tool_result', tool_use_id: c.id, content: '' };
+      if (askCall && c.name === 'ask_user') return { type: 'tool_result', tool_use_id: c.id, content: 'Not asked: one question at a time. Ask this after HR answers the first, if it is still needed.', is_error: true };
+      if (askCall && t.acts) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared: you asked HR a question in the same step. Wait for their answer, then prepare the change with it.', is_error: true };
+      // A required input left empty is never run and never guessed: looked up, or asked for.
+      const absent = modelFirst ? ((t.input_schema as { required?: string[] }).required ?? []).filter((k) => { const v = (c.input ?? {})[k]; return v === undefined || v === null || v === ''; }) : [];
+      if (absent.length) return { type: 'tool_result', tool_use_id: c.id, content: `Not run: ${absent.join(', ')} ${absent.length > 1 ? 'are' : 'is'} missing. Look it up if you can; if only HR can say, ask with ask_user. Never guess.`, is_error: true };
       if (readsToo && t.acts) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared yet: you asked for this change in the same step as lookups, before you had their results. Read the results in this step, then call this again with the values they give (or say what is missing).', is_error: true };
       const label = t.label(c.input ?? {});
+      const changeKey = t.acts ? `${t.name}|${stableJson(c.input ?? {})}` : '';
+      const failedBefore = modelFirst && changeKey ? failedChanges.get(changeKey) : undefined;
+      if (failedBefore !== undefined) return { type: 'tool_result', tool_use_id: c.id, content: `${failedBefore} You already tried this with the same inputs in this turn: do not try it again. Say in one line what is ready and what will follow.`, is_error: true };
       const memoKey = t.acts ? '' : `${t.name}|${stableJson(c.input ?? {})}`;
       const seen = memoKey ? memo.get(memoKey) : undefined;
       if (seen !== undefined) { toolLog.push({ name: t.name, label, ms: 0, ok: true, memo: true }); return { type: 'tool_result', tool_use_id: c.id, content: seen }; }
@@ -624,9 +690,20 @@ async function answer(
         return { type: 'tool_result', tool_use_id: c.id, content };
       } catch (e) {
         toolLog.push({ name: t.name, label, ms: Date.now() - started, ok: false });
-        return { type: 'tool_result', tool_use_id: c.id, content: `Error: ${(e as Error).message}`, is_error: true };
+        // A change that fails while another card of this turn waits for Confirm usually needs what that card creates
+        // (16 Dec 2026: "create Field … and move the people on Auto to it": the move failed, Field not existing yet,
+        // and HR was asked which other template to use). The model is told so at the moment it fails.
+        const waits = modelFirst && t.acts && (proposalIds.length > 0 || calls.some((o) => o.id !== c.id && toolByName(o.name)?.acts === true));
+        if (changeKey) failedChanges.set(changeKey, `Error: ${(e as Error).message}`);
+        return { type: 'tool_result', tool_use_id: c.id, content: `Error: ${(e as Error).message}${waits ? ' (Another change of this turn is on a card waiting for Confirm. If this step needs what that card creates, do not retry it and do not ask HR to pick something else: end with one short line saying you will do it after they confirm, like "After you confirm, I\'ll move the 3 people on Auto to Field.")' : ''}`, is_error: true };
       }
     }));
+    if (askCall) {
+      pendingAsk = { id: new ObjectId().toHexString(), toolUseId: askCall.id, held: results.filter((r) => r.type === 'tool_result' && r.tool_use_id !== askCall.id), prompt: str(askCall.input?.question, 300), choices: choicesOf(askCall.input?.choices) };
+      toolLog.push({ name: 'ask_user', label: 'A question for you', ms: 0, ok: true });
+      text = pendingAsk.prompt; onText(text);
+      break;
+    }
     // Said as it is when the reply is in English; in another language the model says it in that language, next round.
     if (said && (!voice || replyLanguage(question) === 'english')) { text = (said as { text: string }).text; onText(text); break; }
     messages.push({ role: 'user', content: results });
@@ -638,6 +715,9 @@ async function answer(
   if (voice) ({ text, followUps } = finish(text));
   const fixed = said as { text: string; followUps: string[] } | null;
   if (fixed) followUps = fixed.followUps;
+  // A question stands alone: its choices are the buttons, and the lookups behind it are not drawn as tables.
+  const asking = pendingAsk as OpenAsk | null;
+  if (asking) { text = asking.prompt; followUps = asking.choices.map((c) => c.label); tables.length = 0; }
   // A change asked for and nothing prepared (switched off, or not possible): the lookups behind the "can't" are not shown
   // as tables (30 Nov 2026: "make his basic 50lpa" drew his salary, the template's components and everyone on it).
   // Only when the answer says it can't (1 Dec 2026: "summary … to send to the CEO" lost its department table on "send").
@@ -655,16 +735,28 @@ async function answer(
   const lastOf = new Map(prepared.map((p) => [`${p.kind}|${p.title}`, p.id]));
   const proposals = prepared.filter((p) => lastOf.get(`${p.kind}|${p.title}`) === p.id);
   await Promise.all(prepared.filter((p) => !proposals.includes(p)).map((p) => cancelProposal(ctx.userId, ctx.org, p.id)));
+  // The open task is kept for the next message: the request, where it stopped, and the transcript to carry on from.
+  // A turn that ended in the middle of a step (a tool spoke for itself) has no transcript worth keeping.
+  const turnKind: 'question' | 'preview' | 'answer' = asking ? 'question' : proposals.length ? 'preview' : 'answer';
+  if (modelFirst && !prepare && !evalRun) {
+    const lastMessage = messages[messages.length - 1];
+    const midStep = !asking && (lastMessage?.role !== 'assistant' || (Array.isArray(lastMessage.content) && lastMessage.content.some((b) => b.type === 'tool_use')));
+    await saveTask(ctx.org, ctx.userId, {
+      request: resumed && task ? task.request : question, status: turnKind, ...(asking ? { ask: asking } : {}),
+      cards: proposals.map((p) => ({ id: p.id, title: p.title })), messages: midStep ? [] : messages, guides: [...(ctx.guides ?? [])], notes: [],
+    });
+  }
   await record({
     org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question,
     answer: (text || "I couldn't find an answer to that.").slice(0, 50_000),
-    status: incomplete ? 'incomplete' : 'answered',
+    status: incomplete && !asking ? 'incomplete' : 'answered',
     ...(proposals.length ? { proposalIds: proposals.map((p) => p.id) } : {}),
     ...(attachment ? { attachment: { name: attachment.name, kind: attachment.image ? 'image' : 'spreadsheet' } } : {}),
     tools: toolLog, model: SUWI_MODEL, costUsd: total, tokens,
     timing: { path: 'model', totalMs: Date.now() - started, ...(firstTextMs !== undefined ? { firstTextMs } : {}), rounds, live } satisfies Timing,
     ...readNote(first),
     ...(modelFirst && ctx.guides?.size ? { guides: [...ctx.guides] } : {}),
+    ...(modelFirst ? { turn: { kind: turnKind, ...(resumed ? { resumed: true } : {}) } } : {}),
   });
-  return { answer: { text: text || "I couldn't find an answer to that.", checked, links: links.slice(0, 6), proposals, costUsd: total, ...(tables.length ? { tables: tablesAsked(question, tables) } : {}), path: 'model', ...(voice || fixed ? { followUps } : {}) }, live };
+  return { answer: { text: text || "I couldn't find an answer to that.", checked, links: links.slice(0, 6), proposals, costUsd: total, ...(tables.length ? { tables: tablesAsked(question, tables) } : {}), path: 'model', ...(voice || fixed || asking ? { followUps } : {}), ...(modelFirst ? { kind: turnKind } : {}), ...(asking ? { ask: { id: asking.id, prompt: asking.prompt, choices: asking.choices } } : {}) }, live };
 }

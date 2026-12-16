@@ -12,6 +12,7 @@ import { refuseTeamScope } from '../middleware/team-scope.middleware';
 import { users } from '../config/db';
 import { logger } from '../utils/logger';
 import { askSuwi } from './agent';
+import { noteOnTask } from './openTask';
 import { cancelProposal, confirmProposal, undoProposal } from './proposals';
 import { openSuwiExport } from '../services/s3-receipt.service';
 import { auditCol, proposalsCol, LEVEL_LABEL, saveSettings, settingsFor, spentThisMonthUsd } from './store';
@@ -210,14 +211,32 @@ suwiRouter.post('/actions/:id/confirm', async (req, res, next) => {
     const action = await confirmProposal(me(req).userId, me(req).org!, String(req.params.id), req.body?.typed);
     // Deciding claims changes only the waiting requests: the write hook patches Suwi's company bundle instead of reading it all again.
     if (action.kind === 'approve_claims') res.locals.suwiRequestsOnly = true;
-    res.json({ success: true, action });
-  } catch (e) { fail(res, e, next); }
+    // What the save amounts to, from the record itself: in force now, or saved to start on a later day.
+    const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+    const from = typeof action.effectiveFrom === 'string' ? action.effectiveFrom.slice(0, 10) : '';
+    const outcome: 'applied' | 'scheduled' = /^\d{4}-\d{2}-\d{2}$/.test(from) && from > today ? 'scheduled' : 'applied';
+    // The chat's open task hears what became of its card, so the next message carries on knowing it.
+    await noteOnTask(me(req).org!, me(req).userId, `HR confirmed "${action.title}": ${outcome}${outcome === 'scheduled' ? ` from ${from}` : ''}${action.message ? ` (${String(action.message).slice(0, 200)})` : ''}`).catch(() => undefined);
+    res.json({ success: true, action: { ...action, outcome } });
+  } catch (e) {
+    // A save the service refused: the open task hears that too ("needs attention"), with the reason.
+    await noteOnTask(me(req).org!, me(req).userId, `HR pressed Confirm on a card and it was not saved: ${(e as Error).message?.slice(0, 200)}`).catch(() => undefined);
+    fail(res, e, next);
+  }
 });
 suwiRouter.post('/actions/:id/cancel', async (req, res, next) => {
-  try { res.json({ success: true, ...(await cancelProposal(me(req).userId, me(req).org!, String(req.params.id))) }); } catch (e) { fail(res, e, next); }
+  try {
+    const out = await cancelProposal(me(req).userId, me(req).org!, String(req.params.id));
+    await noteOnTask(me(req).org!, me(req).userId, 'HR cancelled a card instead of confirming it').catch(() => undefined);
+    res.json({ success: true, ...out });
+  } catch (e) { fail(res, e, next); }
 });
 suwiRouter.post('/actions/:id/undo', async (req, res, next) => {
-  try { res.json({ success: true, action: await undoProposal(me(req).userId, me(req).org!, String(req.params.id)) }); } catch (e) { fail(res, e, next); }
+  try {
+    const action = await undoProposal(me(req).userId, me(req).org!, String(req.params.id));
+    await noteOnTask(me(req).org!, me(req).userId, `HR undid "${(action as { title?: string }).title ?? 'a change'}"`).catch(() => undefined);
+    res.json({ success: true, action });
+  } catch (e) { fail(res, e, next); }
 });
 
 /**
