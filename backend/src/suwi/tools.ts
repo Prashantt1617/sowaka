@@ -10,6 +10,7 @@
  * change only happens when HR presses Confirm (see proposals.ts).
  */
 import { User } from '../models/user.model';
+import { FIRST_READ_TOOLS, firstReadOn } from './firstRead';
 import { tabsForRequest } from '../models/dashboard-tabs';
 import { hasAllDashboardTabs } from '../middleware/admin.middleware';
 import { hasPayrollAccess } from '../services/payrollAccess.service';
@@ -45,6 +46,14 @@ export interface SuwiContext {
   sheet?: ParsedSheet;
   /** A line about that sheet for Suwi's instructions (its people are not employees yet: a list to add). */
   sheetNote?: string;
+  /**
+   * The asker's own sign-in, as their dashboard sent it with the question: dashboard_api reads the dashboard's data
+   * with it, so every access rule of the API applies unchanged. Absent outside a dashboard request (checks, the exam,
+   * answers made ahead): dashboard_api then refuses.
+   */
+  apiAuth?: string;
+  /** The feature guides open in this question (guides/): the full loop offers their tools (agent.ts). */
+  guides?: Set<string>;
 }
 
 export interface SuwiLink {
@@ -191,6 +200,9 @@ export const teamScoped = (u: Omit<User, 'profilePhotoUrl'>) => (u as { dashboar
  */
 const TEAM_TOOLS = new Set([
   'search_people', 'person_details', 'dashboard_help', 'explain', 'attendance_summary', 'review_draft', 'prepare_save_review_draft',
+  // A feature's guide lists only the tools the reader may use (guides/), so a manager's guide shows a manager's tools.
+  // dashboard_api is not here: a manager reads through the team-scoped tools only.
+  'feature_guide',
   // Requests (26 Nov 2026, HR: "for the requests and anything a manager gets, the list based on his scope, the ones
   // he's allowed to respond to or see, only those"): the admin lists and decisions these use are limited to the
   // manager's team by the services themselves (orgUsersWithRows, assertInTeam); the manager's own requests are left
@@ -252,6 +264,8 @@ export function notifyActionsOn(org: string): boolean {
 
 /** May this person use this tool? The same checks as the API it stands for. */
 export function toolAllowed(ctx: SuwiContext, t: SuwiTool): boolean {
+  // Opening guides and reading the dashboard's own data belong to the first read (firstRead.ts): off, they don't exist.
+  if (FIRST_READ_TOOLS.has(t.name) && !firstReadOn(ctx.org)) return false;
   if (t.movesPay && !payActionsOn(ctx.org)) return false;
   if (t.sendsNotice && !notifyActionsOn(ctx.org)) return false;
   if (teamScoped(ctx.user) && !TEAM_TOOLS.has(t.name)) return false;
