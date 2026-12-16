@@ -4,15 +4,27 @@
  * else. The sender is a small script on that computer (deploy/essl-sync); it
  * needs no database login of ours and can only add punches for its company.
  *
- * A machine swipe has no reliable direction (most are set to alternate in and
- * out, and people miss swipes), so a day is its first swipe and its last: the
- * first is the arrival, the last the exit once it is more than a couple of
- * minutes after the first. A day is the app's day (the UTC date of the swipe),
- * so an exit after midnight belongs to the shift that began the evening before. The day's one record is shared with the app's punch
- * (attendance.service reads a day by employee ID and date), so a swipe earlier
- * than an app punch-in moves the arrival earlier and a later one moves the exit
- * later; nothing else on the record is touched. Sending the same punches again
- * changes nothing.
+ * The rule (docs/attendance-machine-punches.md). A machine swipe has no
+ * reliable direction (most are set to alternate in and out, people miss swipes,
+ * and they walk in and out all day), so a swipe on its own is never an exit:
+ *
+ *  - A day is the app's day, the UTC date of the punch. In India that window
+ *    runs 05:30 to 05:30, so an exit after midnight belongs to the shift that
+ *    began the evening before.
+ *  - The punch in is the first punch of the window.
+ *  - The punch out is the LAST punch of the window, so the machine sets it only
+ *    once the window has closed. While the window is open every swipe is kept on
+ *    the day (`machinePunches`) and the person reads as in; a swipe on the way
+ *    to lunch is not their punch out. When the window closes the last swipe
+ *    becomes the punch out (`settleMachineDays`, on the clock), provided it is
+ *    more than a couple of minutes after the punch in.
+ *  - A punch in on the app is an arrival and never an exit. A punch out on the
+ *    app counts as a punch of the window like any swipe.
+ *
+ * The day's one record is shared with the app's punch (attendance.service reads
+ * a day by employee ID and date), so a swipe earlier than an app punch-in moves
+ * the arrival earlier and a later one moves the exit later; nothing else on the
+ * record is touched. Sending the same punches again changes nothing.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { AnyBulkWriteOperation } from 'mongodb';
@@ -29,6 +41,9 @@ export class DevicePunchError extends Error {
 export const MAX_PUNCHES_PER_CALL = 1000;
 /** Two swipes closer than this are one arrival: a finger read twice at the door. */
 const SAME_SWIPE_MS = 2 * 60_000;
+const DAY_MS = 86_400_000;
+/** Swipes kept on one day's record: far more than two doors see from one person, and bounded. */
+export const MAX_KEPT_PUNCHES = 120;
 const KEY_SHAPE = /^swk_dev_[A-Za-z0-9_-]{43}$/;
 const KEY_HASH_SHAPE = /^[0-9a-f]{64}$/;
 const TIMEZONE_SHAPE = /^[+-](?:0\d|1\d|2[0-3]):[0-5]\d$/;
@@ -61,6 +76,28 @@ async function keyFor(raw: string): Promise<AttendanceDeviceKey> {
   const found = await attendanceDeviceKeys().findOne({ keyHash: hashDeviceKey(key) });
   if (!found || found.revokedAt) throw new DevicePunchError(401, 'Device key missing or not valid');
   return found;
+}
+
+/** When a work day's window ends: the next UTC midnight, 05:30 in India. */
+const windowEnd = (workDate: string): number => Date.parse(`${workDate}T00:00:00.000Z`) + DAY_MS;
+
+/** A day's swipes in order, each once; past the cap the earliest and the latest are the ones kept. */
+function inOrder(times: number[]): number[] {
+  const sorted = [...new Set(times)].sort((a, b) => a - b);
+  if (sorted.length <= MAX_KEPT_PUNCHES) return sorted;
+  return [...sorted.slice(0, MAX_KEPT_PUNCHES / 2), ...sorted.slice(-MAX_KEPT_PUNCHES / 2)];
+}
+
+/**
+ * The rule itself, for one day: `swipes` are the machine's (at least one), `punchIn` and
+ * `punchOut` what the record already holds from the app or an approved correction.
+ * The punch out is given only for a closed window.
+ */
+export function machineDay(swipes: number[], held: { punchIn?: number; punchOut?: number }, closed: boolean): { punchIn: number; punchOut?: number } {
+  const first = Math.min(...swipes, ...(held.punchIn === undefined ? [] : [held.punchIn]));
+  // The record's punch-in is not among the exits: on an app day it is the tap that opened the day.
+  const last = Math.max(...swipes, ...(held.punchOut === undefined ? [] : [held.punchOut]));
+  return { punchIn: first, ...(closed && last - first >= SAME_SWIPE_MS ? { punchOut: last } : {}) };
 }
 
 export interface DevicePunchResult {
@@ -116,7 +153,7 @@ export async function ingestDevicePunches(rawKey: string, body: unknown): Promis
   const existing = mine.length
     ? await attendanceRecords()
       .find({ employeeId: { $in: [...new Set(mine.map((d) => d.employeeId))] }, workDate: { $in: [...new Set(mine.map((d) => d.workDate))] } },
-        { projection: { _id: 1, employeeId: 1, userId: 1, workDate: 1, punchIn: 1, punchOut: 1 } })
+        { projection: { _id: 1, employeeId: 1, userId: 1, workDate: 1, punchIn: 1, punchOut: 1, sourceKey: 1, machinePunches: 1, machineOutPending: 1 } })
       .toArray()
     : [];
   const recordOf = new Map<string, (typeof existing)[number]>();
@@ -133,18 +170,27 @@ export async function ingestDevicePunches(rawKey: string, body: unknown): Promis
     matched += day.times.length;
     const userId = userOf.get(day.employeeId)!;
     const record = recordOf.get(`${day.employeeId}|${day.workDate}`);
-    const stamps = [...day.times, ...(record?.punchIn ? [record.punchIn.getTime()] : []), ...(record?.punchOut ? [record.punchOut.getTime()] : [])];
-    const first = Math.min(...stamps);
-    const last = Math.max(...stamps);
-    const exit = last - first >= SAME_SWIPE_MS ? last : undefined;
-    if (record && record.punchIn?.getTime() === first && (exit === undefined || record.punchOut?.getTime() === exit)) continue;
-    const set = { userId, punchIn: new Date(first), ...(exit === undefined ? {} : { punchOut: new Date(exit) }), updatedAt: now };
+    // Days written before swipes were kept: on a machine-made record both times were swipes.
+    const before = record?.machinePunches?.map((at) => at.getTime())
+      ?? (record?.sourceKey?.startsWith('device|') ? [record.punchIn, record.punchOut].flatMap((at) => (at ? [at.getTime()] : [])) : []);
+    const swipes = inOrder([...before, ...day.times]);
+    const closed = now.getTime() >= windowEnd(day.workDate);
+    const { punchIn, punchOut } = machineDay(swipes, { punchIn: record?.punchIn?.getTime(), punchOut: record?.punchOut?.getTime() }, closed);
+    const sameSwipes = record?.machinePunches?.length === swipes.length && record.machinePunches.every((at, i) => at.getTime() === swipes[i]);
+    if (record && sameSwipes && record.punchIn?.getTime() === punchIn && (punchOut === undefined || record.punchOut?.getTime() === punchOut)
+      && Boolean(record.machineOutPending) === !closed) continue;
+    const set = {
+      userId, punchIn: new Date(punchIn), ...(punchOut === undefined ? {} : { punchOut: new Date(punchOut) }),
+      machinePunches: swipes.map((at) => new Date(at)), ...(closed ? {} : { machineOutPending: true as const }), updatedAt: now,
+    };
+    // An open window waits for `settleMachineDays`; a closed one is settled here.
+    const update = { $set: set, ...(closed ? { $unset: { machineOutPending: '' as const } } : {}) };
     writes.push(record
-      ? { updateOne: { filter: { _id: record._id }, update: { $set: set } } }
+      ? { updateOne: { filter: { _id: record._id }, update } }
       : {
         updateOne: {
           filter: { employeeId: day.employeeId, workDate: day.workDate },
-          update: { $set: set, $setOnInsert: { source: 'sql_import', sourceKey: `device|${key.org}|${day.employeeId}|${day.workDate}`, importedAt: now } },
+          update: { ...update, $setOnInsert: { source: 'sql_import', sourceKey: `device|${key.org}|${day.employeeId}|${day.workDate}`, importedAt: now } },
           upsert: true,
         },
       });
@@ -160,4 +206,34 @@ export async function ingestDevicePunches(rawKey: string, body: unknown): Promis
   );
   logger.info('Device punches received', { org: key.org, label: key.label, received: list.length, matched, days: mine.length, changed: writes.length, skipped, unknownIds: unknownIds.length });
   return { received: list.length, matched, days: mine.length, changed: writes.length, skipped, unknownIds: unknownIds.slice(0, 50) };
+}
+
+/**
+ * Closes the days whose window has ended: the last punch of the window becomes
+ * the punch out. Run on the clock (notification-scheduler, every five minutes)
+ * so a day is settled minutes after 05:30 whether or not the machine sends
+ * anything that morning; swipes that arrive later for a closed day are settled
+ * as they are written. Returns how many days it closed.
+ */
+export async function settleMachineDays(now = new Date()): Promise<number> {
+  const today = now.toISOString().slice(0, 10);
+  const due = await attendanceRecords()
+    .find({ machineOutPending: true, workDate: { $lt: today } }, { projection: { _id: 1, punchIn: 1, punchOut: 1, machinePunches: 1 } })
+    .limit(5000)
+    .toArray();
+  if (!due.length) return 0;
+  const writes: AnyBulkWriteOperation<AttendanceRecord>[] = due.map((record) => {
+    const held = { punchIn: record.punchIn?.getTime(), punchOut: record.punchOut?.getTime() };
+    const last = machineDay((record.machinePunches ?? []).map((at) => at.getTime()), held, true).punchOut;
+    const out = last !== undefined && last !== held.punchOut ? last : undefined;
+    return {
+      updateOne: {
+        filter: { _id: record._id, machineOutPending: true },
+        update: { ...(out === undefined ? {} : { $set: { punchOut: new Date(out), updatedAt: now } }), $unset: { machineOutPending: '' } },
+      },
+    };
+  });
+  await attendanceRecords().bulkWrite(writes, { ordered: false });
+  logger.info('Machine days settled', { days: due.length });
+  return due.length;
 }
