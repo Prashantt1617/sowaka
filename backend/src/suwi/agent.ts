@@ -590,6 +590,8 @@ async function answer(
   // A read already made in this question is answered from here: models sometimes ask again with the
   // same inputs. Prepared changes (`acts`) always run, so each one makes its own card.
   const memo = new Map<string, string>();
+  // A change that failed is not tried again with the same inputs in the same turn: the error is given back at once.
+  const failedChanges = new Map<string, string>();
   let total = routedCostUsd;
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   let text = '';
@@ -645,6 +647,9 @@ async function answer(
       if (absent.length) return { type: 'tool_result', tool_use_id: c.id, content: `Not run: ${absent.join(', ')} ${absent.length > 1 ? 'are' : 'is'} missing. Look it up if you can; if only HR can say, ask with ask_user. Never guess.`, is_error: true };
       if (readsToo && t.acts) return { type: 'tool_result', tool_use_id: c.id, content: 'Not prepared yet: you asked for this change in the same step as lookups, before you had their results. Read the results in this step, then call this again with the values they give (or say what is missing).', is_error: true };
       const label = t.label(c.input ?? {});
+      const changeKey = t.acts ? `${t.name}|${stableJson(c.input ?? {})}` : '';
+      const failedBefore = modelFirst && changeKey ? failedChanges.get(changeKey) : undefined;
+      if (failedBefore !== undefined) return { type: 'tool_result', tool_use_id: c.id, content: `${failedBefore} You already tried this with the same inputs in this turn: do not try it again. Say in one line what is ready and what will follow.`, is_error: true };
       const memoKey = t.acts ? '' : `${t.name}|${stableJson(c.input ?? {})}`;
       const seen = memoKey ? memo.get(memoKey) : undefined;
       if (seen !== undefined) { toolLog.push({ name: t.name, label, ms: 0, ok: true, memo: true }); return { type: 'tool_result', tool_use_id: c.id, content: seen }; }
@@ -670,6 +675,7 @@ async function answer(
         // (16 Dec 2026: "create Field … and move the people on Auto to it": the move failed, Field not existing yet,
         // and HR was asked which other template to use). The model is told so at the moment it fails.
         const waits = modelFirst && t.acts && (proposalIds.length > 0 || calls.some((o) => o.id !== c.id && toolByName(o.name)?.acts === true));
+        if (changeKey) failedChanges.set(changeKey, `Error: ${(e as Error).message}`);
         return { type: 'tool_result', tool_use_id: c.id, content: `Error: ${(e as Error).message}${waits ? ' (Another change of this turn is on a card waiting for Confirm. If this step needs what that card creates, do not retry it and do not ask HR to pick something else: end with one short line saying you will do it after they confirm, like "After you confirm, I\'ll move the 3 people on Auto to Field.")' : ''}`, is_error: true };
       }
     }));
