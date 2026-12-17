@@ -3,7 +3,7 @@
 // (where the company may), send the invite, draw names. Who gifts whom is shown only on request.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  addSantaPeople, drawSantaNow, endSanta, getSantaInvite, getSantaMatches, saveSantaEvent, sendSantaInvites,
+  addSantaPeople, drawSantaNow, endSanta, getSanta, getSantaInvite, getSantaMatches, saveSantaEvent, sendSantaInvites,
   type SantaEventView, type SantaOverview, type SantaPersonRow, type SantaUploadOutcome, type SantaUploadResult,
 } from '../../../../services/secret-santa';
 import { ApiError } from '../../../../services/http';
@@ -88,13 +88,15 @@ export function SecretSantaCard({ data, onOpen }: { data: On; onOpen: () => void
 // ---------------------------------------------------------------- its page
 
 type Filter = 'all' | 'in' | 'none' | 'out';
-type Dialog = null | 'invite' | 'upload' | 'matches' | 'draw' | 'end';
+type Dialog = null | 'invite' | 'matches' | 'draw' | 'end';
 
 export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange: (next: SantaOverview) => void; onBack: () => void }) {
   const { flash } = useStore();
   const { event, people } = data;
   const status = statusOf(event);
   const [dialog, setDialog] = useState<Dialog>(null);
+  // Adding people from a sheet happens in the People card itself, open from the start while there is nobody.
+  const [adding, setAdding] = useState(data.canAddPeople && people.length === 0);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const counts = useMemo(() => ({
@@ -147,10 +149,11 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
           <div style={L.cardTitle}>People</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {drawn && <button type="button" className="lk-btn" style={L.btnSm} onClick={() => setDialog('matches')}>Show matches</button>}
-            {data.canAddPeople && <button type="button" className="lk-btn" style={L.btnSm} onClick={() => setDialog('upload')}>Add people from Excel</button>}
+            {data.canAddPeople && !adding && <button type="button" className="lk-btn" style={L.btnSm} onClick={() => setAdding(true)}>Add people from Excel</button>}
             {event?.wishlistOpen && <button type="button" className="lk-btn-p" style={L.btnSmPrimary} onClick={() => setDialog('invite')}>Send invites</button>}
           </div>
         </div>
+        {data.canAddPeople && adding && <UploadPanel onClose={() => setAdding(false)} onAdded={async () => onChange(await getSanta())} />}
         <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
           <div style={L.seg} role="tablist" aria-label="Show">
             {([['all', 'Everyone', people.length], ['in', 'Joined', counts.in], ['none', 'Not answered', counts.none], ['out', 'Not joining', counts.out]] as [Filter, string, number][]).map(([k, l, n]) => (
@@ -180,7 +183,6 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
       </section>
 
       {dialog === 'invite' && <InviteDialog onClose={() => setDialog(null)} onSent={(sent, asked) => { setDialog(null); flash(sent === asked ? `Invite emailed to ${sent} ${sent === 1 ? 'person' : 'people'}` : `Emailed ${sent} of ${asked}. The rest could not be sent.`, sent === asked ? 'ok' : 'error'); }} />}
-      {dialog === 'upload' && <UploadDialog onClose={() => setDialog(null)} />}
       {dialog === 'matches' && <MatchesDialog onClose={() => setDialog(null)} />}
       {dialog === 'draw' && (
         <Confirm title="Draw names now?" action="Draw names" onClose={() => setDialog(null)}
@@ -409,8 +411,19 @@ const OUTCOME: Record<SantaUploadOutcome, string> = {
 };
 const COLUMNS = ['name', 'employee name', 'full name', 'email', 'work email', 'official email', 'email id', 'mail', 'phone', 'mobile', 'contact', 'phone number', 'mobile number'];
 
-/** A sheet of name, work email and (optional) phone: read here, shown, then each row becomes an account. */
-function UploadDialog({ onClose }: { onClose: () => void }) {
+/** The sheet's columns, with one made-up row to show what goes where. */
+const SHEET_FORMAT: { head: string; example: string }[] = [
+  { head: 'Name', example: 'Asha Rao' },
+  { head: 'Work email', example: 'asha.rao@yourcompany.com' },
+  { head: 'Phone (optional)', example: '98765 43210' },
+];
+const cellBox = { border: '1px solid var(--line)', padding: '8px 12px', fontSize: 13, textAlign: 'left' as const, whiteSpace: 'nowrap' as const };
+
+/**
+ * People from a sheet, in the People card itself: the format, an empty Excel to fill, the upload,
+ * what was read, and what happened to each row. Each row becomes an account.
+ */
+function UploadPanel({ onClose, onAdded }: { onClose: () => void; onAdded: () => Promise<void> }) {
   const { flash } = useStore();
   const input = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<{ name: string; email: string; phone: string }[] | null>(null);
@@ -424,7 +437,7 @@ function UploadDialog({ onClose }: { onClose: () => void }) {
   const template = async () => {
     try {
       const XLSX = await import('xlsx');
-      const ws = XLSX.utils.aoa_to_sheet([['Name', 'Work email', 'Phone (optional)']]);
+      const ws = XLSX.utils.aoa_to_sheet([SHEET_FORMAT.map((c) => c.head)]);
       ws['!cols'] = [{ wch: 28 }, { wch: 34 }, { wch: 18 }];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'People');
@@ -443,9 +456,10 @@ function UploadDialog({ onClose }: { onClose: () => void }) {
       const emailCol = find((k) => k.includes('email') || k === 'mail');
       const nameCol = find((k) => k.includes('name') && !k.includes('email'));
       const phoneCol = find((k) => k.includes('phone') || k.includes('mobile') || k.includes('contact'));
-      if (!emailCol || !nameCol) return setErr('The sheet needs a "Name" column and a "Work email" column.');
+      if (got.rows.length === 0) return setErr(`${file.name} has no rows under its header. Fill it in and upload it again.`);
+      if (!emailCol || !nameCol) return setErr('The sheet needs a "Name" column and a "Work email" column, as in the format above.');
       const list = (got.rows as Record<string, string>[]).map((r) => ({ name: String(r[nameCol] ?? '').trim(), email: String(r[emailCol] ?? '').trim(), phone: phoneCol ? String(r[phoneCol] ?? '').trim() : '' })).filter((r) => r.name || r.email);
-      if (list.length === 0) return setErr(`${file.name} has no rows under its header.`);
+      if (list.length === 0) return setErr(`${file.name} has no rows under its header. Fill it in and upload it again.`);
       if (list.length > 2000) return setErr('A sheet can hold up to 2,000 people. Split it and add each part.');
       setRows(list);
     } catch {
@@ -457,8 +471,12 @@ function UploadDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setErr('');
     try {
-      setResult(await addSantaPeople(rows));
+      const done = await addSantaPeople(rows);
+      setResult(done);
       setRows(null);
+      setFileName('');
+      // The list under this panel shows the new people at once.
+      if (done.added > 0) await onAdded().catch(() => undefined);
     } catch (e) {
       setErr(errorText(e));
     } finally {
@@ -469,43 +487,54 @@ function UploadDialog({ onClose }: { onClose: () => void }) {
   const already = result?.results.filter((r) => r.outcome === 'already').length ?? 0;
 
   return (
-    <Sheet title="Add people from Excel" onClose={onClose} width={620} foot={result ? (
-      <button type="button" style={L.btnSmPrimary} onClick={onClose}>Done</button>
-    ) : (<>
-      <button type="button" style={{ ...L.btnSmPrimary, opacity: busy || !rows ? 0.6 : 1 }} disabled={busy || !rows} onClick={() => void add()}>{busy ? 'Adding…' : rows ? `Add ${rows.length} ${rows.length === 1 ? 'person' : 'people'}` : 'Add people'}</button>
-      <button type="button" style={L.btnSm} onClick={onClose}>Cancel</button>
-    </>)}>
-      {!result && (
+    <div role="region" aria-label="Add people from Excel" style={{ border: '1px solid var(--line)', borderRadius: 14, padding: 16, marginBottom: 16, background: 'var(--surface-2)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <span style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--ink)' }}>Add people from Excel</span>
+        <button type="button" className="lk-ghost" style={L.btnGhost} onClick={onClose}>Close</button>
+      </div>
+
+      <div>
+        <span style={L.label}>Format of the sheet: one person a row, each becomes a Sowaka app login</span>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ borderCollapse: 'collapse', background: 'var(--surface)' }}>
+            <thead><tr>{SHEET_FORMAT.map((c) => <th key={c.head} style={{ ...cellBox, fontWeight: 600, color: 'var(--ink)' }}>{c.head}</th>)}</tr></thead>
+            <tbody><tr>{SHEET_FORMAT.map((c) => <td key={c.head} style={{ ...cellBox, color: 'var(--ink-3)' }}>{c.example}</td>)}</tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button type="button" className="lk-btn" style={L.btnSm} onClick={() => void template()}><IconDownload size={13} stroke="currentColor" />Download the empty Excel</button>
+        <button type="button" className={rows ? 'lk-btn' : 'lk-btn-p'} style={rows ? L.btnSm : L.btnSmPrimary} onClick={() => input.current?.click()}>{fileName ? 'Upload another file' : 'Upload the filled Excel'}</button>
+        <input ref={input} type="file" accept=".xlsx,.xls,.csv" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void read(file); }} />
+        {fileName && <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>{fileName}</span>}
+      </div>
+
+      {rows && (
         <>
-          <div style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--ink-2)' }}>
-            Each row becomes a Sowaka app login for that work email. The sheet needs a name and a work email; a phone number is optional.
+          <div style={{ border: '1px solid var(--line)', borderRadius: 12, maxHeight: 280, overflow: 'auto', background: 'var(--surface)' }}>
+            <table style={L.table}>
+              <thead><tr><th style={L.th}>Name</th><th style={L.th}>Work email</th><th style={L.th}>Phone</th></tr></thead>
+              <tbody>
+                {rows.slice(0, 200).map((r, i) => <tr key={i}><td style={L.td}>{r.name || '—'}</td><td style={L.td}>{r.email || '—'}</td><td style={L.td}>{r.phone || '—'}</td></tr>)}
+              </tbody>
+            </table>
+            {rows.length > 200 && <div style={{ padding: '10px 14px', fontSize: 12.5, color: 'var(--ink-3)' }}>and {rows.length - 200} more</div>}
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button type="button" className="lk-btn" style={L.btnSm} onClick={() => void template()}><IconDownload size={13} stroke="currentColor" />Download the template</button>
-            <button type="button" className="lk-btn" style={L.btnSm} onClick={() => input.current?.click()}>{fileName ? 'Choose another file' : 'Choose a file'}</button>
-            <input ref={input} type="file" accept=".xlsx,.xls,.csv" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void read(file); }} />
-            {fileName && <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>{fileName}</span>}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="lk-btn-p" style={{ ...L.btnSmPrimary, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={() => void add()}>{busy ? 'Adding…' : `Add ${rows.length} ${rows.length === 1 ? 'person' : 'people'}`}</button>
+            <button type="button" className="lk-btn" style={L.btnSm} disabled={busy} onClick={() => { setRows(null); setFileName(''); }}>Clear</button>
           </div>
-          {rows && (
-            <div style={{ border: '1px solid var(--line)', borderRadius: 12, maxHeight: 280, overflow: 'auto' }}>
-              <table style={L.table}>
-                <thead><tr><th style={L.th}>Name</th><th style={L.th}>Work email</th><th style={L.th}>Phone</th></tr></thead>
-                <tbody>
-                  {rows.slice(0, 200).map((r, i) => <tr key={i}><td style={L.td}>{r.name || '—'}</td><td style={L.td}>{r.email || '—'}</td><td style={L.td}>{r.phone || '—'}</td></tr>)}
-                </tbody>
-              </table>
-              {rows.length > 200 && <div style={{ padding: '10px 14px', fontSize: 12.5, color: 'var(--ink-3)' }}>and {rows.length - 200} more</div>}
-            </div>
-          )}
         </>
       )}
+
       {result && (
         <>
-          <div style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--ink)' }}>
-            {result.added} {result.added === 1 ? 'person' : 'people'} added{already ? `, ${already} already here` : ''}{problems.length ? `, ${problems.length} left out` : ''}. Send invites to email them.
+          <div role="status" style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--ink)' }}>
+            {result.added} {result.added === 1 ? 'person' : 'people'} added{already ? `, ${already} already here` : ''}{problems.length ? `, ${problems.length} left out` : ''}.{result.added > 0 ? ' Press Send invites to email them.' : ''}
           </div>
           {problems.length > 0 && (
-            <div style={{ border: '1px solid var(--line)', borderRadius: 12, maxHeight: 260, overflow: 'auto' }}>
+            <div style={{ border: '1px solid var(--line)', borderRadius: 12, maxHeight: 260, overflow: 'auto', background: 'var(--surface)' }}>
               <table style={L.table}>
                 <thead><tr><th style={L.th}>Row</th><th style={L.th}>Name</th><th style={L.th}>Work email</th><th style={L.th}>Why</th></tr></thead>
                 <tbody>
@@ -517,7 +546,7 @@ function UploadDialog({ onClose }: { onClose: () => void }) {
         </>
       )}
       {err && <div role="alert" style={{ color: 'var(--bad)', fontSize: 13 }}>{err}</div>}
-    </Sheet>
+    </div>
   );
 }
 
