@@ -478,7 +478,7 @@ defineTools({
         ...(params.length >= 2 ? { strongestKpi: params[0], weakestKpi: params[params.length - 1] } : {}),
         ...(deps.length >= 2 ? { bestDepartment: deps[0], weakestDepartment: deps[deps.length - 1], departments: deps.length } : {}),
         ...(fellBack ? { note: `No reviews sent yet for ${cycleName(asked)}; this is ${cycleName(period)}, the latest cycle with sent reviews.` } : {}),
-        answerShape: 'Line 1: the scope and cycle, the average out of 5 and its change from the cycle before (and the company average when given). Line 2: the best and the weakest by name with their scores; when several share a score, say how many and name the first ones. Line 3: how many were reviewed of how many. Add the strongest or weakest KPI or department only if it fits in one more short line. Numbers exactly as given; never judge anyone.',
+        answerShape: 'Line 1: the scope and cycle, the average out of 5 and its change from the cycle before (and the company average when given). Line 2: the best and the weakest by name with their scores; when several share a score, say how many and name the first ones. Line 3: how many were reviewed of how many. Add the strongest or weakest KPI or department only if it fits in one more short line. Numbers exactly as given; never judge anyone. Sentences only: the table of everyone\'s scores is for when they ask for the list.',
         everyone: 'Each person\'s score is in the table offered with this lookup.',
       },
       ...(table ? { tables: [table] } : {}),
