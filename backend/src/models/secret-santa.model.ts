@@ -59,4 +59,6 @@ export interface SantaMember {
   giftTo?: string;
   /** When they unwrapped the name. */
   openedAt?: Date;
+  /** A demo participant (features.secretSantaDemo): kept, with their wishlist, when the demo is reset. */
+  demo?: true;
 }

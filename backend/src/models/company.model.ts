@@ -265,6 +265,12 @@ export interface CompanyFeatures {
    */
   secretSantaPeople?: boolean;
   /**
+   * Secret Santa as a demo (Sowaka Test only, 17 Dec 2026): HR's page has Reset demo, which puts the
+   * event back to open with names not drawn, keeps the demo participants (santa_members.demo) and
+   * their wishlists, and clears everyone else's answer. Never for a real company.
+   */
+  secretSantaDemo?: boolean;
+  /**
    * Paid days templates may dock a set part of a day for each arrival late by a set time
    * (PaidDaysTemplate.lateBy). Off: the setting is not shown and the server refuses it.
    * Sowaka Demo first (8 Dec 2026).
