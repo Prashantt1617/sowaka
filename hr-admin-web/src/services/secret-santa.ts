@@ -42,6 +42,8 @@ export type SantaOverview =
       on: true;
       /** People may be added from a sheet (company feature `secretSantaPeople`). */
       canAddPeople: boolean;
+      /** Reset demo is offered (Sowaka Test only). */
+      demo?: boolean;
       event: SantaEventView | null;
       minToDraw: number;
       gifts: SantaGift[];
@@ -69,6 +71,7 @@ export const getSanta = () => api<SantaOverview>(BASE);
 export const saveSantaEvent = (input: SantaEventInput) => api<SantaOverview>(`${BASE}/event`, { method: 'PUT', body: input });
 export const drawSantaNow = () => api<SantaOverview>(`${BASE}/draw`, { method: 'POST' });
 export const endSanta = () => api<SantaOverview>(`${BASE}/end`, { method: 'POST' });
+export const resetSantaDemo = () => api<SantaOverview>(`${BASE}/demo-reset`, { method: 'POST' });
 export const getSantaMatches = () => api<{ matches: { giver: string; receiver: string }[] }>(`${BASE}/matches`);
 export const addSantaPeople = (rows: { name: string; email: string; phone: string }[]) =>
   api<SantaUploadResult>(`${BASE}/people`, { method: 'POST', body: { rows } });

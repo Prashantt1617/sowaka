@@ -13,6 +13,7 @@ import {
   leave,
   markOpened,
   matchesFor,
+  resetDemo,
   saveEvent,
   saveWishlist,
   sendInvites,
@@ -120,6 +121,8 @@ santaAdminRouter.put('/event', admin(({ org, userId }, req) => saveEvent(org, us
 santaAdminRouter.post('/draw', admin(({ org, userId }) => drawNow(org, userId)));
 /** End it: off the app, back to "Set up". */
 santaAdminRouter.post('/end', admin(({ org, userId }) => endEvent(org, userId)));
+/** Reset demo: open again, names not drawn, demo participants kept (features.secretSantaDemo only). */
+santaAdminRouter.post('/demo-reset', admin(({ org, userId }) => resetDemo(org, userId)));
 /** Who gifts whom. Asked for on purpose (the page confirms first), and logged. */
 santaAdminRouter.get('/matches', admin(({ org, userId }) => matchesFor(org, userId)));
 /** People from HR's sheet, each becoming an account (features.secretSantaPeople). */

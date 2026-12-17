@@ -53,12 +53,12 @@ export const MAX_UPLOAD_ROWS = 2000;
 
 // ---------------------------------------------------------------- the switches
 
-const switches = new Map<string, { at: number; on: boolean; people: boolean; name: string }>();
+const switches = new Map<string, { at: number; on: boolean; people: boolean; demo: boolean; name: string }>();
 const SWITCH_MS = 60_000;
 
 /** The company's Secret Santa switches and its name, held a minute. */
-async function switchesOf(org: string | undefined): Promise<{ on: boolean; people: boolean; name: string }> {
-  if (!org) return { on: false, people: false, name: '' };
+async function switchesOf(org: string | undefined): Promise<{ on: boolean; people: boolean; demo: boolean; name: string }> {
+  if (!org) return { on: false, people: false, demo: false, name: '' };
   const kept = switches.get(org);
   if (kept && Date.now() - kept.at < SWITCH_MS) return kept;
   const company = await companies().findOne({ id: org }, { projection: { _id: 0, name: 1, features: 1 } });
@@ -66,6 +66,7 @@ async function switchesOf(org: string | undefined): Promise<{ on: boolean; peopl
     at: Date.now(),
     on: company?.features?.secretSanta === true,
     people: company?.features?.secretSanta === true && company?.features?.secretSantaPeople === true,
+    demo: company?.features?.secretSanta === true && company?.features?.secretSantaDemo === true,
     name: company?.name ?? '',
   };
   switches.set(org, fresh);
@@ -354,7 +355,7 @@ function eventView(event: SantaEvent, now: Date) {
 
 /** The card and its page: the event, everyone at the company and where each stands. Never who gifts whom. */
 export async function adminOverview(org: string, now = new Date()) {
-  const { on, people: canAddPeople } = await switchesOf(org);
+  const { on, people: canAddPeople, demo } = await switchesOf(org);
   if (!on) return { on: false as const };
   const [event, people] = await Promise.all([eventFor(org, now), peopleOf(org)]);
   const members = event
@@ -381,6 +382,8 @@ export async function adminOverview(org: string, now = new Date()) {
   return {
     on: true as const,
     canAddPeople,
+    /** Reset demo is offered (features.secretSantaDemo). */
+    demo,
     event: event ? eventView(event, now) : null,
     minToDraw: MIN_TO_DRAW,
     gifts: SANTA_GIFTS.map((gift) => ({ ...gift })),
@@ -464,6 +467,33 @@ export async function endEvent(org: string, byUserId: string, now = new Date()) 
   logger.info('Secret Santa: ended by HR', { org, byUserId });
   return adminOverview(org, now);
 }
+
+/**
+ * Reset demo (features.secretSantaDemo only): the event open again with names not drawn and the
+ * wishlist closing in two days; the demo participants stay joined with their wishlists; everyone
+ * else is back to not answered, their wishlist gone. Sends nothing to anyone.
+ */
+export async function resetDemo(org: string, byUserId: string, now = new Date()) {
+  await requireOn(org);
+  if (!(await switchesOf(org)).demo) throw new SantaError(403, 'Reset is only for the demo company');
+  const event = await currentEvent(org);
+  if (!event) throw new SantaError(404, 'Set up Secret Santa before resetting it');
+  const closesAt = new Date(now.getTime() + DEMO_WINDOW_MS);
+  const giftDay = event.giftDay >= indiaDay(closesAt) ? event.giftDay : indiaDay(new Date(closesAt.getTime() + 86_400_000));
+  const [cleared] = await Promise.all([
+    santaMembers().deleteMany({ eventId: event.id, demo: { $ne: true } }),
+    santaMembers().updateMany({ eventId: event.id, demo: true }, { $set: { state: 'in', updatedAt: now }, $unset: { giftTo: '', openedAt: '' } }),
+  ]);
+  await santaEvents().updateOne(
+    { id: event.id },
+    { $set: { status: 'open', closesAt, giftDay, updatedAt: now }, $unset: { drawnAt: '', drawStartedAt: '', invitedAt: '' } },
+  );
+  logger.info('Secret Santa: demo reset', { org, eventId: event.id, byUserId, cleared: cleared.deletedCount });
+  return adminOverview(org, now);
+}
+
+/** How long the wishlist stays open after a demo reset. */
+const DEMO_WINDOW_MS = 2 * 86_400_000;
 
 /** Who gifts whom, for HR to sort out a problem. Asked for on purpose, and logged. */
 export async function matchesFor(org: string, byUserId: string, now = new Date()) {

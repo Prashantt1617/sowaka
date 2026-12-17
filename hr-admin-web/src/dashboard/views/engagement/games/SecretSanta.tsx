@@ -3,7 +3,7 @@
 // (where the company may), send the invite, draw names. Who gifts whom is shown only on request.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  addSantaPeople, drawSantaNow, endSanta, getSanta, getSantaInvite, getSantaMatches, saveSantaEvent, sendSantaInvites,
+  addSantaPeople, drawSantaNow, endSanta, getSanta, getSantaInvite, getSantaMatches, resetSantaDemo, saveSantaEvent, sendSantaInvites,
   type SantaEventView, type SantaOverview, type SantaPersonRow, type SantaUploadOutcome, type SantaUploadResult,
 } from '../../../../services/secret-santa';
 import { ApiError } from '../../../../services/http';
@@ -88,7 +88,7 @@ export function SecretSantaCard({ data, onOpen }: { data: On; onOpen: () => void
 // ---------------------------------------------------------------- its page
 
 type Filter = 'all' | 'in' | 'none' | 'out';
-type Dialog = null | 'invite' | 'matches' | 'draw' | 'end';
+type Dialog = null | 'invite' | 'matches' | 'draw' | 'end' | 'reset';
 
 export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange: (next: SantaOverview) => void; onBack: () => void }) {
   const { flash } = useStore();
@@ -142,7 +142,7 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
         )}
       </section>
 
-      <EventForm data={data} onChange={onChange} onDraw={() => setDialog('draw')} onEnd={() => setDialog('end')} />
+      <EventForm data={data} onChange={onChange} onDraw={() => setDialog('draw')} onEnd={() => setDialog('end')} onReset={data.demo ? () => setDialog('reset') : undefined} />
 
       <section style={cardStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
@@ -190,6 +190,12 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
           The wishlist closes now for everyone. The {counts.in} people who joined each get one colleague to gift, and nobody else can join after this.
         </Confirm>
       )}
+      {dialog === 'reset' && (
+        <Confirm title="Reset the demo?" action="Reset" onClose={() => setDialog(null)}
+          run={async () => { onChange(await resetSantaDemo()); flash('Reset. Names are not drawn, and the wishlist is open again.'); }}>
+          Names go back to not drawn and the wishlist opens again for two days. The demo colleagues stay joined with their wishlists; everyone else, Raghav included, goes back to not answered and their wishlist is cleared. Nothing is sent to anyone.
+        </Confirm>
+      )}
       {dialog === 'end' && (
         <Confirm title="End Secret Santa?" action="End it" danger onClose={() => setDialog(null)}
           run={async () => { onChange(await endSanta()); flash('Secret Santa has ended'); }}>
@@ -218,7 +224,7 @@ function PersonRow({ p, drawn }: { p: SantaPersonRow; drawn: boolean }) {
 
 const BUDGETS = [500, 1000, 1500, 2000];
 
-function EventForm({ data, onChange, onDraw, onEnd }: { data: On; onChange: (next: SantaOverview) => void; onDraw: () => void; onEnd: () => void }) {
+function EventForm({ data, onChange, onDraw, onEnd, onReset }: { data: On; onChange: (next: SantaOverview) => void; onDraw: () => void; onEnd: () => void; onReset?: () => void }) {
   const { flash } = useStore();
   const { event } = data;
   const drawn = event?.status === 'drawn';
@@ -305,6 +311,7 @@ function EventForm({ data, onChange, onDraw, onEnd }: { data: On; onChange: (nex
           <button type="button" className="lk-btn" style={{ ...L.btnSm, opacity: joined < data.minToDraw ? 0.6 : 1 }} disabled={joined < data.minToDraw} onClick={onDraw}
             title={joined < data.minToDraw ? `At least ${data.minToDraw} people must join first` : undefined}>Draw names now</button>
         )}
+        {event && onReset && <button type="button" className="lk-btn" style={L.btnSm} onClick={onReset}>Reset demo</button>}
         <span style={{ flex: 1 }} />
         {event && <button type="button" style={L.btnDanger} onClick={onEnd}>End Secret Santa</button>}
       </div>

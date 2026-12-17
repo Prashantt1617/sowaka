@@ -341,6 +341,26 @@ async function main() {
     const moved = await hr('PUT', '/event', { budget: 300, closesAt: new Date(Date.now() + 86_400_000), giftDay: later });
     check('after the draw only the gift day moves', moved.body.event.giftDay === later && moved.body.event.budget === 1000 && moved.body.event.status === 'drawn');
 
+    // ------------------------------------------------------------ the demo reset
+    console.log('\nthe demo reset');
+    check('Reset demo is refused without the switch, and not offered', (await hr('POST', '/demo-reset')).status === 403 && (await hr('GET', '')).body.demo === false);
+    await santaMembers().updateMany({ userId: { $in: ['u2', 'u3'] } }, { $set: { demo: true } });
+    await companies().updateOne({ id: ORG }, { $set: { 'features.secretSantaDemo': true } });
+    forgetSantaSwitches();
+    check('with the switch it is offered', (await hr('GET', '')).body.demo === true);
+    const before = await santaEvents().findOne({ org: ORG, active: true });
+    const wishesU2 = (await santaMembers().findOne({ userId: 'u2' }))?.picks.length ?? 0;
+    const reset = await hr('POST', '/demo-reset');
+    const st = (id: string) => reset.body.people.find((p: any) => p.userId === id)?.state;
+    check('reset: open again, names not drawn, wishlist closes in two days', reset.status === 200 && reset.body.event.status === 'open' && reset.body.event.wishlistOpen === true && reset.body.event.drawnAt === null && Math.abs(Date.parse(reset.body.event.closesAt) - Date.now() - 2 * 86_400_000) < 60_000 && reset.body.event.id === before?.id);
+    check('the demo people stay joined with their wishlists; their match and opened marks are gone', st('u2') === 'in' && st('u3') === 'in' && (await santaMembers().findOne({ userId: 'u2' }))?.picks.length === wishesU2 && (await santaMembers().countDocuments({ demo: true, $or: [{ giftTo: { $exists: true } }, { openedAt: { $exists: true } }] })) === 0);
+    check('everyone else is back to not answered, their wishlist gone', st('u1') === 'none' && st('u4') === 'none' && (await santaMembers().countDocuments({ userId: { $in: ['u1', 'u4', 'u5'] } })) === 0);
+    check('the gift day is kept when it is still after the new closing day', reset.body.event.giftDay === before?.giftDay || reset.body.event.giftDay > indiaDay(new Date(Date.now() + 2 * 86_400_000)));
+    await page('POST', 'join', 'u1');
+    check('after a reset someone can join and draw again with the demo people', (await hr('POST', '/draw')).status === 200 && (await santaMembers().countDocuments({ giftTo: { $exists: true } })) === 3);
+    await companies().updateOne({ id: ORG }, { $unset: { 'features.secretSantaDemo': '' } });
+    forgetSantaSwitches();
+
     // ------------------------------------------------------------ gift day and after
     console.log('\ngift day and after');
     await santaEvents().updateOne({ org: ORG, active: true }, { $set: { giftDay: indiaDay(new Date()) } });
@@ -349,7 +369,7 @@ async function main() {
     check('the poster is gone the day after; the page still shows the match', (await home('u1')).body.santa === null && !!(await page('GET', 'state', 'u1')).body.match);
     const ended = await hr('POST', '/end');
     check('HR ends it: back to no event, on the page too', ended.body.event === null && (await page('GET', 'state', 'u1')).body.event === null);
-    check('its rows are kept', (await santaEvents().countDocuments({ org: ORG })) === 1 && (await santaMembers().countDocuments({})) === 5);
+    check('its rows are kept', (await santaEvents().countDocuments({ org: ORG })) === 1 && (await santaMembers().countDocuments({})) === 3);  // 5 before the demo reset cleared u1, u4, u5; u1 joined again
     const again = await hr('PUT', '/event', { budget: 500, closesAt, giftDay });
     check('a new one can be set up after', again.status === 200 && again.body.event.status === 'open' && again.body.people.every((p: any) => p.state === 'none'));
   } finally {

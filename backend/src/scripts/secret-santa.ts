@@ -19,6 +19,8 @@
  *     --admin-name "Asha Rao" --admin-email asha@acme.com --admin-phone "98765 43210" --note "team of 40, in office"
  *   # Add --fixed-code to let every account there also sign in with 123456. For a company that exists:
  *   node --env-file=.env --import tsx src/scripts/secret-santa.ts fixed-code acme on     (or: off)
+ *   # Sowaka Test's demo: N of its people joined with wishlists (kept by Reset demo), and the switch.
+ *   node --env-file=.env --import tsx src/scripts/secret-santa.ts demo-seed sowaka --count 10 [--dry]
  *   # Every company made that way (the record to end their access from):
  *   node --env-file=.env --import tsx src/scripts/secret-santa.ts companies
  *
@@ -30,6 +32,7 @@ import { appPages, closeDb, companies, connectDb, gameCatalog, santaEvents } fro
 import { DEFAULT_ENABLED_GAMES } from '../models/game-catalog.model';
 import { SANTA_GAME_KEY } from '../services/secret-santa-rules';
 import { createSantaCompany, santaCompanies } from '../services/secret-santa-company';
+import { seedDemo } from '../services/secret-santa-demo';
 import { userInfo } from 'node:os';
 
 const [command, org, ...flags] = process.argv.slice(2);
@@ -70,6 +73,13 @@ async function main() {
           (row.note ? `; ${row.note}` : ''),
       );
     }
+    return;
+  }
+  if (command === 'demo-seed') {
+    const at = flags.indexOf('--count');
+    const count = at >= 0 ? Number(flags[at + 1]) : 10;
+    const done = await seedDemo(org, Number.isInteger(count) && count > 2 && count <= 40 ? count : 10, flags.includes('--dry'));
+    console.log(done);
     return;
   }
   if (command === 'fixed-code') {
