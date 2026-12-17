@@ -409,7 +409,7 @@ defineTools({
     properties: {
       department: { type: 'string', description: 'A department (misspellings are fine)' },
       manager: { type: 'string', description: "Manager's name: everyone under them" },
-      period: { type: 'string', description: 'Cycle YYYY-MM ("last month" = the previous cycle, "this month" = the one in progress); default the last finished cycle' },
+      period: { type: 'string', description: 'Only when they name a month: cycle YYYY-MM ("last month" = the previous cycle, "this month" = the one in progress). Leave it out otherwise: the last finished cycle is used' },
       parameter: { type: 'string', description: 'One KPI parameter; omit for the overall score' },
     },
   },
