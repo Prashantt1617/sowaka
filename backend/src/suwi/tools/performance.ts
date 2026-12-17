@@ -313,8 +313,8 @@ defineTools({
     type: 'object',
     properties: {
       order: { type: 'string', enum: ['lowest', 'highest'] },
-      period: { type: 'string', description: 'Cycle YYYY-MM (default: the cycle in progress)' },
-      parameter: { type: 'string', description: 'KPI parameter name; omit for the overall score' },
+      period: { type: 'string', description: 'Only when they name a month: cycle YYYY-MM. Left out: the last finished cycle' },
+      parameter: { type: 'string', description: 'KPI parameter name (one of the company\'s KPIs: a quality they ask about, like learning or communication, is the KPI that measures it); omit for the overall score' },
       manager: { type: 'string', description: "Manager's name: everyone under them" },
       department: { type: 'string' },
       below: { type: 'number', description: 'Only scores below this (0–5)' },
@@ -329,7 +329,8 @@ defineTools({
     let scope: Person[] = team ?? all;
     if (dep) scope = scope.filter((p) => norm(p.department).includes(dep));
     const live = await cycleOf(ctx, undefined);
-    const asked = isPeriod(i.period) ? i.period : live.period;
+    // Not asked for a cycle: the last finished one (17 Dec 2026, Convrse: the cycle in progress had 16 of 237 in).
+    const asked = isPeriod(i.period) ? i.period : previousPeriod(live.period);
     const param = norm(i.parameter);
     const ids = scope.map((p) => p.userId);
     let period = asked;
