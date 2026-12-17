@@ -156,22 +156,7 @@ export async function verifyLoginOtp(
     person?.user ?? requireEligibleUser(email),
     otpChallenges().findOne({ email }),
   ]);
-  if (!challenge) {
-    throw new AuthError(400, 'Code expired or not requested');
-  }
 
-  if (challenge.expiresAt < Date.now()) {
-    await otpChallenges().deleteOne({ email });
-    throw new AuthError(400, 'Code expired');
-  }
-
-  if (challenge.attempts >= maxAttempts) {
-    await otpChallenges().deleteOne({ email });
-    throw new AuthError(429, 'Too many attempts. Request a new code');
-  }
-
-  const expectedHash = challenge.otpHash;
-  const actualHash = hashOtp(email, otp);
   // A store reviewer cannot receive a mailed code, so a named few accounts may
   // use a fixed one. Scoped to the allowlist and logged every time; the older
   // blanket dev bypass stays for local work only.
@@ -182,14 +167,31 @@ export async function verifyLoginOtp(
   const testAccount = (otp === '123456' && env.otpTestEmails.includes(email))
     || (fixedCode !== undefined && otp === fixedCode)
     || (otp === '123456' && (await companyTakesFixedCode(email)));
-  if (testAccount) {
+
+  // A fixed code needs no mailed one, and leaves alone any that was mailed: one
+  // account is often shared at a demo, and someone signing in with the fixed
+  // code must not spend the code another person is typing from their email.
+  if (!testAccount) {
+    if (!challenge) {
+      throw new AuthError(400, 'Code expired or not requested');
+    }
+
+    if (challenge.expiresAt < Date.now()) {
+      await otpChallenges().deleteOne({ email });
+      throw new AuthError(400, 'Code expired');
+    }
+
+    if (challenge.attempts >= maxAttempts) {
+      await otpChallenges().deleteOne({ email });
+      throw new AuthError(429, 'Too many attempts. Request a new code');
+    }
+  } else {
     logger.warn('Login with a fixed code', {
       email: `${email.slice(0, 2)}***@${email.split('@')[1] ?? ''}`,
     });
   }
-  const valid = testAccount || (env.otpDevBypass && otp === '123456')
-    ? true
-    : timingSafeEqualHex(expectedHash, actualHash);
+  const valid = testAccount
+    || (challenge !== null && (env.otpDevBypass && otp === '123456' ? true : timingSafeEqualHex(challenge.otpHash, hashOtp(email, otp))));
 
   if (!valid) {
     await otpChallenges().updateOne({ email }, { $inc: { attempts: 1 } });
@@ -207,7 +209,8 @@ export async function verifyLoginOtp(
     expiresAt: new Date(Date.now() + env.authSessionTtlDays * 24 * 60 * 60 * 1000),
   };
   const [, signedIn] = await Promise.all([
-    otpChallenges().deleteOne({ email }),
+    // The mailed code is spent; a fixed-code sign-in leaves it for whoever has it.
+    testAccount ? Promise.resolve() : otpChallenges().deleteOne({ email }),
     completeLogin(existingUser),
     authSessions().insertOne({ ...session }),
   ]);
