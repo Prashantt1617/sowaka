@@ -350,7 +350,11 @@ async function callDeepSeek(input: OpenAiInput): Promise<LlmReply> {
   let streamed = false;
   const onText = input.onText ? (soFar: string) => { streamed = true; input.onText!(soFar); } : undefined;
   try {
-    return await callOpenAI({ ...input, model: deepSeekModel(input.model), onText }, { url: 'https://api.deepseek.com/chat/completions', key, deepseek: true });
+    const via = { url: 'https://api.deepseek.com/chat/completions', key, deepseek: true };
+    const reply = await callOpenAI({ ...input, model: deepSeekModel(input.model), onText }, via);
+    // A reply with no words and no tool call (its whole budget spent thinking): asked once more, thinking off.
+    if (!reply.content.length && !streamed) return await callOpenAI({ ...input, model: deepSeekModel(input.model), onText, thinking: 'none' }, via);
+    return reply;
   } catch (e) {
     // Words already shown are not taken back: only a round that failed before writing anything is handed over.
     if (backup && !streamed) return backup();
@@ -384,8 +388,14 @@ async function callOpenAI(input: OpenAiInput, via?: { url: string; key: string; 
   const tools = input.tools ?? [];
   const body = {
     model, messages,
-    // DeepSeek takes max_tokens and no reasoning setting (Flash answers without a separate thinking pass).
-    ...(via?.deepseek ? { max_tokens: (input.maxTokens ?? 1500) + 500 } : { max_completion_tokens: (input.maxTokens ?? 1500) + 1500, reasoning_effort: openAiReasoning((input.tools ?? []).length > 0, input.thinking) }),
+    // DeepSeek takes max_tokens and its own thinking switch. Flash thinks before every answer unless told not to, and
+    // the thinking counts against max_tokens (17 Dec 2026, Convrse: a summary came back empty, all 900 tokens spent
+    // thinking). It thinks only where Luna would (a draft or analysis writer, no tools), with room for both.
+    ...(via?.deepseek
+      ? (openAiReasoning((input.tools ?? []).length > 0, input.thinking) === 'low'
+        ? { max_tokens: (input.maxTokens ?? 1500) + 3000, thinking: { type: 'enabled' } }
+        : { max_tokens: (input.maxTokens ?? 1500) + 500, thinking: { type: 'disabled' } })
+      : { max_completion_tokens: (input.maxTokens ?? 1500) + 1500, reasoning_effort: openAiReasoning((input.tools ?? []).length > 0, input.thinking) }),
     ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })) } : {}),
     // The last round may not call tools: it writes the answer from what it has (agent.ts).
     ...(tools.length && input.noTools ? { tool_choice: 'none' } : {}),
