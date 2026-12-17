@@ -74,6 +74,11 @@ async function main() {
   ok('the change from the cycle before, and the company average', sum.previousCycle.average === 2.5 && sum.previousCycle.change === 0.5 && sum.companyAverage === 3.6, [sum.previousCycle, sum.companyAverage]);
   ok('the spread and the strongest and weakest KPI', sum.spread.fourAndAbove === 1 && sum.spread.threeToFour === 1 && sum.spread.belowThree === 2 && sum.strongestKpi.name === 'Quality' && sum.weakestKpi.name === 'Speed', [sum.spread, sum.strongestKpi, sum.weakestKpi]);
   ok('it says how the answer should look', /best and the weakest by name/.test(sum.answerShape ?? ''));
+  const plain = await run(ctx, 'performance_summary', { department: '3d' });
+  ctx.question = 'show me everyone\'s scores in 3D';
+  const listed = await run(ctx, 'performance_summary', { department: '3d' });
+  ctx.question = undefined;
+  ok('a summary draws no table, unless they ask for the list', !plain.tables?.length && listed.tables?.length === 1 && listed.tables[0].rows.length === 4, [plain.tables?.length, listed.tables?.length]);
   const whole = (await run(ctx, 'performance_summary', {})).data as Record<string, any>;
   ok('the whole company: no company comparison, but the best and weakest departments', whole.reviewed === 7 && whole.companyAverage === undefined && whole.bestDepartment?.name === 'Sales' && whole.weakestDepartment?.name === '3D', [whole.bestDepartment, whole.weakestDepartment]);
   const kpi = (await run(ctx, 'performance_summary', { department: '3D', parameter: 'speed' })).data as Record<string, any>;
