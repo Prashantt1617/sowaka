@@ -2,6 +2,7 @@
 // games, and its page: set the budget and dates, see who has joined, add people from a sheet
 // (where the company may), send the invite, draw names. Who gifts whom is shown only on request.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   addSantaPeople, drawSantaNow, endSanta, getSanta, getSantaInvite, getSantaMatches, resetSantaDemo, saveSantaEvent, sendSantaInvites,
   type SantaEventView, type SantaOverview, type SantaPersonRow, type SantaUploadOutcome, type SantaUploadResult,
@@ -327,7 +328,9 @@ function Sheet({ title, onClose, children, foot, width = 520 }: { title: string;
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  return (
+  // Drawn on the page body, not inside this page: the page's fade-in leaves a transform on it, which
+  // pinned the box to the middle of the whole (long) page, far below the button that opened it.
+  return createPortal(
     <div style={{ position: 'fixed', inset: 0, zIndex: 70, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px 14px' }}>
       <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'var(--scrim)', animation: 'ovl .2s ease both' }} />
       <div role="dialog" aria-modal="true" aria-label={title} style={{ ...L.modalSheet, maxWidth: width }}>
@@ -338,7 +341,8 @@ function Sheet({ title, onClose, children, foot, width = 520 }: { title: string;
         <div style={{ ...L.modalBody, display: 'flex', flexDirection: 'column', gap: 14, overflowY: 'auto' }}>{children}</div>
         <div style={L.modalFootBar}>{foot}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
