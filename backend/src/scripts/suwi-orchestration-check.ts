@@ -321,7 +321,7 @@ async function main() {
   const savedNote = await proposalsMod.confirmProposal(hr.userId, ORG, n1.proposals[0].id);
   await flush(); calls.length = 0;
   await ask(hr, LATE);
-  ok('once confirmed, the note is given with every message', savedNote.status === 'done' && /What HR here has taught you[^\n]*\n- "GM shift" means the General shift template\./.test(calls[0]?.asked ?? ''), `${savedNote.status} ${(calls[0]?.asked ?? '').slice(-300)}`);
+  ok('once confirmed, the note is given with every message', savedNote.status === 'done' && /What HR here has taught you[^\n]*\n[^\n]*:\n- "GM shift" means the General shift template\./.test(calls[0]?.asked ?? ''), `${savedNote.status} ${(calls[0]?.asked ?? '').slice(-300)}`);
   await flush(); calls.length = 0;
   await ask(hr2, LATE);
   ok('an admin\'s note is for everyone at the company', /"GM shift" means the General shift template\./.test(calls[0]?.asked ?? ''));

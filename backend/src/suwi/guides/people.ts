@@ -15,6 +15,7 @@ export const people: FeatureGuide = {
     'Dashboard access is per page; only a dashboard admin can change it.',
   ],
   recipes: [
+    { ask: 'what does our policy say about X, notice period, dress code, is X allowed as per policy', do: 'policy_search with their question; answer from the sections it returns and name the policy.' },
     { ask: 'give one person the same dashboard access another has', do: 'dashboard_accesses to read the pages the other person has, then prepare_dashboard_access for this person with those pages.' },
     { ask: 'add people from an attached sheet', do: 'prepare_people_import (it reads the sheet in any layout); never ask HR to reformat the file.' },
     { ask: 'move a team to a new manager', do: 'one prepare_bulk_assign call for the reporting manager, picked by their current manager.' },

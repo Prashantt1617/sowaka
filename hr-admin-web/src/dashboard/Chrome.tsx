@@ -147,7 +147,7 @@ export const SECTIONS: { title: string; items: NavItem[] }[] = [
   { title: 'TAX UPLOADS', items: TAX_UPLOADS },
   { title: 'CLAIMS', items: CLAIMS },
   { title: 'ENGAGEMENT', items: ENGAGEMENT },
-  { title: 'SUWI', items: [{ key: 'suwi', label: 'Settings & activity' }, { key: 'suwitimings', label: 'Response times' }, { key: 'suwilessons', label: 'Lessons' }] },
+  { title: 'SUWI', items: [{ key: 'suwi', label: 'Settings & activity' }, { key: 'suwitimings', label: 'Response times' }, { key: 'suwilessons', label: 'Lessons' }, { key: 'suwimemory', label: 'Memory' }] },
 ];
 const SOON: Partial<Record<View, boolean>> = {};
 

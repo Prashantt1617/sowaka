@@ -145,6 +145,13 @@ export type SuwiLessonEdits = Partial<{
   questionPattern: string; examples: string[]; route: SuwiLessonRoute; tool: string; args: string | Record<string, unknown> | null;
   replyShape: string; reply: string; notAllowed: SuwiLessonAccess; needsNewTool: { name: string; dashboardApi: string } | null;
 }>;
+/** A note Suwi follows at this company (Suwi › Memory). */
+export type SuwiNoteKind = 'term' | 'rule' | 'correction' | 'preference';
+export type SuwiNote = { id: string; text: string; kind: SuwiNoteKind; kindLabel: string; for: 'everyone' | 'me'; savedBy: string; savedAt: string; source: 'chat' | 'page'; reviewedAt?: string; reviewedBy?: string; canEdit: boolean };
+export const getSuwiNotes = () => api<{ notes: SuwiNote[]; canAddForEveryone: boolean; kinds: { key: SuwiNoteKind; label: string }[] }>('/suwi/notes', { signal: new AbortController().signal });
+export const addSuwiNote = (body: { text: string; kind: SuwiNoteKind; for: 'everyone' | 'me' }) => api<{ note: SuwiNote }>('/suwi/notes', { method: 'POST', body }).then((r) => r.note);
+export const editSuwiNote = (id: string, body: { text?: string; kind?: SuwiNoteKind }) => api<{ note: SuwiNote }>(`/suwi/notes/${encodeURIComponent(id)}`, { method: 'PATCH', body }).then((r) => r.note);
+export const deleteSuwiNote = (id: string) => api(`/suwi/notes/${encodeURIComponent(id)}`, { method: 'DELETE' });
 export const getSuwiLessons = (status?: SuwiLesson['status']) =>
   api<{ lessons: SuwiLesson[]; stats: SuwiLessonStats; tools: { name: string; area: string }[] }>(`/suwi/lessons${status ? `?status=${status}` : ''}`);
 export const reviewSuwiLesson = (id: string, body: { status?: SuwiLesson['status']; edits?: SuwiLessonEdits }) =>

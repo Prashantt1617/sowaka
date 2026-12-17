@@ -27,6 +27,13 @@ export const Logo = ({ stroke = 'var(--on-accent)', size = 19 }: { stroke?: stri
 
 // ---- Nav / section icons (18px, currentColor) ----
 export const navIcon: Record<View, ReactElement> = {
+  suwimemory: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M9 4.5a3 3 0 0 0-3 3v.2A3 3 0 0 0 4 10.5a3 3 0 0 0 1.2 2.4A3 3 0 0 0 7.5 17.5H9z" />
+      <path d="M15 4.5a3 3 0 0 1 3 3v.2a3 3 0 0 1 2 2.8 3 3 0 0 1-1.2 2.4 3 3 0 0 1-2.3 4.6H15z" />
+      <path d="M9 4.5h6M9 17.5v2M15 17.5v2M12 4.5v13" />
+    </svg>
+  ),
   suwilessons: (
     <svg {...base(18, 'currentColor')}>
       <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 1 4 17.5z" />

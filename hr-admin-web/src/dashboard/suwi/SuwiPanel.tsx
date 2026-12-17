@@ -3,7 +3,13 @@
 // it prepared as a "What will happen" card that only Confirm carries out.
 import { isTeamScope } from '../access';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ChangeEvent, KeyboardEvent } from 'react';
+import type { ChangeEvent, CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
+
+const PANEL_WIDTH_KEY = 'sowaka.suwi.width';
+const DEFAULT_WIDTH = 420;
+const MIN_WIDTH = 360;
+/** Wide enough to read tables, never wider than the window leaves room for the page's edge. */
+const clampWidth = (w: number) => Math.round(Math.max(MIN_WIDTH, Math.min(w, Math.max(MIN_WIDTH, window.innerWidth - 120))));
 import { useStore, type SuwiBulkArea } from '../store';
 import type { View } from '../theme';
 import { IconClose } from '../icons';
@@ -54,6 +60,26 @@ export function SuwiPanel() {
   const [checking, setChecking] = useState('');
   const [partial, setPartial] = useState('');
   const panelRef = useRef<HTMLElement>(null);
+  // The panel's width: dragged wider from its left edge (owner, 17 Dec 2026), kept for next time on this browser.
+  const [width, setWidth] = useState<number>(() => {
+    try { const w = Number(window.localStorage.getItem(PANEL_WIDTH_KEY)); return Number.isFinite(w) && w >= MIN_WIDTH ? w : DEFAULT_WIDTH; } catch { return DEFAULT_WIDTH; }
+  });
+  const [dragging, setDragging] = useState(false);
+  const startDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = panelRef.current?.getBoundingClientRect().width ?? width;
+    let next = startW;
+    setDragging(true);
+    const move = (ev: PointerEvent) => { next = clampWidth(startW + (startX - ev.clientX)); setWidth(next); };
+    const up = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+      setDragging(false);
+      try { window.localStorage.setItem(PANEL_WIDTH_KEY, String(Math.round(next))); } catch { /* not kept: the width still applies now */ }
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
+  const resetWidth = () => { setWidth(DEFAULT_WIDTH); try { window.localStorage.removeItem(PANEL_WIDTH_KEY); } catch { /* nothing kept */ } };
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -191,7 +217,8 @@ export function SuwiPanel() {
 
   // Always in the page, hidden while closed, so opening and closing can dissolve.
   return (
-    <aside ref={panelRef} className={open ? 'sora on' : 'sora'} role="dialog" aria-label="Ask Suwi" aria-hidden={!open} inert={!open}>
+    <aside ref={panelRef} className={`${open ? 'sora on' : 'sora'}${dragging ? ' sora-dragging' : ''}`} role="dialog" aria-label="Ask Suwi" aria-hidden={!open} inert={!open} style={{ '--sora-w': `${clampWidth(width)}px` } as CSSProperties}>
+      <div className="sora-grip" onPointerDown={startDrag} onDoubleClick={resetWidth} role="separator" aria-orientation="vertical" aria-label="Drag to make Suwi wider" title="Drag to resize · double-click to reset" />
       <div className="suwi-veil" aria-hidden><div className="suwi-dots" /></div>
       <div className="suwi-greet" aria-hidden><b>Hi {first}!</b><span>What would you like to know about your people?</span></div>
       <div className="suwi-c">
