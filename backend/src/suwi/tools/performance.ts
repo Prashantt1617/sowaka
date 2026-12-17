@@ -401,15 +401,15 @@ const scoreRows = (reviews: Awaited<ReturnType<typeof reviewsFor>>, param: strin
 defineTools({
   name: 'performance_summary',
   area: 'performance',
-  timeoutMs: 8000,
+  timeoutMs: 12_000,
   label: (i) => `Performance summary${i.manager ? ` for ${str(i.manager, 60)}'s team` : i.department ? ` for ${str(i.department, 60)}` : ''}${isPeriod(i.period) ? `, ${cycleName(i.period)}` : ''}`,
-  description: 'How a team did in one review cycle, worked out from the sent reviews: the average score (overall, or one KPI parameter), the best and the weakest with their scores (and how many share each), how many were reviewed out of how many, the spread (4 and above, 3 to 4, below 3), the change from the cycle before, the company average to compare with, and the strongest and weakest KPI. For a department, everyone under a manager, or the whole company (then also the best and weakest departments). Use it for "how did X do", "summarise the performance of…", "team performance", "how is the 3D team doing", "best and worst in…". review_scores only ranks people; this is the summary. Default cycle: the latest one with sent reviews. Report the numbers; never judge anyone.',
+  description: 'How a team did in one review cycle, worked out from the sent reviews: the average score (overall, or one KPI parameter), the best and the weakest with their scores (and how many share each), how many were reviewed out of how many, the spread (4 and above, 3 to 4, below 3), the change from the cycle before, the company average to compare with, and the strongest and weakest KPI. For a department, everyone under a manager, or the whole company (then also the best and weakest departments). Use it for "how did X do", "summarise the performance of…", "team performance", "how is the 3D team doing", "best and worst in…". review_scores only ranks people; this is the summary. Default cycle: the last finished one (the one in progress only when asked). Report the numbers; never judge anyone.',
   input_schema: {
     type: 'object',
     properties: {
       department: { type: 'string', description: 'A department (misspellings are fine)' },
       manager: { type: 'string', description: "Manager's name: everyone under them" },
-      period: { type: 'string', description: 'Cycle YYYY-MM ("last month" = the previous cycle); default the latest with sent reviews' },
+      period: { type: 'string', description: 'Cycle YYYY-MM ("last month" = the previous cycle, "this month" = the one in progress); default the last finished cycle' },
       parameter: { type: 'string', description: 'One KPI parameter; omit for the overall score' },
     },
   },
@@ -426,25 +426,34 @@ defineTools({
     const param = norm(i.parameter);
     const what = i.parameter ? `"${str(i.parameter, 60)}" score` : 'overall score';
     const live = await cycleOf(ctx, undefined);
-    const asked = isPeriod(i.period) ? i.period : live.period;
-    // The cycle asked for, or (none asked, or none sent in it yet) the latest of the four before it that has sent reviews.
-    let period = asked;
-    let reviews = await reviewsFor(ctx, ids, [asked], true);
-    if (!reviews.length) {
-      for (const p of periodsBack(asked, 5).slice(0, -1).reverse()) { const r = await reviewsFor(ctx, ids, [p], true); if (r.length) { reviews = r; period = p; break; } }
-    }
+    // Not asked for a cycle: the last finished one (the live cycle is still being written: 17 Dec 2026, Convrse's
+    // December had 13 of 171 reviews in). Asked for one: that one.
+    const asked = isPeriod(i.period) ? i.period : previousPeriod(live.period);
+    // Everything in one read each, side by side (17 Dec 2026: one read per cycle, one after another, ran past the time
+    // limit at Convrse's size): the cycle asked, the four before it (a fallback, and the one to compare with), and the
+    // company's for the same cycles.
+    const window = periodsBack(asked, 6);
+    const compare = !whole && !teamScoped(ctx.user);
+    const [scopeReviews, companyReviews] = await Promise.all([
+      reviewsFor(ctx, ids, window, true),
+      compare ? reviewsFor(ctx, all.map((p) => p.userId), window, true) : Promise.resolve([] as Awaited<ReturnType<typeof reviewsFor>>),
+    ]);
+    const inCycle = (list: typeof scopeReviews, p: string) => list.filter((r) => r.period === p);
+    // The cycle asked for, or (nothing sent in it yet) the latest of the ones before it that has sent reviews.
+    const period = [...window].reverse().find((p) => inCycle(scopeReviews, p).length) ?? asked;
+    const reviews = inCycle(scopeReviews, period);
     const report = viewLink('Performance reviews', 'feedback');
     const rows = scoreRows(reviews, param);
     if (!rows.length) {
-      return { data: { scope: scopeName, inScope: scope.length, cycle: cycleName(asked), reviewed: 0, note: `No sent reviews with a ${what} for ${scopeName} in ${cycleName(asked)} or the four cycles before it.` }, links: [report] };
+      return { data: { scope: scopeName, inScope: scope.length, cycle: cycleName(asked), reviewed: 0, note: `No sent reviews with a ${what} for ${scopeName} in ${cycleName(asked)} or the five cycles before it.` }, links: [report] };
     }
     const scores = rows.map((r) => r.score);
     const prevPeriod = previousPeriod(period);
-    const prevRows = scoreRows(await reviewsFor(ctx, ids, [prevPeriod], true), param);
+    const prevRows = scoreRows(inCycle(scopeReviews, prevPeriod), param);
     const prevAvg = avgOf(prevRows.map((r) => r.score));
     const avg = avgOf(scores)!;
     // The company to compare with: not for a manager (their "company" is their own team) and not when it is the company.
-    const companyAvg = !whole && !teamScoped(ctx.user) ? avgOf(scoreRows(await reviewsFor(ctx, all.map((p) => p.userId), [period], true), param).map((r) => r.score)) : null;
+    const companyAvg = compare ? avgOf(scoreRows(inCycle(companyReviews, period), param).map((r) => r.score)) : null;
     // KPI parameters (overall summary only): each one's average, the strongest and the weakest with at least 3 scores.
     const byParam = new Map<string, number[]>();
     if (!param) for (const r of reviews) for (const p of r.parameters ?? []) if (typeof p.score === 'number' && p.name) byParam.set(p.name, [...(byParam.get(p.name) ?? []), p.score]);

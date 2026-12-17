@@ -65,7 +65,9 @@ async function main() {
 
   console.log('Performance summary');
   const sum = (await run(ctx, 'performance_summary', { department: '3d' })).data as Record<string, any>;
-  ok('a department: the average, reviewed of in scope (its lead too), and the cycle it fell back to', sum.average === 3 && sum.reviewed === 4 && sum.inScope === 6 && sum.notReviewed === 2 && /latest cycle with sent reviews/.test(sum.note ?? ''), sum);
+  ok('a department: the average, reviewed of in scope (its lead too), and the cycle it fell back to', sum.average === 3 && sum.reviewed === 4 && sum.inScope === 6 && sum.notReviewed === 2 && sum.note === undefined, sum);
+  const liveAsked = (await run(ctx, 'performance_summary', { department: '3d', period: live.period })).data as Record<string, any>;
+  ok('no period: the last finished cycle; the cycle in progress when asked (falling back when nothing is sent in it)', sum.cycle === liveAsked.cycle && /latest cycle with sent reviews/.test(liveAsked.note ?? ''), [sum.cycle, liveAsked.cycle, liveAsked.note]);
   ok('the best by name and score, and nobody below the average among them', sum.best.score === 4.5 && sum.best.tiedAtIt === 1 && sum.best.people.map((p: { name: string }) => p.name).join() === 'Employee A,Employee D', sum.best);
   ok('the weakest list holds nobody above the average', sum.weakest.people.every((p: { score: number }) => p.score < 3), sum.weakest);
   ok('the weakest, with how many share it', sum.weakest.score === 2 && sum.weakest.tiedAtIt === 2 && ['Employee B', 'Employee C'].every((n) => sum.weakest.people.some((p: { name: string }) => p.name === n)), sum.weakest);
