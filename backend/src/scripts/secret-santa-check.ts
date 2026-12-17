@@ -19,6 +19,7 @@ import { hashSessionToken } from '../services/auth.service';
 import { mintTicket } from '../services/scribble-ticket.service';
 import { forgetSantaSwitches, inviteEmail, welcomeEmail } from '../services/secret-santa.service';
 import { createSantaCompany, santaCompanies } from '../services/secret-santa-company';
+import { forgetFixedCodeOrgs } from '../services/fixed-code-orgs';
 import { orgEmailAllowed, orgEmailAllowedNow, refreshEmailOrgs } from '../services/email-orgs';
 import { isAllowedRecipient } from '../services/email.service';
 import { clearLifecycleOutbox, lifecycleOutbox } from '../services/lifecycle/emails';
@@ -273,6 +274,19 @@ async function main() {
     const acmeMails = lifecycleOutbox().filter((mail) => mail.org === 'acme');
     check('a person she adds is emailed (the company is allowed email), before any budget or date is set', acmeUp.body.added === 1 && acmeUp.body.emailing === true && acmeMails.length === 1 && acmeMails[0].to === 'rahul@acme.test' && acmeMails[0].suppressed === false && acmeMails[0].subject === "You're invited to Acme Ltd's Secret Santa" && !acmeMails[0].html.includes('Gifts are up to'));
     check('sign-in codes may be mailed to that company', await isAllowedRecipient('rahul@acme.test'));
+    // The fixed sign-in code, by the company's own record.
+    const signIn = async (email: string, otp: string) => {
+      await fetch(`${BASE}/auth/request-otp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) });
+      return (await fetch(`${BASE}/auth/verify-otp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, otp }) })).status;
+    };
+    check('123456 is refused at a company without the flag', (await signIn('rahul@acme.test', '123456')) === 401);
+    await companies().updateOne({ id: 'acme' }, { $set: { fixedSignInCode: true } });
+    forgetFixedCodeOrgs();
+    check('with fixedSignInCode: 123456 signs in anyone at that company, a person HR added included', (await signIn('rahul@acme.test', '123456')) === 200 && (await signIn('asha@acme.test', '123456')) === 200);
+    check('a wrong code is still refused there, and 123456 is still refused elsewhere', (await signIn('rahul@acme.test', '654321')) === 401 && (await signIn('u1@sowaka.local', '123456')) === 401);
+    await companies().updateOne({ id: 'acme' }, { $unset: { fixedSignInCode: '' } });
+    forgetFixedCodeOrgs();
+    check('taken off: refused again', (await signIn('rahul@acme.test', '123456')) === 401);
     const listed = await santaCompanies();
     check('the record lists it with its contact and accounts', listed.length === 1 && listed[0].id === 'acme' && listed[0].contact.name === 'Asha Rao' && listed[0].accounts === 2 && listed[0].on === true && listed[0].emailAllowed === true);
 

@@ -17,6 +17,7 @@ import { enabledGamesOf } from './game-catalog.service';
 import { placementsFeatureOf } from './placements.service';
 import { payrollAppEnabledFrom } from './employeePayroll.common';
 import { mayEditEmployees } from '../middleware/admin.middleware';
+import { companyTakesFixedCode } from './fixed-code-orgs';
 
 const defaultCompany = 'Sowaka';
 
@@ -176,8 +177,11 @@ export async function verifyLoginOtp(
   // blanket dev bypass stays for local work only.
   // A shared desk may have its own fixed code instead (OTP_FIXED_CODES).
   const fixedCode = env.otpFixedCodes.get(email);
+  // A company we set up for a trial may take the same fixed code for every account (fixed-code-orgs.ts).
+  // Asked only when that code was typed, so an ordinary sign-in reads nothing more.
   const testAccount = (otp === '123456' && env.otpTestEmails.includes(email))
-    || (fixedCode !== undefined && otp === fixedCode);
+    || (fixedCode !== undefined && otp === fixedCode)
+    || (otp === '123456' && (await companyTakesFixedCode(email)));
   if (testAccount) {
     logger.warn('Login with a fixed code', {
       email: `${email.slice(0, 2)}***@${email.split('@')[1] ?? ''}`,
