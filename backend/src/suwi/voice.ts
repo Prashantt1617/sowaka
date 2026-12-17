@@ -14,7 +14,7 @@ export function voiceOn(org: string): boolean {
   return list.includes('*') || list.includes(org);
 }
 
-/** Stock phrases Suwi never writes (the voice rules below; the playbook exam checks every answer for them). */
+/** Stock phrases Suwi never writes (the voice rules below; `finish` strips any a model still writes). */
 export const BANNED_PHRASES = [
   'Based on the data', 'According to the records', 'Here is the list', 'Here are the details', 'I hope this helps',
   'Let me know if you need anything else', 'Feel free to ask', 'Please note that', 'As an AI', "I don't have the ability to",
@@ -61,6 +61,21 @@ export function replyIn(question: string): string {
   return `Reply in ${lang}. Use the words they used and the dashboard's names for things (e.g. "on leave", "reporting to", "Leave requests", "Payroll run").`;
 }
 
+/**
+ * Whether a lookup's table is shown is the model's choice (owner, 17 Dec 2026: "let the model itself decide in what
+ * format it wants to answer" instead of a rule per kind of question). Lookups offer their tables as T1, T2…; the
+ * model names the ones to show on a TABLES line, and none is shown unless it does.
+ */
+export const TABLES_RULE = `- Format is yours to choose. Lookups may offer tables (T1, T2…); none is shown unless you choose it, and the answer is normally TABLES: none. Choose a table only when the question itself asks for the list ("list", "who all", "show everyone", "which people", a download) or to compare several things side by side. A figure, a count, a summary ("how did X do", "summarise"), an explanation, a question back or a change on a card is sentences only, even when a table is offered. Follow what HR here has taught you about tables. On its own line at the end (before NEXT, if you write one), exactly: TABLES: T1 (several: TABLES: T1, T2; none: TABLES: none). If you show a table, don't repeat its rows in your text; if you don't, name the first 3 and say how many more. A lookup's note that HR "sees them all in the table" holds only for a table you show.`;
+
+/** The tables the model chose, and its answer without the TABLES line. null: it wrote no TABLES line. */
+export function takeTables(raw: string): { text: string; chosen: string[] | null } {
+  const m = /(?:^|\n)\s*(?:\*\*)?TABLES(?:\*\*)?:\s*([^\n]*)/i.exec(raw);
+  if (!m) return { text: raw, chosen: null };
+  const chosen = /^\s*none\b/i.test(m[1]) ? [] : [...new Set((m[1].match(/\bT\d{1,2}\b/gi) ?? []).map((t) => t.toUpperCase()))];
+  return { text: (raw.slice(0, m.index) + raw.slice(m.index + m[0].length)).replace(/\n{3,}/g, '\n\n').trim(), chosen };
+}
+
 export const NEXT_RULE = `- Last line, exactly: NEXT: <q> | <q> | <q> (2–3 likely next questions, ≤7 words, as they'd type them; after a clarifying question, the choices instead).`;
 
 /** Lines a model adds that say nothing; removed from the start or end of an answer. */
@@ -101,12 +116,12 @@ export function withoutTypedTables(text: string): string {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** While streaming: hide a NEXT line that has started, so it never flashes up as text. */
+/** While streaming: hide a NEXT or TABLES line that has started, so it never flashes up as text. */
 export function streamable(soFar: string): string {
-  // Anything from "NEXT:" on (own line or mid-line), or a trailing start of it ("NE", "NEX").
-  const at = soFar.search(/(?:^|\s)(?:\*\*)?NEXT(?:\*\*)?:/);
+  // Anything from "NEXT:" or "TABLES:" on (own line or mid-line), or a trailing start of either ("NE", "TAB").
+  const at = soFar.search(/(?:^|\s)(?:\*\*)?(?:NEXT|TABLES)(?:\*\*)?:/);
   if (at >= 0) return soFar.slice(0, at).trimEnd();
-  const tail = /(?:^|\s)(?:\*\*)?(N|NE|NEX|NEXT)$/.exec(soFar);
+  const tail = /(?:^|\s)(?:\*\*)?(N|NE|NEX|NEXT|TA|TAB|TABL|TABLE|TABLES)$/.exec(soFar);
   return tail ? soFar.slice(0, tail.index).trimEnd() : soFar;
 }
 

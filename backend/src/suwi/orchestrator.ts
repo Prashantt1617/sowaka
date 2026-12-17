@@ -19,7 +19,7 @@ import { SUWI_SMALL_MODEL } from './digest';
 import { defaultLinks, SuwiContext, SuwiLink, SuwiTable, SuwiTool, teamScoped, toolAllowed, toolByName, toolsFor, userFacingText } from './tools';
 import { LEVEL_LABEL } from './store';
 import { SUWI_AREAS } from './tools';
-import { dayHint, finish, NEXT_RULE, replyIn, streamable, VOICE_RULES, withoutTypedTables } from './voice';
+import { dayHint, finish, NEXT_RULE, replyIn, streamable, TABLES_RULE, takeTables, VOICE_RULES, withoutTypedTables } from './voice';
 import { relevantTools } from './areas';
 import { tablesAsked } from './tableFocus';
 import { lessonHints } from './lessons';
@@ -174,9 +174,9 @@ Examples (approved by this company's HR from past questions; when the question i
 ${examples.map((e) => `- ${e}`).join('\n')}` : ''}`;
 }
 
-function writerSystem(ctx: SuwiContext, companyName: string, mode: RouteMode, voice = false): string {
+function writerSystem(ctx: SuwiContext, companyName: string, mode: RouteMode, voice = false, modelFormat = false): string {
   const levels = SUWI_AREAS.map((a) => `${a.label}: ${LEVEL_LABEL[ctx.levels[a.key]]}`).join('; ');
-  return `You are Suwi, the HR assistant in Sowaka's HR dashboard. Answer from the data below only.
+  const system = `You are Suwi, the HR assistant in Sowaka's HR dashboard. Answer from the data below only.
 - Never invent names, numbers, dates, policies or tax rules; if the data doesn't have it, say so plainly. If a lookup says it isn't available to this person, say "you don't have access to that".
 - Lead with the answer in one or two short sentences. Name the period or date the answer covers.
 - Lists already shown as tables under your answer (their data says "HR sees them all in the table"): don't list those rows again; give the counts and anything notable.
@@ -188,6 +188,12 @@ function writerSystem(ctx: SuwiContext, companyName: string, mode: RouteMode, vo
 ${mode === 'draft' ? '- In a draft use only facts from the data; leave a [blank] for anything missing. In a policy draft leave "From when" empty unless a date was given.\n' : ''}- If something essential to answer is missing from the data, reply with exactly one line: NEED: <what is missing, in plain words>. Otherwise never write NEED.
 ${voice ? `${VOICE_RULES}\n${NEXT_RULE}\n` : ''}What Suwi may do per area (set by the company): ${levels}. "Answer only" means facts with no next steps.
 Company: ${companyName}. Today: ${ctx.today}. Asking: ${ctx.user.name}${ctx.user.dashboardAdmin ? ' (dashboard admin)' : ''}${ctx.payroll ? ', with payroll access' : ', without payroll access'}.${teamScoped(ctx.user) ? ` ${ctx.user.name} is a manager, not HR: the data covers only their own team, so "everyone" means their team. To write a review of a direct report they can say "give review to <name>".` : ''}`;
+  if (!modelFormat) return system;
+  // The model chooses the format (TABLES_RULE): the fixed table rules give way to it.
+  return system
+    .replace(/^- Lists already shown as tables under your answer[^\n]*\n/m, '')
+    .replace(/^- Otherwise, for a few items use a short pipe table[^\n]*\n/m, '')
+    .replace(/^- A table only to compare several items[^\n]*\n/m, `${TABLES_RULE}\n`);
 }
 
 /** Parses the router's reply: the JSON object in it, tools checked against what this person may use. */
@@ -373,8 +379,12 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   // lookup that was only slow keeps its "couldn't load in time" answer.
   if (input.first && gathered.tools.length > 0 && gathered.tools.every((t) => !t.ok && !t.timedOut)) return null;
 
-  // Only the lists the question asked about are drawn (and told to the writer as shown).
-  gathered.tables = tablesAsked(input.question, gathered.tables);
+  // With the first read on, the writer chooses which of the lookups' tables to show (TABLES_RULE); otherwise only the
+  // lists the question asked about are drawn (and told to the writer as shown).
+  const modelFormat = Boolean(input.first);
+  const offered = modelFormat ? gathered.tables : [];
+  if (!modelFormat) gathered.tables = tablesAsked(input.question, gathered.tables);
+  const offerNote = offered.length ? `\n\nTables the lookups offer (shown under your answer only if you choose them on the TABLES line):\n${offered.map((tb, k) => `T${k + 1}: "${tb.title}", ${tb.rows.length} rows (${tb.columns.join(', ')})`).join('\n')}` : '';
   const w = writerFor(plan.mode, input.question);
   let firstTextMs: number | undefined;
   const write = async (final: boolean): Promise<string> => {
@@ -382,7 +392,7 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
     const data = gathered.blocks.length ? gathered.blocks.join('\n\n') : '(no data was needed)';
     const messages: LlmMessage[] = [
       ...input.history.slice(-4),
-      { role: 'user', content: `${input.question}${dayHint(input.question, ctx.today) ? ` (${dayHint(input.question, ctx.today)})` : ''}\n\nPage: ${input.page || 'overview'}${input.context ? `\n\n${input.context}` : ''}\n\nData:\n${data}${final ? '\n\nAnswer with what you have; don\'t write NEED.' : ''}${input.voice ? `\n\n${replyIn(input.question)}` : ''}` },
+      { role: 'user', content: `${input.question}${dayHint(input.question, ctx.today) ? ` (${dayHint(input.question, ctx.today)})` : ''}\n\nPage: ${input.page || 'overview'}${input.context ? `\n\n${input.context}` : ''}\n\nData:\n${data}${offerNote}${final ? '\n\nAnswer with what you have; don\'t write NEED.' : ''}${input.voice ? `\n\n${replyIn(input.question)}` : ''}` },
     ];
     // NEED lines are for us, not the person: hold back what's streamed until it can't be one.
     let streaming = false;
@@ -393,7 +403,7 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
       if (firstTextMs === undefined && t) firstTextMs = Date.now() - input.started;
       input.onPartial?.(input.voice ? streamable(soFar) : soFar);
     };
-    const reply = await callModel({ model: w.model, maxTokens: gathered.tables.length ? Math.min(w.maxTokens, 400) : w.maxTokens, system: writerSystem(ctx, input.companyName, plan.mode, input.voice), messages, onText, ...(w.thinking ? { thinking: w.thinking } : {}) });
+    const reply = await callModel({ model: w.model, maxTokens: gathered.tables.length ? Math.min(w.maxTokens, 400) : w.maxTokens, system: writerSystem(ctx, input.companyName, plan.mode, input.voice, modelFormat), messages, onText, ...(w.thinking ? { thinking: w.thinking } : {}) });
     count('writer', reply.model || w.model, Date.now() - started, reply.usage);
     return reply.content.filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
   };
@@ -410,6 +420,12 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
     if (fresh.length) { await runCalls(ctx, fresh, gathered, memo, input.onProgress); plan.calls.push(...fresh); }
     text = await write(true);
     if (/^NEED:/i.test(text.trimStart())) text = "I couldn't find everything needed to answer that. Try naming the person, team or dates.";
+  }
+  if (modelFormat) {
+    // Only the tables the writer chose; none when it chose none or said nothing.
+    const { text: rest, chosen } = takeTables(text);
+    text = rest;
+    gathered.tables = (chosen ?? []).map((id) => offered[Number(id.slice(1)) - 1]).filter(Boolean);
   }
   let followUps: string[] = [];
   if (input.voice) ({ text, followUps } = finish(text));
