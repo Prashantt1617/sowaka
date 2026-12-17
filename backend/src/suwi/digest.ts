@@ -22,7 +22,7 @@ import { contextFor, SuwiContext } from './tools';
  * OpenAI: the main model (GPT Luna) until a smaller one is named (24 Nov: a Claude default there would fail).
  */
 export const SUWI_SMALL_MODEL = process.env.SUWI_SMALL_MODEL
-  || (SUWI_PROVIDER === 'gemini' ? 'gemini-3.5-flash-lite' : SUWI_PROVIDER === 'openai' ? SUWI_MODEL : 'claude-haiku-4-5');
+  || (SUWI_PROVIDER === 'gemini' ? 'gemini-3.5-flash-lite' : SUWI_PROVIDER === 'openai' || SUWI_PROVIDER === 'deepseek' ? SUWI_MODEL : 'claude-haiku-4-5');
 
 export interface SuwiDigest {
   org: string;
