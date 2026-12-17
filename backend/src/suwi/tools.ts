@@ -214,6 +214,10 @@ const TEAM_TOOLS = new Set([
   // Review progress (1 Dec 2026: a manager's "which feedbacks are pending" had no tool): it reads the asker's roster,
   // which for a manager is their own subtree, so it shows only their team's managers and reviews.
   'review_progress',
+  // A summary of the team's scores (17 Dec 2026): read from the same roster, so a manager's covers their own team only.
+  'performance_summary',
+  // What the company's policies say: the same documents everyone sees in the app.
+  'policy_search',
 ]);
 /**
  * A userId from what the model passed as one: a userId of this company is kept as it is (leavers too, whose

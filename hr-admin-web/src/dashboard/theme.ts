@@ -82,7 +82,8 @@ export type View =
   | 'placementcustomers'
   | 'suwi'
   | 'suwitimings'
-  | 'suwilessons';
+  | 'suwilessons'
+  | 'suwimemory';
 
 /** A leave type as the lists show it: 'Casual', 'Comp-off', or a type HR added, 'Emergency'. */
 export type LeaveType = string;
@@ -249,6 +250,7 @@ export const TITLES: Record<View, [string, string]> = {
   suwi: ['Suwi', 'Your HR assistant · what it may do, and what it did'],
   suwitimings: ['Suwi response times', 'How long each question took, and where the time went'],
   suwilessons: ['Suwi lessons', 'What Suwi got wrong, and how it should answer next time: approve, edit or reject'],
+  suwimemory: ['Suwi memory', 'What Suwi has been taught here: words, rules, corrections and how you like answers'],
 };
 
 export type Placeholder = {

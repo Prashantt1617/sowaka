@@ -13,6 +13,7 @@ import { users } from '../config/db';
 import { logger } from '../utils/logger';
 import { askSuwi } from './agent';
 import { noteOnTask } from './openTask';
+import { isNoteKind, KIND_LABEL, MAX_NOTE_CHARS, mayEditNote, NOTE_KINDS, notesCol, notesFor, noteView, SuwiNote } from './notes';
 import { cancelProposal, confirmProposal, undoProposal } from './proposals';
 import { openSuwiExport } from '../services/s3-receipt.service';
 import { auditCol, proposalsCol, LEVEL_LABEL, saveSettings, settingsFor, spentThisMonthUsd } from './store';
@@ -164,6 +165,61 @@ suwiRouter.post('/feedback', async (req, res, next) => {
  * waiting for approval (`status` draft, approved or rejected; all when left out), with the last 7 days'
  * 👍 / 👎 and misses, and the tool names an edit may pick from.
  */
+/**
+ * Suwi › Memory: the notes Suwi follows at this company (notes.ts). Everyone with the page sees the company's notes
+ * and their own; a dashboard admin may add, change and remove the company's, anyone their own. Every change is
+ * recorded in Suwi's activity as a settings row.
+ */
+suwiRouter.get('/notes', async (req, res, next) => {
+  try {
+    const u = me(req);
+    const notes = await notesFor({ org: u.org!, userId: u.userId });
+    res.json({ success: true, notes: notes.map((n) => noteView(n, u)), canAddForEveryone: u.dashboardAdmin === true, kinds: NOTE_KINDS.map((k) => ({ key: k, label: KIND_LABEL[k] })) });
+  } catch (e) { fail(res, e, next); }
+});
+const noteText = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, MAX_NOTE_CHARS) : '');
+suwiRouter.post('/notes', async (req, res, next) => {
+  try {
+    const u = me(req);
+    const text = noteText(req.body?.text);
+    if (text.length < 8) { res.status(400).json({ success: false, message: 'Write the note in one plain sentence.' }); return; }
+    const forEveryone = req.body?.for === 'everyone';
+    if (forEveryone && u.dashboardAdmin !== true) { res.status(403).json({ success: false, message: 'Only a dashboard admin can add a note for everyone.' }); return; }
+    const note: SuwiNote = { org: u.org!, text, kind: isNoteKind(req.body?.kind) ? req.body.kind : 'rule', scope: forEveryone ? 'company' : 'person', userId: u.userId, byName: u.name, at: new Date(), source: 'page' };
+    const r = await notesCol().insertOne(note);
+    await auditCol().insertOne({ org: u.org!, userId: u.userId, kind: 'settings', at: new Date(), answer: `Suwi memory: added "${text}"${forEveryone ? ' for everyone' : ' for themselves'}` });
+    res.json({ success: true, note: noteView({ ...note, _id: r.insertedId }, u) });
+  } catch (e) { fail(res, e, next); }
+});
+suwiRouter.patch('/notes/:id', async (req, res, next) => {
+  try {
+    const u = me(req);
+    const id = String(req.params.id);
+    const n = ObjectId.isValid(id) ? await notesCol().findOne({ _id: new ObjectId(id), org: u.org! }) : null;
+    if (!n) { res.status(404).json({ success: false, message: 'That note is gone.' }); return; }
+    if (!mayEditNote(n, u)) { res.status(403).json({ success: false, message: n.scope === 'company' ? 'Only a dashboard admin can change a note that is for everyone.' : 'That note belongs to someone else.' }); return; }
+    const text = req.body?.text === undefined ? n.text : noteText(req.body.text);
+    if (text.length < 8) { res.status(400).json({ success: false, message: 'Write the note in one plain sentence.' }); return; }
+    const kind = isNoteKind(req.body?.kind) ? req.body.kind : n.kind;
+    const set = { text, ...(kind ? { kind } : {}), reviewedAt: new Date(), reviewedByName: u.name };
+    await notesCol().updateOne({ _id: n._id }, { $set: set });
+    if (text !== n.text) await auditCol().insertOne({ org: u.org!, userId: u.userId, kind: 'settings', at: new Date(), answer: `Suwi memory: changed "${n.text}" to "${text}"` });
+    res.json({ success: true, note: noteView({ ...n, ...set }, u) });
+  } catch (e) { fail(res, e, next); }
+});
+suwiRouter.delete('/notes/:id', async (req, res, next) => {
+  try {
+    const u = me(req);
+    const id = String(req.params.id);
+    const n = ObjectId.isValid(id) ? await notesCol().findOne({ _id: new ObjectId(id), org: u.org! }) : null;
+    if (!n) { res.status(404).json({ success: false, message: 'That note is gone.' }); return; }
+    if (!mayEditNote(n, u)) { res.status(403).json({ success: false, message: n.scope === 'company' ? 'Only a dashboard admin can remove a note that is for everyone.' : 'That note belongs to someone else.' }); return; }
+    await notesCol().deleteOne({ _id: n._id });
+    await auditCol().insertOne({ org: u.org!, userId: u.userId, kind: 'settings', at: new Date(), answer: `Suwi memory: removed "${n.text}"` });
+    res.json({ success: true });
+  } catch (e) { fail(res, e, next); }
+});
+
 suwiRouter.get('/lessons', async (req, res, next) => {
   try {
     const u = me(req);

@@ -156,6 +156,8 @@ Rules:
 - "Why did <name>'s net pay / salary drop (or go up)": payslip_explain with their name (it finds them); add the month if they gave one.
 - Download / export / excel of a list (claims or reimbursements, attendance, leave, people, pending): export_list with that list. "Download it" right after an answer with a table: the same lookup again (every table has Download Excel).
 - "Feedback" means a performance review: "pending feedbacks", "kiska review baaki hai" → review_progress (a manager's own team already).
+- How a team, department or the company did, "summarise the performance of…", "best and weakest in…" → performance_summary (it works out the average, best, weakest, coverage and change). review_scores only ranks people: use it for "who scored lowest / top 5".
+- What a company policy says ("what is our notice period", "dress code", "is X allowed as per policy") → policy_search with their question.
 - Who has / pays a deduction (PT, LWF, ESI, PF, TDS, food coupon…), also "which consultants have PT", "any consultant still paying LWF" → deduction_status (template for consultants). Not on PF or TDS → pf_tds_status.
 - When is PF / ESI / TDS / PT / LWF due, deposit or filing deadlines, "won't that delay the deadlines" → payroll_term with term "<that thing> due date" (the pay schedule card, worked out from today).
 - What to ask, check or survey a new joiner at a point ("after 30 days", "first week", "end of probation") → template_design with stage = that point.
@@ -178,6 +180,8 @@ function writerSystem(ctx: SuwiContext, companyName: string, mode: RouteMode, vo
 - Lead with the answer in one or two short sentences. Name the period or date the answer covers.
 - Lists already shown as tables under your answer (their data says "HR sees them all in the table"): don't list those rows again; give the counts and anything notable.
 - Otherwise, for a few items use a short pipe table (at most 8 rows, then say how many more).
+- A summary ("how did X do", "summarise…", "how is X doing"): line 1 the main figure with its change and a comparison if the data gives one; line 2 the best and the weakest by name with their figures (ties: how many share it, then the first names); line 3 the coverage (how many of how many). Figures exactly as the data gives them, never your own sums. When the data has an answerShape, follow it.
+- A table only to compare several items on the same measures (teams, templates, months); a single answer, an explanation or a summary is sentences.
 - Only **bold**, lists, pipe tables, ### headings and links. Link people as [Name](emp:USER_ID) only with a userId from the data; never print raw ids. ₹ with lakh grouping, DD Mon YYYY dates.
 - Never judge a person's ability, character or potential. Wellbeing only for groups of 10 or more.
 ${mode === 'draft' ? '- In a draft use only facts from the data; leave a [blank] for anything missing. In a policy draft leave "From when" empty unless a date was given.\n' : ''}- If something essential to answer is missing from the data, reply with exactly one line: NEED: <what is missing, in plain words>. Otherwise never write NEED.
