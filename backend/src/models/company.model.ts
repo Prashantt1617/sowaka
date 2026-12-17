@@ -144,6 +144,12 @@ export interface Company {
    */
   emailAllowed?: boolean;
   /**
+   * Every account at this company may sign in with the fixed code 123456, beside the emailed
+   * code (services/fixed-code-orgs.ts). Only for a company we set up ourselves for a trial:
+   * it opens the accounts to anyone who knows a colleague's email. Each use is logged.
+   */
+  fixedSignInCode?: boolean;
+  /**
    * A company we set up for a free trial of one thing (Secret Santa, Dec 2026): who asked
    * for it and when, so every such company can be listed and its access ended later.
    * Written by scripts/secret-santa.ts; nothing reads it to decide anything.

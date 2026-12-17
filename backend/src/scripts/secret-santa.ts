@@ -17,6 +17,8 @@
  *   # template, the games with Secret Santa on, email allowed, and one dashboard admin.
  *   node --env-file=.env --import tsx src/scripts/secret-santa.ts company acme "Acme Ltd" \
  *     --admin-name "Asha Rao" --admin-email asha@acme.com --admin-phone "98765 43210" --note "team of 40, in office"
+ *   # Add --fixed-code to let every account there also sign in with 123456. For a company that exists:
+ *   node --env-file=.env --import tsx src/scripts/secret-santa.ts fixed-code acme on     (or: off)
  *   # Every company made that way (the record to end their access from):
  *   node --env-file=.env --import tsx src/scripts/secret-santa.ts companies
  *
@@ -63,11 +65,22 @@ async function main() {
     for (const row of rows) {
       console.log(
         `${row.id} (${row.name}): made ${new Date(row.createdAt).toISOString().slice(0, 10)} for ${row.contact.name} <${row.contact.email}>${row.contact.phone ? ` ${row.contact.phone}` : ''}; ` +
-          `${row.accounts} account${row.accounts === 1 ? '' : 's'}; Secret Santa ${row.on ? 'on' : 'OFF'}; email ${row.emailAllowed ? 'allowed' : 'NOT allowed'}` +
+          `${row.accounts} account${row.accounts === 1 ? '' : 's'}; Secret Santa ${row.on ? 'on' : 'OFF'}; email ${row.emailAllowed ? 'allowed' : 'NOT allowed'}; 123456 ${row.fixedCode ? 'accepted' : 'not accepted'}` +
           (row.endedAt ? `; ENDED ${new Date(row.endedAt).toISOString().slice(0, 10)}` : '') +
           (row.note ? `; ${row.note}` : ''),
       );
     }
+    return;
+  }
+  if (command === 'fixed-code') {
+    const on = flags[0] === 'on';
+    if (!org || (flags[0] !== 'on' && flags[0] !== 'off')) {
+      console.error('Usage: secret-santa.ts fixed-code <org> on|off');
+      process.exitCode = 1;
+      return;
+    }
+    const done = await companies().updateOne({ id: org }, on ? { $set: { fixedSignInCode: true } } : { $unset: { fixedSignInCode: '' } });
+    console.log(done.matchedCount ? `123456 is ${on ? 'ACCEPTED' : 'no longer accepted'} for every account at ${org} (within a minute).` : `No company "${org}"`);
     return;
   }
   if (command === 'company') {
@@ -93,6 +106,7 @@ async function main() {
       name,
       admin: { name: value('admin-name'), email: value('admin-email'), ...(value('admin-phone') ? { phone: value('admin-phone') } : {}) },
       ...(value('note') ? { note: value('note') } : {}),
+      fixedCode: flags.includes('--fixed-code'),
       by,
     });
     console.log(`Made ${made.name} (${made.id}): default shift template "${made.template}", ${made.games.length} games with Secret Santa, email allowed.`);

@@ -24,6 +24,8 @@ export interface SantaCompanyInput {
   name: string;
   admin: { name: string; email: string; phone?: string };
   note?: string;
+  /** Every account there may also sign in with 123456 (companies.fixedSignInCode). */
+  fixedCode?: boolean;
   by: string;
 }
 
@@ -58,6 +60,7 @@ export async function createSantaCompany(input: SantaCompanyInput, now = new Dat
     ...(model?.appUpdate ? { appUpdate: model.appUpdate } : {}),
     features: { secretSanta: true, secretSantaPeople: true, sowakaLogo: true },
     emailAllowed: true,
+    ...(input.fixedCode ? { fixedSignInCode: true } : {}),
     trial: {
       kind: 'secret-santa' as const,
       createdAt: now,
@@ -110,7 +113,7 @@ export async function createSantaCompany(input: SantaCompanyInput, now = new Dat
 /** Every company set up this way, newest first: the record to end their access from. */
 export async function santaCompanies() {
   const rows = await companies()
-    .find({ 'trial.kind': 'secret-santa' }, { projection: { _id: 0, id: 1, name: 1, trial: 1, emailAllowed: 1, features: 1 } })
+    .find({ 'trial.kind': 'secret-santa' }, { projection: { _id: 0, id: 1, name: 1, trial: 1, emailAllowed: 1, fixedSignInCode: 1, features: 1 } })
     .sort({ 'trial.createdAt': -1 })
     .toArray();
   return Promise.all(
@@ -123,6 +126,7 @@ export async function santaCompanies() {
       note: row.trial!.note ?? '',
       on: row.features?.secretSanta === true,
       emailAllowed: row.emailAllowed === true,
+      fixedCode: row.fixedSignInCode === true,
       accounts: await users().countDocuments({ org: row.id, lifecycleStatus: { $nin: ['offboarded', 'terminated'] } }),
     })),
   );
