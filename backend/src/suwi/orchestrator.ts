@@ -150,6 +150,7 @@ ${first ? '{"calls":[{"tool":"<name>","args":{...}}],"mode":"lookup|draft|analys
 Rules:
 - Pick every lookup needed in one go, at most ${MAX_CALLS}. Prefer one broad lookup over several narrow ones. Use only tools from the list, with their parameters (* = required). Dates are YYYY-MM-DD, months YYYY-MM.
 - A person named in the question: use their name as the query/name argument the tool takes (search_people finds people by name).
+- The page they asked from only breaks a tie. A question that names what it is about (performance, reviews, KPIs, leave, attendance, payroll, claims, games…) is about that, whatever the page: "summarise the 3D team's performance" asked on the Games page is reviews (review_scores, review_progress), not games.
 - mode: "act" when they ask to change something (approve, assign, create, delete, remind, move, post…); "draft" when they ask you to write something (a letter, policy, post, review text); "analysis" for why/compare/trends/recommendations; otherwise "lookup".
 - No data needed (a greeting, "what can you do", how-to questions answered by dashboard_help): use dashboard_help for how-to and where-is-it, explain for what a term means (add payroll_term when they ask for this company's rate or rule), else calls = [].
 - "Why did <name>'s net pay / salary drop (or go up)": payslip_explain with their name (it finds them); add the month if they gave one.
