@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { env } from '../config/env';
+import { orgEmailAllowedNow } from './email-orgs';
 import { users } from '../config/db';
 import { logger } from '../utils/logger';
 
@@ -40,7 +41,8 @@ export async function isAllowedRecipient(
     known !== undefined
       ? known
       : await users().findOne({ email: email.trim().toLowerCase() }, { projection: { _id: 0, org: 1 } });
-  const allowed = Boolean(user?.org && env.emailOrgs.includes(user.org));
+  // On EMAIL_ORGS, or allowed by the company's own record (email-orgs.ts).
+  const allowed = Boolean(user?.org && (await orgEmailAllowedNow(user.org)));
   if (!allowed) {
     logger.info('Email suppressed: recipient is outside EMAIL_ORGS', {
       recipient: maskEmail(email),

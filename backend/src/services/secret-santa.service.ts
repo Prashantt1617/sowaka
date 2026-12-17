@@ -17,6 +17,8 @@ import type { SantaEvent, SantaMember } from '../models/secret-santa.model';
 import type { User } from '../models/user.model';
 import { logger } from '../utils/logger';
 import { sendPlainEmail } from './email.service';
+import { layout as lifecycleLayout, sendLifecycleEmail } from './lifecycle/emails';
+import { orgEmailAllowedNow } from './email-orgs';
 import { keptFaceUrlsFor } from './face-photos';
 import {
   MIN_TO_DRAW,
@@ -496,6 +498,8 @@ export type UploadOutcome = 'added' | 'already' | 'elsewhere' | 'invalid' | 'dup
  * at the company, so they can sign in to the app. Only where the company has
  * `features.secretSantaPeople`: a company already on Sowaka adds its people
  * the usual way. Each row is answered on its own; one bad row stops nothing.
+ * Everyone added is emailed how to get the app and join (`welcomeEmail`),
+ * behind the answer: a sheet of hundreds must not keep HR waiting on the mail server.
  */
 export async function addPeople(org: string, adminUserId: string, rows: unknown) {
   const { people: allowed } = await switchesOf(org);
@@ -505,6 +509,7 @@ export async function addPeople(org: string, adminUserId: string, rows: unknown)
   const { createEmployeeForAdmin } = await import('./admin.service');
   const seen = new Set<string>();
   const results: { row: number; name: string; email: string; outcome: UploadOutcome; message?: string }[] = [];
+  const added: { userId: string; name: string; email: string }[] = [];
   for (const [index, raw] of (rows as UploadRow[]).entries()) {
     const name = typeof raw?.name === 'string' ? raw.name.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
     const email = typeof raw?.email === 'string' ? raw.email.trim().toLowerCase() : '';
@@ -525,7 +530,8 @@ export async function addPeople(org: string, adminUserId: string, rows: unknown)
       continue;
     }
     try {
-      await createEmployeeForAdmin(adminUserId, { name, email, ...(phone ? { mobile: phone } : {}) }, { noOnboarding: true });
+      const person = await createEmployeeForAdmin(adminUserId, { name, email, ...(phone ? { mobile: phone } : {}) }, { noOnboarding: true });
+      added.push({ userId: person.userId, name, email });
       results.push({ ...line, outcome: 'added' });
     } catch (error) {
       const status = (error as { statusCode?: number })?.statusCode;
@@ -548,7 +554,31 @@ export async function addPeople(org: string, adminUserId: string, rows: unknown)
       results.push({ ...line, outcome: 'failed', message: status && status < 500 ? message : 'Could not be added' });
     }
   }
-  return { added: results.filter((result) => result.outcome === 'added').length, results };
+  // Whether the mails will really go: the company must be allowed email on this server.
+  const emailing = added.length > 0 && (await orgEmailAllowedNow(org));
+  if (added.length > 0) void emailNewPeople(org, added).catch((error) => logger.error('Secret Santa: the welcome mails stopped', { org }, error));
+  return { added: added.length, emailing, results };
+}
+
+/**
+ * The welcome mail to each person just added, one after another. Where the
+ * event is open, each mail handed to the mail server is noted on it like an
+ * invite, so HR's list shows who was emailed.
+ */
+async function emailNewPeople(org: string, people: { userId: string; name: string; email: string }[], now = new Date()): Promise<void> {
+  const [{ name: company }, event] = await Promise.all([switchesOf(org), currentEvent(org)]);
+  const open = event && isOpen(event, now) ? event : null;
+  let sent = 0;
+  const stamp: Record<string, Date> = {};
+  for (const person of people) {
+    const mail = welcomeEmail(company, person, open);
+    if (await sendLifecycleEmail(org, person.email, mail.subject, mail.html)) {
+      sent += 1;
+      stamp[`invitedAt.${person.userId}`] = now;
+    }
+  }
+  if (open && sent > 0) await santaEvents().updateOne({ id: open.id }, { $set: stamp });
+  logger.info('Secret Santa: welcome mails', { org, added: people.length, sent });
 }
 
 // ---------------------------------------------------------------- the invite email
@@ -571,6 +601,37 @@ export function inviteEmail(company: string, person: { name: string; email: stri
       `Sign in with this email address: ${person.email}\nWe'll email you a sign-in code each time. There's no password to remember.`,
       `Get the app, or open it if you have it:\nhttps://go.getsowaka.com/open`,
     ].join('\n\n'),
+  };
+}
+
+/**
+ * The mail a person gets the moment HR adds them from a sheet: what is happening, how to get the
+ * app and sign in, and where Secret Santa is. With the event set up it carries the budget and
+ * dates; before that, it leaves them out. In the product's own mail layout, as HTML.
+ */
+export function welcomeEmail(company: string, person: { name: string; email: string }, event: Pick<SantaEvent, 'budget' | 'closesAt' | 'giftDay'> | null) {
+  const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const para = (html: string) => `<p style="margin:0 0 14px">${html}</p>`;
+  const name = company || 'Your company';
+  const dates = event
+    ? para(`Gifts are up to <b>${rupees(event.budget)}</b>. The wishlist closes on <b>${dayText(event.closesAt)} at ${TIME_FORMAT.format(event.closesAt).toUpperCase()}</b>, and gift day is <b>${dayText(new Date(`${event.giftDay}T06:30:00.000Z`))}</b>.`)
+    : '';
+  return {
+    subject: `You're invited to ${company ? `${company}'s ` : ''}Secret Santa`,
+    html: lifecycleLayout(
+      name,
+      para(`Hi ${esc(firstName(person.name))},`)
+        + para(`${esc(name)} is playing Secret Santa this year, and you're invited. It runs on the Sowaka app: you add a wishlist, get the name of the colleague you'll gift, and see what they'd love.`)
+        + dates
+        + para(
+          '<b>To join:</b><br />'
+            + '1. Get the Sowaka app with the button below.<br />'
+            + `2. Sign in with your work email: <b>${esc(person.email)}</b>. We'll email you a sign-in code each time; there's no password to remember.<br />`
+            + '3. Open the Games tab and tap Secret Santa at the top.',
+        )
+        + para('The Games tab also has games to play with your colleagues while you wait for gift day.'),
+      { label: 'Get the Sowaka app', url: 'https://go.getsowaka.com/open' },
+    ),
   };
 }
 

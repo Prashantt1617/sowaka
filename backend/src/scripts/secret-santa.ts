@@ -13,6 +13,13 @@
  *
  *   node --env-file=.env --import tsx src/scripts/secret-santa.ts status
  *
+ *   # A company that comes for Secret Santa alone: the company, its default shift
+ *   # template, the games with Secret Santa on, email allowed, and one dashboard admin.
+ *   node --env-file=.env --import tsx src/scripts/secret-santa.ts company acme "Acme Ltd" \
+ *     --admin-name "Asha Rao" --admin-email asha@acme.com --admin-phone "98765 43210" --note "team of 40, in office"
+ *   # Every company made that way (the record to end their access from):
+ *   node --env-file=.env --import tsx src/scripts/secret-santa.ts companies
+ *
  * The page itself goes up like any game's (docs/secret-santa.md):
  *   node --env-file=.env --import tsx src/scripts/game-catalog.ts upsert game-pages/secret-santa.html --key secret-santa --name "Secret Santa" ...
  * and the poster needs the Games tab's page (`app-pages.ts enable <org> games-home`).
@@ -20,6 +27,8 @@
 import { appPages, closeDb, companies, connectDb, gameCatalog, santaEvents } from '../config/db';
 import { DEFAULT_ENABLED_GAMES } from '../models/game-catalog.model';
 import { SANTA_GAME_KEY } from '../services/secret-santa-rules';
+import { createSantaCompany, santaCompanies } from '../services/secret-santa-company';
+import { userInfo } from 'node:os';
 
 const [command, org, ...flags] = process.argv.slice(2);
 
@@ -48,8 +57,50 @@ async function main() {
     }
     return;
   }
+  if (command === 'companies') {
+    const rows = await santaCompanies();
+    if (rows.length === 0) console.log('no company has been set up for Secret Santa alone');
+    for (const row of rows) {
+      console.log(
+        `${row.id} (${row.name}): made ${new Date(row.createdAt).toISOString().slice(0, 10)} for ${row.contact.name} <${row.contact.email}>${row.contact.phone ? ` ${row.contact.phone}` : ''}; ` +
+          `${row.accounts} account${row.accounts === 1 ? '' : 's'}; Secret Santa ${row.on ? 'on' : 'OFF'}; email ${row.emailAllowed ? 'allowed' : 'NOT allowed'}` +
+          (row.endedAt ? `; ENDED ${new Date(row.endedAt).toISOString().slice(0, 10)}` : '') +
+          (row.note ? `; ${row.note}` : ''),
+      );
+    }
+    return;
+  }
+  if (command === 'company') {
+    const value = (name: string) => {
+      const at = flags.indexOf(`--${name}`);
+      return at >= 0 && flags[at + 1] && !flags[at + 1].startsWith('--') ? flags[at + 1] : '';
+    };
+    const [name, ...rest] = flags;
+    if (!org || !name || name.startsWith('--') || !value('admin-name') || !value('admin-email')) {
+      console.error('Usage: secret-santa.ts company <id> "<Name>" --admin-name "<name>" --admin-email <email> [--admin-phone "<phone>"] [--note "<text>"]');
+      process.exitCode = 1;
+      return;
+    }
+    void rest;
+    let by = 'script';
+    try {
+      by = userInfo().username;
+    } catch {
+      /* no user name here */
+    }
+    const made = await createSantaCompany({
+      id: org,
+      name,
+      admin: { name: value('admin-name'), email: value('admin-email'), ...(value('admin-phone') ? { phone: value('admin-phone') } : {}) },
+      ...(value('note') ? { note: value('note') } : {}),
+      by,
+    });
+    console.log(`Made ${made.name} (${made.id}): default shift template "${made.template}", ${made.games.length} games with Secret Santa, email allowed.`);
+    console.log(`Dashboard admin: ${made.admin.name} <${made.admin.email}> (signs in with an emailed code).`);
+    return;
+  }
   if ((command !== 'on' && command !== 'off') || !org) {
-    console.error('Usage: secret-santa.ts on <org> [--people] | off <org> | status');
+    console.error('Usage: secret-santa.ts on <org> [--people] | off <org> | status | company <id> "<Name>" … | companies');
     process.exitCode = 1;
     return;
   }
