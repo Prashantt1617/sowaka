@@ -12,12 +12,16 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from '../app';
-import { authSessions, closeDb, companies, connectDb, gameCatalog, getDb, santaEvents, santaMembers, users } from '../config/db';
+import { appPages, authSessions, closeDb, companies, connectDb, gameCatalog, getDb, santaEvents, santaMembers, users } from '../config/db';
 import { env } from '../config/env';
 import type { User } from '../models/user.model';
 import { hashSessionToken } from '../services/auth.service';
 import { mintTicket } from '../services/scribble-ticket.service';
-import { forgetSantaSwitches, inviteEmail } from '../services/secret-santa.service';
+import { forgetSantaSwitches, inviteEmail, welcomeEmail } from '../services/secret-santa.service';
+import { createSantaCompany, santaCompanies } from '../services/secret-santa-company';
+import { orgEmailAllowed, orgEmailAllowedNow, refreshEmailOrgs } from '../services/email-orgs';
+import { isAllowedRecipient } from '../services/email.service';
+import { clearLifecycleOutbox, lifecycleOutbox } from '../services/lifecycle/emails';
 import {
   SANTA_GAME_KEY,
   cleanWishlist,
@@ -80,6 +84,11 @@ function rulesChecks() {
   check('poster: drawn for those in, nothing for those not', posterPhase(drawn, { state: 'in', giftTo: 'x' }, new Date('2026-12-18T10:00:00.000Z')) === 'drawn' && posterPhase(drawn, null, new Date('2026-12-18T10:00:00.000Z')) === null);
   check('poster: gift day on the day, gone the day after', posterPhase(drawn, { state: 'in', giftTo: 'x' }, new Date('2026-12-23T05:00:00.000Z')) === 'giftday' && posterPhase(drawn, { state: 'in', giftTo: 'x' }, new Date('2026-12-23T19:00:00.000Z')) === null);
   const mail = inviteEmail('Acme', { name: 'Asha Rao', email: 'asha@acme.test' }, { budget: 1000, closesAt: new Date('2026-12-17T10:30:00.000Z'), giftDay: '2026-12-23' });
+  const hello = welcomeEmail('Acme', { name: 'Asha Rao', email: 'asha@acme.test' }, { budget: 1000, closesAt: new Date('2026-12-17T10:30:00.000Z'), giftDay: '2026-12-23' });
+  const helloEarly = welcomeEmail('A <b>& Co', { name: 'Asha Rao', email: 'asha@acme.test' }, null);
+  check('the welcome mail: company, how to join, their sign-in email, the app button; never a fixed code', hello.subject === "You're invited to Acme's Secret Santa" && hello.html.includes('Hi Asha,') && hello.html.includes('asha@acme.test') && hello.html.includes('https://go.getsowaka.com/open') && hello.html.includes('Get the Sowaka app') && hello.html.includes('Games tab') && !/123456/.test(hello.html));
+  check('with the event it carries budget and dates; before it, it leaves them out', hello.html.includes('₹1,000') && hello.html.includes('Thu, 17 Dec at 4:00 PM') && hello.html.includes('Wed, 23 Dec') && !helloEarly.html.includes('Gifts are up to'));
+  check('a company name is text, never markup', helloEarly.html.includes('A &lt;b&gt;&amp; Co') && !helloEarly.html.includes('<b>&'));
   check('the invite names the company, budget, dates and their sign-in email', mail.subject === "You're invited to Acme's Secret Santa" && mail.body.includes('Hi Asha,') && mail.body.includes('₹1,000') && mail.body.includes('Wed, 23 Dec') && mail.body.includes('Thu, 17 Dec, 4:00 PM') && mail.body.includes('asha@acme.test'), mail.body.split('\n')[2]);
 }
 
@@ -213,11 +222,59 @@ async function main() {
     const up = await hr('POST', '/people', { rows: [{ name: 'Gita Sen', email: 'gita@sowaka.local', phone: '9000000001' }, { name: 'Asha Verma', email: 'u1@sowaka.local' }, { name: '', email: 'x@y.z' }, { name: 'No Mail', email: 'nomail' }, { name: 'Gita Again', email: 'GITA@sowaka.local' }, { name: 'Other Co', email: 'x1@elsewhere.local' }] });
     const outcomes = (up.body.results ?? []).map((r: any) => r.outcome).join();
     check('a sheet: added, already here, two invalid, twice in the sheet, in use elsewhere', up.status === 200 && up.body.added === 1 && outcomes === 'added,already,invalid,invalid,duplicate,elsewhere', outcomes);
+    check('the answer says nobody is emailed here (this run allows no company email)', up.body.emailing === false);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const mails = lifecycleOutbox().filter((mail) => mail.org === ORG);
+    check('one welcome mail was written, to the one person added, and held back by the allowlist', mails.length === 1 && mails[0].to === 'gita@sowaka.local' && mails[0].subject === "You're invited to Sowaka Test's Secret Santa" && mails[0].suppressed === true && mails[0].html.includes('Hi Gita,') && mails[0].html.includes('₹1,000'));
     const gita = await users().findOne({ email: 'gita@sowaka.local' });
     check('the new person is an account at the company, with the phone', gita?.org === ORG && gita?.phone === '9000000001' && gita?.role === 'employee');
     await companies().updateOne({ id: ORG }, { $set: { 'features.secretSantaPeople': false } });
     forgetSantaSwitches();
     check('without the people switch a sheet is refused', (await hr('POST', '/people', { rows: [{ name: 'A', email: 'a@b.co' }] })).status === 403 && (await hr('GET', '')).body.canAddPeople === false);
+
+    // ------------------------------------------------------------ email by the company's own record
+    console.log('\nemail allowed by the company record');
+    check('off the server list and with no record: not allowed', !(await orgEmailAllowedNow(ORG)) && !orgEmailAllowed(ORG) && !(await isAllowedRecipient('u1@sowaka.local')));
+    await companies().updateOne({ id: ORG }, { $set: { emailAllowed: true } });
+    await refreshEmailOrgs(true);
+    check('with emailAllowed on its record: allowed, for that company only', orgEmailAllowed(ORG) && (await isAllowedRecipient('u1@sowaka.local')) && !orgEmailAllowed(OFF) && !(await isAllowedRecipient('x1@elsewhere.local')) && !(await isAllowedRecipient('nobody@nowhere.test')));
+    await companies().updateOne({ id: ORG }, { $unset: { emailAllowed: '' } });
+    await refreshEmailOrgs(true);
+    check('taken off the record: not allowed again', !orgEmailAllowed(ORG) && !(await isAllowedRecipient('u1@sowaka.local')));
+
+    // ------------------------------------------------------------ a company made for Secret Santa alone
+    console.log('\na company made for Secret Santa alone');
+    let refused = '';
+    await createSantaCompany({ id: 'acme', name: 'Acme Ltd', admin: { name: 'Asha Rao', email: 'asha@acme.test' }, by: 'check' }).catch((error) => { refused = String(error.message); });
+    check('refused while there is no default shift template to start from', /no default shift template/.test(refused) && (await companies().countDocuments({ id: 'acme' })) === 0);
+    await companies().insertOne({ id: 'sowakahq', name: 'SOWAKA', appUpdate: { optional: { ios: '1.4.0', android: '1.4.0' } } } as never);
+    await getDb().collection('shift_templates').insertOne({ org: 'sowakahq', name: 'General', active: true, isDefault: true, assignedUserIds: ['someone'], punchFormat: 'In-app punch in', policy: { startTime: '09:00', endTime: '18:00' } });
+    await appPages().insertOne({ key: 'games-home', version: 1, html: '<html></html>', enabledOrgs: [ORG] } as never);
+    const madeCo = await createSantaCompany({ id: 'acme', name: 'Acme Ltd', admin: { name: 'Asha Rao', email: 'Asha@Acme.test', phone: '98765 43210' }, note: 'team of 40', by: 'check' });
+    const acme = await companies().findOne({ id: 'acme' });
+    check('the company: Secret Santa with people from a sheet, Sowaka branding, email allowed, the games, marked as a trial', acme?.name === 'Acme Ltd' && acme.features?.secretSanta === true && acme.features?.secretSantaPeople === true && acme.features?.sowakaLogo === true && acme.emailAllowed === true && acme.enabledTabs?.includes('games') === true && acme.enabledGames?.includes(SANTA_GAME_KEY) === true && acme.enabledGames?.includes('odd-one-out') === true && acme.trial?.kind === 'secret-santa' && acme.trial.contact.email === 'asha@acme.test' && acme.trial.note === 'team of 40');
+    const acmeAdmin = await users().findOne({ email: 'asha@acme.test' });
+    check('its admin: a dashboard admin at that company, active', madeCo.admin.email === 'asha@acme.test' && acmeAdmin?.org === 'acme' && acmeAdmin.dashboardAccess === true && acmeAdmin.dashboardAdmin === true && acmeAdmin.lifecycleStatus === 'active' && acmeAdmin.phone === '98765 43210');
+    const acmeTemplates = await getDb().collection('shift_templates').find({ org: 'acme' }).toArray();
+    check('its own default shift template, copied with nobody assigned', acmeTemplates.length === 1 && acmeTemplates[0].isDefault === true && acmeTemplates[0].name === 'General' && acmeTemplates[0].assignedUserIds.length === 0 && acmeTemplates[0].policy.startTime === '09:00');
+    check('the Games tab page is on for it', (await appPages().findOne({ key: 'games-home' }))?.enabledOrgs.includes('acme') === true);
+    refused = '';
+    await createSantaCompany({ id: 'acme', name: 'Again', admin: { name: 'B', email: 'b@acme.test' }, by: 'check' }).catch((error) => { refused = String(error.message); });
+    const taken = await createSantaCompany({ id: 'acme2', name: 'Acme Two', admin: { name: 'Asha', email: 'asha@acme.test' }, by: 'check' }).then(() => '', (error) => String(error.message));
+    check('the same id, or an admin email already in use, is refused and nothing is left behind', /already exists/.test(refused) && /already has an account/.test(taken) && (await companies().countDocuments({ id: 'acme2' })) === 0);
+    await refreshEmailOrgs(true);
+    forgetSantaSwitches();
+    tokens.asha = await session(acmeAdmin!.userId);
+    const acmeCard = await hr('GET', '', undefined, 'asha');
+    check('its admin opens the card: on, may add people, herself the only person', acmeCard.status === 200 && acmeCard.body.on === true && acmeCard.body.canAddPeople === true && acmeCard.body.people.length === 1);
+    clearLifecycleOutbox();
+    const acmeUp = await hr('POST', '/people', { rows: [{ name: 'Rahul Mehta', email: 'rahul@acme.test' }] }, 'asha');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const acmeMails = lifecycleOutbox().filter((mail) => mail.org === 'acme');
+    check('a person she adds is emailed (the company is allowed email), before any budget or date is set', acmeUp.body.added === 1 && acmeUp.body.emailing === true && acmeMails.length === 1 && acmeMails[0].to === 'rahul@acme.test' && acmeMails[0].suppressed === false && acmeMails[0].subject === "You're invited to Acme Ltd's Secret Santa" && !acmeMails[0].html.includes('Gifts are up to'));
+    check('sign-in codes may be mailed to that company', await isAllowedRecipient('rahul@acme.test'));
+    const listed = await santaCompanies();
+    check('the record lists it with its contact and accounts', listed.length === 1 && listed[0].id === 'acme' && listed[0].contact.name === 'Asha Rao' && listed[0].accounts === 2 && listed[0].on === true && listed[0].emailAllowed === true);
 
     // ------------------------------------------------------------ too few at closing time
     console.log('\nclosing with too few');

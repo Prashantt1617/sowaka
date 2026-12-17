@@ -494,7 +494,7 @@ function UploadPanel({ onClose, onAdded }: { onClose: () => void; onAdded: () =>
       </div>
 
       <div>
-        <span style={L.label}>Format of the sheet: one person a row, each becomes a Sowaka app login</span>
+        <span style={L.label}>Format of the sheet: one person a row. Each gets a Sowaka app login and an email with how to join</span>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ borderCollapse: 'collapse', background: 'var(--surface)' }}>
             <thead><tr>{SHEET_FORMAT.map((c) => <th key={c.head} style={{ ...cellBox, fontWeight: 600, color: 'var(--ink)' }}>{c.head}</th>)}</tr></thead>
@@ -531,7 +531,7 @@ function UploadPanel({ onClose, onAdded }: { onClose: () => void; onAdded: () =>
       {result && (
         <>
           <div role="status" style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--ink)' }}>
-            {result.added} {result.added === 1 ? 'person' : 'people'} added{already ? `, ${already} already here` : ''}{problems.length ? `, ${problems.length} left out` : ''}.{result.added > 0 ? ' Press Send invites to email them.' : ''}
+            {result.added} {result.added === 1 ? 'person' : 'people'} added{already ? `, ${already} already here` : ''}{problems.length ? `, ${problems.length} left out` : ''}.{result.added > 0 ? (result.emailing ? ' Each of them is being emailed how to get the app and join.' : ' Press Send invites to email them.') : ''}
           </div>
           {problems.length > 0 && (
             <div style={{ border: '1px solid var(--line)', borderRadius: 12, maxHeight: 260, overflow: 'auto', background: 'var(--surface)' }}>

@@ -137,6 +137,26 @@ export interface Company {
    * Absent: no logo (the company name shows) and no video item.
    */
   lifecyclePortal?: { logoUrl?: string; videoUrl?: string; videoTitle?: string };
+  /**
+   * This company may be emailed (sign-in codes, invites, every mail), as if it were on the
+   * server's EMAIL_ORGS list. For a company made by a script, so that it needs no restart
+   * (services/email-orgs.ts). Absent: only EMAIL_ORGS decides.
+   */
+  emailAllowed?: boolean;
+  /**
+   * A company we set up for a free trial of one thing (Secret Santa, Dec 2026): who asked
+   * for it and when, so every such company can be listed and its access ended later.
+   * Written by scripts/secret-santa.ts; nothing reads it to decide anything.
+   */
+  trial?: {
+    kind: 'secret-santa';
+    createdAt: Date;
+    createdBy: string;
+    contact: { name: string; email: string; phone?: string };
+    /** Free text: where the request came from, team size, anything said. */
+    note?: string;
+    endedAt?: Date;
+  };
   /** Features only some companies have; see CompanyFeatures. Absent is all off. */
   features?: CompanyFeatures;
   /**

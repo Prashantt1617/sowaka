@@ -13,6 +13,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { companies, getDb, users } from '../../config/db';
 import { env } from '../../config/env';
+import { orgEmailAllowed, refreshEmailOrgs } from '../email-orgs';
 import type { Company } from '../../models/company.model';
 import type { Journey } from '../../models/lifecycle.model';
 import { logger } from '../../utils/logger';
@@ -41,7 +42,8 @@ export function clearLifecycleOutbox(): void { outbox.length = 0; }
 export function orgMayEmail(org: string): boolean {
   // An interceptor stands in for delivery (nothing leaves the process), so the rule has nothing to guard.
   if (interceptor) return true;
-  return env.emailOrgs.length === 0 || env.emailOrgs.includes(org);
+  // On EMAIL_ORGS, or allowed by the company's own record (email-orgs.ts, kept current on the server).
+  return orgEmailAllowed(org);
 }
 
 type Interceptor = (entry: OutboxEntry) => void;
@@ -78,6 +80,8 @@ export async function sendLifecycleEmail(
 ): Promise<boolean> {
   const recipient = String(to ?? '').trim().toLowerCase();
   const cc = [...new Set((opts.cc ?? []).map((a) => a.trim().toLowerCase()).filter((a) => a && a !== recipient && /^\S+@\S+\.\S+$/.test(a)))];
+  // The company's own record may have been switched on in the last minute: read it if it is stale.
+  await refreshEmailOrgs();
   const allowed = orgMayEmail(org) && /^\S+@\S+\.\S+$/.test(recipient);
   const entry: OutboxEntry = { org, to: recipient, cc, subject, html, attachments, sent: false, suppressed: !allowed, at: new Date() };
   if (interceptor) {

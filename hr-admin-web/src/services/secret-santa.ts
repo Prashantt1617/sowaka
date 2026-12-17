@@ -58,6 +58,8 @@ export type SantaUploadOutcome = 'added' | 'already' | 'elsewhere' | 'invalid' |
 
 export interface SantaUploadResult {
   added: number;
+  /** Each person added is being emailed how to get the app and join. False where the company cannot be emailed. */
+  emailing?: boolean;
   results: { row: number; name: string; email: string; outcome: SantaUploadOutcome; message?: string }[];
 }
 

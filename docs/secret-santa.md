@@ -81,10 +81,22 @@ Each step is a production change and needs a yes.
 
 ### A company that comes for Secret Santa alone
 
-We create the company and its HR login by hand; HR does the rest (budget and
-dates, the sheet of people, the invites). For such a company also:
+We create the company and its HR login; HR does the rest (budget and dates, the
+sheet of people). One command, on the server:
 
-- every app tab on, the Games tab page enabled (`app-pages.ts enable <org> games-home`), `features.sowakaLogo` on (Sowaka's branding in the app);
-- **email**: the company must be in `EMAIL_ORGS` on the server, or neither the
-  sign-in codes nor the invites reach anyone;
-- its feed starts empty; Sowaka's own posts go in later.
+    secret-santa.ts company <id> "<Name>" --admin-name "<name>" --admin-email <email> [--admin-phone "<phone>"] [--note "<text>"]
+
+It makes the company (Sowaka's branding, the usual four app tabs, every game
+plus Secret Santa, `features.secretSanta` + `secretSantaPeople`), its own
+default shift template (copied from `sowakahq`), one dashboard admin, and
+switches the Games tab page on for it. The feed starts empty.
+
+- **Email**: the company is made with `emailAllowed: true` on its own record,
+  which counts like being on the server's `EMAIL_ORGS` (services/email-orgs.ts,
+  read once a minute), so no restart is needed. Sign-in is by emailed code; no
+  fixed code.
+- **People**: each person HR adds from the sheet is emailed at once how to get
+  the app and join (`welcomeEmail`: with the budget and dates when they are
+  set). Send invites stays, for a reminder to whoever has not answered.
+- **The record**: every such company carries `trial` (who asked, when).
+  `secret-santa.ts companies` lists them all, to end their access from later.
