@@ -372,6 +372,21 @@ async function main() {
     check('its rows are kept', (await santaEvents().countDocuments({ org: ORG })) === 1 && (await santaMembers().countDocuments({})) === 3);  // 5 before the demo reset cleared u1, u4, u5; u1 joined again
     const again = await hr('PUT', '/event', { budget: 500, closesAt, giftDay });
     check('a new one can be set up after', again.status === 200 && again.body.event.status === 'open' && again.body.people.every((p: any) => p.state === 'none'));
+
+    // ------------------------------------------------------------ the demo company: a new event starts with its demo colleagues
+    console.log('\na new demo event');
+    await users().insertMany([person('d1', 'Priya Shah', 'Design'), person('d2', 'Karan Joshi', 'Sales'), person('d3', 'Leela Iyer', 'Tech'), person('d4', 'Load Test 9', 'Tech')].map((u) => ({ ...u, email: `${u.userId}@sowaka.test` })) as User[]);
+    await hr('POST', '/end');
+    await companies().updateOne({ id: ORG }, { $set: { 'features.secretSantaDemo': true } });
+    forgetSantaSwitches();
+    const demoEvent = await hr('PUT', '/event', { budget: 500, closesAt, giftDay });
+    const joinedDemo = demoEvent.body.people.filter((p: any) => p.state === 'in');
+    check('a new event at the demo company starts with its demo colleagues joined, each with a wishlist in budget', demoEvent.status === 200 && joinedDemo.map((p: any) => p.name).sort().join() === 'Karan Joshi,Leela Iyer,Priya Shah' && joinedDemo.every((p: any) => p.wishes >= 3 && p.note));
+    const demoGifts = (await santaMembers().find({ demo: true, eventId: demoEvent.body.event.id }).toArray()).flatMap((m) => m.picks);
+    check('their gifts fit the budget; test fixtures and dashboard users are left out', demoGifts.length > 0 && demoGifts.every((id) => giftsForBudget(500).some((g) => g.id === id)) && !joinedDemo.some((p: any) => /Load Test|Hema/.test(p.name)));
+    check('so names can be drawn straight away', (await hr('POST', '/draw')).status === 200);
+    await companies().updateOne({ id: ORG }, { $unset: { 'features.secretSantaDemo': '' } });
+    forgetSantaSwitches();
   } finally {
     if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
     try {

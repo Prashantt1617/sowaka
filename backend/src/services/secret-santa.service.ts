@@ -19,6 +19,7 @@ import { logger } from '../utils/logger';
 import { sendPlainEmail } from './email.service';
 import { layout as lifecycleLayout, sendLifecycleEmail } from './lifecycle/emails';
 import { orgEmailAllowedNow } from './email-orgs';
+import { addDemoPeople, DEMO_PEOPLE } from './secret-santa-demo';
 import { keptFaceUrlsFor } from './face-photos';
 import {
   MIN_TO_DRAW,
@@ -431,10 +432,13 @@ export async function saveEvent(org: string, byUserId: string, input: EventInput
     }
     return adminOverview(org, now);
   }
+  const id = randomUUID();
   try {
     await santaEvents().insertOne({
-      id: randomUUID(), org, active: true, budget, closesAt, giftDay, status: 'open', createdBy: byUserId, createdAt: now, updatedAt: now,
+      id, org, active: true, budget, closesAt, giftDay, status: 'open', createdBy: byUserId, createdAt: now, updatedAt: now,
     });
+    // The demo company starts each new event with its demo colleagues joined, so names can be drawn at once.
+    if ((await switchesOf(org)).demo) await addDemoPeople(org, { id, budget }, DEMO_PEOPLE);
   } catch (error) {
     // Two admins pressed Start together: the unique index let one through, and that one is the event.
     if ((error as { code?: number })?.code !== 11000) throw error;
