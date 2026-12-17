@@ -24,7 +24,7 @@ import './registry';
 import { describeSheet, lastSheet, parseSheet, rememberSheet } from './sheet';
 import { reviewChat } from './reviewChat';
 import { ObjectId } from 'mongodb';
-import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, replyIn, replyLanguage, streamable, voiceOn, VOICE_RULES, withoutTypedTables, dayHint } from './voice';
+import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, replyIn, replyLanguage, streamable, TABLES_RULE, takeTables, voiceOn, VOICE_RULES, withoutTypedTables, dayHint } from './voice';
 import { describeMemory, peopleIn, recall, remember } from './memory';
 import { lessonInstant } from './lessons';
 
@@ -169,8 +169,6 @@ export interface SuwiAnswer {
   followUps?: string[];
   /** This answer's row in Suwi's activity, for 👍 / 👎 (POST /suwi/feedback). */
   id?: string;
-  /** The playbook exam only (opts.eval): every tool the answer used, by name. */
-  toolsUsed?: string[];
   /**
    * With the first read on, what kind of message this is: a question Suwi stopped to ask (`ask` has its choices), a
    * preview (cards waiting for Confirm), or an answer. The panel draws each its own way.
@@ -183,14 +181,9 @@ export interface SuwiAnswer {
 /** 'lesson': a fixed reply from a lesson HR approved (lessons.ts), no model. */
 export type SuwiPath = 'instant' | 'model' | 'cache' | 'planner' | 'prepared' | 'router' | 'lesson';
 
-/**
- * How a question is asked: `prepare` makes an answer ahead (prepared.ts); `eval` is the playbook exam
- * (scripts/suwi-eval.ts): nothing kept or reused (no kept answers, prepared answers, chat memory or review
- * conversation, since its made-up roles share a real person's id), and its row is kind 'eval', so it is
- * left out of the activity, timings and misses.
- */
+/** How a question is asked: `prepare` makes an answer ahead (prepared.ts). */
 export interface AskOpts {
-  prepare?: boolean; eval?: boolean;
+  prepare?: boolean;
   /** The asker's own sign-in header, from their dashboard request: dashboard_api reads the dashboard's data with it. */
   apiAuth?: string;
 }
@@ -272,7 +265,7 @@ ${guideIndex()}
 function instructions(ctx: SuwiContext, companyName: string, page: string, budget: { spentUsd: number; monthlyUsd: number }, voice = false, working = false): string {
   const levels = SUWI_AREAS.map((a) => `- ${a.label} (${a.covers}): ${LEVEL_LABEL[ctx.levels[a.key]]}`).join('\n');
   // The fixed part first and identical for everyone, so the provider's prompt cache hits; what changes per question goes last.
-  return `You are Suwi, the HR assistant inside Sowaka's HR dashboard. You help HR and managers understand and act on their people data.
+  const system = `You are Suwi, the HR assistant inside Sowaka's HR dashboard. You help HR and managers understand and act on their people data.
 
 How you work:
 - Be quick: ask for everything you need in ONE turn (several tools at once run side by side), and never call a tool twice with the same inputs in one question. For one day's attendance (who is on leave, absent, late or not in today) one attendance_summary call with from = to = that day is enough.
@@ -315,6 +308,12 @@ This question:
 - Page: ${page || 'overview'}${switchedOff(ctx)}${ctx.sheet ? `\n- Sheet loaded: ${describeSheet(ctx.sheet)}. To assign to the people in it, call prepare_bulk_assign with fromSheet: true; never copy IDs out of it. When the sheet has a column for what is being assigned, leave value empty and each row's own value is used (one card per value). Rows that can't be matched come back as skipped with their row number: tell HR each one. To ADD or UPDATE the employees in it ("add these", "upload this", "import"): prepare_people_import; leave balances: prepare_leave_balance_import. The sheet may be in any layout or wording: the tools convert it, and you pass mapping for a column they left unread that clearly holds a field. Never ask HR to rename columns, reformat the file or use a template. When a tool result has "say", your reply is exactly that text.${ctx.sheetNote ?? ''}` : ''}${ctx.sheet?.salaryRegister ? `\n- The sheet is a SALARY REGISTER. Salary templates or salaries from it: salary_register_plan, then prepare_salary_register_setup (one card for the components, templates and everyone's salary; never one card per person or per template). Running its month: prepare_register_run. Whether a run matches it: payroll_register_check. Never read out anyone's pay.` : ''}${page.startsWith('bulk') ? `
 - HR opened Bulk assign: use prepare_bulk_assign for any "assign X to Y" request, one card per thing assigned. If they attached a sheet, pass every Employee ID in it. If they haven't said what or who, ask in one short question.` : ''}${ctx.user.dashboardAdmin ? `
 - Suwi budget this month: $${budget.spentUsd.toFixed(2)} of $${budget.monthlyUsd} used (only dashboard admins are told this)` : ''}`;
+  if (!working) return system;
+  // With the first read on, the model chooses the format (TABLES_RULE): the fixed table rules give way to it.
+  return system
+    .replace(' If listing people or items, use a short markdown table (at most 8 rows, then say how many more).', '')
+    .replace(/^- Some tools come with their lists already shown to HR as tables[^\n]*\n/m, '')
+    .replace(/^- A table only to compare several items[^\n]*\n/m, `${TABLES_RULE}\n`);
 }
 
 /** The most one image may be once decoded, and the most text a spreadsheet may bring (read in the browser). */
@@ -365,7 +364,7 @@ export async function askSuwi(
   const page = typeof input.page === 'string' ? input.page.slice(0, 40) : '';
   // A review written with Suwi (reviewChat.ts): under way, or being started. A question about something else
   // mid-review is answered as usual below, with a line saying the review is still open (it waits, nothing lost).
-  if (!attachment && !opts.prepare && !opts.eval) {
+  if (!attachment && !opts.prepare) {
     const chat = await reviewChat(user, typed);
     if (chat && 'answer' in chat) return chat.answer;
     if (chat) {
@@ -389,7 +388,7 @@ async function askOnward(
   const history = Array.isArray(input.history) ? input.history : [];
   const askId = new ObjectId();
   // (Nor while a sheet is in play: "yes" or "skip" then answers Suwi's question about that sheet.)
-  const cacheable = !attachment && history.length === 0 && !opts.eval && !lastSheet(user.userId);
+  const cacheable = !attachment && history.length === 0 && !lastSheet(user.userId);
   const version = cacheable ? await suwiVersion(user.org!) : null;
   const today = istToday();
   const cacheKey = version ? `ans:${user.org}:${version}:${hashOf(user.userId, normalQuestion(question), page, today)}` : '';
@@ -412,14 +411,13 @@ async function askOnward(
   }
   // Every question is kept, with what Suwi answered and whether it worked; a failure too.
   try {
-    const sink = { tools: [] as string[] };
-    const { answer: done, live, fromKept } = await answer(user, question, page, attachment, input, started, onProgress, onPartial, Boolean(opts.prepare), askId, { eval: opts.eval, sink, kept: held, apiAuth: opts.apiAuth });
+    const { answer: done, live, fromKept } = await answer(user, question, page, attachment, input, started, onProgress, onPartial, Boolean(opts.prepare), askId, { kept: held, apiAuth: opts.apiAuth });
     if (cacheKey && !fromKept && !done.proposals.length && done.kind !== 'question' && !saysCant(done.text ?? '')) { const { id: _id, ...keep } = done; await keptSet(cacheKey, opts.prepare ? { ...keep, prepared: true } : keep, live ? LIVE_ANSWER_TTL_S : ANSWER_TTL_S); }
-    return opts.prepare ? done : { ...done, id: askId.toHexString(), ...(opts.eval ? { toolsUsed: sink.tools } : {}) };
+    return opts.prepare ? done : { ...done, id: askId.toHexString() };
   } catch (e) {
     if (opts.prepare) throw e;
     await auditCol().insertOne({
-      _id: askId, org: user.org!, userId: user.userId, kind: (opts.eval ? 'eval' : 'question') as 'question', at: new Date(), page, question, status: 'failed',
+      _id: askId, org: user.org!, userId: user.userId, kind: 'question', at: new Date(), page, question, status: 'failed',
       error: (e as Error).message?.slice(0, 1000) || 'Something went wrong',
       ...(attachment ? { attachment: { name: attachment.name, kind: attachment.image ? 'image' : 'spreadsheet' } } : {}),
     }).catch(() => undefined);
@@ -435,16 +433,13 @@ async function answer(
   onPartial?: (textSoFar: string) => void,
   prepare = false,
   askId: ObjectId = new ObjectId(),
-  mode: { eval?: boolean; sink?: { tools: string[] }; kept?: (SuwiAnswer & { prepared?: boolean }) | null; apiAuth?: string } = {},
+  mode: { kept?: (SuwiAnswer & { prepared?: boolean }) | null; apiAuth?: string } = {},
 ): Promise<{ answer: SuwiAnswer; live: boolean; fromKept?: boolean }> {
-  const evalRun = mode.eval === true;
   // An answer made ahead (prepared.ts) isn't a question anyone asked: only its cost is recorded, as 'prepared'.
-  // An exam question (opts.eval) is recorded as 'eval', so it stays out of the activity, timings and misses.
   const record = (row: Record<string, unknown>) => {
-    if (mode.sink) mode.sink.tools = ((row.tools ?? []) as { name: string }[]).map((t) => t.name);
     return prepare
       ? (Number(row.costUsd) > 0 ? auditCol().insertOne({ org: user.org!, userId: user.userId, kind: 'prepared', at: new Date(), page: 'prepared', question: `Prepared: ${question}`, model: row.model, costUsd: row.costUsd } as never) : Promise.resolve())
-      : auditCol().insertOne({ ...row, ...(evalRun ? { kind: 'eval' } : {}), _id: askId } as never);
+      : auditCol().insertOne({ ...row, _id: askId } as never);
   };
   const settings = await settingsFor(user.org!);
   if (!settings.enabled) throw new SuwiLlmError(403, 'Suwi is turned off for this company. An admin can turn it on in Settings → Suwi.');
@@ -456,7 +451,7 @@ async function answer(
   if (mode.apiAuth) ctx.apiAuth = mode.apiAuth;
   const voice = voiceOn(ctx.org);
   const newChat = !(Array.isArray(input.history) && input.history.length > 0);
-  const mem = voice && !evalRun ? await recall(ctx.org, ctx.userId, newChat) : null;
+  const mem = voice ? await recall(ctx.org, ctx.userId, newChat) : null;
   // A sheet that names people is read here, so Bulk assign uses its rows exactly; it stays for follow-ups.
   const parsedSheet = attachment?.table ? parseSheet(attachment.name, attachment.table) : null;
   if (parsedSheet) rememberSheet(ctx.userId, parsedSheet);
@@ -465,7 +460,7 @@ async function answer(
   // Suwi asked HR something about the sheet being imported ("Use their personal emails?", "Skip employee IDs?"): the
   // reply goes straight to the import tool, which reads it against that question. No model call; if it is not an
   // answer to it (HR asked something else), the question is answered as usual below.
-  if (!attachment && ctx.sheet?.importState?.asked && !prepare && !evalRun && (!voice || replyLanguage(question) === 'english')) {
+  if (!attachment && ctx.sheet?.importState?.asked && !prepare && (!voice || replyLanguage(question) === 'english')) {
     const t = toolByName('prepare_people_import');
     const t0 = Date.now();
     const out = t && toolAllowed(ctx, t) ? await t.run(ctx, { answer: question }).catch(() => null) : null;
@@ -524,10 +519,10 @@ async function answer(
     return { answer: { text: learned.text, checked: [], links: [], proposals: [], costUsd: r?.costUsd ?? 0, path: 'lesson' as const, ...(voice ? { followUps: [] } : {}) }, live: false };
   };
   const servePlan = async (plan: Plan, r: FirstRead | null = null) => {
-    const prepared = plan.intent === 'attention' && !evalRun ? await preparedAttention(ctx) : null;
+    const prepared = plan.intent === 'attention' ? await preparedAttention(ctx) : null;
     let firstTextMs: number | undefined;
     const done = prepared ?? await runPlan(ctx, plan, onProgress, (soFar) => { if (firstTextMs === undefined && soFar.trim()) firstTextMs = Date.now() - started; onPartial?.(soFar); }, { spentUsd: spent, budgetUsd: settings.monthlyBudgetUsd });
-    if (!prepared && plan.intent === 'attention' && !evalRun) await keepAttention(ctx, done);
+    if (!prepared && plan.intent === 'attention') await keepAttention(ctx, done);
     const path = prepared ? 'prepared' : 'planner';
     const writerRound = !prepared && done.writer ? [{ ms: done.writer.ms, input: done.writer.input, output: done.writer.output, model: done.writer.model, step: 'writer' }] : [];
     const rounds = [...(r?.rounds ?? []), ...writerRound];
@@ -547,7 +542,7 @@ async function answer(
 
   // The chat's open task (openTask.ts): what Suwi stopped in the middle of. The first read says whether this message
   // answers or carries it on ("reply": the loop resumes where it stopped) or is something else (it is dropped).
-  const task = modelFirst && !evalRun ? await loadTask(ctx.org, ctx.userId, newChat) : null;
+  const task = modelFirst ? await loadTask(ctx.org, ctx.userId, newChat) : null;
   // What Suwi is told before it reads the message, beyond the message itself: what is on HR's screen (screen.ts),
   // the facts kept about this company (companyCard.ts, never waited for past its limit) and what HR here has
   // taught it (notes.ts). All three are read from what is already kept: no model call, and no lookup of its own.
@@ -630,7 +625,7 @@ async function answer(
     // with the tools that change things (a request the verb list missed: a typo, another word for it).
     if (routed && canAct(ctx) && saysCant(routed.text)) routedCostUsd = routed.costUsd;
     else if (routed) {
-      if (voice && !prepare && !evalRun) await remember(ctx.org, ctx.userId, mem, routed.lookups, peopleIn(routed.text, routed.links));
+      if (voice && !prepare) await remember(ctx.org, ctx.userId, mem, routed.lookups, peopleIn(routed.text, routed.links));
       const timing: Timing = { path: 'router', totalMs: Date.now() - started, ...(routed.firstTextMs !== undefined ? { firstTextMs: routed.firstTextMs } : {}), rounds: routed.rounds, live: routed.live, writer: routed.writer, mode: routed.mode };
       await record({
         org: ctx.org, userId: ctx.userId, kind: 'question', at: new Date(), page, question, answer: routed.text.slice(0, 50_000), status: 'answered',
@@ -803,7 +798,10 @@ async function answer(
         if (out.live) live = true;
         for (const tb of out.tables ?? []) if (!tables.some((x) => x.title === tb.title)) { tables.push(tb); if (!t.acts) lookupTables.add(tb.title); }
         const json = JSON.stringify((out.tables?.length ? shorterForModel(out.data) : out.data) ?? null);
-        const content = json.length > MAX_RESULT_CHARS ? `${json.slice(0, MAX_RESULT_CHARS)}… (cut; ask a narrower question for the rest)` : json;
+        // With the first read on, a lookup's tables are offered to the model (T1, T2…), shown only if it chooses them.
+        const offerIds = modelFirst ? (out.tables ?? []).map((tb) => `T${tables.findIndex((x) => x.title === tb.title) + 1}`) : [];
+        const offer = offerIds.length ? ` [Tables offered: ${(out.tables ?? []).map((tb, k) => `${offerIds[k]} "${tb.title}", ${tb.rows.length} rows`).join('; ')}. Shown under your answer only if you choose them on the TABLES line.]` : '';
+        const content = `${json.length > MAX_RESULT_CHARS ? `${json.slice(0, MAX_RESULT_CHARS)}… (cut; ask a narrower question for the rest)` : json}${offer}`;
         const blocker = modelFirst && t.acts && !out.proposalId && !out.proposalIds?.length && !out.say ? blockerOf(out.data) : null;
         // …unless another change of this turn is on a card: what is missing is then most likely what that card creates
         // (16 Dec 2026: "create Field … and move the people on Auto to it" asked "No shift template called Field. Which
@@ -857,9 +855,12 @@ async function answer(
   }
 
   if (!text) text = 'That needed more steps than I can take at once. Try a narrower question.';
+  // The tables the model chose to show (TABLES line), with the first read on; a tool that spoke for itself keeps its own.
+  const fixed = said as { text: string; followUps: string[] } | null;
+  let chosenTables: string[] | null = null;
+  if (modelFirst && !fixed) ({ text, chosen: chosenTables } = takeTables(text));
   let followUps: string[] = [];
   if (voice) ({ text, followUps } = finish(text));
-  const fixed = said as { text: string; followUps: string[] } | null;
   if (fixed) followUps = fixed.followUps;
   // A question stands alone: its choices are the buttons, and the lookups behind it are not drawn as tables.
   const asking = pendingAsk as OpenAsk | null;
@@ -867,7 +868,13 @@ async function answer(
   // A change asked for and nothing prepared (switched off, or not possible): the lookups behind the "can't" are not shown
   // as tables (30 Nov 2026: "make his basic 50lpa" drew his salary, the template's components and everyone on it).
   // Only when the answer says it can't (1 Dec 2026: "summary … to send to the CEO" lost its department table on "send").
-  if (!fixed && !proposalIds.length && (asksForChange(ctx, question) || DO_IT.test(question)) && /\b(can[’']?t|cannot|not able|switched off|isn[’']?t possible)\b/i.test(text)) tables.length = 0;
+  if (modelFirst && !fixed) {
+    // The model's choice decides (none when it chose none or said nothing); the rules below are for when it doesn't choose.
+    const keep = (chosenTables ?? []).map((id) => tables[Number(id.slice(1)) - 1]).filter(Boolean);
+    tables.splice(0, tables.length, ...(asking ? [] : keep));
+    lookupTables.clear();
+  }
+  if (!modelFirst && !fixed && !proposalIds.length && (asksForChange(ctx, question) || DO_IT.test(question)) && /\b(can[’']?t|cannot|not able|switched off|isn[’']?t possible)\b/i.test(text)) tables.length = 0;
   // A card was prepared: the card shows the change, so the lookups behind it are not drawn as tables (15 Dec 2026:
   // "delete the template nobody is on" drew every shift template; HR: "no need to show me the rest of the templates").
   // Tables an acting tool returns itself (a missing-details table) stay.
@@ -875,7 +882,7 @@ async function answer(
   if (voice && tables.length) text = withoutTypedTables(text);
   // Data read but no button back (and nothing prepared): point at the report the numbers came from.
   if (!proposalIds.length) links.push(...defaultLinks(ctx, toolLog.filter((t) => t.ok).map((t) => t.name), links));
-  if (voice && !prepare && !evalRun) await remember(ctx.org, ctx.userId, mem, lookups, peopleIn(text, links));
+  if (voice && !prepare) await remember(ctx.org, ctx.userId, mem, lookups, peopleIn(text, links));
   // One card per change: if the model prepared the same change more than once, only the last one stays; the others are cancelled.
   const prepared = await Promise.all(proposalIds.map((id) => getProposal(ctx.userId, ctx.org, id)));
   const lastOf = new Map(prepared.map((p) => [`${p.kind}|${p.title}`, p.id]));
@@ -884,7 +891,7 @@ async function answer(
   // The open task is kept for the next message: the request, where it stopped, and the transcript to carry on from.
   // A turn that ended in the middle of a step (a tool spoke for itself) has no transcript worth keeping.
   const turnKind: 'question' | 'preview' | 'answer' = asking ? 'question' : proposals.length ? 'preview' : 'answer';
-  if (modelFirst && !prepare && !evalRun) {
+  if (modelFirst && !prepare) {
     const lastMessage = messages[messages.length - 1];
     const midStep = !asking && (lastMessage?.role !== 'assistant' || (Array.isArray(lastMessage.content) && lastMessage.content.some((b) => b.type === 'tool_use')));
     await saveTask(ctx.org, ctx.userId, {
@@ -904,5 +911,5 @@ async function answer(
     ...(modelFirst && ctx.guides?.size ? { guides: [...ctx.guides] } : {}),
     ...(modelFirst ? { turn: { kind: turnKind, ...(resumed ? { resumed: true } : {}) } } : {}),
   });
-  return { answer: { text: text || "I couldn't find an answer to that.", checked, links: links.slice(0, 6), proposals, costUsd: total, ...(tables.length ? { tables: tablesAsked(question, tables) } : {}), path: 'model', ...(voice || fixed || asking ? { followUps } : {}), ...(modelFirst ? { kind: turnKind } : {}), ...(asking ? { ask: { id: asking.id, prompt: asking.prompt, choices: asking.choices } } : {}) }, live };
+  return { answer: { text: text || "I couldn't find an answer to that.", checked, links: links.slice(0, 6), proposals, costUsd: total, ...(tables.length ? { tables: modelFirst && !(said as unknown) ? tables : tablesAsked(question, tables) } : {}), path: 'model', ...(voice || fixed || asking ? { followUps } : {}), ...(modelFirst ? { kind: turnKind } : {}), ...(asking ? { ask: { id: asking.id, prompt: asking.prompt, choices: asking.choices } } : {}) }, live };
 }

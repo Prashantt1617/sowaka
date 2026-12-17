@@ -464,10 +464,8 @@ defineTools({
     if (whole) for (const r of rows) if (r.department) byDep.set(r.department, [...(byDep.get(r.department) ?? []), r.score]);
     const deps = [...byDep.entries()].filter(([, xs]) => xs.length >= 3).map(([name, xs]) => ({ name, average: avgOf(xs)!, reviewed: xs.length })).sort((a, b) => b.average - a.average);
     const fellBack = period !== asked;
-    // A summary is its figures: the list of everyone's scores is drawn only when they ask for it (17 Dec 2026, Convrse:
-    // HR asked twice why the 91-row table came under the summary; Suwi cannot leave out a table a lookup draws).
-    const listAsked = /\b(list|table|everyone|every one|each (one|person)|all (the )?(scores|people|names|of them)|who all|full|show (me )?(all|everyone|them)|sab(ke|ka|ki)?|sabhi)\b/i.test(ctx.question ?? '');
-    const table = !listAsked ? undefined : listTable(`${what[0].toUpperCase()}${what.slice(1)} · ${scopeName} · ${cycleName(period)}`, [...rows].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 200), [['Who', (r) => r.name], ['Department', (r) => r.department], ['Manager', (r) => r.manager], ['Score (0–5)', (r) => r.score]]);
+    // Everyone's scores, offered as a table: the model shows it only when the answer is the list (voice.ts TABLES_RULE).
+    const table = listTable(`${what[0].toUpperCase()}${what.slice(1)} · ${scopeName} · ${cycleName(period)}`, [...rows].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 200), [['Who', (r) => r.name], ['Department', (r) => r.department], ['Manager', (r) => r.manager], ['Score (0–5)', (r) => r.score]]);
     return {
       data: {
         scope: scopeName, cycle: cycleName(period), scale: '0–5', scoring: what,
@@ -481,7 +479,7 @@ defineTools({
         ...(deps.length >= 2 ? { bestDepartment: deps[0], weakestDepartment: deps[deps.length - 1], departments: deps.length } : {}),
         ...(fellBack ? { note: `No reviews sent yet for ${cycleName(asked)}; this is ${cycleName(period)}, the latest cycle with sent reviews.` } : {}),
         answerShape: 'Line 1: the scope and cycle, the average out of 5 and its change from the cycle before (and the company average when given). Line 2: the best and the weakest by name with their scores; when several share a score, say how many and name the first ones. Line 3: how many were reviewed of how many. Add the strongest or weakest KPI or department only if it fits in one more short line. Numbers exactly as given; never judge anyone.',
-        ...(listAsked ? { people: 'HR sees everyone in the table.' } : { list: 'No table is shown: if they want everyone\'s scores, they can ask for the list.' }),
+        everyone: 'Each person\'s score is in the table offered with this lookup.',
       },
       ...(table ? { tables: [table] } : {}),
       links: [report],

@@ -51,7 +51,7 @@ globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
     const plan = routerOverride ?? JSON.stringify(also ? { calls: [{ tool: 'headcount', args: { by: 'department' } }], mode: 'lookup' } : q?.plan ?? { calls: [], mode: 'lookup' });
     content = [{ type: 'text', text: plan }];
   } else if (system.startsWith('You are Suwi, the HR assistant in Sowaka\'s HR dashboard. Answer from the data')) {
-    calls.push({ kind: 'writer', model, tools: Boolean(body.tools?.length) });
+    calls.push({ kind: 'writer', model, tools: Boolean(body.tools?.length), system, asked: asText(lastUser?.content) });
     content = [{ type: 'text', text: writerScript.shift() ?? 'Here is the answer.' }];
   } else {
     const asked = asText(firstUser?.content);
@@ -431,6 +431,32 @@ async function main() {
   const q2 = await ask(hr, WHICH);
   ok('a "which" with nothing to tap is sent back, and comes back with the real choices', /a "which" question needs the real options/.test(calls.filter((c) => c.kind === 'loop')[2]?.results ?? '') && q2.kind === 'question' && q2.ask?.choices.map((c) => c.label).join() === 'Auto,General', `${q2.kind} ${JSON.stringify(q2.ask?.choices)}`);
   ok('up to eight choices are kept', openTask.choicesOf(['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7', 'h8', 'i9']).length === 8);
+  openTask.__clearTasksForCheck();
+
+  // The model chooses the format: a lookup's table is offered (T1…), shown only when the reply names it on a TABLES line.
+  openTask.__clearTasksForCheck();
+  const LIST = 'list everyone who has no manager';
+  QUESTIONS.push({ q: LIST, area: 'people', plan: { calls: [P('search_people', { limit: 200 })], mode: 'lookup', features: ['people'], ready: null }, legacy: [{ text: 'x' }] });
+  await flush(); calls.length = 0; writerScript = ['Five people have no manager.\nTABLES: T1'];
+  const t1 = await ask(hr, LIST);
+  const wr = calls.find((c) => c.kind === 'writer');
+  ok('the writer is told the format is its choice, and which tables are offered', /Format is yours to choose/.test(wr?.system ?? '') && !/Lists already shown as tables under your answer/.test(wr?.system ?? '') && /Tables the lookups offer[^\n]*\nT1: "/.test(wr?.asked ?? '') , `${wr?.system?.slice(0, 200)} | ${(wr?.asked ?? '').slice(-300)}`);
+  ok('a table the writer chose is shown, and the TABLES line never reaches HR', (t1.tables?.length ?? 0) === 1 && t1.text === 'Five people have no manager.', `${t1.tables?.length} ${JSON.stringify(t1.text)}`);
+  await flush(); calls.length = 0; writerScript = ['Five people have no manager: A, B, C and 2 more.\nTABLES: none'];
+  const t2 = await ask(hr, `${LIST} `);
+  ok('TABLES: none shows no table', !(t2.tables?.length) && !/TABLES/.test(t2.text), `${t2.tables?.length} ${t2.text}`);
+  await flush(); calls.length = 0; writerScript = ['Five people have no manager.'];
+  const t3 = await ask(hr, `${LIST}  `);
+  ok('no TABLES line shows no table', !(t3.tables?.length), `${t3.tables?.length}`);
+  writerScript = [];
+  // In the full loop: the tool's result names the table it offers; the model's last line picks it.
+  await flush(); calls.length = 0;
+  const LOOPLIST = 'who is in the company without a manager, then tell me what to do about it';
+  QUESTIONS.push({ q: LOOPLIST, area: 'act', plan: { calls: [], mode: 'work', features: ['people'] }, legacy: [{ tools: [T('search_people', { limit: 200 })] }, { text: 'Five people have no manager; add one on each profile.\nTABLES: T1' }] });
+  const t4 = await ask(hr, LOOPLIST);
+  const loopT = calls.filter((c) => c.kind === 'loop');
+  ok('in the loop, the tool result says which tables it offers', /\[Tables offered: T1 "/.test(loopT[1]?.results ?? '') && /Format is yours to choose/.test(loopT[0]?.system ?? ''), loopT[1]?.results?.slice(-200));
+  ok('…and the one the model picks is shown, its line removed', (t4.tables?.length ?? 0) === 1 && !/TABLES/.test(t4.text), `${t4.tables?.length} ${t4.text}`);
   openTask.__clearTasksForCheck();
 
   // Opening another guide mid-way adds that feature's tools from the next round.

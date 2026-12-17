@@ -7,7 +7,6 @@
  *     as "question → tool(args)" examples;
  *   - a "help" or "decline" lesson with a fixed reply answers a question that fits it closely,
  *     with no model at all (agent.ts, path 'lesson');
- *   - and every approved lesson is a case in the playbook exam (scripts/suwi-eval.ts).
  *
  * A lesson keeps the method only: which tool, its inputs as placeholders, the shape of the reply.
  * Never names, pay or counts: questions are masked (words.ts) before they are kept or sent to the
@@ -67,7 +66,7 @@ export interface SuwiLesson {
   edited?: boolean;
   /** Where it came from: Suwi's misses (the nightly drafter; the default) or the Playbook (scripts/suwi-seed-lessons.ts). */
   source?: 'misses' | 'playbook';
-  /** The Playbook case it was seeded from (suwi/evals/playbook.json), one lesson per case and company. */
+  /** Older lessons were seeded from the Playbook (removed 17 Dec 2026): the case they came from. */
   caseId?: string;
 }
 
