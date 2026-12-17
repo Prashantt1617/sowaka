@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from '../app';
-import { appPages, authSessions, closeDb, companies, connectDb, gameCatalog, getDb, santaEvents, santaMembers, users } from '../config/db';
+import { appPages, authSessions, closeDb, companies, connectDb, gameCatalog, getDb, otpChallenges, santaEvents, santaMembers, users } from '../config/db';
 import { env } from '../config/env';
 import type { User } from '../models/user.model';
 import { hashSessionToken } from '../services/auth.service';
@@ -284,9 +284,19 @@ async function main() {
     forgetFixedCodeOrgs();
     check('with fixedSignInCode: 123456 signs in anyone at that company, a person HR added included', (await signIn('rahul@acme.test', '123456')) === 200 && (await signIn('asha@acme.test', '123456')) === 200);
     check('a wrong code is still refused there, and 123456 is still refused elsewhere', (await signIn('rahul@acme.test', '654321')) === 401 && (await signIn('u1@sowaka.local', '123456')) === 401);
+    // One account shared at a demo: a 123456 sign-in must not spend the code someone else is typing from their email.
+    const verifyOnly = (email: string, otp: string) =>
+      fetch(`${BASE}/auth/verify-otp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, otp }) }).then((r) => r.status);
+    await otpChallenges().deleteMany({ email: 'rahul@acme.test' });
+    check('123456 signs in with no code requested at all', (await verifyOnly('rahul@acme.test', '123456')) === 200);
+    await fetch(`${BASE}/auth/request-otp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'rahul@acme.test' }) });
+    const mailed = await otpChallenges().findOne({ email: 'rahul@acme.test' });
+    check('a 123456 sign-in leaves the mailed code in place', (await verifyOnly('rahul@acme.test', '123456')) === 200 && (await otpChallenges().countDocuments({ email: 'rahul@acme.test', otpHash: mailed?.otpHash })) === 1);
     await companies().updateOne({ id: 'acme' }, { $unset: { fixedSignInCode: '' } });
     forgetFixedCodeOrgs();
     check('taken off: refused again', (await signIn('rahul@acme.test', '123456')) === 401);
+    await otpChallenges().deleteMany({ email: 'rahul@acme.test' });
+    check('and with no code requested, the old answer', (await verifyOnly('rahul@acme.test', '123456')) === 400);
     const listed = await santaCompanies();
     check('the record lists it with its contact and accounts', listed.length === 1 && listed[0].id === 'acme' && listed[0].contact.name === 'Asha Rao' && listed[0].accounts === 2 && listed[0].on === true && listed[0].emailAllowed === true);
 
