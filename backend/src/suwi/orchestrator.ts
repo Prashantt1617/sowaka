@@ -156,6 +156,7 @@ Rules:
 - "Why did <name>'s net pay / salary drop (or go up)": payslip_explain with their name (it finds them); add the month if they gave one.
 - Download / export / excel of a list (claims or reimbursements, attendance, leave, people, pending): export_list with that list. "Download it" right after an answer with a table: the same lookup again (every table has Download Excel).
 - "Feedback" means a performance review: "pending feedbacks", "kiska review baaki hai" → review_progress (a manager's own team already).
+- A quality or skill asked about (learning, growing, skills, communication, ownership, quality of work, attitude…) is the KPI that measures it: use the company's KPI names (in the facts kept about this company, or kpi_setup) as the parameter of review_scores, performance_summary or kpi_trend. Never say reviews do not record it when a KPI fits. Report the scores ("lowest on Learning"), never a judgement of the person ("not growing").
 - How a team, department or the company did, "summarise the performance of…", "best and weakest in…" → performance_summary (it works out the average, best, weakest, coverage and change). review_scores only ranks people: use it for "who scored lowest / top 5".
 - What a company policy says ("what is our notice period", "dress code", "is X allowed as per policy") → policy_search with their question.
 - Who has / pays a deduction (PT, LWF, ESI, PF, TDS, food coupon…), also "which consultants have PT", "any consultant still paying LWF" → deduction_status (template for consultants). Not on PF or TDS → pf_tds_status.

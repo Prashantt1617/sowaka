@@ -41,10 +41,11 @@ function counted(by: unknown, max: number): string {
 const words = (key: string) => key.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toLowerCase();
 
 async function build(ctx: SuwiContext, companyName: string): Promise<string> {
-  const [head, shifts, leave, salary, paidDays, cycle, company] = await Promise.all([
+  const [head, shifts, leave, salary, paidDays, cycle, company, kpis] = await Promise.all([
     read(ctx, 'headcount'), read(ctx, 'shift_templates'), read(ctx, 'leave_type_settings'),
     read(ctx, 'salary_templates'), read(ctx, 'paid_days_templates'), read(ctx, 'pay_cycle'),
     companies().findOne({ id: ctx.org }, { projection: { features: 1 } }).catch(() => null),
+    read(ctx, 'kpi_setup'),
   ]);
   const lines: string[] = [];
   if (head && typeof head.total === 'number') {
@@ -66,6 +67,10 @@ async function build(ctx: SuwiContext, companyName: string): Promise<string> {
     const payDay = s((cycle.paySchedule as Row | undefined)?.payDay);
     lines.push(`- Pay cycle: ${s(cycle.cycle).split(/(?<=\.)\s/)[0]}${payDay ? ` Pay day: ${payDay}.` : ''}`);
   }
+  // The KPIs reviews score here (17 Dec 2026, Convrse: "who is not adding to their skillset" was answered "reviews
+  // only record overall scores", though a Learning KPI is scored): a quality asked about maps to one of these.
+  const kpiNames = rows(kpis?.parameters).filter((p) => !p.archived).map((p) => s(p.title)).filter(Boolean);
+  if (kpiNames.length) lines.push(`- KPIs scored in performance reviews (0–5 each): ${kpiNames.slice(0, 40).join(', ')}${kpiNames.length > 40 ? ` and ${kpiNames.length - 40} more (kpi_setup lists them)` : ''}.`);
   const on = Object.entries((company?.features ?? {}) as Record<string, unknown>).filter(([, v]) => v === true).map(([k]) => words(k));
   if (on.length) lines.push(`- Switched on here: ${on.slice(0, 14).join(', ')}.`);
   if (!lines.length) return '';
@@ -75,7 +80,7 @@ async function build(ctx: SuwiContext, companyName: string): Promise<string> {
 /** The card for this person, from the kept copy or built now within the time limit ('' when it is not ready, or not for them). */
 export async function companyCard(ctx: SuwiContext, companyName: string): Promise<string> {
   if (teamScoped(ctx.user)) return '';
-  const may = ['headcount', 'shift_templates', 'leave_type_settings', 'salary_templates', 'paid_days_templates', 'pay_cycle']
+  const may = ['headcount', 'shift_templates', 'leave_type_settings', 'salary_templates', 'paid_days_templates', 'pay_cycle', 'kpi_setup']
     .map((n) => { const t = toolByName(n); return t && toolAllowed(ctx, t) ? '1' : '0'; }).join('');
   const key = `card:${ctx.org}:${await suwiDataVersion(ctx.org).catch(() => 'n')}:${may}`;
   const hit = local.get(key);
