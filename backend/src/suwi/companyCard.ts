@@ -70,7 +70,7 @@ async function build(ctx: SuwiContext, companyName: string): Promise<string> {
   // The KPIs reviews score here (17 Dec 2026, Convrse: "who is not adding to their skillset" was answered "reviews
   // only record overall scores", though a Learning KPI is scored): a quality asked about maps to one of these.
   const kpiNames = rows(kpis?.parameters).filter((p) => !p.archived).map((p) => s(p.title)).filter(Boolean);
-  if (kpiNames.length) lines.push(`- KPIs scored in performance reviews (0–5 each): ${kpiNames.slice(0, 16).join(', ')}.`);
+  if (kpiNames.length) lines.push(`- KPIs scored in performance reviews (0–5 each): ${kpiNames.slice(0, 40).join(', ')}${kpiNames.length > 40 ? ` and ${kpiNames.length - 40} more (kpi_setup lists them)` : ''}.`);
   const on = Object.entries((company?.features ?? {}) as Record<string, unknown>).filter(([, v]) => v === true).map(([k]) => words(k));
   if (on.length) lines.push(`- Switched on here: ${on.slice(0, 14).join(', ')}.`);
   if (!lines.length) return '';
