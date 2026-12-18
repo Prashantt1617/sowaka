@@ -103,10 +103,9 @@ async function decide(org: string, claim: ReimbursementClaim): Promise<Decision>
     const picked = projects.find((p) => p.nameKey === claimProjectKey(answer.pick!));
     if (picked) return remember(org, key, picked._id, 'suwi');
   }
-  // Suwi chose a new project (its clean name), or could not be asked: the typed name starts one.
-  const name = answer?.newName ? cleanProjectName(answer.newName) : cleanProjectName(typed);
-  const project = await upsertProject(org, name, answer?.newName ? 'suwi' : 'new');
-  return remember(org, key, project._id, answer?.newName ? 'suwi' : 'new');
+  // A new project (Suwi's answer, or Suwi could not be asked) is named as the employee typed it.
+  const project = await upsertProject(org, cleanProjectName(typed), answer?.isNew ? 'suwi' : 'new');
+  return remember(org, key, project._id, answer?.isNew ? 'suwi' : 'new');
 }
 
 async function remember(org: string, key: string, projectId: ObjectId | null, by: ClaimProjectWord['by']): Promise<Decision> {
@@ -133,13 +132,17 @@ async function upsertProject(org: string, name: string, createdBy: ClaimProject[
   return row;
 }
 
+// Live check 15 Dec 2026 (prod model): with "office" among the none examples, "Mumbai office"
+// came back as not a project, so none is only for bare expense words; and new projects keep
+// the employee's wording (the model title-cased them), so "new" carries no name.
 const SYSTEM =
   'You group expense claims by project for HR. You get the project name an employee typed, the claim, and the company\'s existing projects. ' +
   'Reply with JSON only, one of: {"pick":"<existing project name, exactly as listed>"} when it is clearly the same project (typos, short forms, word order); ' +
-  '{"new":"<clean project name, at most 6 words>"} when it is a different project or you are not sure; ' +
-  '{"none":true} when the text is not a project name (e.g. "travel", "office", "na"). When unsure, choose new.';
+  '{"new":true} when it is a different project or you are not sure; ' +
+  '{"none":true} only when the text is just a kind of expense or says there is no project (e.g. "travel", "food", "cab", "na", "none"). ' +
+  'A place or a client on its own, like "Mumbai office", is a project. When unsure, choose new.';
 
-async function askSuwi(org: string, claim: ReimbursementClaim, names: string[]): Promise<{ pick?: string; newName?: string; none?: boolean } | undefined> {
+async function askSuwi(org: string, claim: ReimbursementClaim, names: string[]): Promise<{ pick?: string; isNew?: boolean; none?: boolean } | undefined> {
   if (!llmConfigured()) return undefined;
   const settings = await settingsFor(org);
   if (!settings.enabled || (await spentThisMonthUsd(org)) >= settings.monthlyBudgetUsd) return undefined;
@@ -164,7 +167,7 @@ async function askSuwi(org: string, claim: ReimbursementClaim, names: string[]):
     const parsed = JSON.parse(json) as { pick?: unknown; new?: unknown; none?: unknown };
     if (parsed.none === true) return { none: true };
     if (typeof parsed.pick === 'string' && parsed.pick.trim()) return { pick: parsed.pick };
-    if (typeof parsed.new === 'string' && parsed.new.trim()) return { newName: parsed.new };
+    if (parsed.new === true || (typeof parsed.new === 'string' && parsed.new.trim())) return { isNew: true };
     return undefined;
   } catch {
     return undefined;
