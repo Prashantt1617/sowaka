@@ -2,7 +2,8 @@
 // who is in, and HR's actions. Who gifts whom comes only from `getSantaMatches`, asked for on purpose.
 import { api } from './http';
 
-export type SantaState = 'in' | 'out' | 'none';
+/** 'removed': HR took them out of Secret Santa (their login stays). */
+export type SantaState = 'in' | 'out' | 'none' | 'removed';
 
 export interface SantaEventView {
   id: string;
@@ -75,5 +76,7 @@ export const resetSantaDemo = () => api<SantaOverview>(`${BASE}/demo-reset`, { m
 export const getSantaMatches = () => api<{ matches: { giver: string; receiver: string }[] }>(`${BASE}/matches`);
 export const addSantaPeople = (rows: { name: string; email: string; phone: string }[]) =>
   api<SantaUploadResult>(`${BASE}/people`, { method: 'POST', body: { rows } });
+export const removeSantaPerson = (userId: string) => api<SantaOverview>(`${BASE}/people/${encodeURIComponent(userId)}/remove`, { method: 'POST' });
+export const addBackSantaPerson = (userId: string) => api<SantaOverview>(`${BASE}/people/${encodeURIComponent(userId)}/add-back`, { method: 'POST' });
 export const getSantaInvite = () => api<{ count: number; subject: string; body: string }>(`${BASE}/invites`);
 export const sendSantaInvites = () => api<{ asked: number; sent: number }>(`${BASE}/invites`, { method: 'POST' });

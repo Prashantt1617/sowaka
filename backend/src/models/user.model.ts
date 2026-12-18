@@ -355,6 +355,12 @@ export interface User {
    * its dashboard access can be managed.
    */
   hiddenFromDirectory?: boolean;
+  /**
+   * HR took them out of the company's Secret Santa (dashboard › Secret Santa ›
+   * Remove): not drawn, not invited, no poster or page in the app. Their login
+   * is untouched. Cleared by Add back, or by adding them again from a sheet.
+   */
+  secretSantaRemoved?: true;
   counsellor?: CounsellorProfile;
   /**
    * Help: the four answers given on the first open, and the counsellor they

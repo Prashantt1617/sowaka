@@ -14,6 +14,11 @@ the games. Its page sets the budget, when the wishlist closes and the gift day;
 shows who joined, who said no and who has not answered; emails the invite
 (a button, with the mail shown first); and draws names early if HR wants.
 Who gifts whom is hidden until HR presses Show matches, which is logged.
+HR can **Remove** someone from the People list (before names are drawn; the
+confirm opens under their row): they are not drawn, not invited, and see no
+Secret Santa in the app. Their login stays (`users.secretSantaRemoved`). They
+are listed under Removed with **Add back**; adding them again from a sheet also
+brings them back.
 
 **Everyone, in the app** (Games tab): a poster at the top that always shows the
 next step, and the page behind it:
