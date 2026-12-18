@@ -10,7 +10,7 @@
  *   npm run suwi-intelligence:check
  */
 import '../suwi/registry';
-import { connectDb, feedbackRecords, getDb, policyDocuments, users } from '../config/db';
+import { connectDb, feedbackRecords, getDb, leaves, policyDocuments, users } from '../config/db';
 import { cycleInfoFor, previousPeriod } from '../services/cycle';
 import { contextFor, toolByName, type SuwiContext, type SuwiLevel } from '../suwi/tools';
 import { confirmProposal, undoProposal } from '../suwi/proposals';
@@ -86,6 +86,19 @@ async function main() {
   ok('department "all" means the whole company', asAll.teamsBy === 'department' && asAll.inScope === whole.inScope && asAll.reviewed === whole.reviewed, [asAll.scope, asAll.inScope, asAll.reviewed]);
   const low = (await run(ctx, 'performance_summary', { department: '3D' })).data as Record<string, any>;
   ok('below 2 two cycles running comes with ids, to link the names', !low.belowTwoTwoCyclesRunning || low.belowTwoTwoCyclesRunning.first.every((x: { userId?: string }) => typeof x.userId === 'string'), low.belowTwoTwoCyclesRunning);
+
+  console.log('Who is on leave over some dates');
+  const dayAfter = (n: number) => new Date(Date.parse(`${today}T00:00:00.000Z`) + n * 86_400_000);
+  const leave = (userId: string, a: number, b: number, status: string) => ({ userId, type: 'casual', startDate: dayAfter(a), endDate: dayAfter(b), days: b - a + 1, reason: 'x', status, createdAt: new Date(), updatedAt: new Date() });
+  await leaves().insertMany([leave('d1', 5, 6, 'approved'), leave('d2', 3, 8, 'pending'), leave('s1', 4, 5, 'rejected'), leave('d3', 20, 21, 'approved')] as never);
+  const ymd = (n: number) => dayAfter(n).toISOString().slice(0, 10);
+  const off = await run(ctx, 'leave_on_dates', { from: ymd(4), to: ymd(7) });
+  const od = off.data as Record<string, any>;
+  ok('days still to come: approved and pending, rejected left out, and the people counted', od.peopleOnLeave === 2 && od.approvedPeople === 1 && od.pendingPeople === 1 && od.rows.every((r: { name: string }) => r.name !== 'Employee F'), od);
+  ok('the busiest day, the days in range and a table', od.busiestDays?.[0]?.people === 2 && od.rows.find((r: { name: string }) => r.name === 'Employee B')?.daysInRange === 4 && off.tables?.[0]?.rows.length === 2, [od.busiestDays, od.rows, off.tables?.length]);
+  const onlyApproved = (await run(ctx, 'leave_on_dates', { from: ymd(4), to: ymd(7), status: 'approved' })).data as Record<string, any>;
+  const sales = (await run(ctx, 'leave_on_dates', { from: ymd(4), to: ymd(7), department: 'Sales' })).data as Record<string, any>;
+  ok('approved only, and one department', onlyApproved.peopleOnLeave === 1 && sales.peopleOnLeave === 0, [onlyApproved.peopleOnLeave, sales.peopleOnLeave]);
   ok('the whole company: no company comparison, but the best and weakest departments', whole.reviewed === 7 && whole.companyAverage === undefined && whole.bestDepartment?.name === 'Sales' && whole.weakestDepartment?.name === '3D', [whole.bestDepartment, whole.weakestDepartment]);
   const kpi = (await run(ctx, 'performance_summary', { department: '3D', parameter: 'speed' })).data as Record<string, any>;
   ok('one KPI parameter: its own average', kpi.average === 2.5 && /"speed" score/.test(kpi.scoring), kpi);
