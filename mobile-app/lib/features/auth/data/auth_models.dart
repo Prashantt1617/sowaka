@@ -28,7 +28,6 @@ class AuthUser {
     this.payrollLockEnabled = false,
     this.sowakaDefaultLogo = false,
     this.homeActionsFirst = false,
-    this.correctionTimesEnabled = false,
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
@@ -75,7 +74,6 @@ class AuthUser {
       payrollLockEnabled: _feature(json, 'payrollLock'),
       sowakaDefaultLogo: _feature(json, 'sowakaLogo'),
       homeActionsFirst: _feature(json, 'homeActions'),
-      correctionTimesEnabled: _feature(json, 'correctionTimes'),
     );
   }
 
@@ -151,11 +149,6 @@ class AuthUser {
   /// missing: Connect, as before.
   final bool homeActionsFirst;
 
-  /// An attendance correction may carry the punch-in and punch-out times worked,
-  /// where the company switched it on (`features.correctionTimes`). False when
-  /// missing: the day type alone, as before.
-  final bool correctionTimesEnabled;
-
   Map<String, dynamic> toJson() => {
     'id': id,
     'email': email,
@@ -183,7 +176,7 @@ class AuthUser {
       'enrolled': faceIdEnrolled,
       'atPunch': faceIdAtPunch,
     },
-    'features': {'placements': placementsEnabled, 'payrollLock': payrollLockEnabled, 'sowakaLogo': sowakaDefaultLogo, 'homeActions': homeActionsFirst, 'correctionTimes': correctionTimesEnabled},
+    'features': {'placements': placementsEnabled, 'payrollLock': payrollLockEnabled, 'sowakaLogo': sowakaDefaultLogo, 'homeActions': homeActionsFirst},
   };
 
   AuthUser copyWith({String? profilePhotoUrl, List<String>? interests}) => AuthUser(
@@ -215,7 +208,6 @@ class AuthUser {
     payrollLockEnabled: payrollLockEnabled,
     sowakaDefaultLogo: sowakaDefaultLogo,
     homeActionsFirst: homeActionsFirst,
-    correctionTimesEnabled: correctionTimesEnabled,
   );
 }
 
