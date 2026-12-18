@@ -1,6 +1,7 @@
 import { forgetCorrectionsListOf } from './timeOfficeDrop';
 import { overtimeTemplateFor, withOvertimeRules } from './overtimeTemplate.service';
 import { activeManagerId } from './approver';
+import { correctionWindowDays } from './correction-grant';
 import { ObjectId, type WithId } from 'mongodb';
 import { attendanceRecords, attendanceRegularizations, companies, offices, users } from '../config/db';
 import { forgetSwrExcept } from './swr-cache';
@@ -681,12 +682,14 @@ export async function requestRegularization(
   // reach, and which of the four day outcomes may be corrected at all. Read as
   // of the day being corrected: it is that day's shift that says whether it
   // needed two punches, not whichever shift they are on now.
-  const policy = await policyForUser(userId, workDate);
+  const [policy, employee] = await Promise.all([policyForUser(userId, workDate), users().findOne({ userId })]);
   const correction = policy.correction;
-  if (daysBetween(date, new Date(`${todayText}T00:00:00.000Z`)) > correction.backdateDays) {
+  // A temporary grant on the person (User.correctionGrant) may reach further back than the shift.
+  const windowDays = correctionWindowDays(correction.backdateDays, employee?.correctionGrant, todayText);
+  if (daysBetween(date, new Date(`${todayText}T00:00:00.000Z`)) > windowDays) {
     throw new AttendanceError(
       400,
-      `Regularization can be raised up to ${correction.backdateDays} days back`,
+      `Regularization can be raised up to ${windowDays} days back`,
     );
   }
   const requestedDayType = (input.dayType ?? '').trim() as RegularizationDayType;
@@ -709,8 +712,18 @@ export async function requestRegularization(
   const note = (input.note ?? '').trim();
   if (note.length > 500) throw new AttendanceError(400, 'Note cannot exceed 500 characters');
 
-  const employee = await users().findOne({ userId });
   if (!employee?.employeeId) throw new AttendanceError(409, 'Employee ID is not configured');
+  // The times worked, beside the day type, where the company has switched it on.
+  const timesGiven = hasDayType && Boolean(legacyPunchIn || legacyPunchOut);
+  if (timesGiven) {
+    const company = employee.org
+      ? await companies().findOne({ id: employee.org }, { projection: { _id: 0, features: 1 } })
+      : null;
+    if (company?.features?.correctionTimes !== true) {
+      throw new AttendanceError(403, 'Your company does not take punch times with a correction');
+    }
+    checkCorrectionTimes(workDate, legacyPunchIn, legacyPunchOut, today);
+  }
   // No manager, or one who has left: HR decides it from the dashboard (approver.ts).
   const correctionApprover = await activeManagerId(employee);
   // Nothing to correct on a day nobody was due to work: a week-off or a
@@ -763,10 +776,15 @@ export async function requestRegularization(
   const pending = await attendanceRegularizations().findOne({ userId, workDate, status: 'pending' });
   if (pending) throw new AttendanceError(409, 'A regularization request is already pending for this date');
   const createdAt = new Date();
-  // Whichever shape the request arrived in is what gets stored: a day type, or
-  // the punch times an older client asked for. Never both.
+  // Whichever shape the request arrived in is what gets stored: a day type (with
+  // the times worked, where the company takes them), or the punch times an older
+  // client asked for.
   const requested = hasDayType
-    ? { requestedDayType }
+    ? {
+        requestedDayType,
+        ...(timesGiven && legacyPunchIn ? { punchIn: legacyPunchIn } : {}),
+        ...(timesGiven && legacyPunchOut ? { punchOut: legacyPunchOut } : {}),
+      }
     : { punchIn: legacyPunchIn, punchOut: legacyPunchOut };
   const result = await attendanceRegularizations().insertOne({
     userId, employeeId: employee.employeeId, managerUserId: correctionApprover,
@@ -976,6 +994,16 @@ async function applyRegularizationDecision(
         punchUpdate.punchOut = window.punchOut;
       }
     }
+    // Times the person gave with a day type are what they worked: the one not
+    // given stays the punch the day already has, not the shift's hours.
+    if (result.requestedDayType && result.kind !== 'out_of_location' && (result.punchIn || result.punchOut)) {
+      const day = await attendanceRecords().findOne(
+        { employeeId: result.employeeId, workDate: result.workDate },
+        { projection: { _id: 0, punchIn: 1, punchOut: 1 } },
+      );
+      if (!result.punchIn && day?.punchIn) punchUpdate.punchIn = day.punchIn;
+      if (!result.punchOut && day?.punchOut) punchUpdate.punchOut = day.punchOut;
+    }
     if (result.punchIn) punchUpdate.punchIn = result.punchIn;
     if (result.punchOut) punchUpdate.punchOut = result.punchOut;
     // An approved out-of-location day keeps where it was worked from, and the
@@ -1086,6 +1114,27 @@ async function enrichRegularizations(
  * A punch time from an app version that predates day types. Kept only so those
  * builds keep working against this backend — nothing sends these any more.
  */
+/**
+ * Times given with a correction must belong to the day: the punch-in on the day
+ * itself (office time), the punch-out after it and at most a day later (a night
+ * shift ends the next morning), neither in the future.
+ */
+function checkCorrectionTimes(workDate: string, punchIn: Date | undefined, punchOut: Date | undefined, now: Date) {
+  const dayStart = new Date(`${workDate}T00:00:00.000${SHIFT_UTC_OFFSET}`).getTime();
+  if (punchIn) {
+    const at = punchIn.getTime();
+    if (at < dayStart || at >= dayStart + DAY_MS) throw new AttendanceError(400, 'The punch-in must be on the day being corrected');
+    if (at > now.getTime()) throw new AttendanceError(400, 'The punch-in cannot be in the future');
+  }
+  if (punchOut) {
+    const at = punchOut.getTime();
+    if (at <= dayStart || at > dayStart + 2 * DAY_MS) throw new AttendanceError(400, 'The punch-out must be on the day being corrected or the morning after');
+    if (at > now.getTime()) throw new AttendanceError(400, 'The punch-out cannot be in the future');
+    if (punchIn && at <= punchIn.getTime()) throw new AttendanceError(400, 'Punch-out must be after punch-in');
+    if (punchIn && at - punchIn.getTime() > DAY_MS) throw new AttendanceError(400, 'A day cannot be longer than 24 hours');
+  }
+}
+
 function parsePunch(value: string | undefined, field: string): Date | undefined {
   const raw = (value ?? '').trim();
   if (!raw) return undefined;

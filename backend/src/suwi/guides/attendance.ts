@@ -14,6 +14,8 @@ export const attendance: FeatureGuide = {
     'The rules themselves (grace, half-day hours, week offs) are on shift templates: the shifts guide. How marks become loss of pay is on paid days templates: the payroll guide.',
     'Today\'s numbers change as people punch; say the date and that it is as of now.',
     'Approved leave shows in attendance, so "who is on leave" is an attendance question.',
+    'A correction asks for a day type; where the company has features.correctionTimes on, it may also carry the punch-in and punch-out times worked, and approving it writes those times to the day. How far back a correction may go is the shift template\'s window.',
+    'A punch is filed under the day that runs 05:30 to 05:30 India time, so a punch out after midnight belongs to the day before.',
   ],
   recipes: [
     { ask: 'mark many people for a day, picked by what their day was on another date', do: 'one prepare_bulk_mark_day call (it can pick everyone who was present, absent or late on another date).' },
