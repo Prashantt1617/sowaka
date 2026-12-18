@@ -16,6 +16,7 @@ import {
   matchesFor,
   removePerson,
   resetDemo,
+  setPersonGroup,
   saveEvent,
   saveWishlist,
   sendInvites,
@@ -133,6 +134,8 @@ santaAdminRouter.post('/people', admin(({ org, userId }, req) => addPeople(org, 
 santaAdminRouter.post('/people/:userId/remove', admin(({ org, userId }, req) => removePerson(org, userId, req.params.userId)));
 /** Put a removed person back. */
 santaAdminRouter.post('/people/:userId/add-back', admin(({ org, userId }, req) => addBackPerson(org, userId, req.params.userId)));
+/** Set someone's group (an office, a department); names are drawn within each group. */
+santaAdminRouter.put('/people/:userId/group', admin(({ org, userId }, req) => setPersonGroup(org, userId, req.params.userId, req.body?.group)));
 /** The invite as it would be sent, and to how many. */
 santaAdminRouter.get('/invites', admin(({ org }) => invitePreview(org)));
 /** Email the invite to everyone who has not answered yet, or to `userIds`. */

@@ -164,6 +164,56 @@ export function drawNames(people: DrawPerson[], random: () => number = Math.rand
   return new Map(order.map((person, i) => [person.userId, order[(i + 1) % n].userId]));
 }
 
+// ---------------------------------------------------------------- groups (an office, a department)
+
+/** A group's name as typed, tidied: one space between words, at most 60 characters. Empty is no group. */
+export const cleanGroup = (raw: unknown): string =>
+  typeof raw === 'string' || typeof raw === 'number' ? String(raw).replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+
+/** One key for "Noida office" and "noida  Office". */
+const groupKey = (group: string | undefined) => cleanGroup(group).toLowerCase();
+
+export interface GroupRing<P> {
+  /** The groups drawn together in this ring, by the name first seen. '' is people with no group. */
+  groups: string[];
+  people: P[];
+}
+
+/**
+ * Splits the people who joined into the rings names are drawn in: one a
+ * group, so people are drawn with their own office or department. A group with
+ * fewer than MIN_TO_DRAW people cannot be a ring of its own: the small groups
+ * (and anyone with no group) are drawn together, and if even that is too few,
+ * with the largest group.
+ * With no groups at all it is one ring, as before.
+ */
+export function groupRings<P extends { group?: string }>(people: P[]): GroupRing<P>[] {
+  const byKey = new Map<string, GroupRing<P>>();
+  for (const person of people) {
+    const key = groupKey(person.group);
+    const ring = byKey.get(key) ?? { groups: [cleanGroup(person.group)], people: [] };
+    ring.people.push(person);
+    byKey.set(key, ring);
+  }
+  const rings = [...byKey.values()].sort((a, b) => b.people.length - a.people.length);
+  // People with no group, where others have one, are drawn with the small groups: they belong to none of the rings.
+  const loose = (ring: GroupRing<P>) => ring.groups[0] === '' && rings.length > 1;
+  const big = rings.filter((ring) => ring.people.length >= MIN_TO_DRAW && !loose(ring));
+  const small = rings.filter((ring) => ring.people.length < MIN_TO_DRAW || loose(ring));
+  if (small.length === 0) return big;
+  const pooled: GroupRing<P> = { groups: small.flatMap((ring) => ring.groups), people: small.flatMap((ring) => ring.people) };
+  if (pooled.people.length >= MIN_TO_DRAW || big.length === 0) return [...big, pooled];
+  const [largest, ...rest] = big;
+  return [{ groups: [...largest.groups, ...pooled.groups], people: [...largest.people, ...pooled.people] }, ...rest];
+}
+
+/** The draw, ring by ring: everyone gives to someone of their own group where the groups allow. */
+export function drawNamesInGroups(people: (DrawPerson & { group?: string })[], random: () => number = Math.random): Map<string, string> {
+  const pairs = new Map<string, string>();
+  for (const ring of groupRings(people)) for (const [giver, receiver] of drawNames(ring.people, random)) pairs.set(giver, receiver);
+  return pairs;
+}
+
 // ---------------------------------------------------------------- the Games tab poster
 
 export type PosterPhase = 'join' | 'wishlist' | 'drawn' | 'giftday';

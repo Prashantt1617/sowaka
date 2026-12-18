@@ -44,6 +44,12 @@ that, people who did not join see no poster.
   (the page, the Games tab or the dashboard): there is no job to miss.
 - The draw is one ring: nobody gets themselves, no two people get each other,
   and people of one team are kept apart where numbers allow.
+- **Groups** (an office, a department): each person may carry one
+  (`users.secretSantaGroup`), from the sheet's optional Group column or typed
+  in the Group cell on HR's list. Names are then drawn in one ring a group.
+  A group with fewer than 3 who joined, and anyone with no group, are drawn
+  together; if even that is too few, with the largest group. The list shows
+  the rings. Groups can change only before names are drawn.
 - Fewer than 3 people at closing time: no draw (`status: 'short'`). HR sets a
   later closing time and it opens again.
 - After the draw only the gift day can change.
