@@ -360,7 +360,20 @@ async function main() {
   eq('…HR gets no app push (the dashboard shows the request)', Object.keys(await pushTargets('lifecycle_bank_pf_request', J1)), []);
   eq('Sent once while HR has it', await refusal(() => jd.sendJoinerPayroll(PRIYA, payBody())), 409);
   const boardSvc = await import('../services/lifecycle/board');
+  // 18 Dec: a declaration waiting for HR was seen nowhere on the board (no task carries it).
+  const j1Card = async (opts: { fresh?: boolean; full?: boolean } = {}) => {
+    const tab = engine.deriveJourney(await engine.loadJourney(J1), await engine.tasksOf(J1), new Date()).tab;
+    return (await boardSvc.onboardingBoard(ORG, 'hr', { tab }, new Date(), opts)).columns.flatMap((c) => c.cards).find((c) => c.journeyId === J1);
+  };
+  for (const opts of [{}, { full: true }] as const) {
+    const card = await j1Card(opts);
+    ok(`Waiting for HR: the card leads with "Approve Priya’s bank and PF details" (HR's, no nudge) and needs you${opts.full ? ' (whole read)' : ' (kept board)'}`,
+      card?.waitingOn[0]?.title === 'Approve Priya’s bank and PF details' && card.waitingOn[0].ownerRole === 'hr' && !card.waitingOn[0].canNudge && card.flags.includes('needs_you'), card?.waitingOn);
+  }
+  ok('…and the sidebar badge counts them', (await boardSvc.onboardingCounts(ORG, new Date(), { fresh: true })).onboarding.needsYou >= 1);
+  ok('…the panel leads with it too', (await boardSvc.journeyPanel(ORG, J1)).journey.waitingOn?.[0]?.title === 'Approve Priya’s bank and PF details');
   await boardSvc.decideBankPfRequest(ORG, J1, { decision: 'decline', note: 'Use your salary account' }, { userId: 'hr', name: 'Ritu Sharma' });
+  ok('Decided: the card no longer leads with it', (await j1Card())?.waitingOn[0]?.title !== 'Approve Priya’s bank and PF details');
   payroll = await jd.joinerPayroll(PRIYA);
   eq('HR declines: editable again, with HR’s note', [payroll.state, payroll.editable, payroll.hrNote], ['declined', true, 'Use your salary account']);
   const payReview = async () => (await boardSvc.journeyPanel(ORG, J1)).reviews.find((r) => r.key === 'hr_check_payroll');

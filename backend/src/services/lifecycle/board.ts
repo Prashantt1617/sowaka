@@ -30,6 +30,7 @@ import { probationOf, sentDecisionLetter } from './probation';
 import { templateForJourney } from './templates';
 import { nudgedToday, nudgeTarget } from './nudges';
 import { leadWithStageStep } from './stageStep';
+import { bankPfWaiting } from './hrReviews';
 import { pendingSetupForViewer } from './pendingSetup';
 
 export const BOARD_COLUMNS: Record<OnboardingBoardTab, Array<{ key: OnboardingBoardColumn; label: string }>> = {
@@ -128,10 +129,13 @@ const STAGE_STEP: Partial<Record<OnboardingBoardColumn, NonNullable<JourneyTask[
   final_month: 'confirmation_discussion', confirmed: 'confirmation_letter',
 };
 
+/** "Kulbusan’s" from a full name ("the" with none). */
+const firstOfName = (name?: string) => { const f = (name ?? '').trim().split(/\s+/)[0]; return f ? `${f}’s` : 'the'; };
+
 /**
- * Who the journey waits on: open tasks, late first, then must-do, then by due date.
- * With `stage` (a probation card), the stage's step comes first, then the rest of the
- * probation month's tasks, and only then leftovers from earlier phases.
+ * Who the journey waits on: a bank and PF declaration waiting for HR first, then open tasks, late first,
+ * then must-do, then by due date. With `stage` (a probation card), the stage's step comes first, then the
+ * rest of the probation month's tasks, and only then leftovers from earlier phases.
  */
 export function waitingOnOf(j: Journey, tasks: JourneyTask[], names: Map<string, string>, now: Date, limit = 3, stage?: { tab: OnboardingBoardTab; column: OnboardingBoardColumn }): WaitingOn[] {
   const today = todayKey(now, companyTimeZone(j.org));
@@ -145,14 +149,19 @@ export function waitingOnOf(j: Journey, tasks: JourneyTask[], names: Map<string,
   const step = probation ? STAGE_STEP[stage!.column] : undefined;
   const lead = (t: JourneyTask) => (!probation ? 0 : t.systemKey && t.systemKey === step ? 2 : t.phase === 'probation' ? 1 : 0);
   open.sort((a, b) => lead(b) - lead(a) || Number(taskLate(b, today)) - Number(taskLate(a, today)) || Number(b.mustDo) - Number(a.mustDo) || due(a).localeCompare(due(b)) || a.order - b.order);
-  return open.slice(0, limit).map((t) => {
+  // Bank and PF declared, waiting for HR's approval: no task carries it, yet payroll has nothing until HR approves,
+  // so it leads (18 Dec: a Convrse joiner's details sat unseen behind "Sign your joining documents").
+  const bankPf: WaitingOn[] = bankPfWaiting(j)
+    ? [{ taskId: `bank_pf:${j.id}`, ownerRole: 'hr', title: `Approve ${firstOfName(j.candidate?.name)} bank and PF details`, canNudge: false }]
+    : [];
+  return [...bankPf, ...open.slice(0, Math.max(0, limit - bankPf.length)).map((t) => {
     const ownerName = t.ownerUserId ? names.get(t.ownerUserId) : t.ownerRole === 'employee' ? j.candidate?.name : undefined;
     return {
       taskId: t.id, ownerRole: t.ownerRole, ...(ownerName ? { ownerName } : {}), title: t.title,
       ...(t.dueAt ? { dueAt: t.dueAt.toISOString() } : {}), ...(taskLate(t, today) ? { late: true } : {}),
       canNudge: !('reason' in nudgeTarget(j, t)),
     };
-  });
+  })];
 }
 
 export function progressOf(tasks: JourneyTask[], tab: OnboardingBoardTab): { done: number; total: number } {
@@ -171,6 +180,8 @@ const BOARD_JOURNEY_PROJECTION = {
   closedAt: 1, 'templateSnapshot.settings': 1, 'templateSnapshot.name': 1,
   // Final designs: the teammate rows' ticks and what was written on them.
   teamTasks: 1, 'meetUs.managerNote': 1, managerWelcome: 1,
+  // A bank and PF declaration waiting for HR: Needs you, and the card's lead step (hrReviews.bankPfWaiting).
+  'bankPfRequest.status': 1,
 } as const;
 async function boardJourneys(org: string, now: Date, full = false, only?: string[]): Promise<Journey[]> {
   const since = new Date(now.getTime() - CONFIRMED_DAYS * 86_400_000);
