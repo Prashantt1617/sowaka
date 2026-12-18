@@ -26,7 +26,7 @@ export type AuthUser = {
   /** May edit the profile details of themselves and everyone below them in the reporting line. */
   canEditEmployees?: boolean;
   /** Features only some companies have; absent (an older sign-in) is all off. */
-  features?: { placements?: boolean; exits?: boolean; lifecycle?: boolean; setupTracker?: boolean; performanceV2?: boolean; lateByDeduction?: boolean; appliedCandidates?: boolean };
+  features?: { placements?: boolean; exits?: boolean; lifecycle?: boolean; setupTracker?: boolean; performanceV2?: boolean; lateByDeduction?: boolean; appliedCandidates?: boolean; leaveCreditRules?: boolean; claimProjects?: boolean; secretSanta?: boolean; secretSantaPeople?: boolean };
 };
 
 export function getStoredUser(): AuthUser | null {
@@ -44,8 +44,13 @@ function storeUser(user: AuthUser | null) {
   else localStorage.removeItem(USER_KEY);
 }
 
-export async function requestOtp(email: string): Promise<void> {
-  await api('/auth/request-otp', { method: 'POST', body: { email } });
+/** Where a sign-in code went: the mail, or WhatsApp on the mobile ending in `mobileEnding`. */
+export interface OtpSent { channel: 'email' | 'whatsapp'; mobileEnding?: string }
+
+/** Asks for a sign-in code. `identifier` is the work email or, where the company signs in on WhatsApp, a mobile number. */
+export async function requestOtp(identifier: string): Promise<OtpSent> {
+  const res = await api<{ channel?: 'email' | 'whatsapp'; mobileEnding?: string }>('/auth/request-otp', { method: 'POST', body: { email: identifier } });
+  return { channel: res.channel === 'whatsapp' ? 'whatsapp' : 'email', mobileEnding: res.mobileEnding };
 }
 
 /** The signed-in person as the server has them now, so access changes apply on the next load. */

@@ -13,6 +13,7 @@ import { runOffboardingJobs } from './lifecycle/offboarding';
 import { runLifecycleJobs } from './lifecycle/jobs';
 import { forgetLifecycleReads } from './lifecycle/readCache';
 import { runContestNotifications } from './contest-notifications.service';
+import { settleMachineDays } from './device-punch.service';
 
 /**
  * Runs one scheduled job in isolation: a thrown error is logged and does not
@@ -66,6 +67,8 @@ export async function runHourlyJobs(now = new Date()): Promise<void> {
  */
 export async function runFiveMinuteJobs(): Promise<void> {
   await run('sendLatePunchInReminders', () => sendLatePunchInReminders());
+  // Attendance machines: a day whose window has closed takes its last swipe as the punch out.
+  await run('settleMachineDays', () => settleMachineDays());
   await run('flushGroupedNotifications', () => flushGroupedNotifications());
   // Contests: two hours before closing, to those not in yet; then the results (once each).
   await run('runContestNotifications', () => runContestNotifications());

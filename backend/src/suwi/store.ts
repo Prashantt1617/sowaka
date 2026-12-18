@@ -40,6 +40,12 @@ export interface SuwiAuditEntry {
   model?: string;
   costUsd?: number;
   tokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  /** With the first read on: what the model made of the message before anything answered it (orchestrator.ts readFirst). */
+  read?: { mode: string; features: string[]; ready: string | null };
+  /** The feature guides the full loop had open for this question (guides/). */
+  guides?: string[];
+  /** How the turn ended with the first read on: a question to HR, a card, or an answer; and whether it carried on an open task. */
+  turn?: { kind: 'question' | 'preview' | 'answer'; resumed?: boolean };
 }
 
 export interface SuwiProposal {

@@ -19,6 +19,7 @@ import { startBackgroundJobs, stopBackgroundJobs } from './services/background-j
 import { startCacheBus, stopCacheBus } from './services/cache-bus';
 import { flushCupWords } from './services/cup.service';
 import { flushAppTime } from './services/app-activity.service';
+import { keepEmailOrgsFresh } from './services/email-orgs';
 import { markDraining, markWarmDone, markWarmStarted } from './services/readiness';
 
 /**
@@ -51,6 +52,8 @@ async function bootWarm(): Promise<void> {
 
 async function start(): Promise<void> {
   await connectDb();
+  // Companies allowed email by their own record (a Secret Santa company): read now, and every minute.
+  keepEmailOrgsFresh();
   // Lifecycle boards and Suwi notices from memory, dropped on every write (lifecycle/readCache.ts).
   enableLifecycleReadCache();
   // The background warm-up waits for a quiet moment before each step (background-pace.ts).

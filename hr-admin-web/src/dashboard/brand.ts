@@ -33,12 +33,15 @@ export type Brand = {
   /** The sign-in logo's height in px (default 104). */
   logoHeight?: number;
   /**
+   * Their whole logo for the top of the sidebar, in place of the icon tile and the typed name: the same picture the
+   * app's home header wears, drawn on white.
+   */
+  sideLogo?: string;
+  /**
    * A dark picture filling the sign-in page behind a frosted-glass card: the picture dimmed and softened, the card a
    * clear rim around a smoked-glass panel, white type, pill fields (3 Dec 2026, Maxima, from the owner's mock-up).
    */
   splash?: { image: string; background: string };
-  /** The sign-in field's example address, in their own domain. */
-  emailHint?: string;
 };
 
 const BRANDS: Record<string, Brand> = {
@@ -71,9 +74,20 @@ const BRANDS: Record<string, Brand> = {
     logo: '/brand/maxima-logo.png',
     // A bit smaller than the default on the sign-in card (1 Dec 2026, the owner).
     logoHeight: 72,
+    // The MAXIMA logo the app's home header wears since 1.4.5 (101): the app's own assets/images/maxima_logo.png,
+    // byte for byte (16 Dec 2026, the owner). The Prime Garments logo stays on the sign-in card and payslips.
+    sideLogo: '/brand/maxima-app-logo.png',
     // Their brand sheet (Maxima and its labels, white on black) behind a glass card (3 Dec 2026, the owner's mock-up).
     splash: { image: '/backgrounds/maxima.jpg', background: '#000000' },
-    emailHint: 'you@maximaapparel.com',
+  },
+  credwise: {
+    // Credwise Advisors Private Limited (9 Dec 2026): the CW mark and logo cut from their letterhead.
+    name: 'Credwise Advisors',
+    icon: '/brand/credwise-icon.png',
+    // Their name is a heavy black capital beside the black-and-yellow mark.
+    wordmark: { text: 'CREDWISE', weight: 800, letterSpacing: '.01em', color: '#1F1F1F' },
+    logo: '/brand/credwise-logo.png',
+    logoHeight: 96,
   },
   hrorgsol: {
     name: "HR Organization's Solutions",

@@ -333,7 +333,7 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
   ok('an unknown relation is refused', (await refusal(() => portalSvc.saveAboutYou(journeyA, { emergencyContact: { name: 'Asha', relation: 'Cousin', phone: '+91 91234 56789' } }))).status === 400);
   ok('a UAN of 11 digits is refused', (await refusal(() => portalSvc.saveAboutYou(journeyA, { pf: { firstJob: false, uan: '10000000000' } }))).status === 400);
   const aboutView = portalSvc.aboutYouView(journeyA);
-  ok('About you GET: the candidate’s own phone and the last day to edit (Tj − 1)', aboutView.phone === '+919876543210' && aboutView.editableUntil === addDays(tj, -1), aboutView);
+  ok('About you GET: the candidate’s own phone (open until they join, no Tj − 1 lock since 15 Dec)', aboutView.phone === '+919876543210' && !('editableUntil' in aboutView), aboutView);
   await portalSvc.saveAboutYou(journeyA, { emergencyContact: { name: 'Asha Mehta', relation: 'Parent', phone: '+91 91234 56789' } });
   journeyA = (await db.journeys().findOne({ id: A }))!;
   // PF is no longer asked before joining (24 Nov: Bank and PF is the app's own task): the emergency contact alone finishes About you.
@@ -353,7 +353,9 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
   ok('a UAN is optional when they have one (HR can find it)', journeyA.aboutYou?.pf?.firstJob === false && !journeyA.aboutYou?.pf?.uan);
   await portalSvc.saveAboutYou(journeyA, { pf: { firstJob: false, uan: '1000 0000 0001' } });
   ok('a PF sent by an older portal is still kept; the task stays done', journeyA.aboutYou?.pf?.firstJob === false && (await db.journeyTasks().findOne({ journeyId: A, systemKey: 'about_you' }))?.status === 'done');
-  ok('About you locks on the joining day', (await refusal(() => portalSvc.saveAboutYou(journeyA, { pf: { firstJob: true } }, at10(tj)))).status === 409);
+  // 15 Dec: no Tj lock (a joiner added on their joining day could never save); it locks when they join.
+  ok('About you stays open on the joining day until they join', (await portalSvc.saveAboutYou(journeyA, { pf: { firstJob: false, uan: '1000 0000 0001' } }, at10(tj))).pf?.firstJob === false);
+  ok('…and is refused once they have joined, pointing to the app', (await refusal(() => portalSvc.saveAboutYou({ ...journeyA, status: 'joined' }, { pf: { firstJob: true } }, at10(tj)))).message.includes('Sowaka app'));
   journeyA = (await db.journeys().findOne({ id: A }))!;
   let items = await portalSvc.meetItems(journeyA);
   ok('Meet us: the company video and the role card', JSON.stringify(items.map((i) => i.id)) === '["company_video","role"]' && items.every((i) => !i.seen), items);
@@ -820,6 +822,7 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
     const profileSvc = await import('../services/lifecycle/profile');
     const lock = await import('../services/lifecycle/profileLock');
     const appSvc = await import('../services/lifecycle/appOnboarding');
+    const autoJoin = await import('../services/lifecycle/autoJoin');
     const joinerSvc = await import('../services/lifecycle/joinerApp');
     const adminSvc = await import('../services/admin.service');
     const { lifecycleAdminRouter } = await import('../routes/lifecycle-admin.routes');
@@ -851,6 +854,9 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
     ok('the portal no longer takes bank and PF (the app’s own task since 24 Nov): 400', (await refusal(async () => profileSvc.saveProfileSection(await jp(), 'bank', { holderName: 'Nia Profile', ifsc: 'HDFC0001234', accountNumber: '123456789012', accountNumberAgain: '123456789012' }))).status === 400);
     // What the portal stored before 24 Nov stays readable: the bank account saved then, as it was saved.
     await db.journeys().updateOne({ id: P }, { $set: { 'profile.bank': profileSvc.sectionValue('bank', { holderName: 'Nia Profile', ifsc: 'HDFC0001234', accountNumber: '123456789012', accountNumberAgain: '123456789012' }, await jp(), new Date()).bank } });
+    // The ID numbers are saved under the field key (as on the live server), so HR can read them back whole.
+    const idKeyBefore = process.env.PAYROLL_FIELD_KEY;
+    process.env.PAYROLL_FIELD_KEY = Buffer.alloc(32, 9).toString('base64');
     await profileSvc.saveProfileSection(await jp(), 'ids', { aadhaar: '234567890123', pan: 'ABCDE1234F' });
     await portalSvc.saveAboutYou(await jp(), { emergencyContact: { name: 'Asha Rao', relation: 'Parent', phone: '+91 91234 56789' }, pf: { firstJob: false, uan: '100000000001' } });
 
@@ -867,8 +873,20 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
     ok('…readable fields: the date of birth, the last job, the emergency contact, the UAN', value(hp, 'personal', 'Date of birth') === '12 Mar 1998' && value(hp, 'personal', 'Full name') === 'Nia Profile'
       && value(hp, 'education', 'Last job') === 'Designer at Acme (Mar 2020 – Jun 2023)' && value(hp, 'education', 'Year of passing') === '2019'
       && value(hp, 'emergency', 'Name') === 'Asha Rao' && value(hp, 'emergency', 'Mobile') === '+919123456789' && bankValue(hp, 'PF') === 'UAN 100000000001', hp.sections.map((x) => [x.key, x.fields]));
-    ok('…secrets as their last four only (account, Aadhaar, PAN), never the whole number', bankValue(hp, 'Account number') === '•••• 9012' && value(hp, 'ids', 'Aadhaar')?.endsWith('0123') === true
-      && value(hp, 'ids', 'PAN') === '••••••234F' && !JSON.stringify(hp).includes('123456789012') && !JSON.stringify(hp).includes('234567890123') && !JSON.stringify(hp).includes('ABCDE1234F'), hp.sections.find((x) => x.key === 'ids'));
+    ok('…the Aadhaar and PAN in full for HR; the account number as its last four, and nothing encrypted sent', bankValue(hp, 'Account number') === '•••• 9012' && value(hp, 'ids', 'Aadhaar') === '2345 6789 0123'
+      && value(hp, 'ids', 'PAN') === 'ABCDE1234F' && !JSON.stringify(hp).includes('123456789012') && !JSON.stringify(hp).includes('Enc'), hp.sections.find((x) => x.key === 'ids'));
+    {
+      const suwi = (await call(lifecycleAdminRouter as never, 'GET', `/journeys/${P}/profile`, appToken, {}, { 'x-suwi-read': '1' })).body as HrProfile;
+      ok('…Suwi’s own read of the route keeps both as their last four', value(suwi, 'ids', 'Aadhaar') === '•••• •••• 0123' && value(suwi, 'ids', 'PAN') === '••••••234F'
+        && !JSON.stringify(suwi).includes('234567890123') && !JSON.stringify(suwi).includes('2345 6789') && !JSON.stringify(suwi).includes('ABCDE1234F'), suwi.sections.find((x) => x.key === 'ids'));
+      process.env.PAYROLL_FIELD_KEY = Buffer.alloc(32, 3).toString('base64');
+      const otherKey = (await getProfile()).body as HrProfile;
+      delete process.env.PAYROLL_FIELD_KEY;
+      const noKey = (await getProfile()).body as HrProfile;
+      ok('…under another field key, or none, the last four are all there is to show', value(otherKey, 'ids', 'Aadhaar') === '•••• •••• 0123' && value(otherKey, 'ids', 'PAN') === '••••••234F'
+        && value(noKey, 'ids', 'Aadhaar') === '•••• •••• 0123' && value(noKey, 'ids', 'PAN') === '••••••234F', [otherKey.sections.find((x) => x.key === 'ids'), noKey.sections.find((x) => x.key === 'ids')]);
+      if (idKeyBefore === undefined) delete process.env.PAYROLL_FIELD_KEY; else process.env.PAYROLL_FIELD_KEY = idKeyBefore;
+    }
     ok('…each section carries its template documents (ID proof under IDs, address proof under contact, the photo nowhere)',
       JSON.stringify(hp.sections.find((x) => x.key === 'ids')?.documents.map((d) => [d.label, d.required, d.status])) === '[["ID proof",true,"todo"]]'
       && hp.sections.find((x) => x.key === 'contact')?.documents[0]?.label === 'Address proof' && !hp.sections.some((x) => x.documents.some((d) => d.label === 'Passport photo')), hp.sections.map((x) => [x.key, x.documents]));
@@ -1009,8 +1027,8 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
       await db.journeys().updateOne({ id: P }, { $unset: { bankPfRequest: '' } });
 
       res = await put('ids', { aadhaar: '', pan: 'fghij5678k' });
-      ok('PUT ids with Aadhaar blank: Aadhaar kept, PAN replaced (last four only back)', res.status === 200 && JSON.stringify(sec(res.body, 'ids')?.values) === JSON.stringify({ aadhaarLast4: '0123', panLast4: '678K' })
-        && !JSON.stringify(res.body).includes('FGHIJ5678K') && (await jp()).profile?.ids?.aadhaarLast4 === '0123', res.body);
+      ok('PUT ids with Aadhaar blank: Aadhaar kept, PAN replaced (the form gets the last four back)', res.status === 200 && JSON.stringify(sec(res.body, 'ids')?.values) === JSON.stringify({ aadhaarLast4: '0123', panLast4: '678K' })
+        && sec(res.body, 'ids')?.fields.find((f) => f.label === 'PAN')?.value.endsWith('678K') === true && (await jp()).profile?.ids?.aadhaarLast4 === '0123', res.body);
       ok('…a bad PAN: 400', (await put('ids', { pan: '12345' })).status === 400);
       res = await put('education', { qualification: 'Postgraduate', institution: 'IIT Bombay', year: '2021', firstJob: false, jobs: [{ company: 'Acme', role: 'Designer', from: '2020-03', to: '2023-06' }] });
       ok('PUT education: qualification and jobs, values back in the same shape', res.status === 200 && JSON.stringify(sec(res.body, 'education')?.values) === JSON.stringify({
@@ -1018,8 +1036,10 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
       ok('…no last job and not first job: 400', (await put('education', { qualification: 'Graduate', institution: 'X', year: '2020', firstJob: false, jobs: [] })).status === 400);
       const pbSvc = await import('../services/lifecycle/preboardingProfile');
       const onTj = await pbSvc.hrSaveProfileSection({ userId: 'hr', name: 'Hema HR' }, await jp(), 'personal', { fullName: 'Nia R Profile', dob: '1998-03-12', gender: 'Female' }, at10(tj));
-      ok('HR can still change it on joining day (the Tj − 1 lock is the candidate’s only)', onTj.sections.find((x) => x.key === 'personal')?.values.maritalStatus === undefined
-        && (await refusal(async () => profileSvc.saveProfileSection(await jp(), 'education', { qualification: 'Graduate', institution: 'X', year: '2020', firstJob: true }, at10(tj)))).status === 409);
+      // 15 Dec: no Tj lock for the candidate either (it locks when they join), so a joiner added on their joining day can save.
+      const candOnTj = await profileSvc.saveProfileSection(await jp(), 'education', { qualification: 'Postgraduate', institution: 'IIT Bombay', year: '2021', firstJob: false, jobs: [{ company: 'Acme', role: 'Designer', from: '2020-03', to: '2023-06' }] }, at10(tj));
+      ok('HR can change it on joining day, and so can the candidate until they join', onTj.sections.find((x) => x.key === 'personal')?.values.maritalStatus === undefined
+        && candOnTj.sections.find((x) => x.key === 'education')?.done === true && !candOnTj.movedToApp);
       const itPut = randomBytes(32).toString('hex');
       const otherPut = randomBytes(32).toString('hex');
       await db.authSessions().insertMany([
@@ -1196,19 +1216,34 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
       ok('before Tj the app shows pre-boarding: /lifecycle/me onboarding { stage pre_boarding, portal: true }, and the in-app portal session opens their journey',
         before.onboarding?.journeyId === P && before.onboarding.stage === 'pre_boarding' && before.onboarding.portal === true && before.onboarding.tileVisible === false
         && auth.verifyPortalToken(session.token)?.sub === P, { before, url: session.url });
-      const onTjMe = await appSvc.lifecycleMe(meNia, at10(tj)) as { onboarding?: unknown };
-      ok('…on Tj, before Mark joined: no portal any more (it closes the day before) and no onboarding yet', !onTjMe.onboarding
-        && (await refusal(() => auth.portalSessionForAppUser(meNia, at10(tj)))).status === 404, onTjMe);
       ok('…Basic details then keep the account’s work email and employee ID (409 on a change), other fields still edit',
         (await putBasic({ workEmail: 'nia2@sowaka.test' })).status === 409 && (await putBasic({ employeeId: 'SWT-999' })).status === 409
         && (await putBasic({ workEmail: 'nia.profile@sowaka.test', employeeId: 'SWT-201', department: 'Design' })).status === 200);
       ok('Mark joined with another work email than the account’s: 400', (await refusal(() => offersSvc.markJoined(HR, P, { workEmail: 'someone.else@sowaka.test' }, at10(tj)))).status === 400);
+      // 15 Dec (Convrse): app access means no Mark joined to wait for. The day before, nothing moves.
+      ok('…the day before Tj nothing joins them automatically', !(await autoJoin.autoJoinByIdIfDue(P, at10(addDays(tj, -1)))) && (await jp()).status !== 'joined');
+      const homeOnTj = await portalSvc.portalHome(await jp(), at10(tj));
+      ok('…on Tj the portal home is “Continue in the app” with the account’s work email, even before the join ran',
+        homeOnTj.view === 'joined' && homeOnTj.upNext?.key === 'app' && homeOnTj.workEmail === 'nia.profile@sowaka.test', { view: homeOnTj.view, upNext: homeOnTj.upNext, workEmail: homeOnTj.workEmail });
+      const onTjMe = await appSvc.lifecycleMe(meNia, at10(tj)) as { onboarding?: { journeyId?: string; stage?: string; portal?: boolean } };
+      ok('…on Tj, opening the app joins them (no Mark joined): onboarding at Day 1, not the portal',
+        onTjMe.onboarding?.journeyId === P && onTjMe.onboarding.portal === false && onTjMe.onboarding.stage !== 'pre_boarding' && (await jp()).status === 'joined', onTjMe);
+      const markTask = await db.journeyTasks().findOne({ journeyId: P, systemKey: 'mark_joined' });
+      ok('…Mark joined is done by “Automatic”, the claim released, and the in-app portal session closed',
+        markTask?.status === 'done' && markTask.doneByName === 'Automatic' && !(await jp() as { autoJoiningAt?: Date }).autoJoiningAt && !!(await jp() as { autoJoinedAt?: Date }).autoJoinedAt
+        && (await refusal(() => auth.portalSessionForAppUser(meNia, at10(tj)))).status === 404, markTask);
+      ok('…a second run does nothing (already joined); HR’s Mark joined now says so (409)',
+        !(await autoJoin.autoJoinByIdIfDue(P, at10(tj))) && (await refusal(() => offersSvc.markJoined(HR, P, { workEmail: 'nia.profile@sowaka.test' }, at10(tj)))).status === 409);
+      const movedProfile = await profileSvc.profileView(await jp());
+      ok('…the portal’s profile is read-only now (movedToApp; `locked` stays HR’s approval, which the joiner app reads) and a save points to the app',
+        movedProfile.movedToApp === true && movedProfile.sections.some((x) => !x.locked)
+        && (await refusal(async () => profileSvc.saveProfileSection(await jp(), 'education', { qualification: 'Graduate', institution: 'X', year: '2019', firstJob: true }))).message.includes('Sowaka app'));
     }
 
     // Joined: the employee profile's Documents carry the onboarding uploads beside the filed ones.
-    const niaUser = await offersSvc.markJoined(HR, P, { workEmail: 'nia.profile@sowaka.test', employeeId: 'SWT-201' }, at10(tj));
-    ok('Mark joined after app access: that account is the employee (no second one), the journey bound to it',
-      niaUser.userId === appUserId && (await db.users().countDocuments({ email: 'nia.profile@sowaka.test' })) === 1 && (await jp()).userId === appUserId && (await jp()).status === 'joined');
+    const niaUser = { userId: appUserId };
+    ok('Joined after app access: that account is the employee (no second one), the journey bound to it',
+      !!appUserId && (await db.users().countDocuments({ email: 'nia.profile@sowaka.test' })) === 1 && (await jp()).userId === appUserId && (await jp()).status === 'joined');
     const joinedMe = await appSvc.lifecycleMe({ userId: appUserId, name: 'Nia R Profile', org: ORG }, at10(tj)) as { onboarding?: { journeyId?: string; stage?: string; portal?: boolean } };
     ok('…and from Mark joined the same account opens onboarding (Day 1), not the portal', joinedMe.onboarding?.journeyId === P && joinedMe.onboarding.portal === false && joinedMe.onboarding.stage !== 'pre_boarding', joinedMe.onboarding);
     ok('once joined, they leave the pre-boarding list', !((await call(lifecycleAdminRouter as never, 'GET', '/preboarding', appToken)).body as Row[]).some((x) => x.journeyId === P));
@@ -1394,6 +1429,32 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
     const rPanel = ((await call(lifecycleAdminRouter as never, 'GET', `/journeys/${R}`, appToken)).body as { journey?: { pendingSetup?: { kpi?: { error?: string } } } }).journey;
     ok('…the joiner panel shows it (for "Couldn’t apply: …"), and HR clears it after assigning directly', rPanel?.pendingSetup?.kpi?.error === 'Template not found'
       && (await put(R, { kpi: null })).status === 200 && !(await jq(R)).pendingSetup?.kpi);
+
+    // 15 Dec (Convrse): app access made ON the joining day joins them at once; one welcome mail (Day 1 wording), none from the join.
+    {
+      const { grantAppAccess } = await import('../services/lifecycle/joinerBasics');
+      const S = await finalised('Sami Sameday', 'sami.sameday@example.com');
+      clearLifecycleOutbox();
+      const back = await grantAppAccess(HR, await jq(S), { workEmail: 'sami.sameday@sowaka.test', employeeId: 'SWT-303' }, at10(tj));
+      const sAfter = await jq(S);
+      const welcome = lifecycleOutbox().filter((m) => m.to === 'sami.sameday@example.com' && /Welcome to/.test(m.subject));
+      ok('app access on the joining day: joined at once (bound to the new account, Mark joined done by Automatic)',
+        back.status === 'joined' && sAfter.status === 'joined' && !!sAfter.userId && sAfter.userId === sAfter.appAccess?.userId
+        && (await db.journeyTasks().findOne({ journeyId: S, systemKey: 'mark_joined' }))?.doneByName === 'Automatic', { status: sAfter.status, userId: sAfter.userId });
+      ok('…one welcome mail, worded for Day 1 (not “until you join”)', welcome.length === 1 && welcome[0].html.includes('From today') && !welcome[0].html.includes('Until you join'), welcome.map((m) => m.subject));
+      // Before Tj, app access does not join; the hourly job does on Tj (from 07:00 IST), not earlier that night.
+      const U = await finalised('Usha Early', 'usha.early@example.com');
+      await grantAppAccess(HR, await jq(U), { workEmail: 'usha.early@sowaka.test', employeeId: 'SWT-304' }, at10(addDays(tj, -2)));
+      const { runLifecycleJobs } = await import('../services/lifecycle/jobs');
+      await runLifecycleJobs(new Date(`${tj}T00:30:00+05:30`), { full: true, orgs: [ORG] });
+      const atNight = (await jq(U)).status;
+      await runLifecycleJobs(new Date(`${tj}T07:30:00+05:30`), { full: true, orgs: [ORG] });
+      ok('…app access before Tj waits; the job joins them on Tj from 07:00 IST (not at 00:30)', atNight !== 'joined' && (await jq(U)).status === 'joined', { atNight, after: (await jq(U)).status });
+      // No app access: the job leaves them for HR's Mark joined.
+      const V = await finalised('Vir Manual', 'vir.manual@example.com');
+      await runLifecycleJobs(new Date(`${tj}T10:30:00+05:30`), { full: true, orgs: [ORG] });
+      ok('…without app access nothing joins automatically (Mark joined stays HR’s)', (await jq(V)).status !== 'joined');
+    }
   }
 
   // Clean the scratch uploads this run wrote.

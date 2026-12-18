@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useStore } from '../store';
-import { api } from '../../services/http';
+import { api, getToken } from '../../services/http';
 import { SuwiOrb } from './SuwiPanel';
 
 export type SuwiNotice = { key: string; icon: 'clock' | 'check' | 'rupee' | 'receipt' | 'spark' | 'calendar'; title: string; why: string; ask: string; view: string; count: number };
@@ -12,25 +12,42 @@ export type SuwiNotice = { key: string; icon: 'clock' | 'check' | 'rupee' | 'rec
 type NoticesState = { enabled?: boolean; notices: SuwiNotice[]; counts: Record<string, number> };
 
 // One fetch shared by the sidebar and the Overview card, refreshed every five minutes.
+// What is kept belongs to one sign-in: another account in the same tab (sign out, sign in) must
+// never be shown the cards of the one before it, which may be another company's.
 const EMPTY: NoticesState = { enabled: undefined, notices: [], counts: {} };
-let cache: { at: number; data: NoticesState } | null = null;
-let inflight: Promise<NoticesState> | null = null;
+let cache: { at: number; token: string | null; data: NoticesState } | null = null;
+let inflight: { token: string | null; promise: Promise<NoticesState> } | null = null;
 const listeners = new Set<(d: NoticesState) => void>();
+/** What is kept for whoever is signed in now, else nothing. */
+const keptForThisLogin = (): NoticesState | null => (cache && cache.token === getToken() ? cache.data : null);
 function loadNotices(force = false): Promise<NoticesState> {
+  const token = getToken();
+  if (cache && cache.token !== token) {
+    cache = null;
+    listeners.forEach((l) => l(EMPTY));
+  }
   if (!force && cache && Date.now() - cache.at < 5 * 60_000) return Promise.resolve(cache.data);
-  if (inflight) return inflight;
-  inflight = api<NoticesState>('/suwi/notices')
+  if (inflight && inflight.token === token) return inflight.promise;
+  const promise = api<NoticesState>('/suwi/notices')
     .then((r) => ({ enabled: r.enabled, notices: r.notices ?? [], counts: r.counts ?? {} }))
     .catch(() => EMPTY)
-    .then((data) => { cache = { at: Date.now(), data }; listeners.forEach((l) => l(data)); return data; })
-    .finally(() => { inflight = null; });
-  return inflight;
+    .then((data) => {
+      // An answer for a sign-in that has since ended is dropped.
+      if (getToken() !== token) return EMPTY;
+      cache = { at: Date.now(), token, data };
+      listeners.forEach((l) => l(data));
+      return data;
+    })
+    .finally(() => { if (inflight?.promise === promise) inflight = null; });
+  inflight = { token, promise };
+  return promise;
 }
 
 export function useSuwiNotices(): NoticesState {
-  const [data, setData] = useState<NoticesState>(cache?.data ?? EMPTY);
+  const [data, setData] = useState<NoticesState>(() => keptForThisLogin() ?? EMPTY);
   useEffect(() => {
     listeners.add(setData);
+    setData(keptForThisLogin() ?? EMPTY);
     void loadNotices();
     const t = setInterval(() => void loadNotices(true), 5 * 60_000);
     return () => { listeners.delete(setData); clearInterval(t); };

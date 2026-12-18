@@ -17,7 +17,7 @@ import { journeys } from '../../config/db';
 import type { AboutYou, CandidateProfile, Journey, ProfileAddress } from '../../models/lifecycle.model';
 import { encryptField, fieldKeyConfigured } from '../fieldCrypto';
 import { journeyDocumentsView, type CandidateDocumentView } from './documents';
-import { addDays, istDate } from './emails';
+import { addDays } from './emails';
 import { checkUpload, LifecycleOfferError, removeFile, storeFile } from './files';
 import { CLOSED_STATUSES } from './portalAuth';
 import { assertSectionOpen, sectionLocked, sectionOfDocument } from './profileLock';
@@ -193,9 +193,19 @@ export function sectionValue(section: ProfileSection, input: Record<string, unkn
   }
 }
 
-function editable(journey: Journey, now: Date) {
-  if (CLOSED_STATUSES.has(String(journey.status)) || ['joined', 'moved_to_app', 'confirmed'].includes(String(journey.status))) throw new LifecycleOfferError(409, 'This can no longer be changed here');
-  if (journey.tj && istDate(now) >= journey.tj) throw new LifecycleOfferError(409, 'Your profile locks the day before you join; ask HR to change anything');
+/** Joined (or ended): the portal's profile is read-only; whatever is left is finished in the app. */
+export const PROFILE_MOVED_TO_APP = 'You’ve joined, so your profile is in the Sowaka app now. Finish anything left there.';
+export function profileMovedToApp(journey: Pick<Journey, 'status'>): boolean {
+  return CLOSED_STATUSES.has(String(journey.status)) || ['joined', 'moved_to_app', 'confirmed'].includes(String(journey.status));
+}
+
+/**
+ * Open until they join (15 Dec 2026). It used to lock on Tj, which left a joiner added on their joining
+ * day (Convrse) with a Save that always failed; the joining day now moves an app-access joiner to the app
+ * (autoJoin.ts), and someone without app access can still fill it in until HR marks them joined.
+ */
+function editable(journey: Journey) {
+  if (profileMovedToApp(journey)) throw new LifecycleOfferError(409, PROFILE_MOVED_TO_APP);
 }
 
 const docDone = (d: CandidateDocumentView) => d.status !== 'todo' && d.status !== 'sent_back';
@@ -243,9 +253,12 @@ export async function profileView(journey: Journey, docs?: CandidateDocumentView
   const about = aboutYouOf(journey);
   const done = sectionStates(journey, list);
   const { bank, ids, ...open } = p;
+  const movedToApp = profileMovedToApp(journey);
   return {
-    // `locked`: HR has approved the section; the portal shows it read-only.
+    // `locked`: HR has approved the section; the portal shows it read-only (the joiner app reads it too).
     sections: PROFILE_SECTIONS.map((key) => ({ key, title: PROFILE_SECTION_TITLE[key], done: done[key], locked: sectionLocked(journey, key), documentIds: list.filter((d) => sectionOfDocument(d) === key).map((d) => d.id) })),
+    // `movedToApp`: they have joined; the portal shows every section read-only and points to the app.
+    ...(movedToApp ? { movedToApp: true } : {}),
     done: PROFILE_SECTIONS.filter((k) => done[k]).length,
     total: PROFILE_SECTIONS.length,
     profile: {
@@ -260,12 +273,12 @@ export async function profileView(journey: Journey, docs?: CandidateDocumentView
     phone: indianMobile(journey.candidate?.phone) ?? undefined,
     candidateName: journey.candidate?.name,
     options: PROFILE_OPTIONS,
-    ...(journey.tj ? { editableUntil: addDays(journey.tj, -1), finishBy: addDays(journey.tj, -3) } : {}),
+    ...(journey.tj ? { finishBy: addDays(journey.tj, -3) } : {}),
   };
 }
 
 export async function saveProfileSection(journey: Journey, sectionRaw: unknown, input: unknown, now = new Date()) {
-  editable(journey, now);
+  editable(journey);
   const section = oneOf(sectionRaw, PROFILE_SECTIONS);
   if (!section) throw new LifecycleOfferError(400, `section is one of ${PROFILE_SECTIONS.join(', ')}`);
   assertSectionOpen(journey, section);
@@ -277,7 +290,7 @@ export async function saveProfileSection(journey: Journey, sectionRaw: unknown, 
 
 /** The photo for the ID card: one JPG or PNG, replacing the last. */
 export async function saveProfilePhoto(journey: Journey, file: { originalname?: string; buffer: Buffer } | undefined, now = new Date()) {
-  editable(journey, now);
+  editable(journey);
   if (!file) throw new LifecycleOfferError(400, 'Choose a photo');
   const type = checkUpload(file.buffer);
   if (type === 'application/pdf') throw new LifecycleOfferError(400, 'Your photo must be a JPG or PNG');

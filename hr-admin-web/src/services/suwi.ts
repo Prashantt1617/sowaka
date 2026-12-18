@@ -16,7 +16,12 @@ export type SuwiProposal = {
 /** A list Suwi shows as a table under its answer (drawn from the data, not written by the model). */
 /** A list under the answer; `report` is the dashboard page with the same filters ("See all in …"). */
 export type SuwiTable = { title: string; columns: string[]; rows: (string | number)[][]; report?: SuwiLink };
-export type SuwiAnswer = { text: string; checked: string[]; links: SuwiLink[]; proposals: SuwiProposal[]; costUsd: number; tables?: SuwiTable[]; path?: SuwiPath; followUps?: string[]; id?: string };
+/** A question Suwi stopped to ask: tapping a choice sends its id back with the reply, so the task carries on with exactly that one. */
+export type SuwiAsk = { id: string; prompt: string; choices: { id: string; label: string }[] };
+export type SuwiChoice = { askId: string; id: string };
+/** What is on screen when a question is asked: the page, its filters, and the person whose profile is open. */
+export type SuwiScreen = { view: string; param?: string; person?: { userId: string; tab?: string } };
+export type SuwiAnswer = { text: string; checked: string[]; links: SuwiLink[]; proposals: SuwiProposal[]; costUsd: number; tables?: SuwiTable[]; path?: SuwiPath; followUps?: string[]; id?: string; kind?: 'question' | 'preview' | 'answer'; ask?: SuwiAsk };
 /** 👍 / 👎 on one answer; a 👎 may say why. */
 export type SuwiFeedbackReason = 'wrong' | 'incomplete' | 'too_long' | 'cant_do' | 'other';
 export const sendSuwiFeedback = (id: string, vote: 'up' | 'down', reason?: SuwiFeedbackReason) =>
@@ -34,9 +39,9 @@ export type SuwiHistoryTurn = { role: 'user' | 'assistant'; text: string };
 export type SuwiAttachment =
   | { kind: 'image'; name: string; mimeType: 'image/png' | 'image/jpeg'; data: string }
   | { kind: 'table'; name: string; text: string };
-export async function askSuwi(question: string, page: string, history: SuwiHistoryTurn[], attachment?: SuwiAttachment, onChecking?: (what: string) => void, onPartial?: (textSoFar: string) => void): Promise<SuwiAnswer> {
+export async function askSuwi(question: string, page: string, history: SuwiHistoryTurn[], attachment?: SuwiAttachment, onChecking?: (what: string) => void, onPartial?: (textSoFar: string) => void, choice?: SuwiChoice, screen?: SuwiScreen): Promise<SuwiAnswer> {
   type Reply = { answer?: SuwiAnswer; pending?: string; checking?: string; partial?: string };
-  const first = await api<Reply>('/suwi/ask', { method: 'POST', body: { question, page, history, ...(attachment ? { attachments: [attachment] } : {}) } });
+  const first = await api<Reply>('/suwi/ask', { method: 'POST', body: { question, page, history, ...(attachment ? { attachments: [attachment] } : {}), ...(choice ? { choice } : {}), ...(screen ? { screen } : {}) } });
   if (first.answer) return first.answer;
   if (first.checking) onChecking?.(first.checking);
   if (first.partial) onPartial?.(first.partial);
@@ -140,6 +145,13 @@ export type SuwiLessonEdits = Partial<{
   questionPattern: string; examples: string[]; route: SuwiLessonRoute; tool: string; args: string | Record<string, unknown> | null;
   replyShape: string; reply: string; notAllowed: SuwiLessonAccess; needsNewTool: { name: string; dashboardApi: string } | null;
 }>;
+/** A note Suwi follows at this company (Suwi › Memory). */
+export type SuwiNoteKind = 'term' | 'rule' | 'correction' | 'preference';
+export type SuwiNote = { id: string; text: string; kind: SuwiNoteKind; kindLabel: string; for: 'everyone' | 'me'; savedBy: string; savedAt: string; source: 'chat' | 'page'; reviewedAt?: string; reviewedBy?: string; canEdit: boolean };
+export const getSuwiNotes = () => api<{ notes: SuwiNote[]; canAddForEveryone: boolean; kinds: { key: SuwiNoteKind; label: string }[] }>('/suwi/notes', { signal: new AbortController().signal });
+export const addSuwiNote = (body: { text: string; kind: SuwiNoteKind; for: 'everyone' | 'me' }) => api<{ note: SuwiNote }>('/suwi/notes', { method: 'POST', body }).then((r) => r.note);
+export const editSuwiNote = (id: string, body: { text?: string; kind?: SuwiNoteKind }) => api<{ note: SuwiNote }>(`/suwi/notes/${encodeURIComponent(id)}`, { method: 'PATCH', body }).then((r) => r.note);
+export const deleteSuwiNote = (id: string) => api(`/suwi/notes/${encodeURIComponent(id)}`, { method: 'DELETE' });
 export const getSuwiLessons = (status?: SuwiLesson['status']) =>
   api<{ lessons: SuwiLesson[]; stats: SuwiLessonStats; tools: { name: string; area: string }[] }>(`/suwi/lessons${status ? `?status=${status}` : ''}`);
 export const reviewSuwiLesson = (id: string, body: { status?: SuwiLesson['status']; edits?: SuwiLessonEdits }) =>

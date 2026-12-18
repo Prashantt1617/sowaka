@@ -79,7 +79,6 @@
 .eg-steps { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .eg-steps li { display: flex; gap: 12px; align-items: flex-start; padding: 11px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; font-size: 13px; color: var(--ink-2); line-height: 1.45; }
 .eg-steps i { font-style: normal; flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; color: #fff; background: var(--c, var(--accent)); font-size: 13px; }
-.eg-cta { height: 46px; border-radius: 14px; background: var(--c, var(--accent)); color: #fff; font-weight: 700; font-size: 16px; display: grid; place-items: center; }
 .eg-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .eg-facts > div { display: flex; flex-direction: column; gap: 3px; background: var(--surface-2); border-radius: 14px; padding: 12px 14px; }
 .eg-facts small { font-size: 12px; color: var(--ink-3); }

@@ -480,11 +480,16 @@ class LeaveBalanceItem {
     this.monthly = false,
     this.period = '',
     this.unpaid = false,
+    this.noBalanceYet = false,
   });
 
   /// Leave without pay: no balance at all, so nothing runs out — every day of
   /// it is unpaid instead. [remaining] and [total] mean nothing then.
   final bool unpaid;
+
+  /// Still in the type's waiting period after joining, where HR lets them
+  /// apply anyway: no balance yet, and their manager approves or declines.
+  final bool noBalanceYet;
 
   /// Days, which can be fractional — comp-off is credited in halves and a
   /// half-day leave spends half a day.
@@ -513,6 +518,7 @@ class LeaveBalanceItem {
       monthly: json['cadence'] == 'monthly',
       period: json['period'] as String? ?? '',
       unpaid: json['unpaid'] == true || json['unlimited'] == true,
+      noBalanceYet: json['noBalanceYet'] == true,
     );
   }
 }
@@ -940,6 +946,7 @@ class OvertimeRequest {
     this.preferredKind = '',
     this.preferredCompOffDays = 0,
     this.compOffAvailable = true,
+    this.payAvailable = true,
   });
 
   final String id;
@@ -984,6 +991,11 @@ class OvertimeRequest {
   /// Whether the approver may decide comp-off: HR has a Comp-off leave type
   /// for this employee. An older server does not say, and is taken as yes.
   final bool compOffAvailable;
+
+  /// Whether the approver may decide overtime pay: not where the employee's
+  /// overtime template offers comp-off only. An older server does not say,
+  /// and is taken as yes.
+  final bool payAvailable;
 
   /// The current compensation in the form's words: "Overtime Pay" or
   /// "Leave (Comp-off) · Full day". Empty when none was made.
@@ -1092,6 +1104,7 @@ class OvertimeRequest {
             : json['compensation'],
       ),
       compOffAvailable: json['compOffAvailable'] as bool? ?? true,
+      payAvailable: json['payAvailable'] as bool? ?? true,
     );
   }
 
@@ -1125,6 +1138,7 @@ class OvertimeRequest {
       preferredKind: preferredKind,
       preferredCompOffDays: preferredCompOffDays,
       compOffAvailable: compOffAvailable,
+      payAvailable: payAvailable,
       note: note,
       requestedOn: requestedOn,
       decision: decision ?? this.decision,
@@ -1153,10 +1167,19 @@ class ReimbursementClaim {
     this.receiptUrl,
     this.decidedByRole = '',
     this.managerNote = '',
+    this.project = '',
+    this.receipts = const [],
   });
 
   final String id;
   final String userId;
+
+  /// The project as the employee typed it; empty when none.
+  final String project;
+
+  /// Every file sent with the claim, in order, each with its own signed link.
+  /// Older claims have the one receipt in [receiptName] / [receiptUrl].
+  final List<({String name, String? url})> receipts;
 
   /// The claimant's own photo, when they have set one.
   final String? photoUrl;
@@ -1174,7 +1197,8 @@ class ReimbursementClaim {
   final String note;
   final String status;
   final DateTime createdAt;
-  final String decidedByRole; // reimbursements are always decided from the dashboard ('admin')
+  final String
+  decidedByRole; // reimbursements are always decided from the dashboard ('admin')
 
   /// The note left with the decision, so the manager and the employee can both
   /// read why a claim went the way it did.
@@ -1219,6 +1243,15 @@ class ReimbursementClaim {
           DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),
       decidedByRole: json['decidedByRole'] as String? ?? '',
+      project: json['project'] as String? ?? '',
+      receipts: [
+        for (final value in json['receipts'] as List<dynamic>? ?? const [])
+          if (value is Map<String, dynamic>)
+            (
+              name: value['name'] as String? ?? 'receipt',
+              url: value['url'] as String?,
+            ),
+      ],
     );
   }
 
@@ -1241,8 +1274,22 @@ class ReimbursementClaim {
       managerNote: managerNote,
       createdAt: createdAt,
       decidedByRole: decidedByRole,
+      project: project,
+      receipts: receipts,
     );
   }
+}
+
+/// How the claim form is laid out for this company (`features.claimProjects`
+/// on the server): a typed project and several receipts, or neither.
+class ClaimFormSettings {
+  const ClaimFormSettings({this.projects = false, this.maxReceipts = 1});
+
+  /// Show the optional "Project name" field.
+  final bool projects;
+
+  /// The most receipts one claim may carry (1 where the switch is off).
+  final int maxReceipts;
 }
 
 /// The server's final word on one of the employee's days. The server grades
@@ -1330,6 +1377,7 @@ class ManagerDashboard {
     this.weekoffDays = const [0],
     this.shift = const ShiftPolicy(),
     this.reimbursementTypes = const [],
+    this.claimForm = const ClaimFormSettings(),
     this.myOrgChart = const [],
     this.overtimeEnabled = true,
     this.attendance = const [],
@@ -1387,6 +1435,9 @@ class ManagerDashboard {
 
   /// What the org lets people claim against, and the cap on each.
   final List<ReimbursementType> reimbursementTypes;
+
+  /// The claim form's project field and receipt limit, read with the types.
+  final ClaimFormSettings claimForm;
 
   /// The viewer's own reporting line, top of the chain down to them.
   final List<OrgChartNode> myOrgChart;
@@ -1450,6 +1501,7 @@ class ManagerDashboard {
       weekoffDays: weekoffDays,
       shift: shift ?? this.shift,
       reimbursementTypes: reimbursementTypes,
+      claimForm: claimForm,
       myOrgChart: myOrgChart,
       overtimeEnabled: overtimeEnabled,
       attendance: attendance ?? this.attendance,
@@ -1808,6 +1860,7 @@ class ShiftPolicy {
     this.missingPunchOut = 'Absent',
     this.missingBoth = 'Absent',
     this.overtimeBackdateDays = 7,
+    this.overtimeCompensation = 'both',
     this.leaveBalanceTracked = true,
     this.leaveTypes = const [],
     this.correction = const CorrectionRules(),
@@ -1842,6 +1895,15 @@ class ShiftPolicy {
 
   /// How far back an overtime claim may reach, in days.
   final int overtimeBackdateDays;
+
+  /// How overtime is compensated, from the employee's overtime template:
+  /// 'comp_off' (comp-off only), 'pay' (overtime pay only: the form asks no
+  /// preference) or 'both'. An older server sends nothing: both, as before.
+  final String overtimeCompensation;
+
+  /// Whether the overtime form asks for a preference at all: not when
+  /// overtime is only ever paid.
+  bool get overtimePreferenceAsked => overtimeCompensation != 'pay';
 
   /// The application window for each leave type, so the pickers can be bounded
   /// rather than letting someone fill a form the server will refuse.
@@ -2151,6 +2213,11 @@ class ShiftPolicy {
       },
       overtimeBackdateDays:
           (json['overtimeBackdateDays'] as num?)?.toInt() ?? 7,
+      overtimeCompensation: switch (json['overtimeCompensation']) {
+        'pay' => 'pay',
+        'comp_off' => 'comp_off',
+        _ => 'both',
+      },
       leaveBalanceTracked: json['leaveBalanceTracked'] as bool? ?? true,
       correction: CorrectionRules.fromJson(
         json['correction'] as Map<String, dynamic>? ?? const {},
@@ -2212,8 +2279,9 @@ class AttendanceRecord {
         workDate: DateTime.parse(json['workDate'] as String),
         officeName: json['office'] as String?,
         punchIn: DateTime.tryParse(json['punchIn'] as String? ?? '')?.toLocal(),
-        punchOut: DateTime.tryParse(json['punchOut'] as String? ?? '')
-            ?.toLocal(),
+        punchOut: DateTime.tryParse(
+          json['punchOut'] as String? ?? '',
+        )?.toLocal(),
         dayType: json['dayType'] as String? ?? '',
         outsideLocation: OutsideLocationNote.fromJson(
           json['outsideLocation'] as Map<String, dynamic>?,

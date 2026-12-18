@@ -19,12 +19,14 @@ import { FeedbackRecord } from '../models/feedback.model';
 import { Holiday } from '../models/holiday.model';
 import { RecognitionNomination } from '../models/recognition.model';
 import { OvertimeRequest } from '../models/overtime.model';
+import type { ClaimProject, ClaimProjectWord } from '../models/claim-project.model';
 import { ReimbursementClaim } from '../models/reimbursement.model';
 import { ConnectPost } from '../models/connect.model';
 import { AudienceList } from '../models/audience-list.model';
 import { Game, GameScore } from '../models/game.model';
 import { GameCatalogEntry } from '../models/game-catalog.model';
 import { GameProgress } from '../models/game-progress.model';
+import { SantaEvent, SantaMember } from '../models/secret-santa.model';
 import { GameChallenge } from '../models/game-challenge.model';
 import {
   RelayEvent,
@@ -62,6 +64,7 @@ import { AppPage } from '../models/app-page.model';
 import { EmployeeActivity } from '../models/employee-activity.model';
 import { SetupItem } from '../models/setupTracker.model';
 import { FaceChallenge, FaceLivenessSession, FaceVerification } from '../models/face.model';
+import type { WhatsappMessage } from '../models/whatsapp.model';
 import { Placement, PlacementClient, PlacementCustomer } from '../models/placement.model';
 import type {
   CandidateAccount, CandidateDocument, CheckinAnswers, DateChangeRequest, HandoverItem, Journey, JourneyTask, Letter, LetterTemplate,
@@ -252,6 +255,15 @@ export function gameProgress(): Collection<GameProgress> {
   return getDb().collection<GameProgress>('game_progress');
 }
 
+/** Secret Santa: a company's events (the current one is `active`), and each person's answer and wishlist. */
+export function santaEvents(): Collection<SantaEvent> {
+  return getDb().collection<SantaEvent>('santa_events');
+}
+
+export function santaMembers(): Collection<SantaMember> {
+  return getDb().collection<SantaMember>('santa_members');
+}
+
 /** The Games tab's games, one document per game; see GameCatalogEntry. */
 export function gameCatalog(): Collection<GameCatalogEntry> {
   return getDb().collection<GameCatalogEntry>('game_catalog');
@@ -334,6 +346,14 @@ export function leaveBalanceAdjustments(): Collection<LeaveBalanceAdjustment> {
 
 export function leaveYearEnds(): Collection<LeaveYearEnd> {
   return getDb().collection<LeaveYearEnd>('leave_year_ends');
+}
+
+export function claimProjects(): Collection<ClaimProject> {
+  return getDb().collection<ClaimProject>('claim_projects');
+}
+
+export function claimProjectWords(): Collection<ClaimProjectWord> {
+  return getDb().collection<ClaimProjectWord>('claim_project_words');
 }
 
 export function reimbursementTypes(): Collection<ReimbursementType> {
@@ -445,6 +465,9 @@ export function checkinAnswers(): Collection<CheckinAnswers> { return getDb().co
 export function surveyResponses(): Collection<SurveyResponse> { return getDb().collection<SurveyResponse>('lifecycle_survey_responses'); }
 export function resignations(): Collection<Resignation> { return getDb().collection<Resignation>('lifecycle_resignations'); }
 export function handoverItems(): Collection<HandoverItem> { return getDb().collection<HandoverItem>('lifecycle_handover_items'); }
+
+/** WhatsApp messages both ways, with Meta's delivery updates (models/whatsapp.model.ts). */
+export function whatsappMessages(): Collection<WhatsappMessage> { return getDb().collection<WhatsappMessage>('whatsapp_messages'); }
 
 export function kpiParameters(): Collection<KpiParameter> {
   return getDb().collection<KpiParameter>('kpi_parameters');
@@ -669,6 +692,11 @@ export async function ensureIndexes(database: Db): Promise<void> {
   // The waiting requests only (Suwi's lists look each person's up with a status filter).
   await reimbursementCollection.createIndex({ userId: 1, status: 1 });
   await reimbursementCollection.createIndex({ managerUserId: 1, status: 1, createdAt: -1 });
+  // A project's claims (merge and move), only on claims that have one.
+  await reimbursementCollection.createIndex({ projectId: 1 }, { sparse: true });
+  // Claim projects: one per name in a company, one decision per typed wording.
+  await database.collection<ClaimProject>('claim_projects').createIndex({ org: 1, nameKey: 1 }, { unique: true });
+  await database.collection<ClaimProjectWord>('claim_project_words').createIndex({ org: 1, key: 1 }, { unique: true });
 
   await database.collection<Company>('companies').createIndex({ id: 1 }, { unique: true });
 
@@ -715,6 +743,9 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await scoresCollection.createIndex({ gameId: 1, score: -1, achievedAt: 1 });
   // One row per person per company per game. A new collection, so the build costs nothing.
   await database.collection<GameProgress>('game_progress').createIndex({ org: 1, userId: 1, gameKey: 1 }, { unique: true });
+  // Secret Santa: one current event a company, one row a person an event.
+  await database.collection<SantaEvent>('santa_events').createIndex({ org: 1 }, { unique: true, partialFilterExpression: { active: true }, name: 'santa_one_active_per_org' });
+  await database.collection<SantaMember>('santa_members').createIndex({ eventId: 1, userId: 1 }, { unique: true });
   await database.collection<GameCatalogEntry>('game_catalog').createIndex({ key: 1 }, { unique: true });
   // Which version each game is at, read from the index alone (keptReads.ts): a game's document carries its
   // whole page, and the Games list only needs to know whether one changed.
@@ -750,6 +781,8 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await attendanceCollection.createIndex({ sourceKey: 1 }, { unique: true });
   await attendanceCollection.createIndex({ userId: 1, workDate: 1 });
   await attendanceCollection.createIndex({ employeeId: 1, workDate: 1 });
+  // Machine days still waiting for their window to close (device-punch.service settleMachineDays): a handful at most.
+  await attendanceCollection.createIndex({ machineOutPending: 1, workDate: 1 }, { partialFilterExpression: { machineOutPending: true } });
   // A sender's key is looked up by its hash on every call.
   await database.collection('attendance_device_keys').createIndex({ keyHash: 1 }, { unique: true });
   const regularizationsCollection =
@@ -858,6 +891,10 @@ export async function ensureIndexes(database: Db): Promise<void> {
   const relayPresenceCollection = database.collection<RelayPresence>('relay_presence');
   await relayPresenceCollection.createIndex({ eventId: 1, userId: 1 }, { unique: true });
   await relayPresenceCollection.createIndex({ eventId: 1, teamId: 1 });
+  // WhatsApp: Meta's delivery updates and replies find their row by Meta's id; HR lists a company's newest first.
+  const whatsappCollection = database.collection('whatsapp_messages');
+  await whatsappCollection.createIndex({ waMessageId: 1 }, { sparse: true });
+  await whatsappCollection.createIndex({ org: 1, createdAt: -1 });
 }
 
 /**

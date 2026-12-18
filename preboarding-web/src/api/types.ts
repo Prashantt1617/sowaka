@@ -242,6 +242,8 @@ export interface ProfileAddress { line: string; city: string; state: string; pin
 export interface ProfileView {
   /** `locked`: HR has approved the section; it is read-only here until HR unlocks it. */
   sections: Array<{ key: ProfileSectionKey; title: string; done: boolean; locked?: boolean; documentIds: string[] }>;
+  /** They have joined: every section is read-only here and the rest is finished in the app (15 Dec). */
+  movedToApp?: boolean;
   done: number;
   total: number;
   profile: {

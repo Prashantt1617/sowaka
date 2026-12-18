@@ -213,6 +213,13 @@ export interface UserRecognition {
  */
 export interface User {
   employeeId?: string;
+  /**
+   * A longer correction window for this one person, for a while (18 Dec 2026, first for a
+   * Maxima VP catching up on December). Until `until` (YYYY-MM-DD, inclusive) they may raise
+   * corrections for any day from `backTo` on, whatever their shift's window says. Set by
+   * Sowaka on the server; absent for everyone else. Locked payroll months still refuse.
+   */
+  correctionGrant?: { backTo: string; until: string };
   name: string;
   email: string;
   userId: string;
@@ -244,6 +251,13 @@ export interface User {
   gender?: string;
   /** Personal mobile, captured when HR adds the employee. */
   phone?: string;
+  /**
+   * The person agreed to WhatsApp messages from Sowaka on `phone` (Meta requires
+   * it). Absent: no WhatsApp message is sent to them. Cleared by `whatsappOptOut`.
+   */
+  whatsappOptIn?: { at: Date; source: 'app' | 'hr' | 'whatsapp' | 'import'; byUserId?: string };
+  /** The person asked to stop WhatsApp messages (replied STOP, or switched it off); wins over an older opt-in. */
+  whatsappOptOut?: { at: Date; source: 'app' | 'hr' | 'whatsapp' };
   /**
    * Personal (not work) email: the final settlement PDF goes here after they leave. Copied from the
    * offer for joiners who came through the lifecycle; HR can add it when emailing the settlement.

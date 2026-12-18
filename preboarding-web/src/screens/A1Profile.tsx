@@ -41,7 +41,7 @@ export function A1Profile() {
   const [view, setView] = useState<ProfileView>();
   const [error, setError] = useState('');
   useEffect(() => { portal.profile().then(setView, (e: Error) => setError(e.message)); }, []);
-  const next = view?.sections.find((s) => !s.done && !s.locked)?.key;
+  const next = view?.movedToApp ? undefined : view?.sections.find((s) => !s.done && !s.locked)?.key;
   const pct = view && view.total ? Math.round((view.done / view.total) * 100) : 0;
   // ID documents: "Upload 2 files" (its template documents), as the design shows.
   const hint = (s: ProfileView['sections'][number]) => (s.key === 'ids' && s.documentIds.length ? `Upload ${s.documentIds.length} file${s.documentIds.length === 1 ? '' : 's'}` : HINT[s.key]);
@@ -52,7 +52,9 @@ export function A1Profile() {
       <main id="main" className="fig-main">
         {!view && !error ? <FigLoading /> : (
           <div className="fig-body-col" style={{ paddingBottom: 12 }}>
-            <FigIntro icon="user">Fill in your employee profile before you join, so HR can set up your payroll, ID card and accounts.</FigIntro>
+            <FigIntro icon="user">{view?.movedToApp
+              ? 'You’ve joined, so your profile is in the Sowaka app now. Finish anything left there.'
+              : 'Fill in your employee profile before you join, so HR can set up your payroll, ID card and accounts.'}</FigIntro>
             {error && <p className="fig-field__error" role="alert">{error}</p>}
             {view && (
               <>
@@ -67,17 +69,17 @@ export function A1Profile() {
                     return (
                       <li key={s.key}>
                         <FigRow to={`/profile/${s.key}`} className={isNext ? 'fig-row--next' : ''}
-                          lead={s.done || s.locked
+                          lead={s.done || (s.locked && !view.movedToApp)
                             ? <span className="fig-done"><FigCheckSmall /></span>
                             : <span className={`fig-sec-icon${isNext ? ' fig-sec-icon--next' : ''}`}><FigIcon3D name={SECTION_3D[s.key]} size={20} /></span>}
                           title={LIST_TITLE[s.key]}
-                          sub={s.locked ? 'Approved by HR' : s.done ? 'Done' : isNext ? `Up next · ${hint(s).toLowerCase()}` : hint(s)}
-                          subClass={s.done || s.locked ? 'fig-success' : isNext ? 'fig-label-strong fig-brand' : 'fig-t3'} />
+                          sub={view.movedToApp ? (s.done ? 'Done' : 'Finish in the app') : s.locked ? 'Approved by HR' : s.done ? 'Done' : isNext ? `Up next · ${hint(s).toLowerCase()}` : hint(s)}
+                          subClass={s.done || (s.locked && !view.movedToApp) ? 'fig-success' : isNext ? 'fig-label-strong fig-brand' : 'fig-t3'} />
                       </li>
                     );
                   })}
                 </ul>
-                <p className="fig-profile-foot">Your answers save as you go, so you can stop and come back.</p>
+                {!view.movedToApp && <p className="fig-profile-foot">Your answers save as you go, so you can stop and come back.</p>}
               </>
             )}
           </div>

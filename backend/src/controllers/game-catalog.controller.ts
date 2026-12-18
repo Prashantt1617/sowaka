@@ -84,6 +84,7 @@ const SQUAD_KEY = 'secret-squad';
 const CUP_KEY = 'diwali-cup';
 const POKER_KEY = 'speed-poker';
 const POOL_KEY = 'pool';
+const SANTA_KEY = 'secret-santa';
 
 /** The live games whose page carries a socket ticket: the marker it leaves, and the global it gets. */
 const TICKETED: Record<string, { marker: string; global: string; name: string }> = {
@@ -97,6 +98,8 @@ const TICKETED: Record<string, { marker: string; global: string; name: string }>
   [POKER_KEY]: { marker: '<!--POKER-TICKET-->', global: '__POKER', name: 'Speed Poker' },
   // Sowaka Pool's two-player rooms: the same ticket, its own `/pool` namespace.
   [POOL_KEY]: { marker: '<!--POOL-TICKET-->', global: '__POOL', name: 'Pool Table' },
+  // Secret Santa's page talks to `/santa/api` with its ticket, after the same reload.
+  [SANTA_KEY]: { marker: '<!--SANTA-TICKET-->', global: '__SANTA', name: 'Secret Santa' },
 };
 
 /** A JavaScript literal safe inside a `<script>` element (`<` can never close it). */

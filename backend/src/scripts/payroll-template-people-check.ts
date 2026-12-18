@@ -17,6 +17,7 @@ import type { User } from '../models/user.model';
 import { createRun } from '../services/payrollRun.service';
 import { listSalaryStructures } from '../services/salaryStructure.service';
 import { assignPeopleToTemplate, peopleWithoutSalary } from '../services/salaryTemplatePeople.service';
+import { deleteSalaryTemplate, listSalaryTemplates } from '../services/salaryTemplate.service';
 import { payrollRouter } from '../routes/payroll.routes';
 import { ZOHO_CATALOG, ZOHO_TEMPLATES } from './payroll-zoho-check';
 import { STATUTORY_SEED } from './payroll-config-seed-data';
@@ -175,6 +176,26 @@ const person = (userId: string, extra: Partial<User> = {}): User => ({
   console.log('routes');
   const routes = (payrollRouter.stack as { route?: { path: string; methods: Record<string, boolean> } }[]).filter((l) => l.route).map((l) => `${Object.keys(l.route!.methods)[0]} ${l.route!.path}`);
   ok('GET /people-without-salary and POST /salary-templates/:code/people are routed', routes.includes('get /people-without-salary') && routes.includes('post /salary-templates/:code/people'), routes.filter((r) => /people/.test(r)));
+
+  console.log('deleting a template nobody is on');
+  await salaryTemplates().insertMany([
+    { ...ZOHO_TEMPLATES.BELOW_TAXABLE, org: ORG, code: 'EMPTY_ONE', name: 'Empty one' },
+    { ...ZOHO_TEMPLATES.BELOW_TAXABLE, org: ORG, code: 'LEFT_ONLY', name: 'Left only' },
+  ]);
+  // Only someone who has left is on it: nobody a run pays, but their salary still reads the template.
+  await salaryStructures().insertOne({ org: ORG, userId: 'offboarded', salaryTemplateCode: 'LEFT_ONLY', annualCtcPaise: 60000000, status: 'active', effectiveFrom: day('2026-01-01'), createdAt: now, updatedAt: now } as never);
+  const listed = new Map((await listSalaryTemplates('hr')).map((t) => [t.code, t]));
+  const busy = [...listed.values()].find((t) => t.employeeCount > 0);
+  ok('the list says an empty template can be deleted', listed.get('EMPTY_ONE')?.employeeCount === 0 && listed.get('EMPTY_ONE')?.deletable === true, listed.get('EMPTY_ONE'));
+  ok('…one only a leaver is on shows 0 people and cannot', listed.get('LEFT_ONLY')?.employeeCount === 0 && listed.get('LEFT_ONLY')?.deletable === false, listed.get('LEFT_ONLY'));
+  ok('…one with people on it cannot', !!busy && busy.deletable === false, busy && { code: busy.code, employeeCount: busy.employeeCount, deletable: busy.deletable });
+  const deleteOutcome = async (code: string) => deleteSalaryTemplate('hr', code).then(() => 'deleted', (e: Error & { statusCode?: number }) => `${e.statusCode}: ${e.message}`);
+  const leftOnly = await deleteOutcome('LEFT_ONLY');
+  ok('deleting the leaver\'s template is refused, saying nobody is paid on it now', /^409: Nobody is paid on this template now, but 1 saved salary/.test(leftOnly), leftOnly);
+  const withPeople = busy ? await deleteOutcome(busy.code) : '';
+  ok('deleting one with people is refused with their number', /^409: \d+ (person is|people are) on this template/.test(withPeople), withPeople);
+  ok('the empty one is deleted and gone from the list', (await deleteOutcome('EMPTY_ONE')) === 'deleted' && !(await listSalaryTemplates('hr')).some((t) => t.code === 'EMPTY_ONE'));
+  ok('DELETE /salary-templates/:code is routed', routes.includes('delete /salary-templates/:code'));
 
   await db.dropDatabase();
   console.log(`\n${failed ? `${failed} failed, ` : 'all '}${passed} passed`);

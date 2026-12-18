@@ -7,7 +7,7 @@ import type { UsageGroup, UsageSummaryDTO } from '../../../../services/engagemen
 import { StatusTabs } from '../../../ui';
 import { Td, Th } from '../../lookUi';
 import * as L from '../../look';
-import { Card, Kpis, LastOpened, PeopleList, RemindButton } from './parts';
+import { Card, Kpis, LastOpened, PeopleChips, PeopleList, RemindButton } from './parts';
 import { GROUP_SHORT, addDays, pct, rangeLabel, sd } from './format';
 import type { Col, Person } from './parts';
 import { WhenPanel } from './trend';
@@ -46,20 +46,28 @@ export function FunnelTab({ c }: { c: TabCtx }) {
   ];
   const top = P.length || 1;
   return (
-    <Card title="Adoption funnel" note="From the employee list to a completed profile. Click “stuck” on a step to see who hasn’t got there.">
+    <Card title="Adoption funnel" note="From the employee list to a completed profile. Click a number to see who is there, or “stuck” to see who hasn’t got there.">
       <div className="ua-fun">
         {steps.map((s, i) => {
           const key = `f|${s.id}`;
           const on = c.open === key;
+          // The step's number opens the names of the people in it; "stuck" opens who isn't.
+          const inKey = `fn|${s.id}`;
+          const inOn = c.open === inKey;
           const inStep = new Set(s.L.map((p) => p.id));
           const stuck = s.prev ? s.prev.filter((p) => !inStep.has(p.id)) : [];
           return (
-            <div key={s.id} className={`ua-fs${on ? ' on' : ''}`}>
+            <div key={s.id} className={`ua-fs${on || inOn ? ' on' : ''}`}>
               <div className="ua-fh">
                 <span className="ua-fn">{i + 1}</span>
                 <div className="grow"><b>{s.label}</b><span>{s.sub}</span></div>
                 <div className="ua-fbar"><i style={{ width: `${(s.L.length / top) * 100}%` }} /></div>
-                <span className="ua-fc"><b>{s.L.length}</b>{s.prev ? `of ${s.prev.length} · ${pct(s.L.length, s.prev.length)}` : ''}</span>
+                <span className="ua-fc">
+                  {s.L.length
+                    ? <button type="button" className="ua-fnum" aria-expanded={inOn} aria-label={`${inOn ? 'Hide' : 'Show'} the ${s.L.length} in ${s.label}`} onClick={() => c.toggle(inKey)}>{s.L.length}</button>
+                    : <b>0</b>}
+                  {s.prev ? `of ${s.prev.length} · ${pct(s.L.length, s.prev.length)}` : ''}
+                </span>
                 {i > 0 && (stuck.length
                   // Only the stuck count opens the list; the plus says it can be clicked.
                   ? <button type="button" className="ua-stuck" aria-expanded={on} aria-label={`${on ? 'Hide' : 'Show'} the ${stuck.length} stuck before ${s.label}`} onClick={() => c.toggle(key)}>
@@ -67,6 +75,7 @@ export function FunnelTab({ c }: { c: TabCtx }) {
                     </button>
                   : <span style={L.pill('ok')}><span style={L.pillDot} />None stuck</span>)}
               </div>
+              {inOn && <PeopleChips people={s.L} />}
               {i > 0 && on && (
                 <PeopleList
                   people={stuck}

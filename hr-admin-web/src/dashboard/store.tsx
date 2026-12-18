@@ -256,6 +256,8 @@ function useProvideStore() {
   // A review Suwi walked a manager through, for the review page to open filled in (Performance Reviews picks it up).
   const [reviewPrefill, setReviewPrefill] = useState<SuwiReviewPrefill | null>(null);
   const [profileRequest, setProfileRequest] = useState<{ userId: string; tab?: string } | null>(null);
+  // Whose profile is open right now, and on which tab: sent to Suwi with a question, so "change his shift" means them.
+  const [suwiPerson, setSuwiPerson] = useState<{ userId: string; tab?: string } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState<UserForm>(emptyForm);
 
@@ -525,6 +527,32 @@ function useProvideStore() {
     setRbConfirm({ id, action });
   };
   const rbCloseConfirm = () => setRbConfirm(null);
+  // "Approve all pending" / "Decline all pending" on a person's or a project's claims: one
+  // by one through the same decision route, so each is checked as a single decision is.
+  // Your own claims are left out (no one decides their own).
+  const rbDecideMany = async (ids: string[], decision: 'approved' | 'declined') => {
+    const mine = ids.filter((id) => rbs.find((x) => x.id === id)?.submitterId === currentUserId);
+    let done = 0, failedN = 0;
+    for (const id of ids) {
+      if (mine.includes(id)) continue;
+      const r = rbs.find((x) => x.id === id);
+      try {
+        const updated = await decideReimb(id, decision);
+        setRbs((list) => list.map((x) => (x.id === id ? adaptReimb(updated, r?.manager ?? managerName) : x)));
+        done += 1;
+      } catch {
+        failedN += 1;
+      }
+    }
+    const verb = decision === 'approved' ? 'approved' : 'declined';
+    flash(
+      `${done} claim${done === 1 ? '' : 's'} ${verb}` +
+        (failedN ? ` · ${failedN} could not be (already decided?)` : '') +
+        (mine.length ? ` · your own ${mine.length === 1 ? 'claim was' : 'claims were'} left` : ''),
+    );
+  };
+  /** A claim's project changed on the server (HR moved it): the list follows without a reload. */
+  const rbPatch = (id: string, patch: Partial<Reimb>) => setRbs((list) => list.map((x) => (x.id === id ? { ...x, ...patch } : x)));
 
   // ---- feedback reminders (client-side — no backend reminder endpoint) ----
   const remindMgr = (id: string) => {
@@ -760,6 +788,7 @@ function useProvideStore() {
     rbDrawerId, setRbDrawerId, rbDeclineId, rbDeclineText, setRbDeclineText,
     rbApprove, rbOpenDecline, rbCancelDecline, rbConfirmDecline,
     rbBillId, setRbBillId, rbConfirm, rbAsk, rbCloseConfirm, rbNote, setRbNote,
+    rbDecideMany, rbPatch,
     rbFrom, setRbFrom, rbTo, setRbTo,
     orgChartFocus, setOrgChartFocus,
     // attendance corrections
@@ -780,6 +809,7 @@ function useProvideStore() {
     goOvertimeRow, goReimbRow,
     // Suwi
     suwiOpen, setSuwiOpen, profileRequest, openProfile, clearProfileRequest: () => setProfileRequest(null),
+    suwiPerson, setSuwiPerson,
     suwiAsk, askSuwiQuestion, clearSuwiAsk: () => setSuwiAsk(null),
     suwiBulk, openSuwiBulk, setSuwiBulk, suwiDraft, setSuwiDraft, reviewPrefill, setReviewPrefill,
   };

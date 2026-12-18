@@ -1,5 +1,6 @@
 import { assertInTeam, scopedUserIds } from './manager-scope';
-import { overtimeApproverFor, overtimeTemplateFor } from './overtimeTemplate.service';
+import { overtimeApproverFor, overtimeTemplateFor, overtimeTemplateResolver } from './overtimeTemplate.service';
+import { compensationOffered, type OvertimeCompensationOffer } from '../models/overtimeTemplate.model';
 import { ObjectId } from 'mongodb';
 import { overtimeRequests, shiftAssignments, users } from '../config/db';
 import {
@@ -77,7 +78,11 @@ export async function createOvertimeRequest(
     chosen === 'half_day' || chosen === 'full_day' ? chosen : earned;
   // Overtime pay or comp-off, as chosen. An app that predates the choice sends
   // nothing, and its request is handled exactly as before.
-  const compensation = parseCompensation(input.compensation);
+  // Their overtime template says which may be chosen (comp-off, pay, or both). With pay only the form asks
+  // nothing and the request is paid.
+  const offered = compensationOffered(overtimeRules);
+  const compensation = parseCompensation(input.compensation) ?? (offered === 'pay' ? { kind: 'pay' as const } : undefined);
+  assertOffered(offered, compensation, 'you');
   if (compensation?.kind === 'comp_off') {
     // Comp-off is a leave type HR keeps on the shift template; without it (or
     // with leave balances off) a credit would land nowhere, so it is refused
@@ -137,7 +142,24 @@ export async function createOvertimeRequest(
     compensation: compensationLabel(compensation),
     reason: note ?? '',
   });
-  return await toView({ ...request, _id: result.insertedId }, employee, policy.minFullDayHours, compOffSetUp(policy));
+  return await toView({ ...request, _id: result.insertedId }, employee, policy.minFullDayHours, compOffSetUp(policy), offered);
+}
+
+/** Refuses comp-off or overtime pay where the person's overtime template does not offer it. */
+function assertOffered(offered: OvertimeCompensationOffer, compensation: OvertimeCompensation | undefined, who: string) {
+  if (compensation?.kind === 'comp_off' && offered === 'pay') {
+    throw new OvertimeError(409, `Overtime is paid for ${who}, not taken as comp-off — choose overtime pay`);
+  }
+  if (compensation?.kind === 'pay' && offered === 'comp_off') {
+    throw new OvertimeError(409, `Overtime is taken as comp-off for ${who}, not paid — choose comp-off`);
+  }
+}
+
+/** Each person's offer (comp-off, pay or both) from their overtime template, one read per company. */
+async function offersFor(people: Pick<User, 'userId' | 'org' | 'overtimeTemplateCode' | 'location'>[]) {
+  const resolvers = new Map<string, Awaited<ReturnType<typeof overtimeTemplateResolver>>>();
+  for (const org of new Set(people.map((p) => p.org ?? ''))) resolvers.set(org, await overtimeTemplateResolver(org || undefined));
+  return new Map(people.map((p) => [p.userId, compensationOffered(resolvers.get(p.org ?? '')!(p))]));
 }
 
 export async function getMyOvertimeRequests(userId: string) {
@@ -150,15 +172,17 @@ export async function getMyOvertimeRequests(userId: string) {
     overtimeRequests().find({ userId }).sort({ createdAt: -1 }).toArray(),
   ]);
   if (!employee) throw new OvertimeError(404, 'Employee not found');
-  const policy = await policyLookup;
+  const [policy, offered] = await Promise.all([policyLookup, overtimeTemplateFor(employee as User).then(compensationOffered)]);
   return await Promise.all(
-    requests.map((request) => toView(request, employee as User, policy.minFullDayHours, compOffSetUp(policy))),
+    requests.map((request) => toView(request, employee as User, policy.minFullDayHours, compOffSetUp(policy), offered)),
   );
 }
 
 /** The fields of a person an overtime view shows, and their org for the policy lookup. */
 const OVERTIME_VIEW_EMPLOYEE = {
   _id: 0, userId: 1, org: 1, name: 1, department: 1, designation: 1, profilePhotoKey: 1, profilePhotoUrl: 1,
+  // Which overtime template they are on, for what the approver may choose.
+  overtimeTemplateCode: 1, location: 1,
 } as const;
 
 export async function getManagerOvertimeInbox(managerUserId: string) {
@@ -183,13 +207,13 @@ export async function getManagerOvertimeInbox(managerUserId: string) {
   const employees = [...new Map(rows.flatMap((row) => row.employee).map((e) => [e.userId, e])).values()];
   const employeeIds = [...new Set(requests.map((request) => request.userId))];
   const employeeById = new Map(employees.map((employee) => [employee.userId, employee]));
-  const policyByUser = await policiesByUser(employeeIds, employees);
+  const [policyByUser, offers] = await Promise.all([policiesByUser(employeeIds, employees), offersFor(employees)]);
   return await Promise.all(
     requests.flatMap((request) => {
       const employee = employeeById.get(request.userId);
       const policy = policyByUser.get(request.userId);
       return employee
-        ? [toView(request, employee, policy?.minFullDayHours ?? 8, policy ? compOffSetUp(policy) : false)]
+        ? [toView(request, employee, policy?.minFullDayHours ?? 8, policy ? compOffSetUp(policy) : false, offers.get(request.userId))]
         : [];
     }),
   );
@@ -252,11 +276,16 @@ async function recordDecision(
 ) {
   const employee = await users().findOne({ userId: request.userId });
   if (!employee) throw new OvertimeError(409, 'Overtime request has an invalid employee');
-  const policy = await policyForUser(request.userId);
+  const [policy, offered] = await Promise.all([
+    policyForUser(request.userId),
+    overtimeTemplateFor(employee).then(compensationOffered),
+  ]);
   const preferred = preferredCompensationOf(request);
   let compensation = request.compensation;
   if (decision === 'approved') {
     const decided = parseCompensation(rawCompensation, 'Decision');
+    // Only what their overtime template offers: comp-off, overtime pay, or either.
+    assertOffered(offered, decided, employee.name ?? 'this employee');
     if (decided?.kind === 'comp_off') {
       if (!compOffSetUp(policy)) {
         throw new OvertimeError(409, `Comp-off isn't set up for ${employee.name ?? 'this employee'} — choose overtime pay, or ask HR`);
@@ -299,7 +328,7 @@ async function recordDecision(
     byApprover: decidedByRole === 'manager',
     requestId: String(updated._id),
   });
-  return await toView(updated, employee, policy.minFullDayHours, compOffSetUp(policy));
+  return await toView(updated, employee, policy.minFullDayHours, compOffSetUp(policy), offered);
 }
 
 /** "Full day" or "Half day", for the notification copy. */
@@ -326,7 +355,7 @@ export async function listAllOvertimeForAdmin(adminUserId: string, opts: { statu
     orgUsersWithRows(adminUserId, overtimeRequests(), {
       onlyWithRows: true,
       alsoUserIds: theirsToDecide,
-      userFields: ['userId', 'org', 'name', 'department', 'designation', 'profilePhotoKey', 'profilePhotoUrl'],
+      userFields: ['userId', 'org', 'name', 'department', 'designation', 'profilePhotoKey', 'profilePhotoUrl', 'overtimeTemplateCode', 'location'],
       // Only these statuses, filtered in the database (Suwi's pending lists), when asked.
       ...(opts.status ? { rowMatch: { status: opts.status } } : {}),
       alsoLookup: [
@@ -357,10 +386,12 @@ export async function listAllOvertimeForAdmin(adminUserId: string, opts: { statu
   const requests = sortLikeMongo(rows, [['status', -1], ['createdAt', -1]]);
   // Everyone here is in the caller's org; anything else (no org on the
   // caller) reads the policies the long way.
-  const policies =
+  const [policies, offers] = await Promise.all([
     setup && employees.every((e) => e.org === org)
       ? resolvePolicies(employees, setup, assignments)
-      : await policiesForPeople(employees, asOf);
+      : policiesForPeople(employees, asOf),
+    offersFor(employees),
+  ]);
   // The named approvers' names, for the list's Manager column: read only where a request has one.
   const approverIds = [...new Set(requests.filter((r) => r.approverRule === 'person' && r.managerUserId).map((r) => r.managerUserId!))];
   const approverNames = new Map(
@@ -378,7 +409,7 @@ export async function listAllOvertimeForAdmin(adminUserId: string, opts: { statu
       // Who it is with when their overtime template says someone other than the manager.
       const approverName = request.approverRule === 'hr' ? 'HR' : byTemplate ? approverNames.get(request.managerUserId ?? '') : undefined;
       return [
-        toView(request, employee, policy?.minFullDayHours ?? 8, policy ? compOffSetUp(policy) : false).then((view) => ({
+        toView(request, employee, policy?.minFullDayHours ?? 8, policy ? compOffSetUp(policy) : false, offers.get(request.userId)).then((view) => ({
           ...view,
           ...(approverName ? { approverName } : {}),
           // Whether this caller may decide it: HR always; a manager their team's, but not one their
@@ -453,6 +484,8 @@ async function toView(
   fullDayHours: number,
   /** Whether comp-off can be credited to this person, for the approver's decision. */
   compOffAvailable: boolean,
+  /** What their overtime template offers: comp-off, overtime pay, or both (absent: both). */
+  offered: OvertimeCompensationOffer = 'both',
 ) {
   return {
     id: request._id.toHexString(),
@@ -477,8 +510,12 @@ async function toView(
     // What the employee asked for, whatever was decided.
     preferredCompensation: preferredCompensationOf(request),
     // Whether the approver may choose comp-off (HR has a Comp-off leave type
-    // for this person); otherwise only overtime pay can be decided.
-    compOffAvailable,
+    // for this person, and their overtime template offers it); otherwise only
+    // overtime pay can be decided.
+    compOffAvailable: compOffAvailable && offered !== 'pay',
+    // Whether the approver may choose overtime pay: not where their overtime
+    // template offers comp-off only. Older apps read none and offer both.
+    payAvailable: offered !== 'comp_off',
     note: request.note,
     managerNote: request.managerNote,
     status: request.status,

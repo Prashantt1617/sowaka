@@ -43,6 +43,10 @@
 .ua-fbar i { display: block; height: 100%; background: var(--accent); border-radius: 8px; }
 .ua-fc { font-size: 13px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ua-fc b { font-size: 18px; font-weight: 500; color: var(--ink); margin-right: 4px; }
+/* The step's number is a link: it opens the names of the people in that step */
+.ua-fnum { border: 0; background: none; padding: 0; margin: 0 4px 0 0; font: inherit; font-size: 18px; font-weight: 500; color: var(--ink); cursor: pointer; border-radius: 4px; }
+.ua-fnum:hover, .ua-fnum[aria-expanded="true"] { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px; }
+.ua-fnum:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 860px) { .ua-fh { grid-template-columns: 32px minmax(0, 1fr) auto; } .ua-fbar { grid-column: 2 / -1; } }
 
 /* A list of people under a row */
@@ -50,6 +54,9 @@
 .ua-ptb { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .ua-ptb .sp { flex: 1; }
 .ua-list .lk-t { background: var(--surface); border-radius: 12px; }
+/* Names only, as chips */
+.ua-people { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ua-pp { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 4px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; color: var(--ink); white-space: nowrap; }
 
 /* Ratio rows */
 .ua-rr { border-bottom: 1px solid var(--line); }

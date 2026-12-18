@@ -10,12 +10,16 @@
  * Bank account and PF is not a section (24 Nov): it is its own task the joiner declares in the app
  * (`bankPf`, shown on the Salary details tab), which HR can edit too (PUT …/profile/bank, hrSaveBankPf).
  *
- * Secrets stay as stored: the account number and Aadhaar (and PAN) as their last four only.
+ * The Aadhaar and PAN are read back in full for HR (16 Dec: whoever opens this profile already opens
+ * the cards themselves under Documents); the account number stays as its last four. A number saved
+ * without the field key, or under another key, has only its last four to show. Suwi's own reads
+ * (`maskIds`) keep the last four, so the numbers never reach a model.
  * Document files are linked through the dashboard's authorised file route (`/admin/lifecycle/files/:id`,
  * opened with the dashboard's Bearer token), never a public URL.
  */
 import { candidateDocuments, journeys, lifecycleFiles, offers, users } from '../../config/db';
 import { setPaymentDetails } from '../employeePayment.service';
+import { decryptField, fieldKeyConfigured } from '../fieldCrypto';
 import type { AboutYou, CandidateDocument, CandidateProfile, Journey, ProfileApproval } from '../../models/lifecycle.model';
 import { documentListFor, journeyDocumentsView, type CandidateDocumentView } from './documents';
 import { completeTask } from './engine';
@@ -44,8 +48,17 @@ const contactLine = (c: Contact) => `${c.name} (${c.relation}) · ${c.phone}${c.
 
 export interface ProfileField { label: string; value: string }
 
+/** How HR's profile is read: `maskIds` keeps the Aadhaar and PAN as their last four (Suwi's reads). */
+export interface ProfileViewOptions { maskIds?: boolean }
+
+/** A stored number read back whole: nothing when it was saved without the field key, or the key has changed. */
+function inFull(enc?: string): string | undefined {
+  if (!enc || !fieldKeyConfigured()) return undefined;
+  try { return decryptField(enc).trim() || undefined; } catch { return undefined; }
+}
+
 /** What the candidate entered in one section, in the portal's order and words (empty answers left out). */
-export function sectionFields(journey: Pick<Journey, 'profile' | 'aboutYou' | 'candidate'>, section: ProfileSection): ProfileField[] {
+export function sectionFields(journey: Pick<Journey, 'profile' | 'aboutYou' | 'candidate'>, section: ProfileSection, opts: ProfileViewOptions = {}): ProfileField[] {
   const p = journey.profile ?? {};
   const about = journey.aboutYou ?? {};
   const rows: Array<[string, string | undefined]> = [];
@@ -82,9 +95,13 @@ export function sectionFields(journey: Pick<Journey, 'profile' | 'aboutYou' | 'c
         else p.experience.jobs.forEach((j, i) => rows.push([i === 0 ? 'Last job' : `Job ${i + 1}`, `${j.role} at ${j.company} (${monthOf(j.from)} – ${monthOf(j.to)})`]));
       }
       break;
-    case 'ids':
-      rows.push(['Aadhaar', p.ids?.aadhaarLast4 ? `•••• •••• ${p.ids.aadhaarLast4}` : undefined], ['PAN', p.ids?.panLast4 ? `••••••${p.ids.panLast4}` : undefined]);
+    case 'ids': {
+      const aadhaar = opts.maskIds ? undefined : inFull(p.ids?.aadhaarEnc);
+      const pan = opts.maskIds ? undefined : inFull(p.ids?.panEnc);
+      rows.push(['Aadhaar', aadhaar ? aadhaar.replace(/(\d{4})(?=\d)/g, '$1 ') : p.ids?.aadhaarLast4 ? `•••• •••• ${p.ids.aadhaarLast4}` : undefined],
+        ['PAN', pan ?? (p.ids?.panLast4 ? `••••••${p.ids.panLast4}` : undefined)]);
       break;
+    }
     default:
       break;
   }
@@ -97,8 +114,8 @@ const approvalView = (a?: ProfileApproval) => (a ? { byName: a.byName, at: new D
 
 /**
  * One section's saved answers in the shape HR's PUT takes (to prefill HR's form); `{}` when nothing is
- * saved. Secrets never leave: `accountLast4`, `aadhaarLast4`, `panLast4` stand for them (leave the
- * number blank on the PUT to keep it).
+ * saved. The form never gets a number back: `accountLast4`, `aadhaarLast4`, `panLast4` stand for them
+ * (leave the number blank on the PUT to keep it).
  */
 export function sectionValues(journey: Pick<Journey, 'profile' | 'aboutYou'>, section: ProfileSection): Record<string, unknown> {
   const p = journey.profile ?? {};
@@ -220,7 +237,7 @@ export function bankPfView(journey: Pick<Journey, 'profile' | 'aboutYou' | 'bank
 }
 
 /** GET /admin/lifecycle/journeys/:id/profile — the whole pre-boarding profile, as HR reads it. */
-export async function hrProfileView(journey: Journey) {
+export async function hrProfileView(journey: Journey, opts: ProfileViewOptions = {}) {
   const [docs, basic] = await Promise.all([journeyDocumentsView(journey.id), basicView(journey)]);
   const done = sectionStates(journey, docs);
   const c = journey.candidate;
@@ -243,7 +260,7 @@ export async function hrProfileView(journey: Journey) {
       const editedByHr = approvalView(journey.profileEditedByHr?.[key]);
       return {
         key, title: PROFILE_SECTION_TITLE[key], done: done[key], ...(approved ? { approved } : {}), ...(editedByHr ? { editedByHr } : {}),
-        fields: sectionFields(journey, key),
+        fields: sectionFields(journey, key, opts),
         values: sectionValues(journey, key),
         documents: docs.filter((d) => sectionOfDocument(d) === key).map(documentView),
       };

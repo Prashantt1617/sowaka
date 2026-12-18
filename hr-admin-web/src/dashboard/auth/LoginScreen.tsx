@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SOWAKA_MARK, useBrand } from '../brand';
 import type { FormEvent } from 'react';
-import { requestOtp, verifyOtp } from '../../services/auth';
+import { requestOtp, verifyOtp, type OtpSent } from '../../services/auth';
 import { ApiError } from '../../services/http';
 import { useAuth } from './AuthContext';
 import { Logo } from '../icons';
@@ -37,6 +37,11 @@ export function LoginScreen() {
   const [otp, setOtp] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Where the code went, as the server said: the mail, or WhatsApp.
+  const [sent, setSent] = useState<OtpSent>({ channel: 'email' });
+  const sentLine = sent.channel === 'whatsapp'
+    ? `We sent a 6-digit code on WhatsApp${sent.mobileEnding ? ` to ${'*'.repeat(Math.max(0, 10 - sent.mobileEnding.length))}${sent.mobileEnding}` : ''}.`
+    : `We sent a 6-digit code to ${email}.`;
 
   const submitEmail = async (e: FormEvent) => {
     e.preventDefault();
@@ -44,7 +49,7 @@ export function LoginScreen() {
     setBusy(true);
     setError('');
     try {
-      await requestOtp(email.trim());
+      setSent(await requestOtp(email.trim()));
       setStep('otp');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not send the code. Try again.');
@@ -71,21 +76,26 @@ export function LoginScreen() {
   const forms = (
     <>
   <div style={{ fontSize: 21, fontWeight: 600, letterSpacing: '-.4px', marginBottom: 6 }}>
-    {step === 'email' ? 'Sign in' : 'Enter your code'}
+    {step === 'email' ? 'Enter your info to sign in' : 'Enter your code'}
   </div>
   <div style={{ fontSize: 14, color: 'var(--ink-3)', fontWeight: 400, lineHeight: 1.5, marginBottom: 22 }}>
     {step === 'email'
-      ? 'We’ll email you a one-time sign-in code.'
-      : `We sent a 6-digit code to ${email}.`}
+      ? 'We’ll send you a one-time sign-in code.'
+      : sentLine}
   </div>
 
   {step === 'email' ? (
     <form onSubmit={submitEmail} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <input
-        type="email"
+        type="text"
+        inputMode="email"
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        aria-label="Email or mobile number"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
-        placeholder="you@company.com"
+        placeholder="Email or mobile number"
         autoFocus
         style={inputStyle}
       />
@@ -112,7 +122,7 @@ export function LoginScreen() {
         onClick={() => { setStep('email'); setOtp(''); setError(''); }}
         style={{ border: 'none', background: 'none', color: 'var(--ink-3)', fontSize: 13, fontWeight: 500, cursor: 'pointer', padding: 4 }}
       >
-        ← Use a different email
+        ← Use a different email or number
       </button>
     </form>
   )}
@@ -171,19 +181,22 @@ export function LoginScreen() {
             <h1>{step === 'email' ? 'Sign in' : 'Enter your code'}</h1>
             <p className="g-lead">
               {step === 'email'
-                ? 'We will email you a one-time sign-in code. No password to remember.'
-                : `We sent a 6-digit code to ${email}.`}
+                ? 'We will send you a one-time sign-in code. No password to remember.'
+                : sentLine}
             </p>
             {step === 'email' ? (
               <form onSubmit={submitEmail}>
-                <label htmlFor="g-email">Work email</label>
+                <label htmlFor="g-email">Enter your info to sign in</label>
                 <input
                   id="g-email"
-                  type="email"
+                  type="text"
+                  inputMode="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={brand.emailHint ?? 'you@company.com'}
-                  autoComplete="email"
+                  placeholder="Email or mobile number"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   autoFocus
                 />
                 {error && <div className="g-err">{error}</div>}
@@ -204,7 +217,7 @@ export function LoginScreen() {
                 {error && <div className="g-err">{error}</div>}
                 <button type="submit" className="g-send" disabled={busy}>{busy ? 'Verifying…' : 'Verify & sign in'}</button>
                 <div className="g-or">OR</div>
-                <button type="button" className="g-ghost" onClick={resetEmail}>Use a different email</button>
+                <button type="button" className="g-ghost" onClick={resetEmail}>Use a different email or number</button>
               </form>
             )}
           </div>

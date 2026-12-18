@@ -68,6 +68,8 @@ export type Overtime = {
   decisionDiffers?: boolean;
   /** Whether comp-off can be decided for this person (HR has a Comp-off leave type for them). */
   compOffAvailable: boolean;
+  /** Whether overtime pay can be decided: not where their overtime template offers comp-off only. */
+  payAvailable?: boolean;
   /** Comp-off days the approved request credits (0 until approved), as the server credits them. */
   compOffDays: number;
   /** Approved and paid as overtime in payroll: decided as pay, or an older request with no choice. */
@@ -210,6 +212,14 @@ export type Reimb = {
   refISO: string; // canonical date for range filtering (expense date)
   submitterId?: string;
   byAdmin?: boolean;
+  /** Every file sent with the claim (several where features.claimProjects is on). */
+  receipts?: { name: string; url?: string; pdf: boolean }[];
+  /** As typed by the employee. */
+  project?: string;
+  /** The project it is grouped under, for HR. */
+  projectId?: string;
+  projectName?: string;
+  projectBy?: 'match' | 'suwi' | 'new' | 'hr' | 'none';
 };
 
 export type Emp = {

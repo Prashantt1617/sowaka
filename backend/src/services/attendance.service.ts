@@ -1,6 +1,7 @@
 import { forgetCorrectionsListOf } from './timeOfficeDrop';
 import { overtimeTemplateFor, withOvertimeRules } from './overtimeTemplate.service';
 import { activeManagerId } from './approver';
+import { correctionWindowDays } from './correction-grant';
 import { ObjectId, type WithId } from 'mongodb';
 import { attendanceRecords, attendanceRegularizations, companies, offices, users } from '../config/db';
 import { forgetSwrExcept } from './swr-cache';
@@ -681,12 +682,14 @@ export async function requestRegularization(
   // reach, and which of the four day outcomes may be corrected at all. Read as
   // of the day being corrected: it is that day's shift that says whether it
   // needed two punches, not whichever shift they are on now.
-  const policy = await policyForUser(userId, workDate);
+  const [policy, employee] = await Promise.all([policyForUser(userId, workDate), users().findOne({ userId })]);
   const correction = policy.correction;
-  if (daysBetween(date, new Date(`${todayText}T00:00:00.000Z`)) > correction.backdateDays) {
+  // A temporary grant on the person (User.correctionGrant) may reach further back than the shift.
+  const windowDays = correctionWindowDays(correction.backdateDays, employee?.correctionGrant, todayText);
+  if (daysBetween(date, new Date(`${todayText}T00:00:00.000Z`)) > windowDays) {
     throw new AttendanceError(
       400,
-      `Regularization can be raised up to ${correction.backdateDays} days back`,
+      `Regularization can be raised up to ${windowDays} days back`,
     );
   }
   const requestedDayType = (input.dayType ?? '').trim() as RegularizationDayType;
@@ -709,7 +712,6 @@ export async function requestRegularization(
   const note = (input.note ?? '').trim();
   if (note.length > 500) throw new AttendanceError(400, 'Note cannot exceed 500 characters');
 
-  const employee = await users().findOne({ userId });
   if (!employee?.employeeId) throw new AttendanceError(409, 'Employee ID is not configured');
   // No manager, or one who has left: HR decides it from the dashboard (approver.ts).
   const correctionApprover = await activeManagerId(employee);

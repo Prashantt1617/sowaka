@@ -15,10 +15,12 @@ company's computer any database login of ours.
   each key's last call and the machine IDs that matched nobody.
 
 The machine's user ID must be the person's Sowaka employee ID. Punches under
-any other ID are ignored and listed as unknown. A day is its first swipe
-(arrival) and its last (exit); the machine's own in/out flag is not used. A swipe
-after midnight belongs to the day the shift began (the app's day: in India it
-runs 05:30 to 05:30), so night shifts read correctly.
+any other ID are ignored and listed as unknown. The machine's own in/out flag
+is not used. A day is the app's day (in India it runs 05:30 to 05:30, so a swipe
+after midnight belongs to the shift that began the evening before): its first
+punch is the punch in and the last punch of that window is the punch out, set
+once the window has closed. The full rule is in
+`docs/attendance-machine-punches.md`.
 
 On that computer, `sync.log` has one line per run that sent something (and one
 a day otherwise); `state.json` is what has been sent. Deleting `state.json`

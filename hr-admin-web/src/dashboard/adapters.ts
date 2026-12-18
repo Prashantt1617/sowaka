@@ -133,7 +133,7 @@ export function adaptOvertime(dto: OvertimeDTO, managerName: string): Overtime {
  */
 function otCompensation(
   dto: OvertimeDTO,
-): Pick<Overtime, 'preference' | 'preferenceCredit' | 'preferredChoice' | 'decision' | 'decisionCredit' | 'decisionDiffers' | 'compOffAvailable' | 'compOffDays' | 'paidInPayroll'> {
+): Pick<Overtime, 'preference' | 'preferenceCredit' | 'preferredChoice' | 'decision' | 'decisionCredit' | 'decisionDiffers' | 'compOffAvailable' | 'payAvailable' | 'compOffDays' | 'paidInPayroll'> {
   // A server from before the approver's decision sends only `compensation`,
   // which is then the preference.
   const preferred = dto.preferredCompensation !== undefined ? dto.preferredCompensation : dto.compensation ?? null;
@@ -148,6 +148,7 @@ function otCompensation(
     decisionCredit: decided ? compOffCreditOf(decided) : undefined,
     decisionDiffers: Boolean(decidedChoice && preferredChoice && decidedChoice !== preferredChoice),
     compOffAvailable: dto.compOffAvailable ?? true,
+    payAvailable: dto.payAvailable ?? true,
     ...otOutcome(dto),
   };
 }
@@ -292,6 +293,15 @@ export function adaptReimb(dto: ClaimDTO, managerName: string): Reimb {
     refISO: dto.expenseDate,
     submitterId: dto.userId,
     byAdmin,
+    receipts: (dto.receipts ?? []).map((r) => ({
+      name: r.name,
+      url: r.url,
+      pdf: r.contentType === 'application/pdf' || /\.pdf$/i.test(r.name),
+    })),
+    project: dto.project,
+    projectId: dto.projectId,
+    projectName: dto.projectName,
+    projectBy: dto.projectBy,
   };
 }
 

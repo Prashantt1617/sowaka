@@ -60,6 +60,8 @@ export type OvertimeDTO = {
   preferredCompensation?: OvertimeCompensation | null;
   /** Whether comp-off can be decided for this person (HR has a Comp-off leave type for them). */
   compOffAvailable?: boolean;
+  /** Whether overtime pay can be decided: not where their overtime template offers comp-off only. */
+  payAvailable?: boolean;
   hours: number;
   note?: string;
   managerNote?: string;
@@ -118,6 +120,13 @@ export type ClaimDTO = {
   category: 'travel' | 'meals' | 'internet' | 'other';
   receiptName?: string;
   hasReceipt?: boolean;
+  /** Every file sent with the claim, each with a short-lived link (features.claimProjects: up to 10). */
+  receipts?: { name: string; contentType: string; url?: string }[];
+  /** The project as the employee typed it, and the project Suwi (or HR) grouped it under. */
+  project?: string;
+  projectId?: string;
+  projectName?: string;
+  projectBy?: 'match' | 'suwi' | 'new' | 'hr' | 'none';
   note?: string;
   managerNote?: string;
   status: 'pending' | 'approved' | 'declined' | 'paid';
@@ -212,6 +221,18 @@ export const decideReimb = (
     method: 'PATCH',
     body: { decision, ...(managerNote ? { managerNote } : {}) },
   }).then((r) => r.claim);
+
+// ---- Claim projects (features.claimProjects): typed by employees, grouped by Suwi, corrected by HR ----
+export type ClaimProjectDTO = { id: string; name: string; createdBy: 'new' | 'suwi' | 'hr' };
+export const getClaimProjects = () =>
+  api<{ projects: ClaimProjectDTO[] }>('/admin/claim-projects').then((r) => r.projects);
+/** Moves one claim: into a project by id, into a new one by name, or out of every project. */
+export const moveClaimProject = (claimId: string, to: { projectId: string } | { name: string } | { none: true }) =>
+  api<{ project: ClaimProjectDTO | null }>(`/admin/reimbursements/${claimId}/project`, { method: 'PATCH', body: to }).then((r) => r.project);
+export const renameClaimProject = (projectId: string, name: string) =>
+  api<{ project: ClaimProjectDTO }>(`/admin/claim-projects/${projectId}`, { method: 'PATCH', body: { name } }).then((r) => r.project);
+export const mergeClaimProjects = (projectId: string, intoId: string) =>
+  api<{ into: ClaimProjectDTO; claimsMoved: number }>(`/admin/claim-projects/${projectId}/merge`, { method: 'POST', body: { intoId } });
 
 // ---- Company settings (week-off days + per-team overtime) ----
 export type CompanySettings = {
@@ -654,6 +675,14 @@ export type LeaveTypeRule = {
    * approved day is loss of pay. Only HR sets it, here. Never on comp-off.
    */
   unpaid?: boolean;
+  /** Days a year, exactly (company feature leaveCreditRules); perMonth then is its rounded twelfth. */
+  perYear?: number;
+  /** 'year_start': the whole year's days at once on its first day (joiners: the months left). */
+  creditAt?: 'monthly' | 'year_start';
+  /** Rule based on joining date: nothing until this many months after joining. */
+  eligibleAfterMonths?: number;
+  /** Until then: 'apply' they can still apply (manager decides), 'apply_unpaid' they can apply but it is loss of pay, else they cannot. */
+  beforeEligible?: 'apply' | 'apply_unpaid' | 'cannot_apply';
   /** Off means nobody can apply for it; leave already taken keeps reading. */
   active: boolean;
 };
@@ -1422,6 +1451,8 @@ export type OvertimeTemplateDTO = {
   eligible: boolean;
   /** How far back a claim may reach, in days. */
   backdateDays: number;
+  /** How their overtime is compensated: comp-off only, overtime pay only, or either (the app's choices). */
+  compensation: OvertimeCompensationOffer;
   approver: OvertimeApproverDTO;
   /** Locations it takes by default: anyone there with no template of their own is on it (new joiners included). */
   locations: string[];
@@ -1430,7 +1461,9 @@ export type OvertimeTemplateDTO = {
   people: number;
   updatedAt: string;
 };
-export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays' | 'locations'> & {
+/** Comp-off only, overtime pay only, or either. */
+export type OvertimeCompensationOffer = 'both' | 'pay' | 'comp_off';
+export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays' | 'compensation' | 'locations'> & {
   approver: { kind: 'manager' } | { kind: 'hr' } | { kind: 'person'; userId: string };
 };
 /** Someone the page can put on a template, with the template they are on now. */

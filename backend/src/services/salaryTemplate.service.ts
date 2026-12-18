@@ -53,17 +53,21 @@ export async function listSalaryTemplates(adminUserId: string) {
   const org = await requireAdminOrg(adminUserId);
   const [docs, structures, gone] = await Promise.all([
     salaryTemplates().find({ org }).sort({ name: 1 }).toArray(),
-    // How many people each template pays: active salaries of people still here, as a run pays.
-    salaryStructures().find({ org, status: 'active' }, { projection: { _id: 0, userId: 1, salaryTemplateCode: 1 } }).toArray(),
+    // Every salary on a template; the ones a run pays (active, person still here) are the headcount.
+    salaryStructures().find({ org }, { projection: { _id: 0, userId: 1, salaryTemplateCode: 1, status: 1 } }).toArray(),
     users().distinct('userId', { org, lifecycleStatus: { $in: ['offboarded', 'terminated'] } }),
   ]);
   const left = new Set(gone);
   const countOf = new Map<string, number>();
+  const used = new Set<string>();
   for (const s of structures) {
-    if (!s.salaryTemplateCode || left.has(s.userId)) continue;
+    if (!s.salaryTemplateCode) continue;
+    used.add(s.salaryTemplateCode);
+    if (s.status !== 'active' || left.has(s.userId)) continue;
     countOf.set(s.salaryTemplateCode, (countOf.get(s.salaryTemplateCode) ?? 0) + 1);
   }
-  return docs.map((doc) => ({ ...toView(doc), employeeCount: countOf.get(doc.code) ?? 0 }));
+  // `deletable`: no salary of anyone, past or present, is on it — what `deleteSalaryTemplate` requires.
+  return docs.map((doc) => ({ ...toView(doc), employeeCount: countOf.get(doc.code) ?? 0, deletable: !used.has(doc.code) }));
 }
 
 export async function getSalaryTemplate(adminUserId: string, code: string) {
@@ -125,11 +129,16 @@ export async function updateSalaryTemplate(
 export async function deleteSalaryTemplate(adminUserId: string, code: string) {
   const org = await requireAdminOrg(adminUserId);
   // People on the template would silently drop out of every run.
-  const people = await salaryStructures().countDocuments({ org, salaryTemplateCode: normalizeCode(code) });
-  if (people > 0) {
+  const on = await salaryStructures().find({ org, salaryTemplateCode: normalizeCode(code) }, { projection: { _id: 0, userId: 1, status: 1 } }).toArray();
+  if (on.length > 0) {
+    const gone = new Set(await users().distinct('userId', { org, userId: { $in: on.map((s) => s.userId) }, lifecycleStatus: { $in: ['offboarded', 'terminated'] } }));
+    const people = on.filter((s) => s.status === 'active' && !gone.has(s.userId)).length;
     throw new SalaryTemplateError(
       409,
-      `${people} ${people === 1 ? 'person is' : 'people are'} on this template. Move them to another template on their Salary details first.`,
+      people > 0
+        ? `${people} ${people === 1 ? 'person is' : 'people are'} on this template. Move them to another template on their Salary details first.`
+        // Nobody a run pays, but a draft salary, or the salary of someone who has left, still reads it.
+        : `Nobody is paid on this template now, but ${on.length} saved ${on.length === 1 ? 'salary (a draft, or of someone who has left) still uses' : 'salaries (drafts, or of people who have left) still use'} it, so it cannot be deleted.`,
     );
   }
   const result = await salaryTemplates().deleteOne({ org, code: normalizeCode(code) });

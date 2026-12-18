@@ -98,6 +98,27 @@ export function PeopleList({
   );
 }
 
+/** Just the names, as chips: the first twelve, then Show all. */
+export function PeopleChips({ people }: { people: Person[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? people : people.slice(0, 12);
+  return (
+    <div className="ua-list ua-people">
+      {shown.map((p) => (
+        <span key={p.id} className="ua-pp" title={`${p.dept} · ${p.loc}`}>
+          <PersonAvatar name={p.name} userId={p.id} size={28} font={11} />
+          {p.name}
+        </span>
+      ))}
+      {people.length > 12 && (
+        <button type="button" className="lk-ghost" style={L.btnGhost} onClick={() => setAll((v) => !v)}>
+          {all ? 'Show fewer' : `Show all ${people.length}`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function Who({ p }: { p: Person }) {
   return (
     <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>

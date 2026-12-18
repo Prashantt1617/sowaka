@@ -22,6 +22,13 @@ export interface Leave {
   days?: number;
   /** Half a day off. Only valid when startDate and endDate are the same day. */
   halfDay?: boolean;
+  /**
+   * Leave without pay although its type is paid: applied for inside the type's waiting period after
+   * joining, where the rule says they may apply but unpaid (`beforeEligible: 'apply_unpaid'`). Set
+   * when applied for and never changed, so a later rule change does not re-price it. Such a leave
+   * takes nothing from the balance and every day of it grades as 'unpaid_leave'.
+   */
+  unpaid?: boolean;
   reason: string;
   /** Supporting document (a medical note, a booking) — object key in S3. */
   documentKey?: string;
