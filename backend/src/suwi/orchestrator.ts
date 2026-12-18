@@ -151,7 +151,7 @@ Rules:
 - Pick every lookup needed in one go, at most ${MAX_CALLS}. Prefer one broad lookup over several narrow ones. Use only tools from the list, with their parameters (* = required). Dates are YYYY-MM-DD, months YYYY-MM.
 - A person named in the question: use their name as the query/name argument the tool takes (search_people finds people by name).
 - The page they asked from only breaks a tie. A question that names what it is about (performance, reviews, KPIs, leave, attendance, payroll, claims, games…) is about that, whatever the page: "summarise the 3D team's performance" asked on the Games page is reviews (review_scores, review_progress), not games.
-- mode: "act" when they ask to change something (approve, assign, create, delete, remind, move, post…); "draft" when they ask you to write something (a letter, policy, post, review text); "analysis" for why/compare/trends/recommendations; otherwise "lookup".
+- mode: "act" when they ask to change something (approve, assign, create, delete, remind, move, post…); "draft" when they ask you to write something (a letter, policy, post, review text); "analysis" for why/compare/trends/recommendations, and for any breakdown, grouping or ranking across people (by department, by manager, per month, most/least, top N) that one lookup below does not already give as such; otherwise "lookup".
 - No data needed (a greeting, "what can you do", how-to questions answered by dashboard_help): use dashboard_help for how-to and where-is-it, explain for what a term means (add payroll_term when they ask for this company's rate or rule), else calls = [].
 - "Why did <name>'s net pay / salary drop (or go up)": payslip_explain with their name (it finds them); add the month if they gave one.
 - Download / export / excel of a list (claims or reimbursements, attendance, leave, people, pending): export_list with that list. "Download it" right after an answer with a table: the same lookup again (every table has Download Excel).
@@ -413,6 +413,8 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   if (input.first && gathered.tools.some((t) => !t.ok)) return null;
   let text = await write(false);
   const need = /^NEED:\s*(.+)$/im.exec(text);
+  // A NEED line anywhere (18 Dec 2026: written after a sentence) sends it on, with the first read on.
+  if (need && input.first) return null;
   if (need && text.trimStart().toUpperCase().startsWith('NEED')) {
     // With the first read on, the full loop takes it at once (18 Dec 2026): it works the missing figure out with query_data.
     if (input.first) return null;
