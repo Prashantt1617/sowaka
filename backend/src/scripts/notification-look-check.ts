@@ -153,6 +153,7 @@ const content = (over: Partial<PushContent> = {}): PushContent => ({
     check('an announcement is other', kindOfScenario('post_published_hr_announcement') === 'other');
     check('cup_up_next and cup_replay look like your match', kindOfScenario('cup_up_next') === 'cup_match_open' && kindOfScenario('cup_replay') === 'cup_match_open');
     check('cup_champion is its own kind', kindOfScenario('cup_champion') === 'cup_champion');
+    check('a Secret Squad lobby opening looks like a tournament lobby', kindOfScenario('secret_squad_lobby') === 'cup_lobby');
     check('a leave decision is other', kindOfScenario('leave_decided') === 'other');
     check('"other" itself is other', kindOfScenario('other') === 'other');
 
