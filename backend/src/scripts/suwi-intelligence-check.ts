@@ -86,6 +86,9 @@ async function main() {
   ok('department "all" means the whole company', asAll.teamsBy === 'department' && asAll.inScope === whole.inScope && asAll.reviewed === whole.reviewed, [asAll.scope, asAll.inScope, asAll.reviewed]);
   const low = (await run(ctx, 'performance_summary', { department: '3D' })).data as Record<string, any>;
   ok('below 2 two cycles running comes with ids, to link the names', !low.belowTwoTwoCyclesRunning || low.belowTwoTwoCyclesRunning.first.every((x: { userId?: string }) => typeof x.userId === 'string'), low.belowTwoTwoCyclesRunning);
+  const byMgr = (await run(ctx, 'performance_summary', { groupBy: 'manager' })).data as Record<string, any>;
+  const ravi = byMgr.teams.find((t: { team: string }) => t.team === 'Ravi Lead');
+  ok('manager wise across the company, each team with its weakest and strongest KPI', byMgr.teamsBy === 'manager' && ravi?.reviewed === 7 && ravi?.weakestKpi?.name === 'Speed' && ravi?.strongestKpi?.name === 'Quality', [byMgr.teamsBy, ravi]);
 
   console.log('Who is on leave over some dates');
   const dayAfter = (n: number) => new Date(Date.parse(`${today}T00:00:00.000Z`) + n * 86_400_000);
