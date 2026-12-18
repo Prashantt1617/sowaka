@@ -1479,7 +1479,7 @@ class _ProfileScreenState extends State<_ProfileScreen> {
     );
     final selected = _shownTab(tabs, _tab);
     final today = DateTime.now();
-    // The phone's day, or a day still open past midnight (punch_day.dart).
+    // The day the server files a punch under (punch_day.dart).
     final card = punchCardDay(dashboard.attendance, today);
     final todayRecord = card.record;
 

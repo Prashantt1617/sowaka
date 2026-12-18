@@ -1331,7 +1331,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
     final firstDay =
         onboarding.showsOnboarding &&
         (joinerTile?.badge ?? onboarding.onboarding?.dayLabel) == 'Day 1';
-    // The phone's day, or a day still open past midnight (punch_day.dart).
+    // The day the server files a punch under (punch_day.dart).
     final card = punchCardDay(widget.dashboard.attendance, today);
     final todayRecord = card.record;
     final punchIn = todayRecord?.punchIn;
@@ -5829,6 +5829,22 @@ class _CancelLeaveSheetState extends State<_CancelLeaveSheet> {
     );
   }
 }
+
+/// The correction sheet on its own, for the screenshot test of the flow.
+@visibleForTesting
+Widget correctionSheetForTest({
+  required DateTime day,
+  required AttendanceDayView dayView,
+  required ShiftPolicy shift,
+  bool takesTimes = true,
+}) => _CorrectionSheet(
+  day: day,
+  dayView: dayView,
+  shift: shift,
+  leaveBlockedReason: null,
+  takesTimes: takesTimes,
+  onSubmit: (_, _, _, _) async => true,
+);
 
 class _CorrectionSheet extends StatefulWidget {
   const _CorrectionSheet({
