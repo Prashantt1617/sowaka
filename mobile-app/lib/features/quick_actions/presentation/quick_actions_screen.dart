@@ -1331,7 +1331,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
     final firstDay =
         onboarding.showsOnboarding &&
         (joinerTile?.badge ?? onboarding.onboarding?.dayLabel) == 'Day 1';
-    // The day the server files a punch under (punch_day.dart).
+    // The phone's day, or a day still open past midnight (punch_day.dart).
     final card = punchCardDay(widget.dashboard.attendance, today);
     final todayRecord = card.record;
     final punchIn = todayRecord?.punchIn;
@@ -3937,11 +3937,14 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
         dayView: dayView,
         shift: widget.dashboard.shift,
         leaveBlockedReason: _leaveBlockedReasonFor(day),
-        onSubmit: (dayType, note) => widget.bloc.add(
+        takesTimes: widget.bloc.session.user.correctionTimesEnabled,
+        onSubmit: (dayType, note, punchIn, punchOut) => widget.bloc.add(
           SubmitAttendanceRegularization(
             workDate: day,
             dayType: dayType,
             note: note,
+            punchIn: punchIn,
+            punchOut: punchOut,
           ),
         ),
       ),
@@ -5834,6 +5837,7 @@ class _CorrectionSheet extends StatefulWidget {
     required this.shift,
     required this.leaveBlockedReason,
     required this.onSubmit,
+    this.takesTimes = false,
   });
 
   final DateTime day;
@@ -5842,7 +5846,17 @@ class _CorrectionSheet extends StatefulWidget {
 
   /// Why leave cannot be applied for this day, or null when it can.
   final String? leaveBlockedReason;
-  final Future<bool> Function(String dayType, String note) onSubmit;
+
+  /// The company takes the punch times worked with a correction
+  /// (`features.correctionTimes`).
+  final bool takesTimes;
+  final Future<bool> Function(
+    String dayType,
+    String note,
+    DateTime? punchIn,
+    DateTime? punchOut,
+  )
+  onSubmit;
 
   @override
   State<_CorrectionSheet> createState() => _CorrectionSheetState();
@@ -5852,6 +5866,59 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
   final _note = TextEditingController();
   String? _dayType;
   var _busy = false;
+
+  /// The times worked, as picked on the clock; the day decides the date.
+  TimeOfDay? _inTime;
+  TimeOfDay? _outTime;
+
+  bool get _asksTimes =>
+      widget.takesTimes && _dayType != null && _dayType != 'leave';
+
+  DateTime? get _punchIn => _inTime == null
+      ? null
+      : DateTime(
+          widget.day.year,
+          widget.day.month,
+          widget.day.day,
+          _inTime!.hour,
+          _inTime!.minute,
+        );
+
+  /// A punch-out earlier on the clock than the punch-in (given or recorded),
+  /// or before the shift starts when there is none, is the next morning's.
+  DateTime? get _punchOut {
+    final out = _outTime;
+    if (out == null) return null;
+    final minutes = out.hour * 60 + out.minute;
+    final inAt = _punchIn ?? widget.dayView.record?.punchIn;
+    final from = inAt != null
+        ? inAt.hour * 60 + inAt.minute
+        : widget.shift.startMinutes;
+    final nextDay = from != null && minutes <= from;
+    return DateTime(
+      widget.day.year,
+      widget.day.month,
+      widget.day.day + (nextDay ? 1 : 0),
+      out.hour,
+      out.minute,
+    );
+  }
+
+  Future<void> _pickTime(bool punchIn) async {
+    final recorded = punchIn
+        ? widget.dayView.record?.punchIn
+        : widget.dayView.record?.punchOut;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime:
+          (punchIn ? _inTime : _outTime) ??
+          (recorded != null
+              ? TimeOfDay.fromDateTime(recorded)
+              : TimeOfDay.now()),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => punchIn ? _inTime = picked : _outTime = picked);
+  }
 
   /// What this day may be corrected to, as HR configured it.
   ///
@@ -5909,7 +5976,9 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
   @override
   Widget build(BuildContext context) {
     final day = widget.day;
-    final planned = _plannedHours;
+    // Times given are what gets recorded, not the shift's hours.
+    final planned = _inTime == null && _outTime == null ? _plannedHours : null;
+    final record = widget.dayView.record;
     return Container(
       padding: EdgeInsets.fromLTRB(
         16,
@@ -6013,6 +6082,32 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
                 ],
               ),
             ],
+            if (_asksTimes) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _CorrectionTimeField(
+                      label: 'Punch in',
+                      value: _inTime,
+                      recorded: record?.punchIn,
+                      onTap: () => _pickTime(true),
+                      onClear: () => setState(() => _inTime = null),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _CorrectionTimeField(
+                      label: 'Punch out',
+                      value: _outTime,
+                      recorded: record?.punchOut,
+                      onTap: () => _pickTime(false),
+                      onClear: () => setState(() => _outTime = null),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 16),
             const Row(
               children: [
@@ -6081,6 +6176,8 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
                       final ok = await widget.onSubmit(
                         _dayType!,
                         _note.text.trim(),
+                        _asksTimes ? _punchIn : null,
+                        _asksTimes ? _punchOut : null,
                       );
                       if (!mounted) return;
                       if (ok) {
@@ -6093,6 +6190,99 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// One of the two times on a correction: the time picked, else the punch the
+/// day already has (greyed), else a dash.
+class _CorrectionTimeField extends StatelessWidget {
+  const _CorrectionTimeField({
+    required this.label,
+    required this.value,
+    required this.recorded,
+    required this.onTap,
+    required this.onClear,
+  });
+
+  final String label;
+  final TimeOfDay? value;
+  final DateTime? recorded;
+  final VoidCallback onTap;
+  final VoidCallback onClear;
+
+  static String _clock(int hour, int minute) =>
+      '${hour % 12 == 0 ? 12 : hour % 12}:${minute.toString().padLeft(2, '0')} '
+      '${hour >= 12 ? 'PM' : 'AM'}';
+
+  @override
+  Widget build(BuildContext context) {
+    final picked = value;
+    final before = recorded;
+    final shown = picked != null
+        ? _clock(picked.hour, picked.minute)
+        : before != null
+        ? _clock(before.hour, before.minute)
+        : '—';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: Color(0xFF2A2A2A),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: picked != null
+                    ? const Color(0xFF0571A6)
+                    : const Color(0xFFDDDDDD),
+              ),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.schedule_rounded,
+                  size: 16,
+                  color: Color(0xFF6A6A6A),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    shown,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: picked != null
+                          ? const Color(0xFF2A2A2A)
+                          : const Color(0xFF9A9A9A),
+                    ),
+                  ),
+                ),
+                if (picked != null)
+                  GestureDetector(
+                    onTap: onClear,
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: Color(0xFF6A6A6A),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
