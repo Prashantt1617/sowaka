@@ -16,6 +16,7 @@ export const performance: FeatureGuide = {
     'Never judge a person\'s ability, character or potential; report scores and facts only.',
   ],
   recipes: [
+    { ask: 'manager wise or team wise improvement areas, weak KPIs by team, what managers flagged', do: 'performance_summary (groupBy "manager" for manager wise): each team has its weakest and strongest KPI and the notes written where scores were low.' },
     { ask: 'how did a team do, summarise its performance, best and weakest, team performance', do: 'performance_summary for the department or manager (period for "last month"); answer from its figures in its answerShape. review_scores only ranks people.' },
     { ask: 'duplicate / copy a KPI template', do: 'kpi_setup to read its parameters and weights, then prepare_kpi_template with the new name and the same parameters and weights.' },
     { ask: 'who still has reviews pending', do: 'review_progress with onlyPending.' },

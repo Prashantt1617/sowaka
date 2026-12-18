@@ -504,7 +504,9 @@ defineTools({
           if (x.score < 3 && note.length > 3) notes.push({ kpi: x.name, score: x.score, note: note.length > 160 ? `${note.slice(0, 159)}…` : note });
         }
       }
-      const ks = [...by.entries()].map(([name, xs]) => ({ name, average: avgOf(xs)!, reviews: xs.length })).sort((a, b) => a.average - b.average);
+      // A KPI scored at least 3 times when the team has such (18 Dec: one review made "AI & Automation" 3D's weakest).
+      const all3 = [...by.entries()].map(([name, xs]) => ({ name, average: avgOf(xs)!, reviews: xs.length }));
+      const ks = (all3.some((k) => k.reviews >= 3) ? all3.filter((k) => k.reviews >= 3) : all3).sort((a, b) => a.average - b.average);
       return { ...(ks.length ? { weakestKpi: ks[0], ...(ks.length > 1 ? { strongestKpi: ks[ks.length - 1] } : {}) } : {}), ...(notes.length ? { lowScoreNotes: notes.sort((a, b) => a.score - b.score).slice(0, 3) } : {}) };
     };
     const scoreOf = new Map(rows.map((r) => [r.userId, r.score]));
