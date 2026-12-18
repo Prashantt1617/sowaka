@@ -135,6 +135,93 @@ export async function officeMembers(org: string, office: string): Promise<User[]
   );
 }
 
+/** Everyone at the company who can play (the lobby push when the whole company picks its office). */
+async function companyPeople(org: string): Promise<Pick<User, 'userId'>[]> {
+  return users()
+    .find({ org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] } })
+    .project<Pick<User, 'userId'>>({ _id: 0, userId: 1 })
+    .toArray();
+}
+
+export interface SquadOfficeTab {
+  office: string;
+  sessionId: string;
+  lobbyOpensAt: number;
+  startsAt: number;
+  status: 'scheduled' | 'lobby' | 'playing' | 'over';
+  players: number;
+}
+
+/**
+ * The company's offices with a game around now (from 12 hours before to the
+ * next 24), as the page's office tabs, in the order they were scheduled.
+ * A person picks theirs; a company with one office has one tab.
+ */
+export async function officeTabs(org: string): Promise<SquadOfficeTab[]> {
+  const now = deps.now();
+  const rows = await squadSchedules()
+    .find({ org, status: { $in: ['scheduled', 'opened'] }, startsAt: { $gt: new Date(now - 12 * 3_600_000), $lt: new Date(now + 24 * 3_600_000) } })
+    .sort({ createdAt: 1 })
+    .toArray();
+  const tabs: SquadOfficeTab[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (seen.has(officeKey(row.office))) continue;
+    const live = row.status === 'opened' ? await readSession(org, row.id) : null;
+    if (row.status === 'opened' && (!live || live.status === 'cancelled')) continue;
+    seen.add(officeKey(row.office));
+    tabs.push({
+      office: row.office,
+      sessionId: row.id,
+      lobbyOpensAt: row.startsAt.getTime() - row.lobbyMs,
+      startsAt: row.startsAt.getTime(),
+      status: !live ? 'scheduled' : live.status === 'lobby' ? 'lobby' : live.status === 'over' ? 'over' : 'playing',
+      players: live ? live.players.filter((player) => !player.left).length : 0,
+    });
+  }
+  return tabs;
+}
+
+/**
+ * `squad:offices`, the page's office tabs: sent on its own (not in
+ * `squad:state`) when the page connects, asks (`squad:sync`) or switches.
+ * `mine` is the office they play in now, or null when it has no game here.
+ */
+export async function officesFor(viewer: SquadViewer): Promise<{ offices: SquadOfficeTab[]; mine: string | null }> {
+  const offices = await officeTabs(viewer.org);
+  const mine = offices.find((tab) => viewer.office && officeKey(tab.office) === officeKey(viewer.office))?.office ?? null;
+  return { offices, mine };
+}
+
+/**
+ * Plays in another office (a tab on the page): kept on the office list, so
+ * the next visit opens there. Leaves the old lobby if they were in it; not
+ * while they are playing a game that has started.
+ */
+export async function chooseOffice(viewer: SquadViewer, input: { office?: unknown }): Promise<string> {
+  const wanted = typeof input.office === 'string' ? input.office : '';
+  const tab = (await officeTabs(viewer.org)).find((item) => officeKey(item.office) === officeKey(wanted));
+  if (!tab) throw new SquadRuleError(404, 'There is no Secret Squad game for that office.');
+  if (viewer.office && officeKey(viewer.office) !== officeKey(tab.office)) {
+    const current = await liveSessionFor(viewer.org, viewer.office);
+    const me = current?.players.find((player) => player.userId === viewer.userId && !player.left);
+    if (current && me && current.status !== 'over' && current.status !== 'cancelled') {
+      if (current.status !== 'lobby') throw new SquadRuleError(409, `You're playing in ${current.office}. You can switch once that game is over.`);
+      await change(current.org, current.id, (s) => {
+        leaveSession(s, viewer.userId);
+        return true;
+      });
+    }
+  }
+  await squadOffices().updateOne(
+    { org: viewer.org, userId: viewer.userId },
+    { $set: { org: viewer.org, userId: viewer.userId, office: tab.office, updatedAt: new Date(deps.now()) } },
+    { upsert: true },
+  );
+  viewer.office = tab.office;
+  return tab.office;
+}
+
 export async function viewerFor(userId: string): Promise<SquadViewer | null> {
   const user = await users().findOne(
     { userId, lifecycleStatus: { $nin: ['offboarded', 'terminated'] } },
@@ -676,18 +763,21 @@ export async function openDueSessions(): Promise<number> {
       rounds: schedule.rounds,
       codeSeed: randomBytes(16).toString('hex'),
       now,
+      everyPair: schedule.everyPair,
     });
     if (!(await createSession(session))) continue;
     opened += 1;
     pushSession(session);
     await syncCard(session, 'lobby');
     try {
-      const members = await officeMembers(schedule.org, schedule.office);
+      const push = schedule.lobbyPush ?? 'office';
+      if (push === 'none') continue;
+      const members = push === 'company' ? await companyPeople(schedule.org) : await officeMembers(schedule.org, schedule.office);
       const minutes = Math.max(1, Math.round((schedule.startsAt.getTime() - now) / 60_000));
       await deps.notify(members.map((member) => member.userId), {
         scenario: 'secret_squad_lobby',
         title: `🎮 Secret Squad starts in ${minutes} minute${minutes === 1 ? '' : 's'}`,
-        body: `Join the ${schedule.office} lobby. Everyone in it plays.`,
+        body: push === 'company' ? 'Pick your office and join its lobby. Everyone in it plays.' : `Join the ${schedule.office} lobby. Everyone in it plays.`,
         data: { destination: 'game_challenge', gameKey: GAME_KEY, challengeId: 'squad', sessionId: schedule.id },
       });
     } catch (error) {

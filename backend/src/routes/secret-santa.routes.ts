@@ -4,6 +4,7 @@ import { requireDashboardAccess, requireDashboardTabs } from '../middleware/admi
 import { verifyTicket } from '../services/scribble-ticket.service';
 import {
   SantaError,
+  addBackPerson,
   addPeople,
   adminOverview,
   drawNow,
@@ -13,7 +14,9 @@ import {
   leave,
   markOpened,
   matchesFor,
+  removePerson,
   resetDemo,
+  setPersonGroup,
   saveEvent,
   saveWishlist,
   sendInvites,
@@ -127,6 +130,12 @@ santaAdminRouter.post('/demo-reset', admin(({ org, userId }) => resetDemo(org, u
 santaAdminRouter.get('/matches', admin(({ org, userId }) => matchesFor(org, userId)));
 /** People from HR's sheet, each becoming an account (features.secretSantaPeople). */
 santaAdminRouter.post('/people', admin(({ org, userId }, req) => addPeople(org, userId, req.body?.rows)));
+/** Take one person out of Secret Santa (before names are drawn); their login stays. */
+santaAdminRouter.post('/people/:userId/remove', admin(({ org, userId }, req) => removePerson(org, userId, req.params.userId)));
+/** Put a removed person back. */
+santaAdminRouter.post('/people/:userId/add-back', admin(({ org, userId }, req) => addBackPerson(org, userId, req.params.userId)));
+/** Set someone's group (an office, a department); names are drawn within each group. */
+santaAdminRouter.put('/people/:userId/group', admin(({ org, userId }, req) => setPersonGroup(org, userId, req.params.userId, req.body?.group)));
 /** The invite as it would be sent, and to how many. */
 santaAdminRouter.get('/invites', admin(({ org }) => invitePreview(org)));
 /** Email the invite to everyone who has not answered yet, or to `userIds`. */

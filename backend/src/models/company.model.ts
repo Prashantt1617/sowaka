@@ -252,6 +252,12 @@ export interface CompanyFeatures {
    */
   claimProjects?: boolean;
   /**
+   * Attendance corrections may carry the punch-in and punch-out times the person worked
+   * (18 Dec 2026, Maxima's ask), beside the day type. Approved, the times are written to
+   * the day. Off: the app shows no time fields and the server refuses times with a day type.
+   */
+  correctionTimes?: boolean;
+  /**
    * Secret Santa (16 Dec 2026, Sowaka Test first): HR's card on Engagement › Games, the
    * page in the app and its poster on the Games tab (services/secret-santa.service.ts).
    * The game `secret-santa` must also be on the company's `enabledGames`. Off: no card,

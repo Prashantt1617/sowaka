@@ -22,6 +22,11 @@
  *   node --env-file=.env --import tsx src/scripts/secret-squad.ts list convrse
  *   node --env-file=.env --import tsx src/scripts/secret-squad.ts cancel <id>
  *   node --env-file=.env --import tsx src/scripts/secret-squad.ts packs
+ *
+ *   # Several offices at once, picked by each person on the game page (office tabs):
+ *   #   --every-pair   every pair in a squad must scan each other (links don't chain)
+ *   #   --push company|office|none   who is told when the lobby opens (default: the office)
+ *   #   --company      (with --post, or on post) one card for the whole company
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -47,7 +52,7 @@ const flag = (name: string) => {
   return at >= 0 ? args[at + 1] : undefined;
 };
 const has = (name: string) => args.includes(`--${name}`);
-const BOOLEAN_FLAGS = new Set(['replace', 'post', 'force']);
+const BOOLEAN_FLAGS = new Set(['replace', 'post', 'force', 'every-pair', 'company']);
 /** The word after `--plan` is its name unless it is another flag or a time. */
 const takesPlanName = (next: string | undefined) => Boolean(next && !next.startsWith('--') && !/^\d{4}-\d{2}-\d{2}/.test(next));
 /** `--plan` alone (the office's own plan) gives '', `--plan <name>` the name, no flag undefined. */
@@ -163,9 +168,22 @@ function fallbackText(schedule: SquadSchedule, webUrl: string): string {
     + `Play in the Games tab, or here: ${webUrl}`;
 }
 
+/** `--push company|office|none`, checked. */
+function lobbyPush(): SquadSchedule['lobbyPush'] | undefined {
+  const value = flag('push');
+  if (value === undefined) return undefined;
+  if (value !== 'company' && value !== 'office' && value !== 'none') fail('--push is company, office or none.');
+  return value;
+}
+
+/**
+ * The feed card. `--company`: one card for everyone at the company (they
+ * pick their office on the game page); else the office's people only.
+ */
 async function postCard(schedule: SquadSchedule): Promise<string> {
-  const members = await officeMembers(schedule.org, schedule.office);
-  if (members.length === 0) fail(`Nobody plays in ${schedule.office} yet: load the office list first.`);
+  const wholeCompany = has('company');
+  const members = wholeCompany ? [] : await officeMembers(schedule.org, schedule.office);
+  if (!wholeCompany && members.length === 0) fail(`Nobody plays in ${schedule.office} yet: load the office list first.`);
   const company = await companies().findOne({ id: schedule.org }, { projection: { name: 1 } });
   const webUrl = process.env.SQUAD_WEB_URL ?? 'https://d3lwup4rvo6csf.cloudfront.net/squad';
   const now = new Date();
@@ -179,7 +197,9 @@ async function postCard(schedule: SquadSchedule): Promise<string> {
     tagTint: '#EEEAFF',
     // The company runs it; nobody's name or profile behind the card.
     author: { userId: '', name: company?.name ?? 'Your company', initials: 'S', designation: 'Games', avatarColor: '#3A2E9E' },
-    audience: { label: schedule.office, org: schedule.org, userIds: members.map((member) => member.userId) },
+    audience: wholeCompany
+      ? { label: 'Company', org: schedule.org }
+      : { label: schedule.office, org: schedule.org, userIds: members.map((member) => member.userId) },
     body: {
       sessionId: schedule.id,
       office: schedule.office,
@@ -308,7 +328,7 @@ async function storeReady(): Promise<void> {
     const startsAt = parseTime(positional[2]);
     if (startsAt.getTime() < Date.now()) fail('That time has passed.');
     const members = await officeMembers(org, office);
-    if (members.length === 0) fail(`Nobody plays in ${office} yet: load the office list (offices) or check the spelling.`);
+    if (members.length === 0 && !has('force')) fail(`Nobody plays in ${office} yet: load the office list (offices) or check the spelling (or --force: people pick it on the page).`);
     const { rounds, plan } = chooseRounds(office, members.length);
     const now = new Date();
     const schedule: SquadSchedule = {
@@ -319,6 +339,8 @@ async function storeReady(): Promise<void> {
       lobbyMs: minutes(flag('lobby'), SQUAD.defaults.lobbyMs),
       rounds,
       ...(plan ? { plan } : {}),
+      ...(has('every-pair') ? { everyPair: true } : {}),
+      ...(lobbyPush() ? { lobbyPush: lobbyPush() } : {}),
       status: 'scheduled',
       createdAt: now,
       updatedAt: now,
@@ -327,6 +349,7 @@ async function storeReady(): Promise<void> {
     await squadSchedules().insertOne(schedule);
     console.log(`Scheduled ${schedule.id}: ${office} (${members.length} people), ${ist(startsAt)}; lobby opens ${ist(startsAt.getTime() - schedule.lobbyMs)}.${plan ? ` Plan: ${plan}.` : ''}`);
     console.log(describeRounds(schedule.rounds));
+    console.log(`${schedule.everyPair ? 'Every pair must scan each other.' : 'Links chain.'} Lobby push: ${schedule.lobbyPush ?? 'office'}.`);
     if (has('post')) console.log(`Feed card posted: ${await postCard(schedule)}`);
     process.exit(0);
   }
@@ -342,6 +365,8 @@ async function storeReady(): Promise<void> {
       set.plan = plan;
     }
     if (flag('lobby')) set.lobbyMs = minutes(flag('lobby'), schedule.lobbyMs);
+    if (has('every-pair')) set.everyPair = true;
+    if (lobbyPush()) set.lobbyPush = lobbyPush();
     await squadSchedules().updateOne({ id: schedule.id }, { $set: set });
     const updated = { ...schedule, ...set } as SquadSchedule;
     await syncCard(updated);

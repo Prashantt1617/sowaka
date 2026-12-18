@@ -10,6 +10,9 @@ import { verifyTicket } from './scribble-ticket.service';
 import {
   SquadRuleError,
   SquadViewer,
+  chooseOffice,
+  officeTabs,
+  officesFor,
   squadBoard,
   scanSquad,
   forgetSquadSent,
@@ -110,14 +113,16 @@ async function welcome(socket: Socket): Promise<SquadViewer | null> {
     socket.disconnect(true);
     return null;
   }
-  if (!viewer.office) {
+  // No office yet: fine when the company has office tabs to pick from.
+  if (!viewer.office && (await officeTabs(viewer.org)).length < 2) {
     socket.emit('squad:fatal', { code: 'no_office', message: "You're not on an office list for Secret Squad yet. Ask HR to add you." });
     socket.disconnect(true);
     return null;
   }
-  await socket.join([userRoom(viewer.userId), officeRoom(viewer.org, viewer.office)]);
+  await socket.join(viewer.office ? [userRoom(viewer.userId), officeRoom(viewer.org, viewer.office)] : [userRoom(viewer.userId)]);
   forgetSquadSent(viewer.userId);
   await squadPresence(viewer, true);
+  socket.emit('squad:offices', await officesFor(viewer));
   socket.emit('squad:state', await stateFor(viewer));
   return viewer;
 }
@@ -162,9 +167,22 @@ function listen(socket: Socket, seated: Promise<SquadViewer | null>) {
   on('squad:scan', buckets.check, (viewer, p) => scanSquad(viewer, { code: p.code, qr: p.qr }));
   // The old name, kept so a page from before keeps working.
   on('squad:check', buckets.check, (viewer, p) => scanSquad(viewer, { code: p.code, qr: p.qr }));
+  // An office tab: play there instead (`{ office }`). The socket moves rooms with them.
+  on('squad:office', buckets.small, async (viewer, p) => {
+    const before = viewer.office;
+    const office = await chooseOffice(viewer, { office: p.office });
+    if (before && officeKey(before) !== officeKey(office)) await socket.leave(officeRoom(viewer.org, before));
+    await socket.join(officeRoom(viewer.org, office));
+    forgetSquadSent(viewer.userId);
+    await squadPresence(viewer, true);
+    socket.emit('squad:offices', await officesFor(viewer));
+    socket.emit('squad:state', await stateFor(viewer));
+    return { office };
+  });
   on('squad:board', buckets.small, (viewer, p) => squadBoard(viewer, { sessionId: p.sessionId }));
   on('squad:sync', buckets.small, async (viewer) => {
     forgetSquadSent(viewer.userId);
+    socket.emit('squad:offices', await officesFor(viewer));
     socket.emit('squad:state', await stateFor(viewer));
     return {};
   });

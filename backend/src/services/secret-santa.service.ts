@@ -24,10 +24,12 @@ import { keptFaceUrlsFor } from './face-photos';
 import {
   MIN_TO_DRAW,
   SANTA_GIFTS,
+  cleanGroup,
   cleanWishlist,
   daysBetween,
-  drawNames,
+  drawNamesInGroups,
   giftsForBudget,
+  groupRings,
   indiaDay,
   parseBudget,
   parseDay,
@@ -89,15 +91,21 @@ async function requireOn(org: string | undefined): Promise<string> {
 
 // ---------------------------------------------------------------- people
 
-/** Everyone at the company who can take part: not left, not a hidden support account. */
-const PEOPLE_FILTER: Filter<User> = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] }, hiddenFromDirectory: { $ne: true } };
+/** Everyone at the company: not left, not a hidden support account. HR's list shows them all. */
+const STAFF_FILTER: Filter<User> = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] }, hiddenFromDirectory: { $ne: true } };
+/** Those of them who can take part: not removed from Secret Santa by HR. */
+const PEOPLE_FILTER: Filter<User> = { ...STAFF_FILTER, secretSantaRemoved: { $ne: true } };
 
-type Person = Pick<User, 'userId' | 'name' | 'email' | 'department' | 'designation'>;
+type Person = Pick<User, 'userId' | 'name' | 'email' | 'department' | 'designation' | 'secretSantaRemoved' | 'secretSantaGroup'>;
+const PERSON_FIELDS = { _id: 0, userId: 1, name: 1, email: 1, department: 1, designation: 1, secretSantaRemoved: 1, secretSantaGroup: 1 } as const;
 
-const peopleOf = (org: string) =>
-  users()
-    .find<Person>({ org, ...PEOPLE_FILTER }, { projection: { _id: 0, userId: 1, name: 1, email: 1, department: 1, designation: 1 } })
-    .toArray();
+const peopleOf = (org: string) => users().find<Person>({ org, ...PEOPLE_FILTER }, { projection: PERSON_FIELDS }).toArray();
+/** Everyone at the company, those HR removed included. */
+const staffOf = (org: string) => users().find<Person>({ org, ...STAFF_FILTER }, { projection: PERSON_FIELDS }).toArray();
+
+/** HR took this person out of Secret Santa. */
+const removedFromSanta = async (org: string, userId: string) =>
+  !!(await users().findOne({ userId, org, secretSantaRemoved: true }, { projection: { _id: 0, userId: 1 } }));
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name.trim();
 
@@ -149,7 +157,11 @@ async function draw(event: SantaEvent, now: Date): Promise<SantaEvent | null> {
     logger.info('Secret Santa: too few people to draw', { org: event.org, eventId: event.id, joined: joined.length });
     return { ...claimed, status: 'short' };
   }
-  const pairs = drawNames(joined.map((member) => ({ userId: member.userId, team: here.get(member.userId)?.department?.trim() || undefined })));
+  // Within each group (an office, a department) where HR set them; teams kept apart inside each.
+  const pairs = drawNamesInGroups(joined.map((member) => {
+    const person = here.get(member.userId);
+    return { userId: member.userId, team: person?.department?.trim() || undefined, group: person?.secretSantaGroup };
+  }));
   await santaMembers().bulkWrite([
     { updateMany: { filter: { eventId: event.id }, update: { $unset: { giftTo: '', openedAt: '' } } } },
     ...[...pairs].map(([giver, receiver]) => ({
@@ -200,7 +212,8 @@ export interface SantaViewer {
 export async function stateFor(viewer: SantaViewer, now = new Date()) {
   const org = await requireOn(viewer.org);
   const event = await eventFor(org, now);
-  if (!event) return { now: now.toISOString(), event: null };
+  // Someone HR removed sees no Secret Santa, as if there were none.
+  if (!event || (await removedFromSanta(org, viewer.userId))) return { now: now.toISOString(), event: null };
   const [member, crowd] = await Promise.all([
     santaMembers().findOne({ eventId: event.id, userId: viewer.userId }, { projection: { _id: 0 } }),
     joinedOf(event, viewer.userId),
@@ -254,8 +267,9 @@ async function openEventFor(viewer: SantaViewer, now: Date): Promise<SantaEvent>
   const event = await eventFor(org, now);
   if (!event) throw new SantaError(404, 'Secret Santa has not been set up yet');
   if (!isOpen(event, now)) throw new SantaError(409, 'The wishlist has closed');
-  const person = await users().findOne({ userId: viewer.userId, org, ...PEOPLE_FILTER }, { projection: { _id: 0, userId: 1 } });
+  const person = await users().findOne({ userId: viewer.userId, org, ...STAFF_FILTER }, { projection: { _id: 0, userId: 1, secretSantaRemoved: 1 } });
   if (!person) throw new SantaError(403, 'Secret Santa is for people at the company');
+  if (person.secretSantaRemoved) throw new SantaError(403, 'You are not in this Secret Santa');
   return event;
 }
 
@@ -328,7 +342,7 @@ export interface SantaPoster {
 export async function posterFor(viewer: Pick<User, 'userId' | 'org'>, now = new Date()): Promise<SantaPoster | null> {
   if (!viewer.org || !(await santaOn(viewer.org))) return null;
   const event = await eventFor(viewer.org, now);
-  if (!event) return null;
+  if (!event || (await removedFromSanta(viewer.org, viewer.userId))) return null;
   const member = await santaMembers().findOne(
     { eventId: event.id, userId: viewer.userId },
     { projection: { _id: 0, state: 1, giftTo: 1, openedAt: 1 } },
@@ -358,20 +372,21 @@ function eventView(event: SantaEvent, now: Date) {
 export async function adminOverview(org: string, now = new Date()) {
   const { on, people: canAddPeople, demo } = await switchesOf(org);
   if (!on) return { on: false as const };
-  const [event, people] = await Promise.all([eventFor(org, now), peopleOf(org)]);
+  const [event, people] = await Promise.all([eventFor(org, now), staffOf(org)]);
   const members = event
     ? await santaMembers().find({ eventId: event.id }, { projection: { _id: 0, userId: 1, state: 1, picks: 1, note: 1, openedAt: 1, giftTo: 1 } }).toArray()
     : [];
   const memberOf = new Map(members.map((member) => [member.userId, member]));
   const rows = people
     .map((person) => {
-      const member = memberOf.get(person.userId);
+      const member = person.secretSantaRemoved ? undefined : memberOf.get(person.userId);
       return {
         userId: person.userId,
         name: person.name,
         email: person.email,
         department: person.department ?? '',
-        state: (member?.state ?? 'none') as 'in' | 'out' | 'none',
+        group: person.secretSantaGroup ?? '',
+        state: (person.secretSantaRemoved ? 'removed' : (member?.state ?? 'none')) as 'in' | 'out' | 'none' | 'removed',
         wishes: member?.state === 'in' ? member.picks.length : 0,
         note: member?.state === 'in' && !!member.note,
         drawn: !!member?.giftTo,
@@ -380,8 +395,14 @@ export async function adminOverview(org: string, now = new Date()) {
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+  // How names will be drawn (or were): the rings of those who joined, by group. Only when anyone has a group.
+  const joined = rows.filter((row) => row.state === 'in');
+  const grouped = rows.some((row) => row.state !== 'removed' && row.group);
+  const rings = grouped ? groupRings(joined).map((ring) => ({ groups: ring.groups, joined: ring.people.length })) : [];
   return {
     on: true as const,
+    /** The groups people are drawn within; empty when nobody has a group. */
+    rings,
     canAddPeople,
     /** Reset demo is offered (features.secretSantaDemo). */
     demo,
@@ -496,6 +517,56 @@ export async function resetDemo(org: string, byUserId: string, now = new Date())
   return adminOverview(org, now);
 }
 
+/** Someone at the company, by userId, for HR's actions on one person. */
+async function personAt(org: string, userId: unknown): Promise<Person> {
+  if (typeof userId !== 'string' || !userId) throw new SantaError(400, 'Pick a person');
+  const person = await users().findOne<Person>({ userId, org, ...STAFF_FILTER }, { projection: PERSON_FIELDS });
+  if (!person) throw new SantaError(404, 'This person is not at your company');
+  return person;
+}
+
+/**
+ * Takes someone out of Secret Santa: not drawn, not invited, nothing of it in their app. Their
+ * login stays. Before names are drawn only: after, they hold a place in the ring. Whatever they
+ * had hearted is kept, in case they are added back.
+ */
+export async function removePerson(org: string, byUserId: string, userId: unknown, now = new Date()) {
+  await requireOn(org);
+  const person = await personAt(org, userId);
+  const event = await eventFor(org, now);
+  if (event?.status === 'drawn') throw new SantaError(409, 'Names are already drawn, so nobody can be removed now');
+  await users().updateOne({ userId: person.userId, org }, { $set: { secretSantaRemoved: true, updatedAt: now } });
+  if (event) {
+    await santaMembers().updateOne({ eventId: event.id, userId: person.userId, state: 'in' }, { $set: { state: 'out', updatedAt: now }, $unset: { joinedAt: '' } });
+  }
+  logger.info('Secret Santa: HR removed a person', { org, userId: person.userId, byUserId });
+  return adminOverview(org, now);
+}
+
+/** Puts someone HR removed back: they are "Not answered" again and can join while the wishlist is open. */
+export async function addBackPerson(org: string, byUserId: string, userId: unknown, now = new Date()) {
+  await requireOn(org);
+  const person = await personAt(org, userId);
+  await users().updateOne({ userId: person.userId, org }, { $unset: { secretSantaRemoved: '' }, $set: { updatedAt: now } });
+  logger.info('Secret Santa: HR added a person back', { org, userId: person.userId, byUserId });
+  return adminOverview(org, now);
+}
+
+/** Sets someone's Secret Santa group (an office, a department); empty takes it away. Before names are drawn. */
+export async function setPersonGroup(org: string, byUserId: string, userId: unknown, raw: unknown, now = new Date()) {
+  await requireOn(org);
+  const person = await personAt(org, userId);
+  const event = await eventFor(org, now);
+  if (event?.status === 'drawn') throw new SantaError(409, 'Names are already drawn, so groups cannot change now');
+  const group = cleanGroup(raw);
+  await users().updateOne(
+    { userId: person.userId, org },
+    group ? { $set: { secretSantaGroup: group, updatedAt: now } } : { $unset: { secretSantaGroup: '' }, $set: { updatedAt: now } },
+  );
+  logger.info('Secret Santa: HR set a group', { org, userId: person.userId, byUserId, group });
+  return adminOverview(org, now);
+}
+
 /** How long the wishlist stays open after a demo reset. */
 const DEMO_WINDOW_MS = 2 * 86_400_000;
 
@@ -523,6 +594,8 @@ export interface UploadRow {
   name?: unknown;
   email?: unknown;
   phone?: unknown;
+  /** Optional: their group (an office, a department). Names are drawn within each group. */
+  group?: unknown;
 }
 
 export type UploadOutcome = 'added' | 'already' | 'elsewhere' | 'invalid' | 'duplicate' | 'limit' | 'failed';
@@ -541,6 +614,8 @@ export async function addPeople(org: string, adminUserId: string, rows: unknown)
   if (!Array.isArray(rows) || rows.length === 0) throw new SantaError(400, 'The sheet has no rows');
   if (rows.length > MAX_UPLOAD_ROWS) throw new SantaError(400, `A sheet can hold up to ${MAX_UPLOAD_ROWS} people`);
   const { createEmployeeForAdmin } = await import('./admin.service');
+  // After the draw a sheet still adds people, but no longer moves anyone between groups.
+  const drawn = (await currentEvent(org))?.status === 'drawn';
   const seen = new Set<string>();
   const results: { row: number; name: string; email: string; outcome: UploadOutcome; message?: string }[] = [];
   const added: { userId: string; name: string; email: string }[] = [];
@@ -548,6 +623,7 @@ export async function addPeople(org: string, adminUserId: string, rows: unknown)
     const name = typeof raw?.name === 'string' ? raw.name.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
     const email = typeof raw?.email === 'string' ? raw.email.trim().toLowerCase() : '';
     const phone = typeof raw?.phone === 'string' || typeof raw?.phone === 'number' ? String(raw.phone).trim().slice(0, 20) : '';
+    const group = cleanGroup(raw?.group);
     const line = { row: index + 1, name, email };
     if (!name || !/^\S+@\S+\.\S+$/.test(email)) {
       results.push({ ...line, outcome: 'invalid', message: !name ? 'No name' : 'Not an email address' });
@@ -558,13 +634,28 @@ export async function addPeople(org: string, adminUserId: string, rows: unknown)
       continue;
     }
     seen.add(email);
-    const existing = await users().findOne({ email }, { projection: { _id: 0, org: 1 } });
+    const existing = await users().findOne({ email }, { projection: { _id: 0, org: 1, userId: 1, secretSantaRemoved: 1, secretSantaGroup: 1 } });
     if (existing) {
+      if (existing.org === org) {
+        // In the sheet again: a group given is set (that is how groups are added after the first upload),
+        // and someone HR removed earlier is back in Secret Santa.
+        const back = !!existing.secretSantaRemoved;
+        const regroup = !!group && group !== existing.secretSantaGroup && !drawn;
+        if (back || regroup) {
+          await users().updateOne(
+            { userId: existing.userId, org },
+            { ...(back ? { $unset: { secretSantaRemoved: '' } } : {}), ...(regroup ? { $set: { secretSantaGroup: group } } : {}) },
+          );
+        }
+        results.push({ ...line, outcome: 'already', ...(back ? { message: 'Added back' } : regroup ? { message: 'Group set' } : {}) });
+        continue;
+      }
       results.push(existing.org === org ? { ...line, outcome: 'already' } : { ...line, outcome: 'elsewhere', message: 'This email is in use at another company' });
       continue;
     }
     try {
       const person = await createEmployeeForAdmin(adminUserId, { name, email, ...(phone ? { mobile: phone } : {}) }, { noOnboarding: true });
+      if (group) await users().updateOne({ userId: person.userId, org }, { $set: { secretSantaGroup: group } });
       added.push({ userId: person.userId, name, email });
       results.push({ ...line, outcome: 'added' });
     } catch (error) {

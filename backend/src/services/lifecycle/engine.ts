@@ -27,6 +27,7 @@ import {
   type RuleAnchors, type WorkCalendar,
 } from './dueRules';
 import { LifecycleError } from './errors';
+import { bankPfWaiting } from './hrReviews';
 import { getTemplate, templateForJourney } from './templates';
 
 export { LifecycleError };
@@ -474,7 +475,7 @@ export function deriveJourney(j: Journey, tasks: JourneyTask[], now: Date, extra
   const flags: JourneyFlag[] = [];
   const active = live.filter((t) => ACTIVE_STATUSES.includes(t.status) && isCounted(t));
   const soon = addDaysKey(today, 2);
-  if (active.some((t) => (t.ownerRole === 'hr' || t.ownerRole === 'hr_manager') && (!t.dueAt || keyOfDay(t.dueAt) <= soon))) flags.push('needs_you');
+  if (active.some((t) => (t.ownerRole === 'hr' || t.ownerRole === 'hr_manager') && (!t.dueAt || keyOfDay(t.dueAt) <= soon)) || bankPfWaiting(j)) flags.push('needs_you');
   if (late.length) flags.push('late');
   let quietDays: number | undefined;
   let expiresInDays: number | undefined;

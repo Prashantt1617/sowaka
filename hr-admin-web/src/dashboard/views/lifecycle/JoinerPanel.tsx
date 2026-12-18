@@ -127,6 +127,8 @@ export function JoinerPanel({ journeyId, onClose, onChanged }: { journeyId: stri
   // The candidate replies to HR's email to accept; HR marks it accepted here, which sends the joining portal.
   else if (status === 'offer_sent' || status === 'accepted') primary = { label: 'Mark offer accepted', go: () => setDialog({ kind: 'finalise' }) };
   else if (canJoin) primary = { label: 'Mark joined', go: () => setDialog({ kind: 'joined' }) };
+  // Bank and PF declared in the app: payroll has nothing until HR approves it on the profile page's Bank card (18 Dec).
+  else if (pay && journey.bankPfRequest?.status === 'pending') primary = { label: 'Approve bank and PF', go: () => { window.open(preboardingHref(journey.id, 'bank'), '_blank', 'noopener'); } };
   // Documents are reviewed on the employee profile page (its Documents card), opened in a new tab.
   else if (reviewQueue > 0) primary = { label: 'Review documents', go: () => { window.open(preboardingHref(journey.id, 'documents'), '_blank', 'noopener'); } };
   else if (status === 'docs_approved' && !letters.some((l) => l.kind === 'appointment')) primary = { label: 'Make the appointment letter', go: () => openDocuments(s.setView, 'appointment', journey.id) };
