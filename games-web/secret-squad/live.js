@@ -67,6 +67,8 @@ window.SquadLive={connect(auth,h){
     goOffline(); });
   sock.on('squad:state',p=>{ if(!dead)h.state(p); });
   sock.on('squad:fatal',p=>die((p&&p.code)||'fatal',(p&&p.message)||''));
+  /* The company's office tabs (several offices playing at once): who plays where is picked on the page. */
+  sock.on('squad:offices',p=>{ if(!dead&&h.offices)h.offices(p); });
   return {
     request,
     sync(){ if(sock.connected&&!dead)sock.emit('squad:sync',{},()=>{}); },

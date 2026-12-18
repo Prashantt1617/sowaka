@@ -27,6 +27,7 @@ import {
   holderOf,
   joinSession,
   leaveSession,
+  linkedWith,
   markOffline,
   markOnline,
   newSession,
@@ -37,7 +38,7 @@ import {
   standingsOf,
   timeBonusAt,
 } from '../services/secret-squad-engine';
-import { configureSquad, initialsOf, openDueSessions, payPoints, roundConfig, squadPayouts, squadPointsFor, squadSchedules, stateFor, tickSquad } from '../services/secret-squad.service';
+import { chooseOffice, configureSquad, initialsOf, officeTabs, officesFor, openDueSessions, payPoints, roundConfig, squadPayouts, squadPointsFor, squadSchedules, stateFor, tickSquad } from '../services/secret-squad.service';
 import { initSquadRealtime, closeSquadRealtime } from '../services/secret-squad-realtime.service';
 import { readSession, resetSquadMemory } from '../services/secret-squad-store';
 import { SQUAD_BANK, categoryNamed, planNamed } from '../services/secret-squad-packs';
@@ -137,6 +138,52 @@ const playOut = (s: SquadSession, random: () => number) => {
     at = s.phaseEndsAt;
   }
 };
+
+function everyPairChecks() {
+  console.log('\nevery pair scans (everyPair)');
+  const rounds = [roundConfig({ squadSize: 3, huntMs: 5 * 60_000, breakMs: 60_000 })];
+  const s = session('ep', rounds, 6);
+  s.everyPair = true;
+  const at = hunt(s, t0) + 1000;
+  const squad = s.round!.squads[0];
+  const [a, b, c] = squad.members;
+  scan(s, a, { qr: qrOf(s, b, at) }, at);
+  scan(s, b, { qr: qrOf(s, c, at) }, at);
+  check('A–B and B–C: the trio is not complete yet', !squad.finishedAt);
+  check('…A counts as linked with B only, not C', same([...linkedWith(s, a)].sort(), [a, b].sort()));
+  check('…A\'s page: 1 more to find, B among their squad', view(s, a, at).round.squad.more === 1 && view(s, a, at).round.squad.members.length === 2);
+  check('…B (scanned both) has nobody left to find', view(s, b, at).round.squad.more === 0);
+  const again = scan(s, b, { qr: qrOf(s, a, at) }, at);
+  check('B scans A again: already linked, 0 points', again.result === 'already' && again.delta === 0);
+  const last = scan(s, a, { qr: qrOf(s, c, at) }, at);
+  check('A scans C: right, +100 each, and the squad completes', last.result === 'right' && last.delta === 100 && last.completed && Boolean(squad.finishedAt));
+  check('…every member gets the squad bonus', squad.members.every((id) => Boolean(s.round!.completions[id])));
+  check('…each made 2 right scans (+200) plus the bonus', squad.members.every((id) => s.totals[id] === 200 + squad.bonus + (squad.timeBonus ?? 0)));
+  check('the page is told every pair must scan', view(s, a, at).rules.everyPair === true);
+
+  const ch = session('ch', rounds, 6);
+  const at2 = hunt(ch, t0) + 1000;
+  const chained = ch.round!.squads[0];
+  const [d, e, f] = chained.members;
+  scan(ch, d, { qr: qrOf(ch, e, at2) }, at2);
+  scan(ch, e, { qr: qrOf(ch, f, at2) }, at2);
+  check('without everyPair links still chain: A–B, B–C completes the trio', Boolean(chained.finishedAt));
+  check('…and its page says so', view(ch, d, at2).rules.everyPair === false);
+
+  const away = session('aw', [roundConfig({ squadSize: 4, huntMs: 5 * 60_000, breakMs: 0 })], 8);
+  away.everyPair = true;
+  const at3 = hunt(away, t0) + 1000;
+  const four = away.round!.squads[0];
+  const [p, q, r, gone] = four.members;
+  markOffline(away, gone, at3);
+  advance(away, at3 + SQUAD.awayMs + 1);
+  const at4 = at3 + SQUAD.awayMs + 2;
+  scan(away, p, { qr: qrOf(away, q, at4) }, at4);
+  scan(away, q, { qr: qrOf(away, r, at4) }, at4);
+  check('a teammate away: the three left still need every pair', !four.finishedAt);
+  scan(away, r, { qr: qrOf(away, p, at4) }, at4);
+  check('…and complete once they have; the away one (never linked) gets no bonus', Boolean(four.finishedAt) && !away.round!.completions[gone]);
+}
 
 function unitChecks() {
   console.log('\nsquad sizes and bonuses');
@@ -583,6 +630,48 @@ async function liveChecks() {
  * the server says it should see, and a burst must reach each phone as a few
  * pushes, not one per change in the office.
  */
+async function officeTabChecks() {
+  console.log('\noffice tabs');
+  const org = 'tabs-org';
+  const start = new Date(clock.now + 3_600_000);
+  const base = { org, startsAt: start, lobbyMs: 300_000, rounds: [roundConfig({ squadSize: 3 })], status: 'scheduled' as const, updatedAt: new Date() };
+  await squadSchedules().insertMany([
+    { ...base, id: 'tab-hq', office: 'Gurgaon Office (HQ)', createdAt: new Date(1) },
+    { ...base, id: 'tab-noida', office: 'Noida Office', createdAt: new Date(2) },
+    { ...base, id: 'tab-old', office: 'Old Office', status: 'cancelled' as const, createdAt: new Date(3) },
+  ]);
+  const tabs = await officeTabs(org);
+  check('a company\'s games around now are its office tabs, in the order scheduled', same(tabs.map((tab) => tab.office), ['Gurgaon Office (HQ)', 'Noida Office']));
+  check('…each with its lobby time, not open yet', tabs.every((tab) => tab.status === 'scheduled' && tab.lobbyOpensAt === start.getTime() - 300_000));
+  const viewer = { userId: 'tab-u', org, name: 'Tab U', initials: 'TU', office: null as string | null };
+  check('someone with no office sees the tabs with none picked', (await officesFor(viewer)).mine === null);
+  const picked = await chooseOffice(viewer, { office: 'noida office' });
+  check('picking a tab sets their office (named as scheduled)', picked === 'Noida Office' && viewer.office === 'Noida Office');
+  check('…kept on the office list', (await getDb().collection('secret_squad_offices').findOne({ org, userId: 'tab-u' }))?.office === 'Noida Office');
+  check('…and it is now theirs', (await officesFor(viewer)).mine === 'Noida Office');
+  const refused = await chooseOffice(viewer, { office: 'Old Office' }).then(() => null, (error: SquadRuleError) => error);
+  check('an office with no game is refused (404)', refused?.status === 404);
+  await squadSchedules().deleteMany({ org });
+
+  // The lobby push: the whole company, or nobody.
+  const pushOrg = 'push-org';
+  await users().insertMany(['pu-1', 'pu-2', 'pu-3'].map((userId) => ({ userId, org: pushOrg, name: userId, email: `${userId}@x.test`, location: 'Nowhere' }) as never));
+  const due = new Date(clock.now + 60_000);
+  await squadSchedules().insertMany([
+    { ...base, org: pushOrg, id: 'push-all', office: 'Gurgaon Office (HQ)', startsAt: due, lobbyPush: 'company', everyPair: true, createdAt: new Date() },
+    { ...base, org: pushOrg, id: 'push-none', office: 'Noida Office', startsAt: due, lobbyPush: 'none', createdAt: new Date() },
+  ]);
+  const before = pushes.length;
+  const prevLocal = process.env.SQUAD_LOCAL_ORGS;
+  process.env.SQUAD_LOCAL_ORGS = `${prevLocal ?? 'sowaka'},${pushOrg}`;
+  await openDueSessions();
+  process.env.SQUAD_LOCAL_ORGS = prevLocal;
+  const sent = pushes.slice(before);
+  check('lobby push "company": one push, to everyone at the company', sent.length === 1 && same([...sent[0].userIds].sort(), ['pu-1', 'pu-2', 'pu-3']));
+  check('…telling them to pick their office', /Pick your office/.test(sent[0]?.input.body ?? ''));
+  check('the opened session keeps everyPair', (await readSession(pushOrg, 'push-all'))?.everyPair === true && !(await readSession(pushOrg, 'push-none'))?.everyPair);
+}
+
 async function bigOfficeChecks() {
   console.log('\na big office (300 players)');
   const COUNT = 300;
@@ -687,6 +776,7 @@ async function pageChecks() {
     await connectDb();
     resetSquadMemory();
     unitChecks();
+    everyPairChecks();
 
     configureSquad({
       now: () => clock.now,
@@ -700,6 +790,7 @@ async function pageChecks() {
     initSquadRealtime(io);
     await liveChecks();
     await bigOfficeChecks();
+    await officeTabChecks();
     await pageChecks();
   } catch (error) {
     failures += 1;
