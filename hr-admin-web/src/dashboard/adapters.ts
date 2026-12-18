@@ -231,6 +231,13 @@ function faceCheckAsk(dto: RegularizationDTO, clock: (iso?: string) => string): 
   return `${out ? 'Punch-out' : 'Punch-in'}${at ? ` at ${at}` : ''}`;
 }
 
+/** A day type with the times worked, where the person gave them: "Full day · 07:20 pm → 02:45 am". */
+function withTimes(dayType: string | undefined, dto: RegularizationDTO, clock: (iso?: string) => string): string | undefined {
+  if (!dayType) return undefined;
+  if (!dto.requestedPunchIn && !dto.requestedPunchOut) return dayType;
+  return `${dayType} · ${clock(dto.requestedPunchIn) || '—'} → ${clock(dto.requestedPunchOut) || '—'}`;
+}
+
 export function adaptCorrection(dto: RegularizationDTO, managerName: string): Correction {
   const clock = (iso?: string) =>
     (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) : '');
@@ -263,7 +270,7 @@ export function adaptCorrection(dto: RegularizationDTO, managerName: string): Co
       ? 'Full day'
       : dto.kind === 'face_check'
         ? faceCheckAsk(dto, clock)
-        : DAY_TYPE[dto.requestedDayType ?? ''] ?? (dto.requestedPunchIn || dto.requestedPunchOut ? `${clock(dto.requestedPunchIn) || '—'} → ${clock(dto.requestedPunchOut) || '—'}` : 'Correction'),
+        : withTimes(DAY_TYPE[dto.requestedDayType ?? ''], dto, clock) ?? (dto.requestedPunchIn || dto.requestedPunchOut ? `${clock(dto.requestedPunchIn) || '—'} → ${clock(dto.requestedPunchOut) || '—'}` : 'Correction'),
     punchInISO: dto.punchIn,
     punchOutISO: dto.punchOut,
     ool: dto.outsideLocation
