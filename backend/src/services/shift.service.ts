@@ -36,6 +36,7 @@ import {
   usesLeaveCreditRules,
 } from '../models/shift.model';
 import { logActivity } from './employee-activity.service';
+import { correctionWindowDays } from './correction-grant';
 
 export class ShiftError extends Error {
   constructor(
@@ -962,7 +963,16 @@ export type ShiftPolicyView = {
  * they are on one, otherwise the org policy.
  */
 export async function shiftPolicyFor(userId: string): Promise<ShiftPolicyView> {
-  return shiftPolicyViewOf(await policyForUser(userId));
+  const [policy, person] = await Promise.all([
+    policyForUser(userId),
+    users().findOne({ userId }, { projection: { _id: 0, correctionGrant: 1 } }),
+  ]);
+  const view = shiftPolicyViewOf(policy);
+  // A temporary grant reaches further back than the shift does: the app reads its window from here.
+  if (person?.correctionGrant) {
+    view.correction.backdateDays = correctionWindowDays(view.correction.backdateDays, person.correctionGrant, todayIso());
+  }
+  return view;
 }
 
 /** The app's view of a policy already resolved — by `policyForUser` or in a batch. */

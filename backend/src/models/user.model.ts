@@ -213,6 +213,13 @@ export interface UserRecognition {
  */
 export interface User {
   employeeId?: string;
+  /**
+   * A longer correction window for this one person, for a while (18 Dec 2026, first for a
+   * Maxima VP catching up on December). Until `until` (YYYY-MM-DD, inclusive) they may raise
+   * corrections for any day from `backTo` on, whatever their shift's window says. Set by
+   * Sowaka on the server; absent for everyone else. Locked payroll months still refuse.
+   */
+  correctionGrant?: { backTo: string; until: string };
   name: string;
   email: string;
   userId: string;
