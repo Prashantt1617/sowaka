@@ -267,8 +267,9 @@ reviewChatModel.call = async (input) => {
   const names = toolsFor(ctx).map((t) => t.name).sort();
   const TEAM = ['attendance_summary', 'dashboard_help', 'explain', 'person_details', 'prepare_save_review_draft', 'review_draft', 'search_people',
     'pending_requests', 'request_history', 'prepare_decide_leave', 'prepare_decide_correction', 'prepare_decide_checkins', 'prepare_cancel_leave',
-    'leave_balance', 'leave_balances_list', 'person_attendance', 'punch_attempts', 'ool_checkins'];
-  check('a manager gets the team tools only', names.every((n) => TEAM.includes(n)) && names.includes('review_draft'), names);
+    'leave_balance', 'leave_balances_list', 'leave_on_dates', 'person_attendance', 'punch_attempts', 'ool_checkins', 'review_progress', 'performance_summary', 'policy_search',
+    'feature_guide', 'ask_user', 'suwi_notes', 'prepare_suwi_note', 'prepare_forget_suwi_note'];
+  check('a manager gets the team tools only (never query_data or dashboard_api)', names.every((n) => TEAM.includes(n)) && names.includes('review_draft') && !names.includes('query_data') && !names.includes('dashboard_api'), names.filter((n) => !TEAM.includes(n)));
   check('…and never overtime, payroll or company-wide tools', !names.some((n) => /overtime|payroll|salary|payslip|settlement|accesses|import|delete_employee/.test(n)), names);
   const search = (await import('../suwi/tools')).toolByName('search_people')!;
   const out = await search.run(ctx, {}) as { data: { rows?: { name: string }[]; people?: { name: string }[] } };

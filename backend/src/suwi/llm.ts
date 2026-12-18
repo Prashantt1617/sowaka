@@ -391,8 +391,10 @@ async function callOpenAI(input: OpenAiInput, via?: { url: string; key: string; 
     // DeepSeek takes max_tokens and its own thinking switch. Flash thinks before every answer unless told not to, and
     // the thinking counts against max_tokens (17 Dec 2026, Convrse: a summary came back empty, all 900 tokens spent
     // thinking). It thinks only where Luna would (a draft or analysis writer, no tools), with room for both.
+    // 'deep' (the full loop, 18 Dec 2026): DeepSeek thinks between tool calls too (checked on the live key: tools and
+    // thinking together, ~0.5–0.8 s a round, the reasoning need not be sent back). Luna keeps 'none' with tools.
     ...(via?.deepseek
-      ? (openAiReasoning((input.tools ?? []).length > 0, input.thinking) === 'low'
+      ? (input.thinking === 'deep' || openAiReasoning((input.tools ?? []).length > 0, input.thinking) === 'low'
         ? { max_tokens: (input.maxTokens ?? 1500) + 3000, thinking: { type: 'enabled' } }
         : { max_tokens: (input.maxTokens ?? 1500) + 500, thinking: { type: 'disabled' } })
       : { max_completion_tokens: (input.maxTokens ?? 1500) + 1500, reasoning_effort: openAiReasoning((input.tools ?? []).length > 0, input.thinking) }),

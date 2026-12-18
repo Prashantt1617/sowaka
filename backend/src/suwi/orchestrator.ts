@@ -151,7 +151,7 @@ Rules:
 - Pick every lookup needed in one go, at most ${MAX_CALLS}. Prefer one broad lookup over several narrow ones. Use only tools from the list, with their parameters (* = required). Dates are YYYY-MM-DD, months YYYY-MM.
 - A person named in the question: use their name as the query/name argument the tool takes (search_people finds people by name).
 - The page they asked from only breaks a tie. A question that names what it is about (performance, reviews, KPIs, leave, attendance, payroll, claims, games…) is about that, whatever the page: "summarise the 3D team's performance" asked on the Games page is reviews (review_scores, review_progress), not games.
-- mode: "act" when they ask to change something (approve, assign, create, delete, remind, move, post…); "draft" when they ask you to write something (a letter, policy, post, review text); "analysis" for why/compare/trends/recommendations; otherwise "lookup".
+- mode: "act" when they ask to change something (approve, assign, create, delete, remind, move, post…); "draft" when they ask you to write something (a letter, policy, post, review text); "analysis" for why/compare/trends/recommendations, and for any breakdown, grouping or ranking across people (by department, by manager, per month, most/least, top N) that one lookup below does not already give as such; otherwise "lookup".
 - No data needed (a greeting, "what can you do", how-to questions answered by dashboard_help): use dashboard_help for how-to and where-is-it, explain for what a term means (add payroll_term when they ask for this company's rate or rule), else calls = [].
 - "Why did <name>'s net pay / salary drop (or go up)": payslip_explain with their name (it finds them); add the month if they gave one.
 - Download / export / excel of a list (claims or reimbursements, attendance, leave, people, pending): export_list with that list. "Download it" right after an answer with a table: the same lookup again (every table has Download Excel).
@@ -185,7 +185,7 @@ function writerSystem(ctx: SuwiContext, companyName: string, mode: RouteMode, vo
 - A table only to compare several items on the same measures (teams, templates, months); a single answer, an explanation or a summary is sentences.
 - Only **bold**, lists, pipe tables, ### headings and links. Link people as [Name](emp:USER_ID) only with a userId from the data; never print raw ids. ₹ with lakh grouping, DD Mon YYYY dates.
 - Never judge a person's ability, character or potential. Wellbeing only for groups of 10 or more.
-${mode === 'draft' ? '- In a draft use only facts from the data; leave a [blank] for anything missing. In a policy draft leave "From when" empty unless a date was given.\n' : ''}- If something essential to answer is missing from the data, reply with exactly one line: NEED: <what is missing, in plain words>. Otherwise never write NEED.
+${mode === 'draft' ? '- In a draft use only facts from the data; leave a [blank] for anything missing. In a policy draft leave "From when" empty unless a date was given.\n' : ''}- If something essential to answer is missing from the data, reply with exactly one line: NEED: <what is missing, in plain words>. A breakdown, grouping or comparison the question asks for that the data does not already give as counts or totals (by manager, by department, month on month, by type) is missing too, even when every row is there (never count rows by hand): NEED, never "not available" or "not split by…". So is counting or grouping rows the data cut short (it shows fewer rows than its total). Otherwise never write NEED.
 ${voice ? `${VOICE_RULES}\n${NEXT_RULE}\n` : ''}What Suwi may do per area (set by the company): ${levels}. "Answer only" means facts with no next steps.
 Company: ${companyName}. Today: ${ctx.today}. Asking: ${ctx.user.name}${ctx.user.dashboardAdmin ? ' (dashboard admin)' : ''}${ctx.payroll ? ', with payroll access' : ', without payroll access'}.${teamScoped(ctx.user) ? ` ${ctx.user.name} is a manager, not HR: the data covers only their own team, so "everyone" means their team. To write a review of a direct report they can say "give review to <name>".` : ''}`;
   if (!modelFormat) return system;
@@ -376,8 +376,8 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   // With the first read on, lookups that all failed outright (a name the tool did not know, an input it refused) are
   // not written up as "there is no such thing": the full loop takes the question, reads the error and tries again
   // (16 Dec 2026: "every setting on the Night shift" failed on "Night shift"; the template is called "Night"). A
-  // lookup that was only slow keeps its "couldn't load in time" answer.
-  if (input.first && gathered.tools.length > 0 && gathered.tools.every((t) => !t.ok && !t.timedOut)) return null;
+  // A lookup that was only slow used to keep its "couldn't load in time" answer; since 18 Dec 2026 any failed lookup
+  // goes to the full loop (below), which can work the figure out with one query_data aggregation.
 
   // With the first read on, the writer chooses which of the lookups' tables to show (TABLES_RULE); otherwise only the
   // lists the question asked about are drawn (and told to the writer as shown).
@@ -408,9 +408,16 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
     return reply.content.filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
   };
 
+  // A lookup that failed (a time-out at a big company) is not the end with the first read on: the full loop works it
+  // out another way (query_data) instead of answering "couldn't load" (18 Dec 2026, "who has taken the most leave").
+  if (input.first && gathered.tools.some((t) => !t.ok)) return null;
   let text = await write(false);
   const need = /^NEED:\s*(.+)$/im.exec(text);
+  // A NEED line anywhere (18 Dec 2026: written after a sentence) sends it on, with the first read on.
+  if (need && input.first) return null;
   if (need && text.trimStart().toUpperCase().startsWith('NEED')) {
+    // With the first read on, the full loop takes it at once (18 Dec 2026): it works the missing figure out with query_data.
+    if (input.first) return null;
     // One top-up: the router picks what's missing (new calls only), then the writer answers with what it has.
     const more = await route(need[1].trim()).catch(() => null);
     const fresh = (more?.calls ?? []).filter((c) => !memo.has(`${c.tool}|${stableJson(c.args)}`));
