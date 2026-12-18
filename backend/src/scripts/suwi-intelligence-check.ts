@@ -82,6 +82,10 @@ async function main() {
   ok('the summary offers everyone\'s scores as a table (the model decides whether to show it)', offered.tables?.length === 2 && offered.tables.some((t: { rows: unknown[] }) => t.rows.length === 4), offered.tables?.length);
   const whole = (await run(ctx, 'performance_summary', {})).data as Record<string, any>;
   ok('the whole company: team by team is by department, and both tables are offered', whole.teamsBy === 'department' && whole.teams.map((t: { team: string }) => t.team).includes('Sales') && (await run(ctx, 'performance_summary', {})).tables?.length === 2, whole.teams);
+  const asAll = (await run(ctx, 'performance_summary', { department: 'all' })).data as Record<string, any>;
+  ok('department "all" means the whole company', asAll.teamsBy === 'department' && asAll.inScope === whole.inScope && asAll.reviewed === whole.reviewed, [asAll.scope, asAll.inScope, asAll.reviewed]);
+  const low = (await run(ctx, 'performance_summary', { department: '3D' })).data as Record<string, any>;
+  ok('below 2 two cycles running comes with ids, to link the names', !low.belowTwoTwoCyclesRunning || low.belowTwoTwoCyclesRunning.first.every((x: { userId?: string }) => typeof x.userId === 'string'), low.belowTwoTwoCyclesRunning);
   ok('the whole company: no company comparison, but the best and weakest departments', whole.reviewed === 7 && whole.companyAverage === undefined && whole.bestDepartment?.name === 'Sales' && whole.weakestDepartment?.name === '3D', [whole.bestDepartment, whole.weakestDepartment]);
   const kpi = (await run(ctx, 'performance_summary', { department: '3D', parameter: 'speed' })).data as Record<string, any>;
   ok('one KPI parameter: its own average', kpi.average === 2.5 && /"speed" score/.test(kpi.scoring), kpi);

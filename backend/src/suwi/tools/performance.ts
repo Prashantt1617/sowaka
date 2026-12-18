@@ -16,6 +16,12 @@ import { defineExecutor, propose } from '../proposals';
 
 const ACTIVE = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] } } as const;
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// A department filter. "all", "company", "every team" and the like mean no filter: the whole company (18 Dec 2026,
+// Convrse: "team wise summary?" came in as department "all" and matched nobody).
+const depOf = (s: unknown) => {
+  const d = norm(s).replace(/^the /, '');
+  return /^((all|every|each|whole|entire)( the)?( of)?( the)? ?(company|org|organisation|organization|departments?|teams?|one|everyone)?|everyone|company|org|organisation|organization|departments?|teams?)$/.test(d) ? '' : d;
+};
 const isPeriod = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -148,7 +154,7 @@ defineTools(
       const periods = periodsBack(isPeriod(i.to) ? i.to : live.period, num(i.cycles, 6, 1, 12));
       const all = await roster(ctx);
       const byId = new Map(all.map((p) => [p.userId, p]));
-      const dep = norm(i.department), mgr = norm(i.manager), uid = str(i.userId);
+      const dep = depOf(i.department), mgr = norm(i.manager), uid = str(i.userId);
       const team = mgr ? await teamUnder(ctx, i.manager, all) : null;
       const managerIds = team ? new Set(team.map((p) => p.userId)) : null;
       const inScope = (p: Person | undefined) => {
@@ -324,7 +330,7 @@ defineTools({
   api: { method: 'GET', path: '/admin/feedback' },
   async run(ctx, i) {
     const all = await roster(ctx);
-    const dep = norm(i.department);
+    const dep = depOf(i.department);
     const team = i.manager ? await teamUnder(ctx, i.manager, all) : null;
     let scope: Person[] = team ?? all;
     if (dep) scope = scope.filter((p) => norm(p.department).includes(dep));
@@ -419,7 +425,7 @@ defineTools({
   input_schema: {
     type: 'object',
     properties: {
-      department: { type: 'string', description: 'A department (misspellings are fine)' },
+      department: { type: 'string', description: 'A department (misspellings are fine); omit for the whole company' },
       manager: { type: 'string', description: "Manager's name: everyone under them" },
       period: { type: 'string', description: 'Only when they name a month: cycle YYYY-MM ("last month" = the previous cycle, "this month" = the one in progress). Leave it out otherwise: the last finished cycle is used' },
       parameter: { type: 'string', description: 'One KPI parameter; omit for the overall score' },
@@ -428,7 +434,7 @@ defineTools({
   api: { method: 'GET', path: '/admin/feedback' },
   async run(ctx, i) {
     const all = await roster(ctx);
-    const dep = norm(i.department);
+    const dep = depOf(i.department);
     const team = i.manager ? await teamUnder(ctx, i.manager, all) : null;
     let scope: Person[] = team ?? all;
     if (dep) scope = scope.filter((p) => norm(p.department).includes(dep));
@@ -516,7 +522,7 @@ defineTools({
         spread: { fourAndAbove: scores.filter((s) => s >= 4).length, threeToFour: scores.filter((s) => s >= 3 && s < 4).length, belowThree: scores.filter((s) => s < 3).length, fourAndAbovePct: pct(scores.filter((s) => s >= 4).length, scores.length), belowThreePct: pct(scores.filter((s) => s < 3).length, scores.length) },
         teams: teams.slice(0, 15), teamsBy: whole ? 'department' : 'manager',
         trend,
-        ...(lowTwice.length ? { belowTwoTwoCyclesRunning: { count: lowTwice.length, first: lowTwice.slice(0, 3).map((r) => r.name) } } : {}),
+        ...(lowTwice.length ? { belowTwoTwoCyclesRunning: { count: lowTwice.length, first: lowTwice.slice(0, 3).map((r) => ({ name: r.name, userId: r.userId, score: r.score, before: prevScoreOf.get(r.userId) })) } } : {}),
         ...(improved.length || declined.length ? { movers: { mostImproved: improved, mostDeclined: declined } } : {}),
         previousCycle: prevAvg !== null ? { cycle: cycleName(prevPeriod), average: prevAvg, reviewed: prevRows.length, change: round1(avg - prevAvg) } : { cycle: cycleName(prevPeriod), note: 'No sent reviews in the cycle before to compare with.' },
         ...(companyAvg !== null ? { companyAverage: companyAvg } : {}),
