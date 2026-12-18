@@ -73,10 +73,15 @@ async function main() {
   ok('the weakest, with how many share it', sum.weakest.score === 2 && sum.weakest.tiedAtIt === 2 && ['Employee B', 'Employee C'].every((n) => sum.weakest.people.some((p: { name: string }) => p.name === n)), sum.weakest);
   ok('the change from the cycle before, and the company average', sum.previousCycle.average === 2.5 && sum.previousCycle.change === 0.5 && sum.companyAverage === 3.6, [sum.previousCycle, sum.companyAverage]);
   ok('the spread and the strongest and weakest KPI', sum.spread.fourAndAbove === 1 && sum.spread.threeToFour === 1 && sum.spread.belowThree === 2 && sum.strongestKpi.name === 'Quality' && sum.weakestKpi.name === 'Speed', [sum.spread, sum.strongestKpi, sum.weakestKpi]);
-  ok('it says how the answer should look', /best and the weakest by name/.test(sum.answerShape ?? ''));
+  ok('it carries the leadership-report guide', /What stands out/.test(sum.answerShape ?? '') && /A guide, not a form/.test(sum.answerShape ?? ''));
+  ok('shares, completion and managers with reviews to finish', sum.reviewedPct === 67 && sum.spread.fourAndAbovePct === 25 && sum.spread.belowThreePct === 50 && sum.managersWithReviewsPending === 1, [sum.reviewedPct, sum.spread, sum.managersWithReviewsPending]);
+  ok('inside a department, team by team is by manager', sum.teamsBy === 'manager' && sum.teams.some((t: { team: string; reviewed: number }) => t.team === 'Ravi Lead' && t.reviewed === 4), sum.teams);
+  ok('the cycles side by side, oldest first', Array.isArray(sum.trend) && sum.trend.length === 2 && sum.trend[1].average === 3 && sum.trend[0].average === 2.5, sum.trend);
+  ok('the biggest movers between the two cycles', sum.movers?.mostImproved?.[0]?.name === 'Employee A' && sum.movers.mostImproved[0].change === 1.5, sum.movers);
   const offered = await run(ctx, 'performance_summary', { department: '3d' });
-  ok('the summary offers everyone\'s scores as a table (the model decides whether to show it)', offered.tables?.length === 1 && offered.tables[0].rows.length === 4, offered.tables?.length);
+  ok('the summary offers everyone\'s scores as a table (the model decides whether to show it)', offered.tables?.length === 2 && offered.tables.some((t: { rows: unknown[] }) => t.rows.length === 4), offered.tables?.length);
   const whole = (await run(ctx, 'performance_summary', {})).data as Record<string, any>;
+  ok('the whole company: team by team is by department, and both tables are offered', whole.teamsBy === 'department' && whole.teams.map((t: { team: string }) => t.team).includes('Sales') && (await run(ctx, 'performance_summary', {})).tables?.length === 2, whole.teams);
   ok('the whole company: no company comparison, but the best and weakest departments', whole.reviewed === 7 && whole.companyAverage === undefined && whole.bestDepartment?.name === 'Sales' && whole.weakestDepartment?.name === '3D', [whole.bestDepartment, whole.weakestDepartment]);
   const kpi = (await run(ctx, 'performance_summary', { department: '3D', parameter: 'speed' })).data as Record<string, any>;
   ok('one KPI parameter: its own average', kpi.average === 2.5 && /"speed" score/.test(kpi.scoring), kpi);

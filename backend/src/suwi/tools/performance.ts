@@ -371,6 +371,17 @@ defineTools({
 // was answered from a lowest-first ranking, so the average, the best and the change were never in the answer). ——
 
 type Scored = { userId: string; name: string; department: string; manager: string; score: number };
+
+/**
+ * How a leadership summary reads (the owner, 18 Dec 2026: "I expect such responses", given as an example, "loose ones,
+ * do not restrict Suwi"). A guide to the kind of answer, not a form to fill: the model keeps to what was asked.
+ */
+const LEADERSHIP_SHAPE = `A guide, not a form: follow it when they ask for a summary, an overview or how things went; for a narrower question answer just that. Shape it like a short leadership report:
+1) A bold headline line: scope and cycle, the average out of 5 with its change, how many were reviewed of how many (and the share), the share at 4 and above and below 3.
+2) "What stands out": 2 to 4 numbered points drawn from the figures, each one sentence: the team that moves the company number (teams), the strongest and weakest KPI, how complete the reviews are (managersWithReviewsPending), a trend over the cycles (trend) or the biggest movers.
+3) "Needs attention": the lowest scores (how many share it) and anyone below 2 two cycles running, when the data has them.
+4) "Suggested next step": one line that follows from the figures (finish the pending reviews before drawing conclusions, look at the weakest KPI…). Never invent a date or a figure.
+For "team wise" lead with the teams; for "last N months" or a trend, lead with the cycles side by side (trend). Numbers exactly as given; name people only from the data; never judge anyone. Example of the tone (figures illustrative): "**Performance, November 2026 · Average 2.5 / 5** (down 0.2 from October) · 92 of 237 reviewed (39%) · 18% scored 4+, 41% below 3. **What stands out** 1. 3D (171 people) sets the company number: 2.4, down 0.3. 2. Upward Communication is the weakest KPI (2.1); Ownership the strongest (3.2). 3. Only 39% of reviews are in: 29 managers haven't finished. **Needs attention:** 7 people at 1/5. **Suggested next step:** close the pending reviews before drawing conclusions."`;
 const avgOf = (xs: number[]) => (xs.length ? round1(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
 const medianOf = (xs: number[]) => {
   if (!xs.length) return null;
@@ -404,7 +415,7 @@ defineTools({
   area: 'performance',
   timeoutMs: 12_000,
   label: (i) => `Performance summary${i.manager ? ` for ${str(i.manager, 60)}'s team` : i.department ? ` for ${str(i.department, 60)}` : ''}${isPeriod(i.period) ? `, ${cycleName(i.period)}` : ''}`,
-  description: 'How a team did in one review cycle, worked out from the sent reviews: the average score (overall, or one KPI parameter), the best and the weakest with their scores (and how many share each), how many were reviewed out of how many, the spread (4 and above, 3 to 4, below 3), the change from the cycle before, the company average to compare with, and the strongest and weakest KPI. For a department, everyone under a manager, or the whole company (then also the best and weakest departments). Use it for "how did X do", "summarise the performance of…", "team performance", "how is the 3D team doing", "best and worst in…". review_scores only ranks people; this is the summary. Default cycle: the last finished one (the one in progress only when asked). Report the numbers; never judge anyone.',
+  description: 'How a team did in one review cycle, worked out from the sent reviews: the average score (overall, or one KPI parameter), the best and the weakest with their scores (and how many share each), how many were reviewed out of how many, the spread (4 and above, 3 to 4, below 3), the change from the cycle before, the company average to compare with, and the strongest and weakest KPI. For a department, everyone under a manager, or the whole company. Also team by team (departments for the company, each manager\'s team inside a department), the cycles before it side by side (trend), who has been below 2 two cycles running, the biggest movers, and how many managers still have reviews to finish. Use it for "how did X do", "summarise the performance of…", "leadership summary", "team wise", "last 2 months", "how is the 3D team doing", "best and worst in…". review_scores only ranks people; this is the summary. Default cycle: the last finished one (the one in progress only when asked). Report the numbers; never judge anyone.',
   input_schema: {
     type: 'object',
     properties: {
@@ -464,24 +475,58 @@ defineTools({
     if (whole) for (const r of rows) if (r.department) byDep.set(r.department, [...(byDep.get(r.department) ?? []), r.score]);
     const deps = [...byDep.entries()].filter(([, xs]) => xs.length >= 3).map(([name, xs]) => ({ name, average: avgOf(xs)!, reviewed: xs.length })).sort((a, b) => b.average - a.average);
     const fellBack = period !== asked;
+    const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
+    const nameOf = new Map(all.map((p) => [p.userId, p.name]));
+    // Team by team (18 Dec 2026, Convrse: "team wise summary?" was answered "not split by team"): departments for the
+    // company, the managers' teams inside a department or under a manager. Each with its people, reviews in, average,
+    // and the change from the cycle before.
+    const groupOf = (p: Person) => (whole ? (p.department || '(no department)') : (p.managerUserId ? nameOf.get(p.managerUserId) ?? '(manager not found)' : '(no manager)'));
+    const scoreOf = new Map(rows.map((r) => [r.userId, r.score]));
+    const prevScoreOf = new Map(prevRows.map((r) => [r.userId, r.score]));
+    const groups = new Map<string, Person[]>();
+    for (const p of scope) groups.set(groupOf(p), [...(groups.get(groupOf(p)) ?? []), p]);
+    const teams = [...groups.entries()].map(([name, people]) => {
+      const now = people.map((p) => scoreOf.get(p.userId)).filter((x): x is number => typeof x === 'number');
+      const before = people.map((p) => prevScoreOf.get(p.userId)).filter((x): x is number => typeof x === 'number');
+      const a = avgOf(now); const b = avgOf(before);
+      return { team: name, people: people.length, reviewed: now.length, reviewedPct: pct(now.length, people.length), average: a, ...(a !== null && b !== null ? { change: round1(a - b) } : {}), fourAndAbove: now.filter((x) => x >= 4).length, belowThree: now.filter((x) => x < 3).length };
+    }).sort((a, b) => b.people - a.people);
+    // Who has not been reviewed, and how many managers that leaves with reviews to finish.
+    const pendingPeople = scope.filter((p) => !scoreOf.has(p.userId));
+    const managersPending = new Set(pendingPeople.map((p) => p.managerUserId).filter(Boolean)).size;
+    // Low two cycles running, and who moved most between the two cycles.
+    const lowTwice = rows.filter((r) => r.score < 2 && (prevScoreOf.get(r.userId) ?? 5) < 2);
+    const moves = rows.filter((r) => prevScoreOf.has(r.userId)).map((r) => ({ name: r.name, userId: r.userId, from: prevScoreOf.get(r.userId)!, to: r.score, change: round1(r.score - prevScoreOf.get(r.userId)!) }));
+    const improved = moves.filter((m) => m.change > 0).sort((a, b) => b.change - a.change).slice(0, 3);
+    const declined = moves.filter((m) => m.change < 0).sort((a, b) => a.change - b.change).slice(0, 3);
+    // Month by month over the cycles read (for "last 2 months", "trend", "since September").
+    const trend = window.filter((p) => p <= period).map((p) => {
+      const xs = scoreRows(inCycle(scopeReviews, p), param).map((r) => r.score);
+      return xs.length ? { cycle: cycleName(p), average: avgOf(xs), reviewed: xs.length, reviewedPct: pct(xs.length, scope.length), fourAndAbovePct: pct(xs.filter((x) => x >= 4).length, xs.length), belowThreePct: pct(xs.filter((x) => x < 3).length, xs.length) } : null;
+    }).filter(Boolean);
+    const teamTable = teams.length > 1 ? listTable(`${whole ? 'Departments' : 'Teams by manager'} · ${scopeName} · ${cycleName(period)}`, teams.slice(0, 40), [[whole ? 'Department' : 'Manager\'s team', (t) => t.team], ['People', (t) => t.people], ['Reviewed', (t) => `${t.reviewed} (${t.reviewedPct}%)`], ['Average', (t) => t.average ?? '—'], [`vs ${cycleName(prevPeriod)}`, (t) => (t.change === undefined ? '—' : t.change > 0 ? `+${t.change}` : String(t.change))], ['4 and above', (t) => t.fourAndAbove], ['Below 3', (t) => t.belowThree]]) : undefined;
     // Everyone's scores, offered as a table: the model shows it only when the answer is the list (voice.ts TABLES_RULE).
     const table = listTable(`${what[0].toUpperCase()}${what.slice(1)} · ${scopeName} · ${cycleName(period)}`, [...rows].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 200), [['Who', (r) => r.name], ['Department', (r) => r.department], ['Manager', (r) => r.manager], ['Score (0–5)', (r) => r.score]]);
     return {
       data: {
         scope: scopeName, cycle: cycleName(period), scale: '0–5', scoring: what,
         average: avg, median: medianOf(scores),
-        reviewed: rows.length, inScope: scope.length, notReviewed: Math.max(0, scope.length - rows.length),
+        reviewed: rows.length, inScope: scope.length, reviewedPct: pct(rows.length, scope.length), notReviewed: pendingPeople.length, managersWithReviewsPending: managersPending,
         best: ends(rows, true, avg), weakest: ends(rows, false, avg),
-        spread: { fourAndAbove: scores.filter((s) => s >= 4).length, threeToFour: scores.filter((s) => s >= 3 && s < 4).length, belowThree: scores.filter((s) => s < 3).length },
+        spread: { fourAndAbove: scores.filter((s) => s >= 4).length, threeToFour: scores.filter((s) => s >= 3 && s < 4).length, belowThree: scores.filter((s) => s < 3).length, fourAndAbovePct: pct(scores.filter((s) => s >= 4).length, scores.length), belowThreePct: pct(scores.filter((s) => s < 3).length, scores.length) },
+        teams: teams.slice(0, 15), teamsBy: whole ? 'department' : 'manager',
+        trend,
+        ...(lowTwice.length ? { belowTwoTwoCyclesRunning: { count: lowTwice.length, first: lowTwice.slice(0, 3).map((r) => r.name) } } : {}),
+        ...(improved.length || declined.length ? { movers: { mostImproved: improved, mostDeclined: declined } } : {}),
         previousCycle: prevAvg !== null ? { cycle: cycleName(prevPeriod), average: prevAvg, reviewed: prevRows.length, change: round1(avg - prevAvg) } : { cycle: cycleName(prevPeriod), note: 'No sent reviews in the cycle before to compare with.' },
         ...(companyAvg !== null ? { companyAverage: companyAvg } : {}),
         ...(params.length >= 2 ? { strongestKpi: params[0], weakestKpi: params[params.length - 1] } : {}),
         ...(deps.length >= 2 ? { bestDepartment: deps[0], weakestDepartment: deps[deps.length - 1], departments: deps.length } : {}),
         ...(fellBack ? { note: `No reviews sent yet for ${cycleName(asked)}; this is ${cycleName(period)}, the latest cycle with sent reviews.` } : {}),
-        answerShape: 'Line 1: the scope and cycle, the average out of 5 and its change from the cycle before (and the company average when given). Line 2: the best and the weakest by name with their scores; when several share a score, say how many and name the first ones. Line 3: how many were reviewed of how many. Add the strongest or weakest KPI or department only if it fits in one more short line. Numbers exactly as given; never judge anyone. Sentences only: the table of everyone\'s scores is for when they ask for the list.',
+        answerShape: LEADERSHIP_SHAPE,
         everyone: 'Each person\'s score is in the table offered with this lookup.',
       },
-      ...(table ? { tables: [table] } : {}),
+      ...(table || teamTable ? { tables: [teamTable, table].filter((x): x is NonNullable<typeof x> => Boolean(x)) } : {}),
       links: [report],
     };
   },
