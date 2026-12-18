@@ -124,8 +124,10 @@ export function newSession(input: {
   rounds: SquadRoundConfig[];
   codeSeed: string;
   now: number;
+  everyPair?: boolean;
 }): SquadSession {
   return {
+    ...(input.everyPair ? { everyPair: true } : {}),
     id: input.id,
     org: input.org,
     office: input.office,
@@ -607,20 +609,49 @@ function groupsIn(round: SquadRoundState, squadIndex: number): Map<string, strin
   return new Map(members.map((id) => [id, find(id)]));
 }
 
-/** Everyone linked with `userId` this round, directly or through the chain (themselves included). */
+/**
+ * Who each member of a squad counts as linked with (themselves included).
+ * Chained (the default): everyone in their linked group, so A–B and B–C link
+ * A with C. Every pair (`session.everyPair`): only the people they have
+ * scanned with themselves, so A and C must scan each other too.
+ */
+export function linksIn(everyPair: boolean | undefined, round: SquadRoundState, squadIndex: number): Map<string, Set<string>> {
+  const members = round.squads[squadIndex].members;
+  if (!everyPair) {
+    const groups = groupsIn(round, squadIndex);
+    const byRoot = new Map<string, Set<string>>();
+    for (const id of members) {
+      const root = groups.get(id)!;
+      if (!byRoot.has(root)) byRoot.set(root, new Set());
+      byRoot.get(root)!.add(id);
+    }
+    return new Map(members.map((id) => [id, byRoot.get(groups.get(id)!)!]));
+  }
+  const links = new Map(members.map((id) => [id, new Set([id])]));
+  for (const edge of round.edges) {
+    const a = links.get(edge.a);
+    const b = links.get(edge.b);
+    if (!a || !b) continue;
+    a.add(edge.b);
+    b.add(edge.a);
+  }
+  return links;
+}
+
+/** Everyone linked with `userId` this round (themselves included): see `linksIn`. */
 export function linkedWith(session: SquadSession, userId: string): string[] {
   const player = playerOf(session, userId);
   const round = session.round;
   if (!round || player?.squad === undefined || !round.squads[player.squad]) return [userId];
-  const groups = groupsIn(round, player.squad);
-  const mine = groups.get(userId);
-  return round.squads[player.squad].members.filter((id) => groups.get(id) === mine);
+  const mine = linksIn(session.everyPair, round, player.squad).get(userId) ?? new Set([userId]);
+  return round.squads[player.squad].members.filter((id) => mine.has(id));
 }
 
-function largestGroup(round: SquadRoundState, squadIndex: number): number {
-  const counts = new Map<string, number>();
-  for (const root of groupsIn(round, squadIndex).values()) counts.set(root, (counts.get(root) ?? 0) + 1);
-  return Math.max(0, ...counts.values());
+/** The most members any one of them is linked with: how far a squad got. */
+const largestOf = (links: Map<string, Set<string>>) => Math.max(0, ...[...links.values()].map((set) => set.size));
+
+function largestGroup(everyPair: boolean | undefined, round: SquadRoundState, squadIndex: number): number {
+  return largestOf(linksIn(everyPair, round, squadIndex));
 }
 
 const presentMembers = (
@@ -667,14 +698,17 @@ function settleSquad(session: SquadSession, squadIndex: number, now: number): bo
     if (present.length === 1) notify(round, [present[0]], 'squad_left', present[0], now);
     return false;
   }
-  const groups = groupsIn(round, squadIndex);
-  const root = groups.get(present[0]);
-  if (!present.every((id) => groups.get(id) === root)) return false;
+  // Complete once everyone still in the game is linked with everyone else
+  // still in it; paid to each member linked with all of them (an away member
+  // who was linked in counts; one who wasn't, doesn't).
+  const links = linksIn(session.everyPair, round, squadIndex);
+  const linkedToAll = (id: string) => present.every((other) => links.get(id)?.has(other));
+  if (!present.every(linkedToAll)) return false;
   squad.finishedAt = now;
   squad.place = round.squads.filter((item) => item.finishedAt).length;
   const { secondsLeft, timeBonus } = timeBonusAt(round, now);
   squad.timeBonus = timeBonus;
-  for (const id of squad.members.filter((member) => groups.get(member) === root)) {
+  for (const id of squad.members.filter(linkedToAll)) {
     const { before, after } = credit(session, id, squad.bonus + timeBonus);
     round.completions[id] = { at: now, bonus: squad.bonus, timeBonus, secondsLeft, before, after };
   }
@@ -872,16 +906,16 @@ function maybeEndRound(session: SquadSession, now: number): boolean {
   );
   if (now < round.endsAt && open) return false;
   round.overAt = now;
-  placeSquads(round);
+  placeSquads(round, session.everyPair);
   endPhaseAfterRound(session, now);
   return true;
 }
 
 /** Places the unfinished squads after the complete ones, by their largest linked group. */
-function placeSquads(round: SquadRoundState): void {
+function placeSquads(round: SquadRoundState, everyPair?: boolean): void {
   const finishedCount = round.squads.filter((squad) => squad.finishedAt).length;
   round.squads
-    .map((squad, index) => ({ squad, size: largestGroup(round, index) }))
+    .map((squad, index) => ({ squad, size: largestGroup(everyPair, round, index) }))
     .filter((entry) => !entry.squad.finishedAt)
     .sort((x, y) => y.size - x.size)
     .forEach((entry, i) => { entry.squad.place = finishedCount + i + 1; });
@@ -964,7 +998,7 @@ export class SquadViewContext {
   readonly byId: Map<string, SquadPlayer>;
   private standingsMemo?: SquadStanding[];
   private rankMemo?: Map<string, SquadStanding>;
-  private readonly groupsMemo = new Map<SquadRoundState, Map<number, Map<string, string>>>();
+  private readonly linksMemo = new Map<SquadRoundState, Map<number, Map<string, Set<string>>>>();
   private readonly presentMemo = new Map<number, string[]>();
   private readonly largestMemo = new Map<number, number>();
   private readonly personMemo = new Map<string, Person | null>();
@@ -991,13 +1025,13 @@ export class SquadViewContext {
     return this.byId.get(id);
   }
 
-  /** `groupsIn`, once per squad. */
-  groups(round: SquadRoundState, squadIndex: number): Map<string, string> {
-    let byRound = this.groupsMemo.get(round);
-    if (!byRound) this.groupsMemo.set(round, (byRound = new Map()));
-    let groups = byRound.get(squadIndex);
-    if (!groups) byRound.set(squadIndex, (groups = groupsIn(round, squadIndex)));
-    return groups;
+  /** `linksIn`, once per squad. */
+  links(round: SquadRoundState, squadIndex: number): Map<string, Set<string>> {
+    let byRound = this.linksMemo.get(round);
+    if (!byRound) this.linksMemo.set(round, (byRound = new Map()));
+    let links = byRound.get(squadIndex);
+    if (!links) byRound.set(squadIndex, (links = linksIn(this.session.everyPair, round, squadIndex)));
+    return links;
   }
 
   /** `presentMembers` of the current round, once per squad. */
@@ -1009,13 +1043,9 @@ export class SquadViewContext {
 
   /** `largestGroup` of the current round, once per squad. */
   largest(round: SquadRoundState, squadIndex: number): number {
-    if (round !== this.session.round) return largestGroup(round, squadIndex);
+    if (round !== this.session.round) return largestGroup(this.session.everyPair, round, squadIndex);
     let size = this.largestMemo.get(squadIndex);
-    if (size === undefined) {
-      const counts = new Map<string, number>();
-      for (const root of this.groups(round, squadIndex).values()) counts.set(root, (counts.get(root) ?? 0) + 1);
-      this.largestMemo.set(squadIndex, (size = Math.max(0, ...counts.values())));
-    }
+    if (size === undefined) this.largestMemo.set(squadIndex, (size = largestOf(this.links(round, squadIndex))));
     return size;
   }
 
@@ -1056,7 +1086,7 @@ export class SquadViewContext {
     const status = session.status;
     return {
       rounds: session.rounds.map((config) => ({ squadSize: config.squadSize, huntMs: config.huntMs, breakMs: config.breakMs })),
-      rules: rulesView(),
+      rules: { ...rulesView(), everyPair: Boolean(this.session.everyPair) },
       clock: {
         lobbyEndsAt: status === 'lobby' ? session.startsAt : null,
         revealEndsAt: status === 'dealing' && round ? round.huntStartsAt : null,
@@ -1218,9 +1248,8 @@ function roundViewFor(
     roundPoints: round.points[dealtMe.userId] ?? 0,
   };
   // linkedWith, from the squad's groups worked out once for the push.
-  const groups = ctx.groups(round, dealtMe.squad!);
-  const mine = groups.get(dealtMe.userId);
-  const linkedIds = squad.members.filter((id) => groups.get(id) === mine);
+  const mine = ctx.links(round, dealtMe.squad!).get(dealtMe.userId) ?? new Set([dealtMe.userId]);
+  const linkedIds = squad.members.filter((id) => mine.has(id));
   const members = linkedIds.flatMap((id) => {
     const p = ctx.person(id);
     const player = ctx.player(id);
@@ -1285,8 +1314,7 @@ function roundViewFor(
 /** A squad as the results show it: its category, words in order, and who held each. */
 function squadCard(round: SquadRoundState, squadIndex: number, me: SquadPlayer | undefined, photo: Photo, ctx: SquadViewContext) {
   const squad = round.squads[squadIndex];
-  const groups = ctx.groups(round, squadIndex);
-  const myGroup = me ? groups.get(me.userId) : undefined;
+  const myLinks = me ? ctx.links(round, squadIndex).get(me.userId) : undefined;
   return {
     roundNumber: round.index + 1,
     category: squad.category,
@@ -1299,7 +1327,7 @@ function squadCard(round: SquadRoundState, squadIndex: number, me: SquadPlayer |
     members: squad.members.flatMap((id, i) => {
       const player = ctx.player(id);
       return player
-        ? [{ ...short(player), photoUrl: photo(player), word: squad.words[i] ?? player.word ?? null, me: id === me?.userId, linked: myGroup !== undefined && groups.get(id) === myGroup }]
+        ? [{ ...short(player), photoUrl: photo(player), word: squad.words[i] ?? player.word ?? null, me: id === me?.userId, linked: myLinks?.has(id) ?? false }]
         : [];
     }),
   };

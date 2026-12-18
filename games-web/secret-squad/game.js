@@ -3,7 +3,7 @@
    scan results and squad-complete screens were seen, and when a score started counting. The connection is behind one small
    interface, so the same page runs against the real server (live.js: socket.io, `/squad` on `/connect/socket`) and the simulated
    one (preview.js):
-     NET.connect(auth, {state, fatal, online, authFailed}) -> {request(event, payload) -> Promise of ack data, sync(), close()}
+     NET.connect(auth, {state, offices, fatal, online, authFailed}) -> {request(event, payload) -> Promise of ack data, sync(), close()}
    auth is {ticket} in the app, {token} in a browser after the email-code sign-in.
    The screens are the design canvas's (Landing, Lobby, Word/Word2, Hunt/Hunt2, Right/Wrong/Scanned, Break, Final), and the full
    leaderboard is drawn in the Results card's theme. Scanning only: the app's own scanner (Sowaka.scanQr), else the browser camera
@@ -63,6 +63,8 @@ const fitPx=(w,max,width,min,weight,ls)=>{ const em=Math.max(.5,...String(w||'')
 /* ---------------------------------------------------------------- what the page holds */
 let st=null, lastV=-1, lastSid=null;           // the latest squad:state, its version and session
 let conn=null, online=true, offlineSince=0, fatal=null, connecting=false;
+/* `squad:offices`: the office tabs when several offices play ({offices:[{office,lobbyOpensAt,startsAt,status,players}], mine}). */
+let tabs=null;
 const ui={mode:'main', sending:false, how:null, board:null, toast:null, toastT:0, camFailed:false, scanHint:'', counts:{}, known:{}, seenFaces:{},
   seen:memo.get('seen')||{}, seenDone:memo.get('done')||{}, seenNotice:{}, lastQr:null, opening:0,
   signin:{step:'email', email:store.get(EMAIL_KEY)||'', otp:'', busy:false, error:'', note:''}};
@@ -163,6 +165,7 @@ function view(){
   if(ui.board&&st)return vBoard();
   if(!st)return vConnecting();
   const s=S_();
+  if(tabs&&!tabs.mine)return vLanding();
   if(!s)return vLanding();
   if(s.status==='cancelled')return vCancelled();
   if(s.status==='lobby')return s.joined?vLobby():vLanding();
@@ -214,8 +217,17 @@ function squadArt(){ const tag=(top,label,col)=>'<span class="tagp lnk" style="t
 function roundsLine(rounds){ if(!rounds||!rounds.length)return ''; const sizes=rounds.map(r=>r.squadSize|0).filter(Boolean), uniq=[...new Set(sizes)];
   const sz=uniq.length===1?sizeLabel(uniq[0]):'squads of '+sizes.join(', then ');
   return '<b>'+(rounds.length===1?'1 round':rounds.length+' rounds')+'</b> · '+esc(sz); }
+/* The office tabs: pick where you play. Shown before you're in a game; a switch moves you to that office's lobby. */
+function officeTabsHtml(){ if(!tabs)return ''; const mine=tabs.mine;
+  return '<div class="otabs" role="tablist" aria-label="Your office">'+tabs.offices.map(t=>{ const on=!!mine&&t.office===mine;
+    const sub=t.status==='lobby'?'Lobby open · '+(t.players|0)+' in':t.status==='playing'?'Playing now':t.status==='over'?'Finished':'Lobby '+hm(t.lobbyOpensAt);
+    return '<button type="button" role="tab" class="otab'+(on?' on':'')+'" aria-selected="'+on+'" data-act="office" data-office="'+esc(t.office)+'"'+(ui.sending?' disabled':'')+'><b>'+esc(t.office)+'</b><small>'+esc(sub)+'</small></button>'; }).join('')+'</div>'; }
 function vLanding(){
-  const s=S_(), n=st.next, o=office();
+  const s=S_(), n=st.next, o=tabs&&!tabs.mine?'':office();
+  if(tabs&&!tabs.mine)return {key:'landing:pick',tc:'#5B4BD6',html:'<div class="scr">'+
+    '<header class="bar1"><span class="sp"></span><span class="ttl">Games</span>'+swgEnd(signOutPill())+'</header>'+
+    '<section class="hero" aria-label="Secret Squad" style="padding:8px 20px 46px;gap:6px"><h1 class="land-h" tabindex="-1" style="font-size:34px">Secret Squad</h1><p class="land-s">Pick your office to join its lobby</p></section>'+
+    '<section class="panel fill" aria-label="Pick your office">'+officeTabsHtml()+howBtn()+foot()+'</section></div>'};
   let mode='none';
   if(s&&s.status==='lobby')mode='open'; else if(s&&['dealing','hunt','break'].includes(s.status))mode='live'; else if(n&&n.startsAt)mode='soon';
   let info='', join='';
@@ -227,7 +239,7 @@ function vLanding(){
       right='<div class="r">'+(faces.length?'<div class="stack">'+faces.map(f=>av(f)).join('')+'</div>':'')+'<span class="t"><b class="num">'+(s.players|0)+'</b> '+plural(s.players|0,'person','people')+' waiting</span></div>'; }
     else right='<div class="r"><span class="t">'+roundsLine(n.rounds)+'</span><span class="t">The lobby opens '+Math.max(1,Math.round((starts-opens)/60000))+' min before</span></div>';
     info='<div class="info">'+left+right+'</div>';
-    if(mode==='open')join=btn('Join lobby','join','',ui.sending?' disabled':'');
+    if(mode==='open')join=btn(tabs&&o?'Join '+esc(o):'Join lobby','join','',ui.sending?' disabled':'');
     else { const farOpen=opens-now()>864e5;
       join='<button type="button" class="cta locked" disabled aria-label="Join lobby, locked until the lobby opens"><span class="l1">'+IC.lock()+'Join lobby</span><span class="l2 num">'+
         (farOpen?'Opens '+esc(dayOf(opens))+' '+esc(hm(opens)):'<span data-tick data-opens="'+opens+'"></span>')+'</span></button>'; }
@@ -245,7 +257,7 @@ function vLanding(){
     '<header class="bar1"><span class="sp"></span><span class="ttl">'+esc(o||'Games')+'</span>'+swgEnd(signOutPill())+'</header>'+
     '<section class="hero fill" aria-label="Secret Squad" style="padding:0 20px 46px;justify-content:center;gap:6px">'+squadArt()+
       '<h1 class="land-h" tabindex="-1">Secret Squad</h1><p class="land-s">Same category is same squad – find your squad mates!</p></section>'+
-    '<section class="panel" aria-label="Join the game">'+info+
+    '<section class="panel" aria-label="Join the game">'+officeTabsHtml()+info+
       (join?'<div class="btn2" style="margin-top:4px">'+join+howBtn()+'</div>':howBtn())+foot()+'</section></div>'};
 }
 
@@ -267,7 +279,7 @@ function vLobby(){ const s=S_();
   return {key:'lobby',tc:'#5B4BD6',html:'<div class="scr"><section class="hero" aria-label="Lobby" style="padding-bottom:58px">'+top(null,'Secret Squad',signOutPill())+
     '<span class="pill in" style="margin-top:4px">'+IC.check('#C6F432',16,3)+'You’re in!</span>'+
     ring('Round 1 starts in',s.startsAt,s.lobbyOpensAt)+
-    '<p class="lob-note">Stay here. Your secret word is coming!</p></section>'+
+    '<p class="lob-note">'+(tabs?'You’re in the '+esc(office())+' lobby. Leave it to switch office.':'Stay here. Your secret word is coming!')+'</p></section>'+
     '<section class="panel fill" aria-label="People in the lobby" style="margin-top:-34px;padding:20px 16px calc(24px + var(--padb));gap:12px">'+
       '<div class="lob-h"><h2 tabindex="-1"><span class="num">'+(s.players|0)+'</span> '+plural(s.players|0,'person','people')+' here</h2><span class="joining"><span class="dot live"></span>More joining</span></div>'+
       facesGrid(s)+
@@ -353,7 +365,11 @@ function vHunt(){ const s=S_(), r=R_(), me=ME_(), q=SQ_()||{}, R=rules(), clk=s.
       '<span class="rchip bn">'+IC.people('#C99A00',16,2.4)+'Squad <b class="num">'+esc(sgn(bonus))+'</b></span></div>'+
     '<div class="qrzone">'+zone+'</div></section>'+
     '<section class="panel" aria-label="Your squad" style="margin-top:-32px;gap:16px">'+noticeBox()+
-      '<div class="sqh"><h2>Your squad</h2><span><b class="num">'+linkedPresent+'</b> of '+(q.needed||q.size||0)+' found</span></div>'+huntSlots(q,me)+action+'</section></div>'}; }
+      '<div class="sqh"><h2>Your squad</h2><span>'+(R.everyPair
+        /* Every pair: the squad-mates you have scanned yourself, out of those still in (not counting you). */
+        ?'<b class="num">'+Math.max(0,linkedPresent-1)+'</b> of '+Math.max(0,(q.needed||q.size||0)-1)+' scanned'
+        :'<b class="num">'+linkedPresent+'</b> of '+(q.needed||q.size||0)+' found')+'</span></div>'+
+      (R.everyPair&&!done?'<p class="everypair">Scan every squad-mate yourself: the squad is complete when each pair has scanned each other.</p>':'')+huntSlots(q,me)+action+'</section></div>'}; }
 
 /* The browser's camera, when the app's scanner isn't there (the scan view of Hunt.dc.html). */
 function vScan(){ return {key:'scan',tc:'#0B0D1A',html:'<div class="cam" role="dialog" aria-modal="true" aria-labelledby="camh">'+
@@ -497,7 +513,7 @@ function howScenes(){ const R=rules(), n=roundCount(), known=!!S_()||!!(st&&st.n
       '<span class="hw-chip hw-y hw-gather" style="left:calc(50% - 135px);top:82px;--sx:90px;--sy:90px;--r:-12deg">DOG</span><span class="hw-chip hw-y hw-gather" style="left:calc(50% - 37px);top:82px;--sx:-60px;--sy:110px;--r:10deg">CAT</span>'+
       '<span class="hw-chip hw-y hw-gather" style="left:calc(50% + 51px);top:82px;--sx:-170px;--sy:60px;--r:-8deg">LION</span><span class="hw-tag" style="position:absolute;left:calc(50% - 133px);top:132px;width:262px;height:4px;border-radius:4px;background:#FFCC2E"></span>'+
       '<span class="hw-chip hw-p hw-leave" style="left:calc(50% + 33px);top:172px">MARS</span><span class="hw-tag" style="position:absolute;left:calc(50% + 125px);top:176px;width:30px;height:30px;border-radius:50%;background:#fff;display:grid;place-items:center">'+IC.x('#D0283E',14,3.4)+'</span>'},
-    {cap:'Scan their QR', art:'<div class="hw-qr">'+QR_MINI+'<svg width="150" height="150" viewBox="0 0 150 150" aria-hidden="true"><path d="M6 34V18a12 12 0 0 1 12-12h16M116 6h16a12 12 0 0 1 12 12v16M144 116v16a12 12 0 0 1-12 12h-16M34 144H18a12 12 0 0 1-12-12v-16" fill="none" stroke="#C6F432" stroke-width="6" stroke-linecap="round"/></svg><span class="hw-scanl"></span></div>'+
+    {cap:R.everyPair?'Scan every squad-mate’s QR':'Scan their QR', art:'<div class="hw-qr">'+QR_MINI+'<svg width="150" height="150" viewBox="0 0 150 150" aria-hidden="true"><path d="M6 34V18a12 12 0 0 1 12-12h16M116 6h16a12 12 0 0 1 12 12v16M144 116v16a12 12 0 0 1-12 12h-16M34 144H18a12 12 0 0 1-12-12v-16" fill="none" stroke="#C6F432" stroke-width="6" stroke-linecap="round"/></svg><span class="hw-scanl"></span></div>'+
       '<span class="hw-beep">'+IC.check('#0B5A2A',22,3.2)+'</span>'},
     {cap:'Right '+sgn(R.right)+' · Wrong '+sgn(R.wrong)+' — for both of you', art:'<div class="hw-rw"><div><span class="hw-mark ok hw-tag" style="animation-delay:.2s">'+IC.check('#FFFFFF',46,3.2)+'</span><span class="hw-n hw-up" style="color:#C6F432">'+esc(sgn(R.right))+'</span>'+
       '<span class="hw-pair"><i style="background:#FFD6DA"></i><i style="background:#CDE3FF"></i></span></div><div><span class="hw-mark no hw-shake">'+IC.x('#FFFFFF',40,3.4)+'</span><span class="hw-n hw-up" style="animation-delay:.9s;color:#FFB3BE">'+esc(sgn(R.wrong))+'</span>'+
@@ -702,6 +718,7 @@ function start(){
   connecting=true;
   conn=NET.connect(auth,{
     state:onState,
+    offices:(p)=>{ tabs=p&&Array.isArray(p.offices)&&p.offices.length>1?p:null; render(); },
     fatal:(p)=>{ setFatal(p&&p.code,p&&p.message); },
     online:(on)=>{ if(on===online)return; online=on; offlineSince=on?0:Date.now(); if(on&&conn)try{ conn.sync(); }catch(e){} render(); },
     authFailed:(message)=>{ if(WEB){ store.del(TOKEN_KEY); token=null; try{ conn&&conn.close(); }catch(e){} conn=null; connecting=false; st=null;
@@ -736,6 +753,7 @@ document.addEventListener('click',e=>{
   if(a==='how-dim'&&e.target!==b)return;                 // a tap inside the sheet is not a tap on the dimmed page
   switch(a){
     case 'join': act('squad:join',{},'You’re in the lobby.'); break;
+    case 'office': { const o=b.getAttribute('data-office'); if(o&&(!tabs||o!==tabs.mine)){ haptic('light'); act('squad:office',{office:o}); } break; }
     case 'leave': act('squad:leave',{},'You left the lobby.'); break;
     case 'how': openHow(); break;
     case 'how-close': case 'how-dim': closeHow(); break;

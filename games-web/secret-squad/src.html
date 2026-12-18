@@ -133,6 +133,15 @@ main{display:block}
 .stack .av{width:28px;height:28px;font-size:10.5px;border:2px solid var(--soft)}
 .stack .av+.av{margin-left:-8px}
 
+/* ---------------------------------------------------------------- office tabs (several offices playing at once) */
+.otabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.otab{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;min-height:62px;padding:10px 12px;border-radius:14px;text-align:left;
+  background:var(--soft);border:2px solid var(--line);color:var(--ink)}
+.otab b{font-size:14.5px;font-weight:600;line-height:1.2}
+.otab small{font-size:12px;color:var(--sub)}
+.otab.on{background:var(--yellow);border-color:var(--yellow-d);box-shadow:0 4px 0 var(--yellow-d)}
+.otab.on small{color:var(--gold-ink)}
+.everypair{margin:-6px 4px 0;font-size:13px;line-height:1.35;color:var(--sub3)}
 /* ---------------------------------------------------------------- Lobby */
 .ring{position:relative;width:196px;height:196px;margin-top:10px;display:grid;place-items:center;flex:none}
 .ring svg{position:absolute;inset:0}
@@ -635,6 +644,27 @@ main{display:block}
 <!--PREVIEW-->
 <script>
 /*GAME*/
+</script>
+<script>
+/* The Sowaka app's back button (and Android's): one step back inside Secret Squad, the way the page's own controls do it.
+   true: handled here. false: on a top screen (landing, final results, …) with nothing open, so the app closes the game.
+   (Added to the live page on 1 Dec 2026; kept here since 18 Dec so a rebuild doesn't lose it.) */
+window.sowakaBack=function(){
+  try{
+    const P=window.__squadPage; if(!P||typeof P.ui!=='function')return false;
+    const u=P.ui(), key=String(u.key||'');
+    const tap=sel=>{ const b=document.querySelector(sel); if(b&&!b.disabled)b.click(); return true; };
+    if(u.how!=null)return tap('#layer [data-act="how-close"]');      // How to play: its ✕
+    if(u.board)return tap('#screen [data-act="board-close"]');       // the full leaderboard: Back to the game
+    if(key==='scan')return tap('#screen [data-act="back"]');         // the camera: its ✕
+    if(/^scan:/.test(key))return tap('#screen [data-act="seen"]');   // Right / Wrong / scanned you: its button
+    if(/^done:/.test(key))return tap('#screen [data-act="done"]');   // squad complete: its button
+    if(key==='lobby')return tap('#screen [data-act="leave"]');       // the lobby: Leave lobby
+    // a round is on and the page has no leave of its own: back leaves to the Games page, as it did before (the round goes on)
+    if(/^(reveal|hunt|break|waiting):/.test(key))return false;
+    return false;
+  }catch(e){ return false; }
+};
 </script>
 </body>
 </html>
