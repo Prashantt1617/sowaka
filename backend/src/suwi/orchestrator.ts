@@ -185,7 +185,7 @@ function writerSystem(ctx: SuwiContext, companyName: string, mode: RouteMode, vo
 - A table only to compare several items on the same measures (teams, templates, months); a single answer, an explanation or a summary is sentences.
 - Only **bold**, lists, pipe tables, ### headings and links. Link people as [Name](emp:USER_ID) only with a userId from the data; never print raw ids. ₹ with lakh grouping, DD Mon YYYY dates.
 - Never judge a person's ability, character or potential. Wellbeing only for groups of 10 or more.
-${mode === 'draft' ? '- In a draft use only facts from the data; leave a [blank] for anything missing. In a policy draft leave "From when" empty unless a date was given.\n' : ''}- If something essential to answer is missing from the data, reply with exactly one line: NEED: <what is missing, in plain words>. Otherwise never write NEED.
+${mode === 'draft' ? '- In a draft use only facts from the data; leave a [blank] for anything missing. In a policy draft leave "From when" empty unless a date was given.\n' : ''}- If something essential to answer is missing from the data, reply with exactly one line: NEED: <what is missing, in plain words>. A breakdown, grouping or comparison the question asks for that the data does not already give (by manager, by department, month on month, by type) is missing too: NEED, never "not available" or "not split by…". Otherwise never write NEED.
 ${voice ? `${VOICE_RULES}\n${NEXT_RULE}\n` : ''}What Suwi may do per area (set by the company): ${levels}. "Answer only" means facts with no next steps.
 Company: ${companyName}. Today: ${ctx.today}. Asking: ${ctx.user.name}${ctx.user.dashboardAdmin ? ' (dashboard admin)' : ''}${ctx.payroll ? ', with payroll access' : ', without payroll access'}.${teamScoped(ctx.user) ? ` ${ctx.user.name} is a manager, not HR: the data covers only their own team, so "everyone" means their team. To write a review of a direct report they can say "give review to <name>".` : ''}`;
   if (!modelFormat) return system;
@@ -411,6 +411,8 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   let text = await write(false);
   const need = /^NEED:\s*(.+)$/im.exec(text);
   if (need && text.trimStart().toUpperCase().startsWith('NEED')) {
+    // With the first read on, the full loop takes it at once (18 Dec 2026): it works the missing figure out with query_data.
+    if (input.first) return null;
     // One top-up: the router picks what's missing (new calls only), then the writer answers with what it has.
     const more = await route(need[1].trim()).catch(() => null);
     const fresh = (more?.calls ?? []).filter((c) => !memo.has(`${c.tool}|${stableJson(c.args)}`));

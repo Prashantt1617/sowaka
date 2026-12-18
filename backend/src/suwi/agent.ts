@@ -250,6 +250,7 @@ ${guideIndex()}
 - Work a request out from what you have. Few requests have a tool made for them: most are two or three steps with tools you do have. "Duplicate X" is read X, then create a new one from what you read. "Move these people" is find them, then one bulk change. "Same as Y" is read Y, then apply it. A guide's recipes show the steps.
 - Before you say something can't be done, read the guide of the feature it belongs to and look for a recipe, a tool or dashboard data that gets there. Say you can't only when the guide shows no way, and then say where on the dashboard it is done.
 - dashboard_api reads any of the dashboard's own data (each guide lists its paths) when no other tool returns what you need. It never changes anything. Prefer a named tool when one fits.
+- query_data works a figure out from the company's data itself: any grouping, average, count, comparison or list across any of its fields (by manager, by department, month on month, who and how many). When the answer needs a figure or a breakdown no tool gives, work it out with query_data: look at the rows, query again to check or go deeper, then answer. Never say a figure or a breakdown is "not available" or "not split by…" before you have tried query_data.
 - You may take several steps: use each result to decide the next. Don't ask HR for something you can look up, and don't stop to ask before a step that only reads.
 - Read first, then change: never call a prepare_ tool in the same step as a lookup whose result it needs. Look up, read the result, then prepare the change with the values you read. A value you have not read is never guessed.
 - Settle what a change is for before anything else: when HR has not said which template, person or record, and there is more than one it could be, that is the first question, before any other.
@@ -615,7 +616,9 @@ async function answer(
   // the two steps with its plan; a change ("act") or a question the lookups can't answer ("work") goes to the full
   // loop. No word list decides. When its reply could not be read, the full loop reads the message itself.
   const viaRouter = modelFirst
-    ? Boolean(first && first.plan.mode !== 'act' && first.plan.mode !== 'work')
+    // An analysis (why, compare, trends, a breakdown) is the full loop's too (18 Dec 2026, the owner: "give suwi the same
+    // loop you have"): it works the figures out with query_data, looks, and queries again.
+    ? Boolean(first && first.plan.mode !== 'act' && first.plan.mode !== 'work' && first.plan.mode !== 'analysis')
     : !attachment && !sheetWork && process.env.SUWI_ROUTER !== '0' && !asksForChange(ctx, question) && !continuing;
   if (first && !viaRouter) routedCostUsd = first.costUsd;
   if (viaRouter) {
@@ -623,7 +626,8 @@ async function answer(
     if (!routed && first) routedCostUsd = first.costUsd;
     // The lookups ended in "I can't" for someone Suwi may prepare changes for: the full loop below answers instead,
     // with the tools that change things (a request the verb list missed: a typo, another word for it).
-    if (routed && canAct(ctx) && saysCant(routed.text)) routedCostUsd = routed.costUsd;
+    // Also for anyone with the full loop's data tool: it may well work the answer out (18 Dec 2026: "not split by manager").
+    if (routed && (canAct(ctx) || toolsFor(ctx).some((t) => t.name === 'query_data')) && saysCant(routed.text)) routedCostUsd = routed.costUsd;
     else if (routed) {
       if (voice && !prepare) await remember(ctx.org, ctx.userId, mem, routed.lookups, peopleIn(routed.text, routed.links));
       const timing: Timing = { path: 'router', totalMs: Date.now() - started, ...(routed.firstTextMs !== undefined ? { firstTextMs: routed.firstTextMs } : {}), rounds: routed.rounds, live: routed.live, writer: routed.writer, mode: routed.mode };
@@ -731,7 +735,7 @@ async function answer(
     if (ctx.guides && ctx.guides.size !== guidesOpen) { tools = pickTools(); guidesOpen = ctx.guides.size; }
     // Once the lists are on screen as tables, the answer is a sentence or two: no room to write them out.
     const last = round === maxRounds - 1;
-    const reply = await callModel({ system: instructions(ctx, company?.name ?? ctx.org, page, { spentUsd: spent, monthlyUsd: settings.monthlyBudgetUsd }, voice, modelFirst), tools: tools.map(asLlmTool), noTools: last, messages: last ? [...messages.slice(0, -1), lastWithNote(messages[messages.length - 1])] : messages, onText, ...(tables.length ? { maxTokens: 400 } : {}) });
+    const reply = await callModel({ system: instructions(ctx, company?.name ?? ctx.org, page, { spentUsd: spent, monthlyUsd: settings.monthlyBudgetUsd }, voice, modelFirst), tools: tools.map(asLlmTool), noTools: last, ...(modelFirst && process.env.SUWI_LOOP_THINKING !== '0' ? { thinking: 'deep' } : {}), messages: last ? [...messages.slice(0, -1), lastWithNote(messages[messages.length - 1])] : messages, onText, ...(tables.length ? { maxTokens: 400 } : {}) });
     rounds.push({ ms: Date.now() - roundStarted, input: reply.usage.input_tokens ?? 0, output: reply.usage.output_tokens ?? 0, model: reply.model || SUWI_MODEL, step: 'model' });
     total += costUsd(reply.model || SUWI_MODEL, reply.usage);
     tokens.input += reply.usage.input_tokens ?? 0; tokens.output += reply.usage.output_tokens ?? 0;
