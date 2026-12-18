@@ -153,11 +153,9 @@ export interface AttendanceRegularization {
   punchInFace?: PunchFaceCheck;
   /** What the day should be recorded as. */
   requestedDayType?: RegularizationDayType;
-  /**
-   * Punch times: from corrections raised before day types, or given beside the day
-   * type where the company takes them (features.correctionTimes, 18 Dec 2026).
-   */
+  /** @deprecated Punch times from corrections raised before day types. */
   punchIn?: Date;
+  /** @deprecated */
   punchOut?: Date;
   note?: string;
   status: RegularizationStatus;

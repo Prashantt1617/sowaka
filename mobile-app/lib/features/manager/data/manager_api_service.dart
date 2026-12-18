@@ -431,19 +431,11 @@ class ManagerApiService {
     required DateTime workDate,
     required String dayType,
     required String note,
-    DateTime? punchIn,
-    DateTime? punchOut,
   }) async {
     final json = await _request(
       'POST',
       '/attendance/regularizations',
-      body: {
-        'workDate': _dateOnly(workDate),
-        'dayType': dayType,
-        'note': note,
-        if (punchIn != null) 'punchIn': punchIn.toUtc().toIso8601String(),
-        if (punchOut != null) 'punchOut': punchOut.toUtc().toIso8601String(),
-      },
+      body: {'workDate': _dateOnly(workDate), 'dayType': dayType, 'note': note},
     );
     return AttendanceRegularization.fromJson(
       json['regularization'] as Map<String, dynamic>,

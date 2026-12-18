@@ -182,13 +182,9 @@ List<(String, String)> _attendanceRequestRows(
 String _attendancePeriod(AttendanceRegularization request) {
   if (request.isOutOfLocation)
     return request.outsideLocation?.reason ?? 'Out of location';
+  if (request.dayTypeLabel.isNotEmpty) return request.dayTypeLabel;
   final inAt = request.requestedPunchIn;
   final outAt = request.requestedPunchOut;
-  // The times worked, given beside the day type where the company takes them.
-  if (request.dayTypeLabel.isNotEmpty) {
-    if (inAt == null && outAt == null) return request.dayTypeLabel;
-    return '${request.dayTypeLabel} · ${_attendanceClock(inAt)} – ${_attendanceClock(outAt)}';
-  }
   if (inAt != null && outAt != null) {
     return '${_attendanceClock(inAt)} – ${_attendanceClock(outAt)}';
   }

@@ -402,18 +402,12 @@ class SubmitAttendanceRegularization extends ManagerEvent {
     required this.workDate,
     required this.dayType,
     required this.note,
-    this.punchIn,
-    this.punchOut,
   });
   final DateTime workDate;
 
   /// What the day should be recorded as: full_day, half_day, wfh or leave.
   final String dayType;
   final String note;
-
-  /// The times worked, where the company takes them (`features.correctionTimes`).
-  final DateTime? punchIn;
-  final DateTime? punchOut;
 }
 
 class DecideAttendanceRegularization extends ManagerEvent {
@@ -731,15 +725,11 @@ class ManagerBloc {
           :final workDate,
           :final dayType,
           :final note,
-          :final punchIn,
-          :final punchOut,
         ):
           final request = await _service.submitAttendanceRegularization(
             workDate: workDate,
             dayType: dayType,
             note: note,
-            punchIn: punchIn,
-            punchOut: punchOut,
           );
           final data = _state.dashboard;
           _emit(

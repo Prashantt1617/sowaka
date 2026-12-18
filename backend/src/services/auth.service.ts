@@ -622,8 +622,6 @@ async function toAuthUser(
       appliedCandidates: company?.features?.appliedCandidates === true,
       // Claims by project and by person, several receipts a claim: only where switched on.
       claimProjects: company?.features?.claimProjects === true,
-      // Punch times beside the day type on an attendance correction: only where switched on.
-      correctionTimes: company?.features?.correctionTimes === true,
       // Secret Santa on Engagement › Games, and adding people from a sheet with it: only where switched on.
       secretSanta: company?.features?.secretSanta === true,
       secretSantaPeople: company?.features?.secretSanta === true && company?.features?.secretSantaPeople === true,
