@@ -1,10 +1,10 @@
 // Engagement › Games › Secret Santa (company feature `secretSanta`): the card pinned above the
 // games, and its page: set the budget and dates, see who has joined, add people from a sheet
 // (where the company may), send the invite, draw names. Who gifts whom is shown only on request.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  addSantaPeople, drawSantaNow, endSanta, getSanta, getSantaInvite, getSantaMatches, resetSantaDemo, saveSantaEvent, sendSantaInvites,
+  addBackSantaPerson, addSantaPeople, drawSantaNow, endSanta, getSanta, getSantaInvite, getSantaMatches, removeSantaPerson, resetSantaDemo, saveSantaEvent, sendSantaInvites,
   type SantaEventView, type SantaOverview, type SantaPersonRow, type SantaUploadOutcome, type SantaUploadResult,
 } from '../../../../services/secret-santa';
 import { ApiError } from '../../../../services/http';
@@ -60,7 +60,8 @@ function GiftTile({ size = 60 }: { size?: number }) {
 // ---------------------------------------------------------------- the card pinned above the games
 
 export function SecretSantaCard({ data, onOpen }: { data: On; onOpen: () => void }) {
-  const { event, people } = data;
+  const { event } = data;
+  const people = data.people.filter((p) => p.state !== 'removed');
   const status = statusOf(event);
   const joined = people.filter((p) => p.state === 'in').length;
   return (
@@ -88,14 +89,19 @@ export function SecretSantaCard({ data, onOpen }: { data: On; onOpen: () => void
 
 // ---------------------------------------------------------------- its page
 
-type Filter = 'all' | 'in' | 'none' | 'out';
+type Filter = 'all' | 'in' | 'none' | 'out' | 'removed';
 type Dialog = null | 'invite' | 'matches' | 'draw' | 'end' | 'reset';
 
 export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange: (next: SantaOverview) => void; onBack: () => void }) {
   const { flash } = useStore();
-  const { event, people } = data;
+  const { event } = data;
+  // Everyone at the company is listed; those HR removed are counted only under Removed.
+  const people = useMemo(() => data.people.filter((p) => p.state !== 'removed'), [data.people]);
+  const removed = data.people.length - people.length;
   const status = statusOf(event);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [removing, setRemoving] = useState<SantaPersonRow | null>(null);
+  const [addingBack, setAddingBack] = useState('');
   // Adding people from a sheet happens in the People card itself, open from the start while there is nobody.
   const [adding, setAdding] = useState(data.canAddPeople && people.length === 0);
   const [q, setQ] = useState('');
@@ -108,8 +114,20 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
     opened: people.filter((p) => p.opened).length,
   }), [people]);
   const needle = q.trim().toLowerCase();
-  const rows = people.filter((p) => (filter === 'all' || p.state === filter) && (!needle || p.name.toLowerCase().includes(needle) || p.email.toLowerCase().includes(needle)));
+  const shown = filter === 'removed' && removed === 0 ? 'all' : filter;
+  const rows = (shown === 'removed' ? data.people : people).filter((p) => (shown === 'all' || p.state === shown) && (!needle || p.name.toLowerCase().includes(needle) || p.email.toLowerCase().includes(needle)));
   const drawn = event?.status === 'drawn';
+  const addBack = async (p: SantaPersonRow) => {
+    setAddingBack(p.userId);
+    try {
+      onChange(await addBackSantaPerson(p.userId));
+      flash(`${p.name} is back in Secret Santa`);
+    } catch (e) {
+      flash(errorText(e), 'error');
+    } finally {
+      setAddingBack('');
+    }
+  };
 
   return (
     <div style={{ animation: 'fade .3s ease both' }}>
@@ -157,14 +175,14 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
         {data.canAddPeople && adding && <UploadPanel onClose={() => setAdding(false)} onAdded={async () => onChange(await getSanta())} />}
         <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
           <div style={L.seg} role="tablist" aria-label="Show">
-            {([['all', 'Everyone', people.length], ['in', 'Joined', counts.in], ['none', 'Not answered', counts.none], ['out', 'Not joining', counts.out]] as [Filter, string, number][]).map(([k, l, n]) => (
-              <button key={k} type="button" role="tab" aria-selected={filter === k} style={L.segBtn(filter === k)} onClick={() => setFilter(k)}>{l} <span style={L.segCount}>{n}</span></button>
+            {([['all', 'Everyone', people.length], ['in', 'Joined', counts.in], ['none', 'Not answered', counts.none], ['out', 'Not joining', counts.out], ...(removed ? [['removed', 'Removed', removed]] : [])] as [Filter, string, number][]).map(([k, l, n]) => (
+              <button key={k} type="button" role="tab" aria-selected={shown === k} style={L.segBtn(shown === k)} onClick={() => setFilter(k)}>{l} <span style={L.segCount}>{n}</span></button>
             ))}
           </div>
           <span style={{ flex: 1 }} />
           <SearchInput value={q} onChange={setQ} placeholder="Search a name or email" width={240} />
         </div>
-        {people.length === 0 ? (
+        {people.length === 0 && shown !== 'removed' ? (
           <EmptyRow text={data.canAddPeople ? 'Nobody yet. Add your people from an Excel sheet.' : 'Your company has no people yet.'} />
         ) : rows.length === 0 ? (
           <EmptyRow text="Nobody matches." />
@@ -175,9 +193,18 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
                 <tr>
                   <th style={L.th}>Person</th><th style={L.th}>Team</th><th style={L.th}>Secret Santa</th><th style={L.th}>Wishlist</th>
                   {drawn ? <th style={L.th}>Opened their name</th> : <th style={L.th}>Invite emailed</th>}
+                  <th style={L.th} aria-label="Action" />
                 </tr>
               </thead>
-              <tbody>{rows.map((p) => <PersonRow key={p.userId} p={p} drawn={drawn} />)}</tbody>
+              <tbody>{rows.map((p) => (
+                <Fragment key={p.userId}>
+                  <PersonRow p={p} drawn={drawn} busy={addingBack === p.userId} onRemove={() => setRemoving(p)} onAddBack={() => void addBack(p)} />
+                  {removing?.userId === p.userId && (
+                    <RemoveInline p={p} onClose={() => setRemoving(null)}
+                      run={async () => { onChange(await removeSantaPerson(p.userId)); flash(`${p.name} is out of Secret Santa`); }} />
+                  )}
+                </Fragment>
+              ))}</tbody>
             </table>
           </div>
         )}
@@ -207,8 +234,13 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
   );
 }
 
-function PersonRow({ p, drawn }: { p: SantaPersonRow; drawn: boolean }) {
-  const state = p.state === 'in' ? { text: 'Joined', tone: 'ok' as L.Tone } : p.state === 'out' ? { text: 'Not joining', tone: 'mute' as L.Tone } : { text: 'Not answered', tone: 'warn' as L.Tone };
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+function PersonRow({ p, drawn, busy, onRemove, onAddBack }: { p: SantaPersonRow; drawn: boolean; busy: boolean; onRemove: () => void; onAddBack: () => void }) {
+  const state = p.state === 'in' ? { text: 'Joined', tone: 'ok' as L.Tone }
+    : p.state === 'out' ? { text: 'Not joining', tone: 'mute' as L.Tone }
+    : p.state === 'removed' ? { text: 'Removed', tone: 'bad' as L.Tone }
+    : { text: 'Not answered', tone: 'warn' as L.Tone };
   const wishes = p.state !== 'in' ? '—' : p.wishes === 0 && !p.note ? 'None yet' : [p.wishes ? `${p.wishes} ${p.wishes === 1 ? 'wish' : 'wishes'}` : '', p.note ? 'a note' : ''].filter(Boolean).join(' · ');
   return (
     <tr>
@@ -216,7 +248,46 @@ function PersonRow({ p, drawn }: { p: SantaPersonRow; drawn: boolean }) {
       <td style={L.td}>{p.department || '—'}</td>
       <td style={L.td}><span style={L.pill(state.tone)}><span style={L.pillDot} />{state.text}</span></td>
       <td style={L.td}>{wishes}</td>
-      <td style={L.td}>{drawn ? (p.drawn ? (p.opened ? 'Yes' : 'Not yet') : '—') : p.invitedAt ? dayText(indiaDate(Date.parse(p.invitedAt))) : '—'}</td>
+      <td style={L.td}>{p.state === 'removed' ? '—' : drawn ? (p.drawn ? (p.opened ? 'Yes' : 'Not yet') : '—') : p.invitedAt ? dayText(indiaDate(Date.parse(p.invitedAt))) : '—'}</td>
+      <td style={{ ...L.td, textAlign: 'right', whiteSpace: 'nowrap' }}>
+        {p.state === 'removed'
+          ? <button type="button" className="lk-btn" style={{ ...L.btnSm, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={onAddBack}>{busy ? 'Adding…' : 'Add back'}</button>
+          : !drawn && <button type="button" className="lk-ghost" style={{ ...L.btnGhost, color: 'var(--bad)' }} onClick={onRemove} aria-label={`Remove ${p.name} from Secret Santa`}>Remove</button>}
+      </td>
+    </tr>
+  );
+}
+
+/** "Remove …?" opened in the list itself, right under the person's row. */
+function RemoveInline({ p, run, onClose }: { p: SantaPersonRow; run: () => Promise<void>; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await run();
+      onClose();
+    } catch (e) {
+      setErr(errorText(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <tr>
+      <td colSpan={6} style={{ ...L.td, paddingTop: 0 }}>
+        <div role="region" aria-label={`Remove ${p.name}`} style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 14, background: 'var(--surface-2)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <span style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--ink)' }}>Remove {p.name}?</span>
+          <div style={{ fontSize: 13.5, lineHeight: 1.55, color: 'var(--ink-2)' }}>
+            {firstName(p.name)} won't be in the draw or get invite emails, and Secret Santa leaves their app. Their Sowaka login stays. You can add them back from Removed.
+          </div>
+          {err && <div role="alert" style={{ color: 'var(--bad)', fontSize: 13 }}>{err}</div>}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" style={{ ...L.btnDanger, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={() => void go()}>{busy ? 'Removing…' : 'Remove'}</button>
+            <button type="button" className="lk-btn" style={L.btnSm} disabled={busy} onClick={onClose}>Cancel</button>
+          </div>
+        </div>
+      </td>
     </tr>
   );
 }
@@ -487,7 +558,7 @@ function UploadPanel({ onClose, onAdded }: { onClose: () => void; onAdded: () =>
       setRows(null);
       setFileName('');
       // The list under this panel shows the new people at once.
-      if (done.added > 0) await onAdded().catch(() => undefined);
+      if (done.added > 0 || done.results.some((r) => r.message === 'Added back')) await onAdded().catch(() => undefined);
     } catch (e) {
       setErr(errorText(e));
     } finally {

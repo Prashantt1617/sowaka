@@ -229,6 +229,22 @@ async function main() {
     check('one welcome mail was written, to the one person added, and held back by the allowlist', mails.length === 1 && mails[0].to === 'gita@sowaka.local' && mails[0].subject === "You're invited to Sowaka Test's Secret Santa" && mails[0].suppressed === true && mails[0].html.includes('Hi Gita,') && mails[0].html.includes('₹1,000'));
     const gita = await users().findOne({ email: 'gita@sowaka.local' });
     check('the new person is an account at the company, with the phone', gita?.org === ORG && gita?.phone === '9000000001' && gita?.role === 'employee');
+
+    // ------------------------------------------------------------ HR removes someone
+    console.log('\nremoving someone');
+    const rowIn = (body: any, id: string) => body.people?.find((p: any) => p.userId === id);
+    const invitable = (await hr('GET', '/invites')).body.count;
+    const r3 = await hr('POST', '/people/u3/remove');
+    check('HR removes someone who had not answered: listed as removed', r3.status === 200 && rowIn(r3.body, 'u3')?.state === 'removed');
+    check('removed: no poster, no Secret Santa on the page, cannot join', (await home('u3')).body.santa === null && (await page('GET', 'state', 'u3')).body.event === null && (await page('POST', 'join', 'u3')).status === 403);
+    check('removed: left out of the invites', (await hr('GET', '/invites')).body.count === invitable - 1);
+    const r2 = await hr('POST', '/people/u2/remove');
+    check('removing someone who joined: removed, no longer counted as in', rowIn(r2.body, 'u2')?.state === 'removed' && (await santaMembers().findOne({ userId: 'u2' }))?.state === 'out' && (await page('GET', 'state', 'u1')).body.joined === 1);
+    const b2 = await hr('POST', '/people/u2/add-back');
+    check('add back: not joining, and they can join again', rowIn(b2.body, 'u2')?.state === 'out' && (await page('POST', 'join', 'u2')).body.me?.state === 'in');
+    check('someone at another company cannot be removed', (await hr('POST', '/people/x1/remove')).status === 404 && (await users().findOne({ userId: 'x1' }))?.secretSantaRemoved === undefined);
+    const again3 = await hr('POST', '/people', { rows: [{ name: 'Back Again', email: 'u3@sowaka.local' }] });
+    check('in a sheet again: added back', again3.body.results?.[0]?.outcome === 'already' && again3.body.results?.[0]?.message === 'Added back' && rowIn(await hr('GET', '').then((r) => r.body), 'u3')?.state === 'none');
     await companies().updateOne({ id: ORG }, { $set: { 'features.secretSantaPeople': false } });
     forgetSantaSwitches();
     check('without the people switch a sheet is refused', (await hr('POST', '/people', { rows: [{ name: 'A', email: 'a@b.co' }] })).status === 403 && (await hr('GET', '')).body.canAddPeople === false);
@@ -318,6 +334,7 @@ async function main() {
     await page('POST', 'leave', 'u5');
     const drawn = await hr('POST', '/draw');
     check('HR draws now: names drawn', drawn.status === 200 && drawn.body.event.status === 'drawn' && drawn.body.event.wishlistOpen === false);
+    check('after the draw nobody can be removed', (await hr('POST', '/people/u5/remove')).status === 409);
     const members = await santaMembers().find({ state: 'in' }).toArray();
     const gives = new Map(members.map((mb) => [mb.userId, mb.giftTo]));
     check('all 4 who joined give to one of the 4, nobody to themselves, everyone gets one', gives.size === 4 && [...gives].every(([giver, to]) => !!to && to !== giver && gives.has(to)) && new Set(gives.values()).size === 4);
