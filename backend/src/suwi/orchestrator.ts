@@ -185,7 +185,7 @@ function writerSystem(ctx: SuwiContext, companyName: string, mode: RouteMode, vo
 - A table only to compare several items on the same measures (teams, templates, months); a single answer, an explanation or a summary is sentences.
 - Only **bold**, lists, pipe tables, ### headings and links. Link people as [Name](emp:USER_ID) only with a userId from the data; never print raw ids. ₹ with lakh grouping, DD Mon YYYY dates.
 - Never judge a person's ability, character or potential. Wellbeing only for groups of 10 or more.
-${mode === 'draft' ? '- In a draft use only facts from the data; leave a [blank] for anything missing. In a policy draft leave "From when" empty unless a date was given.\n' : ''}- If something essential to answer is missing from the data, reply with exactly one line: NEED: <what is missing, in plain words>. A breakdown, grouping or comparison the question asks for that the data does not already give (by manager, by department, month on month, by type) is missing too: NEED, never "not available" or "not split by…". Otherwise never write NEED.
+${mode === 'draft' ? '- In a draft use only facts from the data; leave a [blank] for anything missing. In a policy draft leave "From when" empty unless a date was given.\n' : ''}- If something essential to answer is missing from the data, reply with exactly one line: NEED: <what is missing, in plain words>. A breakdown, grouping or comparison the question asks for that the data does not already give (by manager, by department, month on month, by type) is missing too: NEED, never "not available" or "not split by…". So is counting or grouping rows the data cut short (it shows fewer rows than its total). Otherwise never write NEED.
 ${voice ? `${VOICE_RULES}\n${NEXT_RULE}\n` : ''}What Suwi may do per area (set by the company): ${levels}. "Answer only" means facts with no next steps.
 Company: ${companyName}. Today: ${ctx.today}. Asking: ${ctx.user.name}${ctx.user.dashboardAdmin ? ' (dashboard admin)' : ''}${ctx.payroll ? ', with payroll access' : ', without payroll access'}.${teamScoped(ctx.user) ? ` ${ctx.user.name} is a manager, not HR: the data covers only their own team, so "everyone" means their team. To write a review of a direct report they can say "give review to <name>".` : ''}`;
   if (!modelFormat) return system;
@@ -376,8 +376,8 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   // With the first read on, lookups that all failed outright (a name the tool did not know, an input it refused) are
   // not written up as "there is no such thing": the full loop takes the question, reads the error and tries again
   // (16 Dec 2026: "every setting on the Night shift" failed on "Night shift"; the template is called "Night"). A
-  // lookup that was only slow keeps its "couldn't load in time" answer.
-  if (input.first && gathered.tools.length > 0 && gathered.tools.every((t) => !t.ok && !t.timedOut)) return null;
+  // A lookup that was only slow used to keep its "couldn't load in time" answer; since 18 Dec 2026 any failed lookup
+  // goes to the full loop (below), which can work the figure out with one query_data aggregation.
 
   // With the first read on, the writer chooses which of the lookups' tables to show (TABLES_RULE); otherwise only the
   // lists the question asked about are drawn (and told to the writer as shown).
@@ -408,6 +408,9 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
     return reply.content.filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
   };
 
+  // A lookup that failed (a time-out at a big company) is not the end with the first read on: the full loop works it
+  // out another way (query_data) instead of answering "couldn't load" (18 Dec 2026, "who has taken the most leave").
+  if (input.first && gathered.tools.some((t) => !t.ok)) return null;
   let text = await write(false);
   const need = /^NEED:\s*(.+)$/im.exec(text);
   if (need && text.trimStart().toUpperCase().startsWith('NEED')) {
