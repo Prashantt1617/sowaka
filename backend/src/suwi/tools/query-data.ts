@@ -104,8 +104,10 @@ const DATASETS: Record<string, Dataset> = {
   },
   payslips: {
     collection: 'payslips', scope: 'org', route: '/admin/payroll/runs', payroll: true,
-    fields: ['runId', 'period', 'userId', 'employeeName', 'department', 'designation', 'monthlyCtcPaise', 'grossPaise', 'employeeDeductionsPaise', 'netPaise', 'reimbursementsPaise', 'netPayablePaise', 'employerCostPaise', 'earnings', 'deductions'],
-    about: 'one payslip per person per run (runId = payroll_runs._id as text, so match runId to the run you mean). Every *Paise amount is in paise: divide by 100 for rupees. Cost to company = grossPaise + reimbursementsPaise + employer contributions (employerCostPaise). department is as it was on that run.',
+    fields: ['runId', 'period', 'userId', 'employeeName', 'department', 'designation', 'monthlyCtcPaise', 'grossPaise', 'employeeDeductionsPaise', 'netPaise', 'reimbursementsPaise', 'netPayablePaise', 'employer.totalPaise', 'earnings', 'deductions'],
+    // 18 Dec 2026: the stored employerCostPaise already holds gross (payroll-run.calculator), and a trial added gross on
+    // top of it, doubling every department's cost. Only the parts are given, with the one way to add them up.
+    about: 'one payslip per person per run (runId = payroll_runs._id as text, so match runId to the run you mean). Every *Paise amount is in paise: divide by 100 for rupees. Cost to company = grossPaise + reimbursementsPaise + employer.totalPaise (employer PF, ESI, LWF, gratuity…), exactly as the Payroll Summary report and payroll_cost_change count it. Net pay = netPayablePaise. department is as it was on that run.',
   },
 };
 
