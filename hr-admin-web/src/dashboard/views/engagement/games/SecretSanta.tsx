@@ -4,7 +4,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  addBackSantaPerson, addSantaPeople, drawSantaNow, endSanta, getSanta, getSantaInvite, getSantaMatches, removeSantaPerson, resetSantaDemo, saveSantaEvent, sendSantaInvites,
+  addBackSantaPerson, addSantaPeople, drawSantaNow, endSanta, getSanta, getSantaInvite, getSantaMatches, removeSantaPerson, resetSantaDemo, saveSantaEvent, sendSantaInvites, setSantaGroup,
   type SantaEventView, type SantaOverview, type SantaPersonRow, type SantaUploadOutcome, type SantaUploadResult,
 } from '../../../../services/secret-santa';
 import { ApiError } from '../../../../services/http';
@@ -98,6 +98,7 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
   // Everyone at the company is listed; those HR removed are counted only under Removed.
   const people = useMemo(() => data.people.filter((p) => p.state !== 'removed'), [data.people]);
   const removed = data.people.length - people.length;
+  const groupNames = useMemo(() => [...new Set(people.map((p) => p.group).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [people]);
   const status = statusOf(event);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [removing, setRemoving] = useState<SantaPersonRow | null>(null);
@@ -115,7 +116,7 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
   }), [people]);
   const needle = q.trim().toLowerCase();
   const shown = filter === 'removed' && removed === 0 ? 'all' : filter;
-  const rows = (shown === 'removed' ? data.people : people).filter((p) => (shown === 'all' || p.state === shown) && (!needle || p.name.toLowerCase().includes(needle) || p.email.toLowerCase().includes(needle)));
+  const rows = (shown === 'removed' ? data.people : people).filter((p) => (shown === 'all' || p.state === shown) && (!needle || p.name.toLowerCase().includes(needle) || p.email.toLowerCase().includes(needle) || p.group.toLowerCase().includes(needle)));
   const drawn = event?.status === 'drawn';
   const addBack = async (p: SantaPersonRow) => {
     setAddingBack(p.userId);
@@ -180,8 +181,10 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
             ))}
           </div>
           <span style={{ flex: 1 }} />
-          <SearchInput value={q} onChange={setQ} placeholder="Search a name or email" width={240} />
+          <SearchInput value={q} onChange={setQ} placeholder="Search a name, email or group" width={280} />
         </div>
+        {data.rings.length > 0 && <Rings rings={data.rings} drawn={drawn} />}
+        <datalist id="ss-groups">{groupNames.map((g) => <option key={g} value={g} />)}</datalist>
         {people.length === 0 && shown !== 'removed' ? (
           <EmptyRow text={data.canAddPeople ? 'Nobody yet. Add your people from an Excel sheet.' : 'Your company has no people yet.'} />
         ) : rows.length === 0 ? (
@@ -191,14 +194,14 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
             <table style={L.table}>
               <thead>
                 <tr>
-                  <th style={L.th}>Person</th><th style={L.th}>Team</th><th style={L.th}>Secret Santa</th><th style={L.th}>Wishlist</th>
+                  <th style={L.th}>Person</th><th style={L.th}>Team</th><th style={L.th}>Group</th><th style={L.th}>Secret Santa</th><th style={L.th}>Wishlist</th>
                   {drawn ? <th style={L.th}>Opened their name</th> : <th style={L.th}>Invite emailed</th>}
                   <th style={L.th} aria-label="Action" />
                 </tr>
               </thead>
               <tbody>{rows.map((p) => (
                 <Fragment key={p.userId}>
-                  <PersonRow p={p} drawn={drawn} busy={addingBack === p.userId} onRemove={() => setRemoving(p)} onAddBack={() => void addBack(p)} />
+                  <PersonRow p={p} drawn={drawn} busy={addingBack === p.userId} onRemove={() => setRemoving(p)} onAddBack={() => void addBack(p)} onChange={onChange} />
                   {removing?.userId === p.userId && (
                     <RemoveInline p={p} onClose={() => setRemoving(null)}
                       run={async () => { onChange(await removeSantaPerson(p.userId)); flash(`${p.name} is out of Secret Santa`); }} />
@@ -236,7 +239,7 @@ export function SecretSantaPage({ data, onChange, onBack }: { data: On; onChange
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
-function PersonRow({ p, drawn, busy, onRemove, onAddBack }: { p: SantaPersonRow; drawn: boolean; busy: boolean; onRemove: () => void; onAddBack: () => void }) {
+function PersonRow({ p, drawn, busy, onRemove, onAddBack, onChange }: { p: SantaPersonRow; drawn: boolean; busy: boolean; onRemove: () => void; onAddBack: () => void; onChange: (next: SantaOverview) => void }) {
   const state = p.state === 'in' ? { text: 'Joined', tone: 'ok' as L.Tone }
     : p.state === 'out' ? { text: 'Not joining', tone: 'mute' as L.Tone }
     : p.state === 'removed' ? { text: 'Removed', tone: 'bad' as L.Tone }
@@ -246,6 +249,7 @@ function PersonRow({ p, drawn, busy, onRemove, onAddBack }: { p: SantaPersonRow;
     <tr>
       <td style={L.td}><div style={L.cellName}>{p.name}</div><div style={L.cellSub}>{p.email}</div></td>
       <td style={L.td}>{p.department || '—'}</td>
+      <td style={L.td}><GroupCell p={p} editable={!drawn && p.state !== 'removed'} onChange={onChange} /></td>
       <td style={L.td}><span style={L.pill(state.tone)}><span style={L.pillDot} />{state.text}</span></td>
       <td style={L.td}>{wishes}</td>
       <td style={L.td}>{p.state === 'removed' ? '—' : drawn ? (p.drawn ? (p.opened ? 'Yes' : 'Not yet') : '—') : p.invitedAt ? dayText(indiaDate(Date.parse(p.invitedAt))) : '—'}</td>
@@ -255,6 +259,57 @@ function PersonRow({ p, drawn, busy, onRemove, onAddBack }: { p: SantaPersonRow;
           : !drawn && <button type="button" className="lk-ghost" style={{ ...L.btnGhost, color: 'var(--bad)' }} onClick={onRemove} aria-label={`Remove ${p.name} from Secret Santa`}>Remove</button>}
       </td>
     </tr>
+  );
+}
+
+/** The groups names are drawn within: each ring with how many joined; small groups drawn together say so. */
+function Rings({ rings, drawn }: { rings: { groups: string[]; joined: number }[]; drawn: boolean }) {
+  const name = (g: string) => g || 'No group';
+  return (
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', margin: '4px 0 12px' }}>
+      <span style={{ fontSize: 12.5, color: 'var(--ink-3)', marginRight: 2 }}>{drawn ? 'Names were drawn within' : 'Names are drawn within'}</span>
+      {rings.map((r) => (
+        <span key={r.groups.join('|')} style={L.tag}>
+          {r.groups.map(name).join(' + ')} · {r.joined} joined{r.groups.length > 1 ? ' · drawn together' : ''}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** A person's group, changed in its own cell: an office, a department, anything HR types. */
+function GroupCell({ p, editable, onChange }: { p: SantaPersonRow; editable: boolean; onChange: (next: SantaOverview) => void }) {
+  const { flash } = useStore();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(p.group);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      onChange(await setSantaGroup(p.userId, value.trim()));
+      setEditing(false);
+    } catch (e) {
+      flash(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!editing) {
+    if (!editable) return <>{p.group || '—'}</>;
+    return (
+      <button type="button" className="lk-ghost" style={{ ...L.btnGhost, paddingLeft: 0, color: p.group ? 'var(--ink)' : 'var(--accent-ink)', fontSize: 13 }}
+        onClick={() => { setValue(p.group); setEditing(true); }} aria-label={`${p.group ? 'Change' : 'Add'} ${p.name}'s group`}>
+        {p.group || 'Add group'}
+      </button>
+    );
+  }
+  return (
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+      <input style={{ ...L.input, height: 32, width: 150 }} list="ss-groups" autoFocus value={value} maxLength={60} placeholder="Gurgaon office" aria-label={`${p.name}'s group`}
+        onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void save(); if (e.key === 'Escape') setEditing(false); }} />
+      <button type="button" className="lk-btn-p" style={{ ...L.btnSmPrimary, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
+      <button type="button" className="lk-btn" style={L.btnSm} disabled={busy} onClick={() => setEditing(false)}>Cancel</button>
+    </div>
   );
 }
 
@@ -275,7 +330,7 @@ function RemoveInline({ p, run, onClose }: { p: SantaPersonRow; run: () => Promi
   };
   return (
     <tr>
-      <td colSpan={6} style={{ ...L.td, paddingTop: 0 }}>
+      <td colSpan={7} style={{ ...L.td, paddingTop: 0 }}>
         <div role="region" aria-label={`Remove ${p.name}`} style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 14, background: 'var(--surface-2)', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <span style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--ink)' }}>Remove {p.name}?</span>
           <div style={{ fontSize: 13.5, lineHeight: 1.55, color: 'var(--ink-2)' }}>
@@ -491,13 +546,14 @@ const OUTCOME: Record<SantaUploadOutcome, string> = {
   limit: 'Account limit reached',
   failed: 'Could not be added',
 };
-const COLUMNS = ['name', 'employee name', 'full name', 'email', 'work email', 'official email', 'email id', 'mail', 'phone', 'mobile', 'contact', 'phone number', 'mobile number'];
+const COLUMNS = ['name', 'employee name', 'full name', 'email', 'work email', 'official email', 'email id', 'mail', 'phone', 'mobile', 'contact', 'phone number', 'mobile number', 'group', 'office', 'location', 'department'];
 
 /** The sheet's columns, with one made-up row to show what goes where. */
 const SHEET_FORMAT: { head: string; example: string }[] = [
   { head: 'Name', example: 'Asha Rao' },
   { head: 'Work email', example: 'asha.rao@yourcompany.com' },
   { head: 'Phone (optional)', example: '98765 43210' },
+  { head: 'Group (optional)', example: 'Gurgaon office' },
 ];
 const cellBox = { border: '1px solid var(--line)', padding: '8px 12px', fontSize: 13, textAlign: 'left' as const, whiteSpace: 'nowrap' as const };
 
@@ -508,7 +564,7 @@ const cellBox = { border: '1px solid var(--line)', padding: '8px 12px', fontSize
 function UploadPanel({ onClose, onAdded }: { onClose: () => void; onAdded: () => Promise<void> }) {
   const { flash } = useStore();
   const input = useRef<HTMLInputElement>(null);
-  const [rows, setRows] = useState<{ name: string; email: string; phone: string }[] | null>(null);
+  const [rows, setRows] = useState<{ name: string; email: string; phone: string; group: string }[] | null>(null);
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -520,7 +576,7 @@ function UploadPanel({ onClose, onAdded }: { onClose: () => void; onAdded: () =>
     try {
       const XLSX = await import('xlsx');
       const ws = XLSX.utils.aoa_to_sheet([SHEET_FORMAT.map((c) => c.head)]);
-      ws['!cols'] = [{ wch: 28 }, { wch: 34 }, { wch: 18 }];
+      ws['!cols'] = [{ wch: 28 }, { wch: 34 }, { wch: 18 }, { wch: 22 }];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'People');
       XLSX.writeFile(wb, 'Secret Santa people.xlsx');
@@ -538,9 +594,10 @@ function UploadPanel({ onClose, onAdded }: { onClose: () => void; onAdded: () =>
       const emailCol = find((k) => k.includes('email') || k === 'mail');
       const nameCol = find((k) => k.includes('name') && !k.includes('email'));
       const phoneCol = find((k) => k.includes('phone') || k.includes('mobile') || k.includes('contact'));
+      const groupCol = find((k) => (k.includes('group') || k.includes('office') || k.includes('location') || k.includes('department')) && !k.includes('email'));
       if (got.rows.length === 0) return setErr(`${file.name} has no rows under its header. Fill it in and upload it again.`);
       if (!emailCol || !nameCol) return setErr('The sheet needs a "Name" column and a "Work email" column, as in the format above.');
-      const list = (got.rows as Record<string, string>[]).map((r) => ({ name: String(r[nameCol] ?? '').trim(), email: String(r[emailCol] ?? '').trim(), phone: phoneCol ? String(r[phoneCol] ?? '').trim() : '' })).filter((r) => r.name || r.email);
+      const list = (got.rows as Record<string, string>[]).map((r) => ({ name: String(r[nameCol] ?? '').trim(), email: String(r[emailCol] ?? '').trim(), phone: phoneCol ? String(r[phoneCol] ?? '').trim() : '', group: groupCol ? String(r[groupCol] ?? '').trim() : '' })).filter((r) => r.name || r.email);
       if (list.length === 0) return setErr(`${file.name} has no rows under its header. Fill it in and upload it again.`);
       if (list.length > 2000) return setErr('A sheet can hold up to 2,000 people. Split it and add each part.');
       setRows(list);
@@ -558,7 +615,7 @@ function UploadPanel({ onClose, onAdded }: { onClose: () => void; onAdded: () =>
       setRows(null);
       setFileName('');
       // The list under this panel shows the new people at once.
-      if (done.added > 0 || done.results.some((r) => r.message === 'Added back')) await onAdded().catch(() => undefined);
+      if (done.added > 0 || done.results.some((r) => r.message === 'Added back' || r.message === 'Group set')) await onAdded().catch(() => undefined);
     } catch (e) {
       setErr(errorText(e));
     } finally {
@@ -567,6 +624,7 @@ function UploadPanel({ onClose, onAdded }: { onClose: () => void; onAdded: () =>
   };
   const problems = result?.results.filter((r) => r.outcome !== 'added' && r.outcome !== 'already') ?? [];
   const already = result?.results.filter((r) => r.outcome === 'already').length ?? 0;
+  const regrouped = result?.results.filter((r) => r.message === 'Group set').length ?? 0;
 
   return (
     <div role="region" aria-label="Add people from Excel" style={{ border: '1px solid var(--line)', borderRadius: 14, padding: 16, marginBottom: 16, background: 'var(--surface-2)', display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -596,9 +654,9 @@ function UploadPanel({ onClose, onAdded }: { onClose: () => void; onAdded: () =>
         <>
           <div style={{ border: '1px solid var(--line)', borderRadius: 12, maxHeight: 280, overflow: 'auto', background: 'var(--surface)' }}>
             <table style={L.table}>
-              <thead><tr><th style={L.th}>Name</th><th style={L.th}>Work email</th><th style={L.th}>Phone</th></tr></thead>
+              <thead><tr><th style={L.th}>Name</th><th style={L.th}>Work email</th><th style={L.th}>Phone</th><th style={L.th}>Group</th></tr></thead>
               <tbody>
-                {rows.slice(0, 200).map((r, i) => <tr key={i}><td style={L.td}>{r.name || '—'}</td><td style={L.td}>{r.email || '—'}</td><td style={L.td}>{r.phone || '—'}</td></tr>)}
+                {rows.slice(0, 200).map((r, i) => <tr key={i}><td style={L.td}>{r.name || '—'}</td><td style={L.td}>{r.email || '—'}</td><td style={L.td}>{r.phone || '—'}</td><td style={L.td}>{r.group || '—'}</td></tr>)}
               </tbody>
             </table>
             {rows.length > 200 && <div style={{ padding: '10px 14px', fontSize: 12.5, color: 'var(--ink-3)' }}>and {rows.length - 200} more</div>}
@@ -613,7 +671,7 @@ function UploadPanel({ onClose, onAdded }: { onClose: () => void; onAdded: () =>
       {result && (
         <>
           <div role="status" style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--ink)' }}>
-            {result.added} {result.added === 1 ? 'person' : 'people'} added{already ? `, ${already} already here` : ''}{problems.length ? `, ${problems.length} left out` : ''}.{result.added > 0 ? (result.emailing ? ' Each of them is being emailed how to get the app and join.' : ' Press Send invites to email them.') : ''}
+            {result.added} {result.added === 1 ? 'person' : 'people'} added{already ? `, ${already} already here` : ''}{regrouped ? ` (${regrouped} given a group)` : ''}{problems.length ? `, ${problems.length} left out` : ''}.{result.added > 0 ? (result.emailing ? ' Each of them is being emailed how to get the app and join.' : ' Press Send invites to email them.') : ''}
           </div>
           {problems.length > 0 && (
             <div style={{ border: '1px solid var(--line)', borderRadius: 12, maxHeight: 260, overflow: 'auto', background: 'var(--surface)' }}>

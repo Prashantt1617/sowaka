@@ -361,6 +361,11 @@ export interface User {
    * is untouched. Cleared by Add back, or by adding them again from a sheet.
    */
   secretSantaRemoved?: true;
+  /**
+   * Their Secret Santa group (an office, a department), as HR typed it in the sheet or on the
+   * dashboard: names are drawn within each group. Absent: no group.
+   */
+  secretSantaGroup?: string;
   counsellor?: CounsellorProfile;
   /**
    * Help: the four answers given on the first open, and the counsellor they

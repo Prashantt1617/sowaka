@@ -24,10 +24,12 @@ import { keptFaceUrlsFor } from './face-photos';
 import {
   MIN_TO_DRAW,
   SANTA_GIFTS,
+  cleanGroup,
   cleanWishlist,
   daysBetween,
-  drawNames,
+  drawNamesInGroups,
   giftsForBudget,
+  groupRings,
   indiaDay,
   parseBudget,
   parseDay,
@@ -94,8 +96,8 @@ const STAFF_FILTER: Filter<User> = { lifecycleStatus: { $nin: ['offboarded', 'te
 /** Those of them who can take part: not removed from Secret Santa by HR. */
 const PEOPLE_FILTER: Filter<User> = { ...STAFF_FILTER, secretSantaRemoved: { $ne: true } };
 
-type Person = Pick<User, 'userId' | 'name' | 'email' | 'department' | 'designation' | 'secretSantaRemoved'>;
-const PERSON_FIELDS = { _id: 0, userId: 1, name: 1, email: 1, department: 1, designation: 1, secretSantaRemoved: 1 } as const;
+type Person = Pick<User, 'userId' | 'name' | 'email' | 'department' | 'designation' | 'secretSantaRemoved' | 'secretSantaGroup'>;
+const PERSON_FIELDS = { _id: 0, userId: 1, name: 1, email: 1, department: 1, designation: 1, secretSantaRemoved: 1, secretSantaGroup: 1 } as const;
 
 const peopleOf = (org: string) => users().find<Person>({ org, ...PEOPLE_FILTER }, { projection: PERSON_FIELDS }).toArray();
 /** Everyone at the company, those HR removed included. */
@@ -155,7 +157,11 @@ async function draw(event: SantaEvent, now: Date): Promise<SantaEvent | null> {
     logger.info('Secret Santa: too few people to draw', { org: event.org, eventId: event.id, joined: joined.length });
     return { ...claimed, status: 'short' };
   }
-  const pairs = drawNames(joined.map((member) => ({ userId: member.userId, team: here.get(member.userId)?.department?.trim() || undefined })));
+  // Within each group (an office, a department) where HR set them; teams kept apart inside each.
+  const pairs = drawNamesInGroups(joined.map((member) => {
+    const person = here.get(member.userId);
+    return { userId: member.userId, team: person?.department?.trim() || undefined, group: person?.secretSantaGroup };
+  }));
   await santaMembers().bulkWrite([
     { updateMany: { filter: { eventId: event.id }, update: { $unset: { giftTo: '', openedAt: '' } } } },
     ...[...pairs].map(([giver, receiver]) => ({
@@ -379,6 +385,7 @@ export async function adminOverview(org: string, now = new Date()) {
         name: person.name,
         email: person.email,
         department: person.department ?? '',
+        group: person.secretSantaGroup ?? '',
         state: (person.secretSantaRemoved ? 'removed' : (member?.state ?? 'none')) as 'in' | 'out' | 'none' | 'removed',
         wishes: member?.state === 'in' ? member.picks.length : 0,
         note: member?.state === 'in' && !!member.note,
@@ -388,8 +395,14 @@ export async function adminOverview(org: string, now = new Date()) {
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+  // How names will be drawn (or were): the rings of those who joined, by group. Only when anyone has a group.
+  const joined = rows.filter((row) => row.state === 'in');
+  const grouped = rows.some((row) => row.state !== 'removed' && row.group);
+  const rings = grouped ? groupRings(joined).map((ring) => ({ groups: ring.groups, joined: ring.people.length })) : [];
   return {
     on: true as const,
+    /** The groups people are drawn within; empty when nobody has a group. */
+    rings,
     canAddPeople,
     /** Reset demo is offered (features.secretSantaDemo). */
     demo,
@@ -539,6 +552,21 @@ export async function addBackPerson(org: string, byUserId: string, userId: unkno
   return adminOverview(org, now);
 }
 
+/** Sets someone's Secret Santa group (an office, a department); empty takes it away. Before names are drawn. */
+export async function setPersonGroup(org: string, byUserId: string, userId: unknown, raw: unknown, now = new Date()) {
+  await requireOn(org);
+  const person = await personAt(org, userId);
+  const event = await eventFor(org, now);
+  if (event?.status === 'drawn') throw new SantaError(409, 'Names are already drawn, so groups cannot change now');
+  const group = cleanGroup(raw);
+  await users().updateOne(
+    { userId: person.userId, org },
+    group ? { $set: { secretSantaGroup: group, updatedAt: now } } : { $unset: { secretSantaGroup: '' }, $set: { updatedAt: now } },
+  );
+  logger.info('Secret Santa: HR set a group', { org, userId: person.userId, byUserId, group });
+  return adminOverview(org, now);
+}
+
 /** How long the wishlist stays open after a demo reset. */
 const DEMO_WINDOW_MS = 2 * 86_400_000;
 
@@ -566,6 +594,8 @@ export interface UploadRow {
   name?: unknown;
   email?: unknown;
   phone?: unknown;
+  /** Optional: their group (an office, a department). Names are drawn within each group. */
+  group?: unknown;
 }
 
 export type UploadOutcome = 'added' | 'already' | 'elsewhere' | 'invalid' | 'duplicate' | 'limit' | 'failed';
@@ -584,6 +614,8 @@ export async function addPeople(org: string, adminUserId: string, rows: unknown)
   if (!Array.isArray(rows) || rows.length === 0) throw new SantaError(400, 'The sheet has no rows');
   if (rows.length > MAX_UPLOAD_ROWS) throw new SantaError(400, `A sheet can hold up to ${MAX_UPLOAD_ROWS} people`);
   const { createEmployeeForAdmin } = await import('./admin.service');
+  // After the draw a sheet still adds people, but no longer moves anyone between groups.
+  const drawn = (await currentEvent(org))?.status === 'drawn';
   const seen = new Set<string>();
   const results: { row: number; name: string; email: string; outcome: UploadOutcome; message?: string }[] = [];
   const added: { userId: string; name: string; email: string }[] = [];
@@ -591,6 +623,7 @@ export async function addPeople(org: string, adminUserId: string, rows: unknown)
     const name = typeof raw?.name === 'string' ? raw.name.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
     const email = typeof raw?.email === 'string' ? raw.email.trim().toLowerCase() : '';
     const phone = typeof raw?.phone === 'string' || typeof raw?.phone === 'number' ? String(raw.phone).trim().slice(0, 20) : '';
+    const group = cleanGroup(raw?.group);
     const line = { row: index + 1, name, email };
     if (!name || !/^\S+@\S+\.\S+$/.test(email)) {
       results.push({ ...line, outcome: 'invalid', message: !name ? 'No name' : 'Not an email address' });
@@ -601,12 +634,20 @@ export async function addPeople(org: string, adminUserId: string, rows: unknown)
       continue;
     }
     seen.add(email);
-    const existing = await users().findOne({ email }, { projection: { _id: 0, org: 1, userId: 1, secretSantaRemoved: 1 } });
+    const existing = await users().findOne({ email }, { projection: { _id: 0, org: 1, userId: 1, secretSantaRemoved: 1, secretSantaGroup: 1 } });
     if (existing) {
-      // Someone HR removed earlier, in the sheet again: back in Secret Santa.
-      if (existing.org === org && existing.secretSantaRemoved) {
-        await users().updateOne({ userId: existing.userId, org }, { $unset: { secretSantaRemoved: '' } });
-        results.push({ ...line, outcome: 'already', message: 'Added back' });
+      if (existing.org === org) {
+        // In the sheet again: a group given is set (that is how groups are added after the first upload),
+        // and someone HR removed earlier is back in Secret Santa.
+        const back = !!existing.secretSantaRemoved;
+        const regroup = !!group && group !== existing.secretSantaGroup && !drawn;
+        if (back || regroup) {
+          await users().updateOne(
+            { userId: existing.userId, org },
+            { ...(back ? { $unset: { secretSantaRemoved: '' } } : {}), ...(regroup ? { $set: { secretSantaGroup: group } } : {}) },
+          );
+        }
+        results.push({ ...line, outcome: 'already', ...(back ? { message: 'Added back' } : regroup ? { message: 'Group set' } : {}) });
         continue;
       }
       results.push(existing.org === org ? { ...line, outcome: 'already' } : { ...line, outcome: 'elsewhere', message: 'This email is in use at another company' });
@@ -614,6 +655,7 @@ export async function addPeople(org: string, adminUserId: string, rows: unknown)
     }
     try {
       const person = await createEmployeeForAdmin(adminUserId, { name, email, ...(phone ? { mobile: phone } : {}) }, { noOnboarding: true });
+      if (group) await users().updateOne({ userId: person.userId, org }, { $set: { secretSantaGroup: group } });
       added.push({ userId: person.userId, name, email });
       results.push({ ...line, outcome: 'added' });
     } catch (error) {
