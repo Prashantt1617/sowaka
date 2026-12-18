@@ -1479,14 +1479,9 @@ class _ProfileScreenState extends State<_ProfileScreen> {
     );
     final selected = _shownTab(tabs, _tab);
     final today = DateTime.now();
-    final todayRecord = dashboard.attendance
-        .where(
-          (record) =>
-              record.workDate.year == today.year &&
-              record.workDate.month == today.month &&
-              record.workDate.day == today.day,
-        )
-        .firstOrNull;
+    // The day the server files a punch under (punch_day.dart).
+    final card = punchCardDay(dashboard.attendance, today);
+    final todayRecord = card.record;
 
     final hero = _ProfileHero(
       avatar: _ownAvatar(user),
@@ -1514,7 +1509,7 @@ class _ProfileScreenState extends State<_ProfileScreen> {
       ProfileTab.request => _requestTab(dashboard),
       ProfileTab.attendance => [
         _AttendanceCard(
-          date: today,
+          date: card.date,
           present: todayRecord?.punchIn != null,
           punchIn: todayRecord?.punchIn,
           punchOut: todayRecord?.punchOut,

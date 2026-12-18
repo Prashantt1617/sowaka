@@ -74,6 +74,7 @@ const _employee = AuthUser(
 MockClient _employeeServer(
   List<Map<String, dynamic>> posted, {
   required List<String> leaveTypes,
+  String? overtimeCompensation,
 }) {
   return MockClient((request) async {
     final path = request.url.path;
@@ -90,6 +91,8 @@ MockClient _employeeServer(
           'minHalfDayHours': 4,
           'minFullDayHours': 8,
           'overtimeBackdateDays': 7,
+          if (overtimeCompensation != null)
+            'overtimeCompensation': overtimeCompensation,
           'leaveTypes': [
             for (final key in leaveTypes)
               {
@@ -135,6 +138,7 @@ MockClient _employeeServer(
 Future<(ManagerBloc, List<Map<String, dynamic>>)> _openForm(
   WidgetTester tester, {
   List<String> leaveTypes = const ['casual', 'comp_off'],
+  String? overtimeCompensation,
 }) async {
   tester.view.physicalSize = const Size(390 * 3, 844 * 3);
   tester.view.devicePixelRatio = 3;
@@ -146,7 +150,11 @@ Future<(ManagerBloc, List<Map<String, dynamic>>)> _openForm(
     service: ManagerApiService(
       session: session,
       baseUrl: 'https://example.test',
-      client: _employeeServer(posted, leaveTypes: leaveTypes),
+      client: _employeeServer(
+        posted,
+        leaveTypes: leaveTypes,
+        overtimeCompensation: overtimeCompensation,
+      ),
     ),
   );
   final controller = QuickActionsController();
@@ -325,6 +333,40 @@ void main() {
       expect(posted.single['compensation'], {'kind': 'pay'});
     },
   );
+
+  testWidgets(
+    'overtime template pays only: no preference asked; overtime pay is sent',
+    (tester) async {
+      final (_, posted) = await _openForm(tester, overtimeCompensation: 'pay');
+      expect(find.text('PREFERENCE'), findsNothing);
+      expect(find.text('Select preference'), findsNothing);
+      await _pickDateAndDuration(tester, 'Full day');
+      // Date and duration are enough.
+      await _tapApply(tester);
+      expect(posted, hasLength(1));
+      expect(posted.single['compensation'], {'kind': 'pay'});
+      expect(find.text('Preference'), findsNothing);
+    },
+  );
+
+  testWidgets('overtime template gives comp-off only: pay is not offered', (
+    tester,
+  ) async {
+    final (_, posted) = await _openForm(
+      tester,
+      overtimeCompensation: 'comp_off',
+    );
+    await _pickDateAndDuration(tester, 'Full day');
+    await tester.ensureVisible(find.text('Select preference'));
+    await tester.tap(find.text('Select preference'));
+    await _settle(tester);
+    expect(find.text('Leave (Comp-off)'), findsOneWidget);
+    expect(find.text('Overtime Pay'), findsNothing);
+    await tester.tap(find.text('Leave (Comp-off)'));
+    await _settle(tester);
+    await _tapApply(tester);
+    expect(posted.single['compensation'], {'kind': 'comp_off', 'days': 1});
+  });
 
   test('a request reads its compensation; one from before has none', () {
     final compOff = OvertimeRequest.fromJson(

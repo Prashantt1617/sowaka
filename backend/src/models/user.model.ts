@@ -213,6 +213,13 @@ export interface UserRecognition {
  */
 export interface User {
   employeeId?: string;
+  /**
+   * A longer correction window for this one person, for a while (18 Dec 2026, first for a
+   * Maxima VP catching up on December). Until `until` (YYYY-MM-DD, inclusive) they may raise
+   * corrections for any day from `backTo` on, whatever their shift's window says. Set by
+   * Sowaka on the server; absent for everyone else. Locked payroll months still refuse.
+   */
+  correctionGrant?: { backTo: string; until: string };
   name: string;
   email: string;
   userId: string;
@@ -348,6 +355,17 @@ export interface User {
    * its dashboard access can be managed.
    */
   hiddenFromDirectory?: boolean;
+  /**
+   * HR took them out of the company's Secret Santa (dashboard › Secret Santa ›
+   * Remove): not drawn, not invited, no poster or page in the app. Their login
+   * is untouched. Cleared by Add back, or by adding them again from a sheet.
+   */
+  secretSantaRemoved?: true;
+  /**
+   * Their Secret Santa group (an office, a department), as HR typed it in the sheet or on the
+   * dashboard: names are drawn within each group. Absent: no group.
+   */
+  secretSantaGroup?: string;
   counsellor?: CounsellorProfile;
   /**
    * Help: the four answers given on the first open, and the counsellor they

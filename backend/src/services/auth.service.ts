@@ -17,6 +17,7 @@ import { enabledGamesOf } from './game-catalog.service';
 import { placementsFeatureOf } from './placements.service';
 import { payrollAppEnabledFrom } from './employeePayroll.common';
 import { mayEditEmployees } from '../middleware/admin.middleware';
+import { companyTakesFixedCode } from './fixed-code-orgs';
 
 const defaultCompany = 'Sowaka';
 
@@ -155,37 +156,42 @@ export async function verifyLoginOtp(
     person?.user ?? requireEligibleUser(email),
     otpChallenges().findOne({ email }),
   ]);
-  if (!challenge) {
-    throw new AuthError(400, 'Code expired or not requested');
-  }
 
-  if (challenge.expiresAt < Date.now()) {
-    await otpChallenges().deleteOne({ email });
-    throw new AuthError(400, 'Code expired');
-  }
-
-  if (challenge.attempts >= maxAttempts) {
-    await otpChallenges().deleteOne({ email });
-    throw new AuthError(429, 'Too many attempts. Request a new code');
-  }
-
-  const expectedHash = challenge.otpHash;
-  const actualHash = hashOtp(email, otp);
   // A store reviewer cannot receive a mailed code, so a named few accounts may
   // use a fixed one. Scoped to the allowlist and logged every time; the older
   // blanket dev bypass stays for local work only.
   // A shared desk may have its own fixed code instead (OTP_FIXED_CODES).
   const fixedCode = env.otpFixedCodes.get(email);
+  // A company we set up for a trial may take the same fixed code for every account (fixed-code-orgs.ts).
+  // Asked only when that code was typed, so an ordinary sign-in reads nothing more.
   const testAccount = (otp === '123456' && env.otpTestEmails.includes(email))
-    || (fixedCode !== undefined && otp === fixedCode);
-  if (testAccount) {
+    || (fixedCode !== undefined && otp === fixedCode)
+    || (otp === '123456' && (await companyTakesFixedCode(email)));
+
+  // A fixed code needs no mailed one, and leaves alone any that was mailed: one
+  // account is often shared at a demo, and someone signing in with the fixed
+  // code must not spend the code another person is typing from their email.
+  if (!testAccount) {
+    if (!challenge) {
+      throw new AuthError(400, 'Code expired or not requested');
+    }
+
+    if (challenge.expiresAt < Date.now()) {
+      await otpChallenges().deleteOne({ email });
+      throw new AuthError(400, 'Code expired');
+    }
+
+    if (challenge.attempts >= maxAttempts) {
+      await otpChallenges().deleteOne({ email });
+      throw new AuthError(429, 'Too many attempts. Request a new code');
+    }
+  } else {
     logger.warn('Login with a fixed code', {
       email: `${email.slice(0, 2)}***@${email.split('@')[1] ?? ''}`,
     });
   }
-  const valid = testAccount || (env.otpDevBypass && otp === '123456')
-    ? true
-    : timingSafeEqualHex(expectedHash, actualHash);
+  const valid = testAccount
+    || (challenge !== null && (env.otpDevBypass && otp === '123456' ? true : timingSafeEqualHex(challenge.otpHash, hashOtp(email, otp))));
 
   if (!valid) {
     await otpChallenges().updateOne({ email }, { $inc: { attempts: 1 } });
@@ -203,7 +209,8 @@ export async function verifyLoginOtp(
     expiresAt: new Date(Date.now() + env.authSessionTtlDays * 24 * 60 * 60 * 1000),
   };
   const [, signedIn] = await Promise.all([
-    otpChallenges().deleteOne({ email }),
+    // The mailed code is spent; a fixed-code sign-in leaves it for whoever has it.
+    testAccount ? Promise.resolve() : otpChallenges().deleteOne({ email }),
     completeLogin(existingUser),
     authSessions().insertOne({ ...session }),
   ]);
@@ -609,10 +616,17 @@ async function toAuthUser(
       performanceV2: company?.features?.performanceV2 === true,
       // Paid days templates: the "late by a set time" rule, only where switched on.
       lateByDeduction: company?.features?.lateByDeduction === true,
+      // Leave types: a year's days at once, an exact yearly figure, a start N months after joining: only where switched on.
+      leaveCreditRules: company?.features?.leaveCreditRules === true,
       // Applied candidates (the apply link and its list, under Employee lifecycle): only where switched on.
       appliedCandidates: company?.features?.appliedCandidates === true,
       // Claims by project and by person, several receipts a claim: only where switched on.
       claimProjects: company?.features?.claimProjects === true,
+      // Punch times beside the day type on an attendance correction: only where switched on.
+      correctionTimes: company?.features?.correctionTimes === true,
+      // Secret Santa on Engagement › Games, and adding people from a sheet with it: only where switched on.
+      secretSanta: company?.features?.secretSanta === true,
+      secretSantaPeople: company?.features?.secretSanta === true && company?.features?.secretSantaPeople === true,
     },
   };
 }

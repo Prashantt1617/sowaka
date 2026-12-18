@@ -256,6 +256,8 @@ function useProvideStore() {
   // A review Suwi walked a manager through, for the review page to open filled in (Performance Reviews picks it up).
   const [reviewPrefill, setReviewPrefill] = useState<SuwiReviewPrefill | null>(null);
   const [profileRequest, setProfileRequest] = useState<{ userId: string; tab?: string } | null>(null);
+  // Whose profile is open right now, and on which tab: sent to Suwi with a question, so "change his shift" means them.
+  const [suwiPerson, setSuwiPerson] = useState<{ userId: string; tab?: string } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState<UserForm>(emptyForm);
 
@@ -807,6 +809,7 @@ function useProvideStore() {
     goOvertimeRow, goReimbRow,
     // Suwi
     suwiOpen, setSuwiOpen, profileRequest, openProfile, clearProfileRequest: () => setProfileRequest(null),
+    suwiPerson, setSuwiPerson,
     suwiAsk, askSuwiQuestion, clearSuwiAsk: () => setSuwiAsk(null),
     suwiBulk, openSuwiBulk, setSuwiBulk, suwiDraft, setSuwiDraft, reviewPrefill, setReviewPrefill,
   };

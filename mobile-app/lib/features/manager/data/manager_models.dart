@@ -480,11 +480,16 @@ class LeaveBalanceItem {
     this.monthly = false,
     this.period = '',
     this.unpaid = false,
+    this.noBalanceYet = false,
   });
 
   /// Leave without pay: no balance at all, so nothing runs out — every day of
   /// it is unpaid instead. [remaining] and [total] mean nothing then.
   final bool unpaid;
+
+  /// Still in the type's waiting period after joining, where HR lets them
+  /// apply anyway: no balance yet, and their manager approves or declines.
+  final bool noBalanceYet;
 
   /// Days, which can be fractional — comp-off is credited in halves and a
   /// half-day leave spends half a day.
@@ -513,6 +518,7 @@ class LeaveBalanceItem {
       monthly: json['cadence'] == 'monthly',
       period: json['period'] as String? ?? '',
       unpaid: json['unpaid'] == true || json['unlimited'] == true,
+      noBalanceYet: json['noBalanceYet'] == true,
     );
   }
 }
@@ -940,6 +946,7 @@ class OvertimeRequest {
     this.preferredKind = '',
     this.preferredCompOffDays = 0,
     this.compOffAvailable = true,
+    this.payAvailable = true,
   });
 
   final String id;
@@ -984,6 +991,11 @@ class OvertimeRequest {
   /// Whether the approver may decide comp-off: HR has a Comp-off leave type
   /// for this employee. An older server does not say, and is taken as yes.
   final bool compOffAvailable;
+
+  /// Whether the approver may decide overtime pay: not where the employee's
+  /// overtime template offers comp-off only. An older server does not say,
+  /// and is taken as yes.
+  final bool payAvailable;
 
   /// The current compensation in the form's words: "Overtime Pay" or
   /// "Leave (Comp-off) · Full day". Empty when none was made.
@@ -1092,6 +1104,7 @@ class OvertimeRequest {
             : json['compensation'],
       ),
       compOffAvailable: json['compOffAvailable'] as bool? ?? true,
+      payAvailable: json['payAvailable'] as bool? ?? true,
     );
   }
 
@@ -1125,6 +1138,7 @@ class OvertimeRequest {
       preferredKind: preferredKind,
       preferredCompOffDays: preferredCompOffDays,
       compOffAvailable: compOffAvailable,
+      payAvailable: payAvailable,
       note: note,
       requestedOn: requestedOn,
       decision: decision ?? this.decision,
@@ -1846,6 +1860,7 @@ class ShiftPolicy {
     this.missingPunchOut = 'Absent',
     this.missingBoth = 'Absent',
     this.overtimeBackdateDays = 7,
+    this.overtimeCompensation = 'both',
     this.leaveBalanceTracked = true,
     this.leaveTypes = const [],
     this.correction = const CorrectionRules(),
@@ -1880,6 +1895,15 @@ class ShiftPolicy {
 
   /// How far back an overtime claim may reach, in days.
   final int overtimeBackdateDays;
+
+  /// How overtime is compensated, from the employee's overtime template:
+  /// 'comp_off' (comp-off only), 'pay' (overtime pay only: the form asks no
+  /// preference) or 'both'. An older server sends nothing: both, as before.
+  final String overtimeCompensation;
+
+  /// Whether the overtime form asks for a preference at all: not when
+  /// overtime is only ever paid.
+  bool get overtimePreferenceAsked => overtimeCompensation != 'pay';
 
   /// The application window for each leave type, so the pickers can be bounded
   /// rather than letting someone fill a form the server will refuse.
@@ -2189,6 +2213,11 @@ class ShiftPolicy {
       },
       overtimeBackdateDays:
           (json['overtimeBackdateDays'] as num?)?.toInt() ?? 7,
+      overtimeCompensation: switch (json['overtimeCompensation']) {
+        'pay' => 'pay',
+        'comp_off' => 'comp_off',
+        _ => 'both',
+      },
       leaveBalanceTracked: json['leaveBalanceTracked'] as bool? ?? true,
       correction: CorrectionRules.fromJson(
         json['correction'] as Map<String, dynamic>? ?? const {},

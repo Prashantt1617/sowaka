@@ -182,9 +182,13 @@ List<(String, String)> _attendanceRequestRows(
 String _attendancePeriod(AttendanceRegularization request) {
   if (request.isOutOfLocation)
     return request.outsideLocation?.reason ?? 'Out of location';
-  if (request.dayTypeLabel.isNotEmpty) return request.dayTypeLabel;
   final inAt = request.requestedPunchIn;
   final outAt = request.requestedPunchOut;
+  // The times worked, given beside the day type where the company takes them.
+  if (request.dayTypeLabel.isNotEmpty) {
+    if (inAt == null && outAt == null) return request.dayTypeLabel;
+    return '${request.dayTypeLabel} · ${_attendanceClock(inAt)} – ${_attendanceClock(outAt)}';
+  }
   if (inAt != null && outAt != null) {
     return '${_attendanceClock(inAt)} – ${_attendanceClock(outAt)}';
   }
@@ -1010,7 +1014,9 @@ enum OvertimeChoice {
   /// needs a Comp-off leave type for the employee, and a half-day claim can't
   /// be a full day off.
   String? blockedFor(OvertimeRequest request) {
-    if (kind == 'pay') return null;
+    if (kind == 'pay') {
+      return request.payAvailable ? null : 'Comp-off only on their template';
+    }
     if (!request.compOffAvailable) return "Comp-off isn't set up";
     if (this == OvertimeChoice.compOffFull && request.halfDayClaim) {
       return 'Needs a full day of overtime';
@@ -1050,9 +1056,12 @@ class _OvertimeRequestDetailPageState
       request.preferredCompOffDays,
     );
     if (preferred == null) return null;
-    return preferred.blockedFor(request) == null
-        ? preferred
-        : OvertimeChoice.pay;
+    if (preferred.blockedFor(request) == null) return preferred;
+    // The first choice their template and leave set-up allow.
+    for (final option in OvertimeChoice.values) {
+      if (option.blockedFor(request) == null) return option;
+    }
+    return OvertimeChoice.pay;
   }
 
   @override
@@ -1212,7 +1221,8 @@ class _OvertimeDecisionField extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           switch (choice) {
-            null => 'No preference was given: approving pays it and credits comp-off, as before.',
+            null =>
+              'No preference was given: approving pays it and credits comp-off, as before.',
             OvertimeChoice.pay => 'Approving pays it with their salary.',
             _ =>
               'Approving adds +${formatDays(choice.days)} Comp-off to their balance instead of overtime pay.',

@@ -14,6 +14,7 @@ import '../data/payslip_pdf.dart';
 
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../attendance/data/punch_day.dart';
 import '../../attendance/presentation/punch_screen.dart';
 import '../../attendance/presentation/punch_out_gate.dart';
 import '../../attendance/presentation/slide_to_punch.dart';
@@ -1330,9 +1331,9 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
     final firstDay =
         onboarding.showsOnboarding &&
         (joinerTile?.badge ?? onboarding.onboarding?.dayLabel) == 'Day 1';
-    final todayRecord = widget.dashboard.attendance
-        .where((record) => _sameDay(record.workDate, today))
-        .firstOrNull;
+    // The day the server files a punch under (punch_day.dart).
+    final card = punchCardDay(widget.dashboard.attendance, today);
+    final todayRecord = card.record;
     final punchIn = todayRecord?.punchIn;
     final punchOut = todayRecord?.punchOut;
     // How long the shift runs, from the org's shift policy — never a fixed day.
@@ -1541,7 +1542,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
                   target: AppTourTarget.punchCard,
                   child: _HomeAttendanceCard(
                     key: _attendanceCardKey,
-                    date: today,
+                    date: card.date,
                     punchIn: punchIn,
                     punchOut: punchOut,
                     expectedOut: expectedOut,
@@ -1864,7 +1865,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   List<String> get _accruingLeaveLabels => [
     for (final label in _leaveLabels)
       if ((_balanceFor(label)?.total ?? 0) > 0 ||
-          (_balanceFor(label)?.unpaid ?? false))
+          (_balanceFor(label)?.unpaid ?? false) ||
+          (_balanceFor(label)?.noBalanceYet ?? false))
         label,
   ];
 
@@ -1877,6 +1879,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       : [
           for (final label in _leaveLabels)
             if (_isUnpaidLeave(label) ||
+                (_balanceFor(label)?.noBalanceYet ?? false) ||
                 (_balanceFor(label)?.remaining ?? 0) > 0)
               label,
         ];
@@ -1898,7 +1901,9 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   /// a balance: the server skips the check then, so the form must too, or a
   /// type with no accrual would read as "none left" on an unlimited policy.
   double? _spendableDays(String label) =>
-      widget.dashboard.shift.leaveBalanceTracked && !_isUnpaidLeave(label)
+      widget.dashboard.shift.leaveBalanceTracked &&
+          !_isUnpaidLeave(label) &&
+          !(_balanceFor(label)?.noBalanceYet ?? false)
       ? _balanceFor(label)?.remaining
       : null;
 
@@ -2502,7 +2507,10 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
                       SummaryRow('Duration', request.hoursLabel),
                       // Overtime pay or comp-off, as they asked for it;
                       // nothing on a request from before there was a choice.
-                      if (request.preferenceLabel.isNotEmpty)
+                      // Not where overtime is only ever paid: there is no
+                      // preference to show.
+                      if (request.preferenceLabel.isNotEmpty &&
+                          widget.dashboard.shift.overtimePreferenceAsked)
                         SummaryRow('Preference', request.preferenceDetail),
                       // Once approved, what the manager decided — final.
                       if (request.hasCompensationDecision)
@@ -2576,40 +2584,50 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
             const SizedBox(height: 16),
             _LeaveFieldLabel('Reason'),
             _FormTextArea(controller: _overtimeNote, height: 85.6),
-            const SizedBox(height: 16),
             // Overtime pay or comp-off, as the employee would prefer it
             // (Figma 3205:39887, 4453:64935); the manager makes the final
-            // call on approval.
-            _LeaveFieldLabel('Preference'),
-            _LeaveDropdownField(
-              key: const ValueKey('overtime-compensation'),
-              value: _overtimeCompensationLabel ?? 'Select preference',
-              filled: _overtimeCompensation != null,
-              onTap: _pickOvertimeCompensation,
-            ),
-            if (_overtimeCompensation != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _overtimeCompensation == 'pay'
-                    ? 'If approved as you prefer, it is paid with your salary. '
-                          'Your manager makes the final call.'
-                    : 'If approved as you prefer, '
-                          '${formatDays(_overtimeCompOffDays)} '
-                          '${_overtimeCompOffDays == 1 ? 'day is' : 'days are'} '
-                          'added to your comp-off balance. Your manager makes '
-                          'the final call.',
-                style: const TextStyle(
-                  color: Color(0xFF717171),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
+            // call on approval. Not asked where their overtime template
+            // pays overtime only.
+            if (widget.dashboard.shift.overtimePreferenceAsked) ...[
+              const SizedBox(height: 16),
+              _LeaveFieldLabel('Preference'),
+              _LeaveDropdownField(
+                key: const ValueKey('overtime-compensation'),
+                value: _overtimeCompensationLabel ?? 'Select preference',
+                filled: _overtimeCompensation != null,
+                onTap: _pickOvertimeCompensation,
               ),
+              if (_overtimeCompensation != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _overtimeCompensation == 'pay'
+                      ? 'If approved as you prefer, it is paid with your salary. '
+                            'Your manager makes the final call.'
+                      : 'If approved as you prefer, '
+                            '${formatDays(_overtimeCompOffDays)} '
+                            '${_overtimeCompOffDays == 1 ? 'day is' : 'days are'} '
+                            'added to your comp-off balance. Your manager makes '
+                            'the final call.',
+                  style: const TextStyle(
+                    color: Color(0xFF717171),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ],
           ],
         ),
       ],
     );
   }
+
+  /// Overtime pay or comp-off as sent: always pay where the overtime
+  /// template pays overtime only (no preference is asked).
+  String? get _overtimeCompensationSent =>
+      widget.dashboard.shift.overtimePreferenceAsked
+      ? _overtimeCompensation
+      : 'pay';
 
   /// The preference as the field reads it: "Overtime Pay", or
   /// "Leave (Comp-off) · Full day". Null until one is chosen.
@@ -2664,7 +2682,10 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       backgroundColor: Colors.white,
       shape: sheetShape,
       builder: (sheetContext) => _LeavePickerSheet(
-        options: const [compOff, pay],
+        // Only what their overtime template offers: comp-off, pay, or both.
+        options: widget.dashboard.shift.overtimeCompensation == 'comp_off'
+            ? const [compOff]
+            : const [compOff, pay],
         selected: switch (_overtimeCompensation) {
           'comp_off' => compOff,
           'pay' => pay,
@@ -2754,7 +2775,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   bool get _overtimeFormComplete {
     final date = _overtimeDate;
     if (date == null || _overtimeDuration == null) return false;
-    if (_overtimeCompensation == null) return false;
+    if (_overtimeCompensationSent == null) return false;
     return _canSelectOvertimeFormDay(date);
   }
 
@@ -2766,12 +2787,13 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
     try {
       final date = _overtimeDate;
       final duration = _overtimeDuration;
-      final compensation = _overtimeCompensation;
+      final compensation = _overtimeCompensationSent;
+      final asked = widget.dashboard.shift.overtimePreferenceAsked;
       final compensationLabel = _overtimeCompensationLabel;
       if (date == null ||
           duration == null ||
           compensation == null ||
-          compensationLabel == null) {
+          (asked && compensationLabel == null)) {
         showAppToast(
           context,
           'Pick a date, a duration and a preference to continue.',
@@ -2811,7 +2833,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
             SummaryRow('Date', _summaryDate(date)),
             SummaryRow('Start Time', _summaryClock(startDateTime)),
             SummaryRow('End Time', _summaryClock(startDateTime.add(worked))),
-            SummaryRow('Preference', compensationLabel),
+            if (asked && compensationLabel != null)
+              SummaryRow('Preference', compensationLabel),
           ],
           reason: _overtimeNote.text.trim(),
         ),
@@ -3914,11 +3937,14 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
         dayView: dayView,
         shift: widget.dashboard.shift,
         leaveBlockedReason: _leaveBlockedReasonFor(day),
-        onSubmit: (dayType, note) => widget.bloc.add(
+        takesTimes: widget.bloc.session.user.correctionTimesEnabled,
+        onSubmit: (dayType, note, punchIn, punchOut) => widget.bloc.add(
           SubmitAttendanceRegularization(
             workDate: day,
             dayType: dayType,
             note: note,
+            punchIn: punchIn,
+            punchOut: punchOut,
           ),
         ),
       ),
@@ -5804,6 +5830,22 @@ class _CancelLeaveSheetState extends State<_CancelLeaveSheet> {
   }
 }
 
+/// The correction sheet on its own, for the screenshot test of the flow.
+@visibleForTesting
+Widget correctionSheetForTest({
+  required DateTime day,
+  required AttendanceDayView dayView,
+  required ShiftPolicy shift,
+  bool takesTimes = true,
+}) => _CorrectionSheet(
+  day: day,
+  dayView: dayView,
+  shift: shift,
+  leaveBlockedReason: null,
+  takesTimes: takesTimes,
+  onSubmit: (_, _, _, _) async => true,
+);
+
 class _CorrectionSheet extends StatefulWidget {
   const _CorrectionSheet({
     required this.day,
@@ -5811,6 +5853,7 @@ class _CorrectionSheet extends StatefulWidget {
     required this.shift,
     required this.leaveBlockedReason,
     required this.onSubmit,
+    this.takesTimes = false,
   });
 
   final DateTime day;
@@ -5819,7 +5862,17 @@ class _CorrectionSheet extends StatefulWidget {
 
   /// Why leave cannot be applied for this day, or null when it can.
   final String? leaveBlockedReason;
-  final Future<bool> Function(String dayType, String note) onSubmit;
+
+  /// The company takes the punch times worked with a correction
+  /// (`features.correctionTimes`).
+  final bool takesTimes;
+  final Future<bool> Function(
+    String dayType,
+    String note,
+    DateTime? punchIn,
+    DateTime? punchOut,
+  )
+  onSubmit;
 
   @override
   State<_CorrectionSheet> createState() => _CorrectionSheetState();
@@ -5829,6 +5882,59 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
   final _note = TextEditingController();
   String? _dayType;
   var _busy = false;
+
+  /// The times worked, as picked on the clock; the day decides the date.
+  TimeOfDay? _inTime;
+  TimeOfDay? _outTime;
+
+  bool get _asksTimes =>
+      widget.takesTimes && _dayType != null && _dayType != 'leave';
+
+  DateTime? get _punchIn => _inTime == null
+      ? null
+      : DateTime(
+          widget.day.year,
+          widget.day.month,
+          widget.day.day,
+          _inTime!.hour,
+          _inTime!.minute,
+        );
+
+  /// A punch-out earlier on the clock than the punch-in (given or recorded),
+  /// or before the shift starts when there is none, is the next morning's.
+  DateTime? get _punchOut {
+    final out = _outTime;
+    if (out == null) return null;
+    final minutes = out.hour * 60 + out.minute;
+    final inAt = _punchIn ?? widget.dayView.record?.punchIn;
+    final from = inAt != null
+        ? inAt.hour * 60 + inAt.minute
+        : widget.shift.startMinutes;
+    final nextDay = from != null && minutes <= from;
+    return DateTime(
+      widget.day.year,
+      widget.day.month,
+      widget.day.day + (nextDay ? 1 : 0),
+      out.hour,
+      out.minute,
+    );
+  }
+
+  Future<void> _pickTime(bool punchIn) async {
+    final recorded = punchIn
+        ? widget.dayView.record?.punchIn
+        : widget.dayView.record?.punchOut;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime:
+          (punchIn ? _inTime : _outTime) ??
+          (recorded != null
+              ? TimeOfDay.fromDateTime(recorded)
+              : TimeOfDay.now()),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => punchIn ? _inTime = picked : _outTime = picked);
+  }
 
   /// What this day may be corrected to, as HR configured it.
   ///
@@ -5886,7 +5992,9 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
   @override
   Widget build(BuildContext context) {
     final day = widget.day;
-    final planned = _plannedHours;
+    // Times given are what gets recorded, not the shift's hours.
+    final planned = _inTime == null && _outTime == null ? _plannedHours : null;
+    final record = widget.dayView.record;
     return Container(
       padding: EdgeInsets.fromLTRB(
         16,
@@ -5990,6 +6098,32 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
                 ],
               ),
             ],
+            if (_asksTimes) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _CorrectionTimeField(
+                      label: 'Punch in',
+                      value: _inTime,
+                      recorded: record?.punchIn,
+                      onTap: () => _pickTime(true),
+                      onClear: () => setState(() => _inTime = null),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _CorrectionTimeField(
+                      label: 'Punch out',
+                      value: _outTime,
+                      recorded: record?.punchOut,
+                      onTap: () => _pickTime(false),
+                      onClear: () => setState(() => _outTime = null),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 16),
             const Row(
               children: [
@@ -6058,6 +6192,8 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
                       final ok = await widget.onSubmit(
                         _dayType!,
                         _note.text.trim(),
+                        _asksTimes ? _punchIn : null,
+                        _asksTimes ? _punchOut : null,
                       );
                       if (!mounted) return;
                       if (ok) {
@@ -6070,6 +6206,99 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// One of the two times on a correction: the time picked, else the punch the
+/// day already has (greyed), else a dash.
+class _CorrectionTimeField extends StatelessWidget {
+  const _CorrectionTimeField({
+    required this.label,
+    required this.value,
+    required this.recorded,
+    required this.onTap,
+    required this.onClear,
+  });
+
+  final String label;
+  final TimeOfDay? value;
+  final DateTime? recorded;
+  final VoidCallback onTap;
+  final VoidCallback onClear;
+
+  static String _clock(int hour, int minute) =>
+      '${hour % 12 == 0 ? 12 : hour % 12}:${minute.toString().padLeft(2, '0')} '
+      '${hour >= 12 ? 'PM' : 'AM'}';
+
+  @override
+  Widget build(BuildContext context) {
+    final picked = value;
+    final before = recorded;
+    final shown = picked != null
+        ? _clock(picked.hour, picked.minute)
+        : before != null
+        ? _clock(before.hour, before.minute)
+        : '—';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: Color(0xFF2A2A2A),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: picked != null
+                    ? const Color(0xFF0571A6)
+                    : const Color(0xFFDDDDDD),
+              ),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.schedule_rounded,
+                  size: 16,
+                  color: Color(0xFF6A6A6A),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    shown,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: picked != null
+                          ? const Color(0xFF2A2A2A)
+                          : const Color(0xFF9A9A9A),
+                    ),
+                  ),
+                ),
+                if (picked != null)
+                  GestureDetector(
+                    onTap: onClear,
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: Color(0xFF6A6A6A),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -6890,9 +7119,11 @@ class _LeaveBalanceCard extends StatelessWidget {
       // unpaid, and nothing about how much of it there is.
       value: item.unpaid
           ? 'Unpaid'
+          : item.noBalanceYet
+          ? 'No balance yet'
           : '${formatDays(item.remaining)}/${formatDays(item.total)}',
       footer: [
-        if (item.unpaid)
+        if (item.unpaid || item.noBalanceYet)
           const SizedBox(height: 8)
         else
           ClipRRect(

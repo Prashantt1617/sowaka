@@ -116,6 +116,18 @@ export interface AttendanceRecord {
   outsideLocation?: OutsideLocationNote;
   /** Set when the punch-in passed a Face ID check. */
   punchInFace?: PunchFaceCheck;
+  /**
+   * Every swipe the attendance machine sent for this day, in order
+   * (device-punch.service.ts). The punch in is the first punch of the day's
+   * window and the punch out the last, so the swipes in between live only here.
+   */
+  machinePunches?: Date[];
+  /**
+   * The day's window is still open: the machine has sent swipes, and the last
+   * one becomes the punch out when the window closes (`settleMachineDays`).
+   * Absent on every other day, so the index over it stays tiny.
+   */
+  machineOutPending?: true;
   source: AttendanceSource;
   sourceKey: string;
   importedAt: Date;
@@ -141,9 +153,11 @@ export interface AttendanceRegularization {
   punchInFace?: PunchFaceCheck;
   /** What the day should be recorded as. */
   requestedDayType?: RegularizationDayType;
-  /** @deprecated Punch times from corrections raised before day types. */
+  /**
+   * Punch times: from corrections raised before day types, or given beside the day
+   * type where the company takes them (features.correctionTimes, 18 Dec 2026).
+   */
   punchIn?: Date;
-  /** @deprecated */
   punchOut?: Date;
   note?: string;
   status: RegularizationStatus;

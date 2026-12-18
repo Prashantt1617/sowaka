@@ -17,7 +17,7 @@ async function profileOf(ref: unknown, rows: Awaited<ReturnType<typeof openJoine
   const j = pickJoiner(rows.filter((x) => !x.userId), ref);
   const journey = await loadJourney(j.id);
   if (journey.kind !== 'onboarding') throw new Error('Not an onboarding journey');
-  return { j, journey, view: await hrProfileView(journey) };
+  return { j, journey, view: await hrProfileView(journey, { maskIds: true }) };
 }
 
 defineTools({

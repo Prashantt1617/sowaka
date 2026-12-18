@@ -74,6 +74,14 @@ export function payrollCheckState(j: Pick<Journey, 'bankPfRequest'> & Tickable):
   return t ? { done: true, byName: t.byName, at: t.doneAt } : { done: false, waiting: 'nothing' };
 }
 
+/**
+ * A bank and PF declaration (or week-1 change) waiting for HR. No task carries it, so the board reads
+ * this for its Needs you flag and lead step: payroll has nothing for the joiner until HR approves (18 Dec).
+ */
+export function bankPfWaiting(j: Pick<Journey, 'bankPfRequest'>): boolean {
+  return j.bankPfRequest?.status === 'pending';
+}
+
 /** HR decided the declaration: approved is the check done (by them, now); declined is to do again. */
 export async function payrollChecked(journeyId: string, decision: 'approve' | 'decline', by: By): Promise<void> {
   await tick(journeyId, 'hr_check_payroll', decision === 'approve' ? by : null);

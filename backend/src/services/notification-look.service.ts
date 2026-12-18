@@ -63,7 +63,7 @@ export const KIND_INFO: Record<NotificationKind, { label: string; when: string; 
   contest_posted: { label: 'A contest is posted', when: 'To everyone it is open to, as it is posted', hasOwnPicture: true },
   contest_closing: { label: 'Contest closing soon', when: '2 hours before it closes, to people who have not entered', hasOwnPicture: true },
   contest_results: { label: 'Contest results', when: 'When it closes, to everyone who entered or voted', hasOwnPicture: true },
-  cup_lobby: { label: 'Tournament lobby opens', when: 'To everyone the tournament would enter', hasOwnPicture: true },
+  cup_lobby: { label: 'Tournament lobby opens', when: 'To everyone the tournament would enter, and a Secret Squad lobby opening', hasOwnPicture: true },
   cup_match_open: { label: 'Your match is on', when: 'To the two players, as their match opens', hasOwnPicture: true },
   cup_betting_open: { label: 'Bets are open', when: 'To everyone watching, as a top match opens for bets', hasOwnPicture: true },
   cup_champion: { label: 'A champion', when: 'To everyone in the tournament, after the final', hasOwnPicture: true },
@@ -96,6 +96,8 @@ export function kindOfScenario(scenario: string): NotificationKind {
   if (CONTEST_POSTED.test(scenario)) return 'contest_posted';
   // "You're up next" and a tie's replay are your match too.
   if (scenario === 'cup_up_next' || scenario === 'cup_replay') return 'cup_match_open';
+  // A live game's lobby opening (Secret Squad) is a lobby push like a tournament's: same sound and look.
+  if (scenario === 'secret_squad_lobby') return 'cup_lobby';
   return (NOTIFICATION_KINDS as readonly string[]).includes(scenario) && scenario !== 'other'
     ? (scenario as NotificationKind)
     : 'other';

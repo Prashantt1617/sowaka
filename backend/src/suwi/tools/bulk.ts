@@ -30,12 +30,14 @@ import { orgPathOf, teamOf, type Person, nameClose } from './people';
 import { currentTemplatesFor, liveTemplates, prepareMove, templateNamed } from './shifts';
 import { ACTIVE, norm } from './team';
 
-const FIELDS = ['shift', 'attendance_source', 'reporting_manager', 'department', 'kpi_template', 'paid_days_template'] as const;
+const FIELDS = ['shift', 'attendance_source', 'reporting_manager', 'department', 'kpi_template', 'paid_days_template', 'salary_template'] as const;
 type Field = (typeof FIELDS)[number];
 const FIELD_LABEL: Record<Field, string> = {
   shift: 'Shift', attendance_source: 'Attendance source', reporting_manager: 'Reporting manager',
-  department: 'Department', kpi_template: 'KPI template', paid_days_template: 'Paid days template',
+  department: 'Department', kpi_template: 'KPI template', paid_days_template: 'Paid days template', salary_template: 'Salary template',
 };
+/** The fields whose value is a template, so "everyone on template X" can pick the people (`fromTemplate`). */
+const TEMPLATE_FIELDS = new Set<Field>(['shift', 'kpi_template', 'paid_days_template', 'salary_template']);
 const SOURCES: Record<string, string> = {
   biometric: 'Biometric', geotag: 'Geotag (powered by Sowaka)', geo: 'Geotag (powered by Sowaka)',
   'in app': 'In-app punch in', app: 'In-app punch in', auto: 'Present by default (Auto Punch)', 'present by default': 'Present by default (Auto Punch)',
@@ -135,6 +137,37 @@ export async function resolveBulk(ctx: SuwiContext, i: Record<string, unknown>) 
 
 const tableOf = (field: Field, rows: { name: string; current: string; next: string }[], skipped: Skip[]) => ({ field: FIELD_LABEL[field], rows: rows.slice(0, 300), skipped: skipped.slice(0, 100) });
 
+/**
+ * Of these people, the ones on a template now (`fromTemplate`): a shift template (the Default counts everyone not
+ * placed on another one), a KPI template for the next cycle, or a paid days template (the Default counts salaries
+ * without one). A name that matches no template comes back with the real names to ask from.
+ */
+async function peopleOnTemplate(ctx: SuwiContext, field: Field, name: string, people: Picked[]): Promise<{ people: Picked[]; name: string } | { options: string[]; message: string }> {
+  const ids = people.map((p) => p.userId);
+  if (field === 'shift') {
+    const live = (await liveTemplates(ctx)).filter((t) => t.active !== false);
+    const src = await templateNamed(ctx, name);
+    if (!src) return { options: live.map((t) => t.name), message: `No shift template called "${name}".` };
+    const current = await currentTemplatesFor(ctx, ids);
+    return { name: src.name, people: people.filter((p) => { const c = current[p.userId]; return c ? String(c._id) === String(src._id) : Boolean(src.isDefault); }) };
+  }
+  if (field === 'paid_days_template') {
+    await ensurePaidDaysTemplates(ctx.org);
+    const tpls = await paidDaysTemplates().find({ org: ctx.org }).toArray();
+    const src = tpls.find((t) => norm(t.name) === norm(name) || norm(t.code) === norm(name)) ?? tpls.find((t) => norm(t.name).includes(norm(name)));
+    if (!src) return { options: tpls.map((t) => t.name), message: `No paid days template called "${name}".` };
+    const structures = await salaryStructures().find({ org: ctx.org, userId: { $in: ids } }, { projection: { _id: 0, userId: 1, paidDaysTemplateCode: 1 } }).toArray();
+    const on = new Set(structures.filter((s) => (s.paidDaysTemplateCode ? s.paidDaysTemplateCode === src.code : Boolean(src.isDefault))).map((s) => s.userId));
+    return { name: src.name, people: people.filter((p) => on.has(p.userId)) };
+  }
+  // kpi_template
+  const [templates, c] = await Promise.all([listKpiTemplates(ctx.userId), cycles(ctx)]);
+  const src = templates.find((t) => norm(t.name) === norm(name)) ?? templates.find((t) => norm(t.name).includes(norm(name)));
+  if (!src) return { options: templates.map((t) => t.name), message: `No KPI template called "${name}".` };
+  const before = await currentAssignments(ctx, c.next, ids);
+  return { name: src.name, people: people.filter((p) => before[p.userId]?.templateId === src.id) };
+}
+
 /** Runs the tool that owns this kind of move, then puts the table on its card. */
 async function delegate(ctx: SuwiContext, tool: string, input: Record<string, unknown>, preview: ReturnType<typeof tableOf>): Promise<ToolOutput> {
   const t = toolByName(tool);
@@ -151,11 +184,12 @@ defineTools({
   acts: true,
   label: (i) => `Prepared: bulk ${FIELD_LABEL[i.field as Field] ?? 'change'} → ${i.value ?? ''}`,
   description: [
-    'Bulk assign: give many people the same shift, attendance source, reporting manager, department, KPI template or paid days template in one card.',
+    'Bulk assign: give many people the same shift, attendance source, reporting manager, department, KPI template, paid days template or salary template in one card.',
+    'Moving people between templates ("move the 4 people from the 2nd template to the 1st", "everyone on Night shift to General"): fromTemplate = the template they are on now, value = the one they move to, count = the number of people they said. For salary templates pass "1st" / "2nd" as typed; for other kinds look the templates up first (shift_templates…) and pass names.',
     'Picked people with any of: everyone, department, location, designation, manager (their direct reports), names, employeeIds (e.g. the Employee ID column of an attached sheet: pass every ID in it), userIds. Lists are matched one by one and unmatched rows come back in `skipped` with the reason; filters narrow the lists.',
     'Changes nothing: it creates a card with a table of each person\'s current and new value and the rows that were skipped, for HR to confirm. Tell HR how many change, how many already have it, and each skipped row with its reason.',
     'Attendance source and leave policy belong to the shift template: setting a source moves people to the template that uses it (asks which if several do). A shift starts tomorrow; a KPI template applies from the next cycle; a paid days template needs a salary assigned.',
-    'field shift = a shift template ("assign General/Default/Night shift", "use default then" after a shift); paid_days_template ONLY when they say paid days; kpi_template only for KPIs.',
+    'field shift = a shift template ("assign General/Default/Night shift", "use default then" after a shift); salary_template = a salary/payroll template; paid_days_template ONLY when they say paid days; kpi_template only for KPIs.',
     'If the template, department or manager they named does not exist, do not pick a different one: the tool says so with the real names, and you ask which.',
     'Full name and work email can\'t be bulk assigned.',
   ].join(' '),
@@ -165,6 +199,8 @@ defineTools({
       field: { type: 'string', enum: [...FIELDS] },
       value: { type: 'string', description: 'Empty with fromSheet to take each row\'s value from the sheet. Otherwise: shift template name; Biometric / Geotag / In-app / Auto punch; the manager\'s name or employee ID; department name; KPI template name; paid days template name' },
       template: { type: 'string', description: 'For attendance_source when several templates use that source: which one' },
+      fromTemplate: { type: 'string', description: 'Everyone now on this template (of the same kind as field: shift, KPI, paid days or salary template); combine with names or filters to narrow' },
+      count: { type: 'number', description: 'How many people they said are moving ("the 4 people" → 4)' },
       fromSheet: { type: 'boolean', description: 'The people are the rows of the attached sheet (matched by its Employee ID, email or name column). Leave value empty to use each row\'s own value from the sheet\'s column for this field.' },
       everyone: { type: 'boolean' },
       department: { type: 'string' },
@@ -185,7 +221,38 @@ defineTools({
       throw new Error(`Bulk assign covers ${FIELDS.map((f) => FIELD_LABEL[f].toLowerCase()).join(', ')}`);
     }
     const value = str(i.value, 120);
-    const picked = await resolveBulk(ctx, i);
+    const fromTemplate = str(i.fromTemplate, 120);
+    if (fromTemplate && !TEMPLATE_FIELDS.has(field)) throw new Error(`fromTemplate works with shift, KPI, paid days and salary templates, not ${FIELD_LABEL[field].toLowerCase()}`);
+    // A salary template move belongs to the payroll tool (pay before and after for each person, payroll access).
+    if (field === 'salary_template') {
+      if (!value) throw new Error('Say which salary template they move to');
+      const t = toolByName('prepare_assign_salary_template');
+      if (!t || !toolAllowed(ctx, t)) throw new Error(ctx.payroll ? 'Suwi isn\'t allowed to make payroll changes in this company. Settings › Suwi can allow it.' : 'Moving salary templates needs payroll access.');
+      const hasList = ['names', 'employeeIds', 'userIds'].some((k) => Array.isArray(i[k]) && (i[k] as unknown[]).length > 0);
+      let userIds = Array.isArray(i.userIds) ? i.userIds : undefined;
+      if (!hasList && !fromTemplate && !(Number(i.count) > 0)) {
+        const r = await resolveBulk(ctx, i);
+        userIds = r.people.map((p) => p.userId);
+        if (!userIds.length) return { data: { nothingToDo: true, skipped: r.skipped, message: 'Nobody matched all of those filters.' } };
+      }
+      return t.run(ctx, { templateCode: value, fromTemplate: fromTemplate || undefined, count: i.count, names: i.names, employeeIds: i.employeeIds, userIds, effectiveFrom: i.effectiveFrom });
+    }
+    const listed = ['names', 'employeeIds', 'userIds'].some((k) => Array.isArray(i[k]) && (i[k] as unknown[]).length > 0) || i.fromSheet === true;
+    const narrowed = ['department', 'location', 'designation', 'manager'].some((k) => str(i[k]));
+    const picked = await resolveBulk(ctx, fromTemplate && !listed && !narrowed ? { ...i, everyone: true } : i);
+    if (fromTemplate) {
+      const on = await peopleOnTemplate(ctx, field, fromTemplate, picked.people);
+      if ('options' in on) return { data: { needs: ['fromTemplate'], options: on.options, message: on.message } };
+      picked.people = on.people;
+      // HR gave a number ("the two people on Auto") and the template holds a different one: nobody is picked for them
+      // (16 Dec 2026: "move two people…" from a template of three prepared a card for all three).
+      const said = Number(i.count);
+      if (said > 0 && !listed && !narrowed && on.people.length > 0 && said !== on.people.length) {
+        return { data: { prepared: false, message: `${on.name} has ${on.people.length} ${on.people.length === 1 ? 'person' : 'people'}, not ${said}.`, people: on.people.slice(0, 12).map((p) => p.name), next: `Ask HR which ${said}${on.people.length > said ? `, or whether to move all ${on.people.length}` : ''} (ask_user, the names as choices). Never pick them yourself. When they say, call again with names (or without count for all).` } };
+      }
+      picked.how = `everyone on ${on.name}${listed || narrowed ? ` among ${picked.how}` : ''}`;
+      if (!picked.people.length) return { data: { nothingToDo: true, skipped: picked.skipped, message: `Nobody active is on ${on.name}${listed || narrowed ? ' among them' : ''}.` } };
+    }
     const column = !value && i.fromSheet === true ? ctx.sheet?.fieldColumns[field] : undefined;
     if (!value && !column) throw new Error(`Say which ${FIELD_LABEL[field].toLowerCase()} to assign${ctx.sheet ? `, or add a ${FIELD_LABEL[field]} column to the sheet` : ''}`);
     if (!column) {

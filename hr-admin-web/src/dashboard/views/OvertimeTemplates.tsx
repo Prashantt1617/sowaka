@@ -18,6 +18,7 @@ import {
   type OvertimeTemplateDTO,
   type OvertimeTemplateInput,
   type OvertimeTemplatePersonDTO,
+  type OvertimeCompensationOffer,
 } from '../../services/hrms';
 import { Card, EmptyRow, ListPending } from '../ui';
 import type { LoadState } from '../ui';
@@ -29,12 +30,12 @@ import * as L from './look';
 type ApproverKind = 'manager' | 'hr' | 'person';
 type Form = {
   editingCode?: string; isDefault?: boolean;
-  name: string; description: string; eligible: boolean; backdateDays: number;
+  name: string; description: string; eligible: boolean; backdateDays: number; compensation: OvertimeCompensationOffer;
   approverKind: ApproverKind; approverUserId: string; approverName: string;
   locations: string[];
 };
 
-const EMPTY: Form = { name: '', description: '', eligible: true, backdateDays: 7, approverKind: 'manager', approverUserId: '', approverName: '', locations: [] };
+const EMPTY: Form = { name: '', description: '', eligible: true, backdateDays: 7, compensation: 'both', approverKind: 'manager', approverUserId: '', approverName: '', locations: [] };
 
 /** A location as the server compares it: "Gurgaon " and "gurgaon" are one office. */
 const locKey = (location: string) => location.trim().toLowerCase();
@@ -45,6 +46,13 @@ const APPROVER_OPTIONS: { kind: ApproverKind; label: string; sub: string }[] = [
   { kind: 'person', label: 'Other', sub: 'One person you choose from the company.' },
 ];
 
+/** How overtime may be taken, as the dropdown and the list read it. */
+const COMPENSATION_OPTIONS: { value: OvertimeCompensationOffer; label: string }[] = [
+  { value: 'comp_off', label: 'Comp-off' },
+  { value: 'pay', label: 'OT pay' },
+  { value: 'both', label: 'Both' },
+];
+
 /** One line for the list: who a template's requests go to. */
 export function overtimeApproverText(t: Pick<OvertimeTemplateDTO, 'approver'>): string {
   if (t.approver.kind === 'hr') return 'HR';
@@ -53,8 +61,10 @@ export function overtimeApproverText(t: Pick<OvertimeTemplateDTO, 'approver'>): 
 }
 
 /** One line for the list: the rules. */
-export function overtimeRulesText(t: Pick<OvertimeTemplateDTO, 'eligible' | 'backdateDays'>): string {
-  return t.eligible ? `Can claim, up to ${t.backdateDays} ${t.backdateDays === 1 ? 'day' : 'days'} back` : 'Cannot claim overtime';
+export function overtimeRulesText(t: Pick<OvertimeTemplateDTO, 'eligible' | 'backdateDays'> & Partial<Pick<OvertimeTemplateDTO, 'compensation'>>): string {
+  if (!t.eligible) return 'Cannot claim overtime';
+  const as = t.compensation === 'pay' ? ' · OT pay' : t.compensation === 'comp_off' ? ' · Comp-off' : ' · Comp-off or OT pay';
+  return `Can claim, up to ${t.backdateDays} ${t.backdateDays === 1 ? 'day' : 'days'} back${as}`;
 }
 
 export function OvertimeTemplates() {
@@ -85,6 +95,7 @@ export function OvertimeTemplates() {
     setConfirmDelete(false);
     setForm({
       editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, eligible: t.eligible, backdateDays: t.backdateDays,
+      compensation: t.compensation ?? 'both',
       approverKind: t.approver.kind,
       approverUserId: t.approver.kind === 'person' ? t.approver.userId : '',
       approverName: t.approver.kind === 'person' ? t.approver.name ?? '' : '',
@@ -102,6 +113,7 @@ export function OvertimeTemplates() {
     try {
       const body: OvertimeTemplateInput = {
         name: form.name.trim(), description: form.description.trim(), eligible: form.eligible, backdateDays: form.backdateDays,
+        compensation: form.compensation,
         approver: form.approverKind === 'person' ? { kind: 'person', userId: form.approverUserId } : { kind: form.approverKind },
         locations: form.isDefault ? [] : form.locations,
       };
@@ -203,13 +215,25 @@ export function OvertimeTemplates() {
               </div>
             </Field>
           )}
+          {form.eligible && (
+            <Field label="How is overtime compensated?">
+              <select
+                value={form.compensation}
+                onChange={(e) => set('compensation', e.target.value as OvertimeCompensationOffer)}
+                className="lk-in" style={{ ...input, width: 'auto', minWidth: 200, height: 38 }}
+                aria-label="How is overtime compensated?"
+              >
+                {COMPENSATION_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </Field>
+          )}
         </Card>
 
         {form.eligible && (
           <Card style={{ padding: 20, marginBottom: 20 }}>
             <div style={{ ...L.cardTitle, marginBottom: 4 }}>Who approves?</div>
             <div style={{ fontSize: 13, color: 'var(--ink-3)', marginBottom: 14 }}>
-              They get the request in the app and on the dashboard, and choose overtime pay or comp-off when approving. HR can always decide from the dashboard.
+              They get the request in the app and on the dashboard{form.compensation === 'both' ? ', and choose overtime pay or comp-off when approving' : ''}. HR can always decide from the dashboard.
             </div>
             <div style={{ display: 'grid', gap: 8 }}>
               {APPROVER_OPTIONS.map((o) => {

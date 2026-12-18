@@ -1,14 +1,20 @@
 /**
  * Suwi's line to the language model, over plain fetch (no SDK). Two providers
  * behind one shape: Google Gemini (SUWI_PROVIDER=gemini, GEMINI_API_KEY) and
- * Anthropic Claude (SUWI_PROVIDER=claude, ANTHROPIC_API_KEY). The rest of Suwi
+ * Anthropic Claude (SUWI_PROVIDER=claude, ANTHROPIC_API_KEY), OpenAI (SUWI_PROVIDER=openai, OPENAI_API_KEY) and
+ * DeepSeek (SUWI_PROVIDER=deepseek, DEEPSEEK_API_KEY; OpenAI's format at another address). The rest of Suwi
  * speaks one message format (Anthropic-style blocks); the Gemini adapter maps
  * to and from it. Keys live on the server only and never reach the dashboard.
  */
-export type Provider = 'gemini' | 'claude' | 'openai';
+export type Provider = 'gemini' | 'claude' | 'openai' | 'deepseek';
 const P = process.env.SUWI_PROVIDER;
-export const SUWI_PROVIDER: Provider = P === 'claude' || P === 'gemini' || P === 'openai' ? P : process.env.GEMINI_API_KEY ? 'gemini' : process.env.OPENAI_API_KEY ? 'openai' : 'claude';
-export const SUWI_MODEL = process.env.SUWI_MODEL || (SUWI_PROVIDER === 'gemini' ? 'gemini-3.8-flash' : SUWI_PROVIDER === 'openai' ? 'gpt-6-luna' : 'claude-sonnet-5-5');
+export const SUWI_PROVIDER: Provider = P === 'claude' || P === 'gemini' || P === 'openai' || P === 'deepseek' ? P : process.env.GEMINI_API_KEY ? 'gemini' : process.env.OPENAI_API_KEY ? 'openai' : 'claude';
+export const SUWI_MODEL = process.env.SUWI_MODEL || (SUWI_PROVIDER === 'gemini' ? 'gemini-3.8-flash' : SUWI_PROVIDER === 'openai' ? 'gpt-6-luna' : SUWI_PROVIDER === 'deepseek' ? 'deepseek-flash' : 'claude-sonnet-5-5');
+/**
+ * With DeepSeek, OpenAI stays as the backup when OPENAI_API_KEY is set: a question with a picture or a PDF (DeepSeek
+ * Flash reads text only), and any round DeepSeek fails (out of credit, down, too slow) are sent to this model instead.
+ */
+export const SUWI_BACKUP_MODEL = process.env.SUWI_BACKUP_MODEL || 'gpt-6-luna';
 
 /** US$ per million tokens: input, output, cached input. Matched by model-name prefix. */
 const PRICES: [string, [number, number, number]][] = [
@@ -16,6 +22,8 @@ const PRICES: [string, [number, number, number]][] = [
   ['gemini-3.8-flash', [0.75, 3.75, 0.075]], // until 31 Dec 2026, then 1.5 / 7.5 / 0.15
   ['gemini-3.5-flash-lite', [0.3, 2.5, 0.03]],
   ['gpt-6-luna', [0.1, 0.5, 0.01]],
+  ['deepseek-flash', [0.15, 0.6, 0.003]], // off-peak; DeepSeek doubles every rate at peak hours
+  ['deepseek-v4-pro', [0.55, 2.2, 0.014]],
   ['gpt-5.6-luna', [0.2, 1.2, 0.02]],
   ['claude-sonnet-5-5', [2, 10, 0.1]],
   ['claude-opus-5-5', [4, 20, 0.2]],
@@ -42,7 +50,7 @@ export interface LlmUsage { input_tokens: number; output_tokens: number; cache_r
 export interface LlmReply { content: ContentBlock[]; stop_reason: 'tool_use' | 'end_turn' | string; usage: LlmUsage; model: string; raw?: unknown }
 
 export function llmConfigured(): boolean {
-  return Boolean(SUWI_PROVIDER === 'gemini' ? process.env.GEMINI_API_KEY : SUWI_PROVIDER === 'openai' ? process.env.OPENAI_API_KEY : process.env.ANTHROPIC_API_KEY);
+  return Boolean(SUWI_PROVIDER === 'gemini' ? process.env.GEMINI_API_KEY : SUWI_PROVIDER === 'openai' ? process.env.OPENAI_API_KEY : SUWI_PROVIDER === 'deepseek' ? process.env.DEEPSEEK_API_KEY : process.env.ANTHROPIC_API_KEY);
 }
 
 /** What a reply cost, in US$ (for the per-company budget and the audit log). */
@@ -58,7 +66,7 @@ export function costUsd(model: string, u: LlmUsage): number {
  * while the rest comes.
  */
 export async function callModel(input: { model?: string; system: string; tools?: LlmTool[]; noTools?: boolean; messages: LlmMessage[]; maxTokens?: number; onText?: (soFar: string) => void; thinking?: string }): Promise<LlmReply> {
-  const reply = await (SUWI_PROVIDER === 'gemini' ? callGemini(input) : SUWI_PROVIDER === 'openai' ? callOpenAI(input) : callClaude(input));
+  const reply = await (SUWI_PROVIDER === 'gemini' ? callGemini(input) : SUWI_PROVIDER === 'openai' ? callOpenAI(input) : SUWI_PROVIDER === 'deepseek' ? callDeepSeek(input) : callClaude(input));
   if (input.onText && SUWI_PROVIDER === 'claude') {
     const text = reply.content.filter((b): b is Extract<ContentBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n');
     if (text) input.onText(text);
@@ -282,7 +290,7 @@ export function openAiReasoning(hasTools: boolean, thinking?: string): 'none' | 
   return 'low';
 }
 
-type OpenAiReply = { choices?: { message?: { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } }; model?: string };
+type OpenAiReply = { choices?: { message?: { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_cache_hit_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } }; model?: string };
 
 /** A streamed chat completion put back together as the plain reply: text deltas heard as they come, tool calls joined by index. */
 async function streamOpenAI(url: string, headers: Record<string, string>, body: unknown, onText: (soFar: string) => void): Promise<OpenAiReply> {
@@ -319,8 +327,43 @@ async function streamOpenAI(url: string, headers: Record<string, string>, body: 
   return out;
 }
 
-async function callOpenAI(input: { model?: string; system: string; tools?: LlmTool[]; noTools?: boolean; messages: LlmMessage[]; maxTokens?: number; thinking?: string; onText?: (soFar: string) => void }): Promise<LlmReply> {
-  const key = process.env.OPENAI_API_KEY;
+type OpenAiInput = { model?: string; system: string; tools?: LlmTool[]; noTools?: boolean; messages: LlmMessage[]; maxTokens?: number; thinking?: string; onText?: (soFar: string) => void };
+
+/** The models Suwi names for OpenAI (gpt-…); with DeepSeek they are read as DeepSeek's own. */
+const deepSeekModel = (model: string | undefined) => (!model || /^gpt-|luna/i.test(model) ? SUWI_MODEL : model);
+
+/**
+ * DeepSeek, in OpenAI's format at DeepSeek's address. A picture or PDF, or a round DeepSeek fails, goes to the
+ * backup model on OpenAI when there is a key for it (SUWI_BACKUP_MODEL); the answer then says which model wrote it.
+ */
+async function callDeepSeek(input: OpenAiInput): Promise<LlmReply> {
+  const key = process.env.DEEPSEEK_API_KEY;
+  const backup = process.env.OPENAI_API_KEY ? () => callOpenAI({ ...input, model: SUWI_BACKUP_MODEL }) : null;
+  if (input.messages.some((m) => m.images?.length)) {
+    if (backup) return backup();
+    throw new SuwiLlmError(400, 'Suwi cannot read pictures or PDFs with its current AI service.');
+  }
+  if (!key) {
+    if (backup) return backup();
+    throw new SuwiLlmError(503, 'Suwi is not set up on this server yet (no DEEPSEEK_API_KEY)');
+  }
+  let streamed = false;
+  const onText = input.onText ? (soFar: string) => { streamed = true; input.onText!(soFar); } : undefined;
+  try {
+    const via = { url: 'https://api.deepseek.com/chat/completions', key, deepseek: true };
+    const reply = await callOpenAI({ ...input, model: deepSeekModel(input.model), onText }, via);
+    // A reply with no words and no tool call (its whole budget spent thinking): asked once more, thinking off.
+    if (!reply.content.length && !streamed) return await callOpenAI({ ...input, model: deepSeekModel(input.model), onText, thinking: 'none' }, via);
+    return reply;
+  } catch (e) {
+    // Words already shown are not taken back: only a round that failed before writing anything is handed over.
+    if (backup && !streamed) return backup();
+    throw e;
+  }
+}
+
+async function callOpenAI(input: OpenAiInput, via?: { url: string; key: string; deepseek?: boolean }): Promise<LlmReply> {
+  const key = via?.key ?? process.env.OPENAI_API_KEY;
   if (!key) throw new SuwiLlmError(503, 'Suwi is not set up on this server yet (no OPENAI_API_KEY)');
   const model = input.model ?? SUWI_MODEL;
   // The system prompt first and unchanged between questions: OpenAI caches a repeated prefix automatically.
@@ -344,13 +387,20 @@ async function callOpenAI(input: { model?: string; system: string; tools?: LlmTo
   }
   const tools = input.tools ?? [];
   const body = {
-    model, messages, max_completion_tokens: (input.maxTokens ?? 1500) + 1500,
-    reasoning_effort: openAiReasoning((input.tools ?? []).length > 0, input.thinking),
+    model, messages,
+    // DeepSeek takes max_tokens and its own thinking switch. Flash thinks before every answer unless told not to, and
+    // the thinking counts against max_tokens (17 Dec 2026, Convrse: a summary came back empty, all 900 tokens spent
+    // thinking). It thinks only where Luna would (a draft or analysis writer, no tools), with room for both.
+    ...(via?.deepseek
+      ? (openAiReasoning((input.tools ?? []).length > 0, input.thinking) === 'low'
+        ? { max_tokens: (input.maxTokens ?? 1500) + 3000, thinking: { type: 'enabled' } }
+        : { max_tokens: (input.maxTokens ?? 1500) + 500, thinking: { type: 'disabled' } })
+      : { max_completion_tokens: (input.maxTokens ?? 1500) + 1500, reasoning_effort: openAiReasoning((input.tools ?? []).length > 0, input.thinking) }),
     ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })) } : {}),
     // The last round may not call tools: it writes the answer from what it has (agent.ts).
     ...(tools.length && input.noTools ? { tool_choice: 'none' } : {}),
   };
-  const url = 'https://api.openai.com/v1/chat/completions';
+  const url = via?.url ?? 'https://api.openai.com/v1/chat/completions';
   const headers = { authorization: `Bearer ${key}` };
   // Streamed when the panel is waiting for words (24 Nov): the first ones show in about a second instead of after the whole reply.
   const res = input.onText
@@ -365,7 +415,8 @@ async function callOpenAI(input: { model?: string; system: string; tools?: LlmTo
     content.push({ type: 'tool_use', id: c.id, name: c.function.name, input: args });
   }
   const u = res.usage ?? {};
-  const cached = u.prompt_tokens_details?.cached_tokens ?? 0;
+  // OpenAI reports cached input under prompt_tokens_details; DeepSeek as prompt_cache_hit_tokens.
+  const cached = u.prompt_tokens_details?.cached_tokens ?? u.prompt_cache_hit_tokens ?? 0;
   return {
     content,
     stop_reason: content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn',

@@ -70,6 +70,34 @@ later decisions folded in. The code is in `backend/src/services/secret-squad-*.t
 - Back before the round ends: present again but unlinked (their links drop; points they earned stay), unless the squad already completed.
 - A squad with one member left in the game can't complete (`notice.kind: "squad_left"`).
 
+## Several offices at once, picked on the page (18 Dec 2026)
+
+- **Office tabs.** When a company has more than one office's game around now
+  (scheduled or live, from 12 h before to 24 h ahead), the page gets
+  `squad:offices` `{ offices: [{ office, sessionId, lobbyOpensAt, startsAt, status, players }], mine }`
+  on connect, on `squad:sync` and after a switch. It is a message of its own,
+  not part of `squad:state`. Someone with no office (or whose office has no
+  game) picks a tab first; `squad:office { office }` sets their row in
+  `secret_squad_offices` (so the office list follows what people pick), moves
+  their socket to that office's room, and takes them out of the old lobby.
+  Not allowed while they are playing a game that has started (409).
+- **Every pair scans** (`everyPair` on the schedule, copied to the session):
+  links don't chain. A–B and B–C don't link A with C; the squad is complete
+  once every pair still in the game has scanned each other. An away member
+  gets the squad bonus only if they had scanned with everyone still in. The
+  page counts "N of M scanned" (squad-mates, not counting you) and says so.
+  `rules.everyPair` in the state tells the page. Without it, links chain as before.
+- **Lobby push** (`lobbyPush` on the schedule): `office` (default), `company`
+  (one push to everyone: "Pick your office and join its lobby") or `none`.
+- **One card for the company**: `secret-squad.ts schedule … --post --company`
+  (or `post <id> --company`). The card follows that session (its countdown and,
+  at the end, its standings); Let's Play opens the page with the tabs.
+- **December categories**: 93 new categories (7 words each, no word shared
+  with the older bank), for Convrse HQ, which played the whole older bank on
+  19 Oct. Plan `Gurgaon Office (HQ)`: squads of 5, 4, 3, 5-minute hunts,
+  1-minute breaks, a disjoint list per round (no category twice in a game up
+  to ~117 players).
+
 ## Office plans
 
 `SQUAD_PLANS` in `secret-squad-packs.ts` (the handoff's word packs):

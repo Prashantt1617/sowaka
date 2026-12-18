@@ -15,9 +15,10 @@ import { statutorySettingsFor } from '../../services/statutorySettings.service';
 import { epfCeilingForPeriod, ratePercentLabel, StatutoryConfig } from '../../shared/payroll/statutory-config';
 import { SalaryStructure } from '../../models/salaryStructure.model';
 import { findPerson } from './people';
-import { defineTools, monthOf, num, rupees, str, SuwiContext } from '../tools';
+import { defineTools, monthOf, num, rupees, str, SuwiContext, type ToolOutput } from '../tools';
 import { defineExecutor, propose } from '../proposals';
-import { niceDate } from './team';
+import { ACTIVE, niceDate } from './team';
+import { resolveBulk } from './bulk';
 
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -185,21 +186,37 @@ defineTools(
     area: 'payroll',
     payroll: true,
     acts: true,
-    label: (i) => `Prepared: salary template ${i.templateCode ?? ''}${i.annualCtcRupees ? ` at ₹${Number(i.annualCtcRupees).toLocaleString('en-IN')}` : ''}`,
-    description: 'Prepare assigning a salary template (and optionally a new annual CTC in rupees) to one person from a date. Changes nothing: it creates a "What will happen" card with the CTC split, this month\'s and next month\'s net, the TDS change, and refuses a month whose payroll is already submitted. HR confirms on the card; Undo restores the previous structure.',
+    label: (i) => `Prepared: salary template ${i.templateCode ?? ''}${i.fromTemplate ? ` for everyone on ${i.fromTemplate}` : ''}${i.annualCtcRupees ? ` at ₹${Number(i.annualCtcRupees).toLocaleString('en-IN')}` : ''}`,
+    description: [
+      'Prepare moving one person or many to a salary template from a date (one person may also get a new annual CTC in rupees). Changes nothing: it creates a "What will happen" card, and refuses a month whose payroll is already submitted. HR confirms on the card; Undo restores each previous structure.',
+      'Many people ("move the 4 people on Standard + allowances to Standard", "everyone on template X to Y"): fromTemplate = the template they are on now (code or name), and/or names / employeeIds / userIds. One card with each person\'s template and net pay before and after; everyone keeps their CTC and their own amounts. Needs no lookup first: pass names as typed, and "1st" / "2nd template" as typed (the tool reads them as the templates with the most people, in order) with count = the number of people they said ("the 4 people" → 4).',
+    ].join(' '),
     input_schema: {
       type: 'object',
       properties: {
-        userId: { type: 'string' },
-        templateCode: { type: 'string', description: 'Salary template code or name' },
-        annualCtcRupees: { type: 'number', description: 'Annual CTC in rupees; omit to keep the current CTC' },
+        userId: { type: 'string', description: 'One person' },
+        templateCode: { type: 'string', description: 'The salary template to move to: code, name, or "1st" as typed' },
+        fromTemplate: { type: 'string', description: 'Everyone now on this salary template: code, name, or "2nd" as typed' },
+        count: { type: 'number', description: 'How many people they said are moving ("the 4 people" → 4)' },
+        names: { type: 'array', items: { type: 'string' } },
+        employeeIds: { type: 'array', items: { type: 'string' } },
+        userIds: { type: 'array', items: { type: 'string' } },
+        annualCtcRupees: { type: 'number', description: 'One person only: annual CTC in rupees; omit to keep the current CTC' },
         effectiveFrom: { type: 'string', description: 'YYYY-MM-DD; default the 1st of next month' },
       },
-      required: ['userId', 'templateCode'],
+      required: ['templateCode'],
     },
     api: { method: 'PUT', path: '/admin/payroll/salary-structures/x' },
     async run(ctx, i) {
+      // Many people, or everyone on a template (15 Dec 2026, Maxima: "move the 4 people from 2nd template to 1st").
+      const many = Boolean(str(i.fromTemplate)) || (!str(i.userId) && num(i.count, 0, 0) > 0) || ['names', 'employeeIds', 'userIds'].some((k) => Array.isArray(i[k]) && (i[k] as unknown[]).length > 0);
+      if (many) {
+        const out = await prepareManySalaryTemplate(ctx, i);
+        if (!('single' in out)) return out;
+        i = { ...i, userId: out.single };
+      }
       const userId = str(i.userId);
+      if (!userId) throw new Error('Say who moves: a person, names, or fromTemplate (everyone on a template)');
       const who = await person(ctx, userId);
       const tpl = await templateByCodeOrName(ctx.org, str(i.templateCode));
       if (!tpl) throw new Error(`No salary template "${str(i.templateCode)}"`);
@@ -351,15 +368,181 @@ defineExecutor('assign_salary_template', {
   async undo(p) {
     const { userId, name, byUserId, previous } = p.payload as { userId: string; name: string; byUserId: string; previous: (SalaryStructure & { _id?: unknown }) | null };
     if (!previous?.salaryTemplateCode) throw new Error(`${name} had no salary structure before; remove the new one on their Salary details if it should not exist.`);
-    await upsertSalaryStructure(byUserId, userId, {
-      salaryTemplateCode: previous.salaryTemplateCode, annualCtcPaise: previous.annualCtcPaise, componentValues: previous.componentValues ?? {},
-      overrides: previous.overrides ?? {}, ...(typeof previous.bonusCategory === 'string' ? { bonusCategory: previous.bonusCategory } : {}), status: previous.status ?? 'active',
-    });
-    // The service records every CTC change as a revision and fills empty fields; put them back exactly as they were.
-    await salaryStructures().updateOne({ org: p.org, userId }, { $set: {
-      revisions: previous.revisions ?? [], effectiveFrom: previous.effectiveFrom ?? null, componentValues: previous.componentValues ?? null, bonusCategory: previous.bonusCategory ?? null,
-    } as never });
+    await restoreStructure(p.org, byUserId, userId, previous);
     return `${name} is back on ${previous.salaryTemplateCode} at ${rupees(previous.annualCtcPaise)} a year, with the earlier salary history.`;
+  },
+});
+
+/** Puts a salary structure back exactly as it was: the same save as Salary details, then the history and empty fields as they were. */
+async function restoreStructure(org: string, byUserId: string, userId: string, previous: SalaryStructure & { _id?: unknown }) {
+  await upsertSalaryStructure(byUserId, userId, {
+    salaryTemplateCode: previous.salaryTemplateCode, annualCtcPaise: previous.annualCtcPaise, componentValues: previous.componentValues ?? {},
+    overrides: previous.overrides ?? {}, ...(typeof previous.bonusCategory === 'string' ? { bonusCategory: previous.bonusCategory } : {}), status: previous.status ?? 'active',
+  });
+  // The service records every CTC change as a revision and fills empty fields; put them back exactly as they were.
+  await salaryStructures().updateOne({ org, userId }, { $set: {
+    revisions: previous.revisions ?? [], effectiveFrom: previous.effectiveFrom ?? null, componentValues: previous.componentValues ?? null, bonusCategory: previous.bonusCategory ?? null,
+  } as never });
+}
+
+/**
+ * Many people to one salary template in one card (15 Dec 2026, Maxima HR: "move the 4 people from 2nd template
+ * to 1st" got "I can't"). Picked by the template they are on now and/or names; each keeps their CTC and their own
+ * amounts (a per-person Basic, allowance values), and the card shows each one's net before and after, worked out
+ * by the same calculation as Salary details. Exactly one person found: `single`, for the detailed one-person card.
+ */
+async function prepareManySalaryTemplate(ctx: SuwiContext, i: Record<string, unknown>): Promise<ToolOutput | { single: string }> {
+  if (i.annualCtcRupees !== undefined && i.annualCtcRupees !== null && i.annualCtcRupees !== '') throw new Error('A new CTC is for one person at a time; move the group first, or ask for each person\'s CTC separately.');
+  const all = await salaryTemplates().find({ org: ctx.org }).toArray();
+  // How many active people each template has: "the 2nd template" is the second by people, and "the 4 people" the one with 4.
+  const onEach = await salaryStructures().find({ org: ctx.org, salaryTemplateCode: { $in: all.map((t) => t.code) } }, { projection: { _id: 0, userId: 1, salaryTemplateCode: 1 } }).toArray();
+  const activeIds = new Set((await users().find({ org: ctx.org, ...ACTIVE, userId: { $in: onEach.map((s) => s.userId) } } as never, { projection: { _id: 0, userId: 1 } }).toArray()).map((u) => u.userId));
+  const headcount = new Map<string, number>();
+  for (const s of onEach) if (activeIds.has(s.userId)) headcount.set(s.salaryTemplateCode!, (headcount.get(s.salaryTemplateCode!) ?? 0) + 1);
+  const n = (t: { code: string }) => headcount.get(t.code) ?? 0;
+  const ranked = all.filter((t) => n(t) > 0).sort((x, y) => n(y) - n(x) || x.name.localeCompare(y.name));
+  const options = all.map((t) => `${t.name}: ${n(t)} ${n(t) === 1 ? 'person' : 'people'}`);
+  const WORDS: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5 };
+  const refOf = async (ref: string) => {
+    const k = ref.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const exact = all.find((t) => t.code.toLowerCase() === ref.toLowerCase().trim() || t.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() === k);
+    if (exact) return exact;
+    const m = /^(?:the )?(?:(\d+)(?:st|nd|rd|th)?|(first|second|third|fourth|fifth))(?: (?:salary|payroll))?(?: template| one)?$/.exec(k);
+    if (m) return ranked[(m[1] ? Number(m[1]) : WORDS[m[2]]) - 1];
+    return templateByCodeOrName(ctx.org, ref);
+  };
+  const ask = (needs: string, message: string) => ({ data: { needs: [needs], options, message: `${message} Ask which template, giving these with their people counts.` } });
+  const tpl = await refOf(str(i.templateCode));
+  if (!tpl) return ask('templateCode', `No salary template "${str(i.templateCode)}".`);
+  if (!tpl.active) throw new Error(`${tpl.name} is inactive; make it active on Salary Templates first`);
+  const fromRef = str(i.fromTemplate);
+  const want = Math.round(num(i.count, 0, 0));
+  const listed = ['names', 'employeeIds', 'userIds'].some((k) => Array.isArray(i[k]) && (i[k] as unknown[]).length > 0);
+  let src = fromRef ? await refOf(fromRef) : undefined;
+  // "the 4 people": the count settles which template, when exactly one other template has that many.
+  if (want > 0 && !listed && (!src || n(src) !== want)) {
+    const withThatMany = all.filter((t) => t.code !== tpl.code && n(t) === want);
+    if (withThatMany.length === 1) src = withThatMany[0];
+    else return ask('fromTemplate', src ? `${src.name} has ${n(src)} ${n(src) === 1 ? 'person' : 'people'}, not ${want}.` : `${withThatMany.length ? 'More than one' : 'No'} salary template has exactly ${want} people.`);
+  }
+  if (fromRef && !src) return ask('fromTemplate', `No salary template "${fromRef}".`);
+  if (!src && !listed) return ask('fromTemplate', 'Which template are they on now?');
+  if (src && src.code === tpl.code) return { data: { nothingToDo: true, message: `Moving from ${tpl.name} to itself changes nothing; ask which template they should move to.`, options } };
+
+  // Who: the lists (matched one by one, like Bulk assign), narrowed to those on `src` when it is given.
+  const skipped: { who: string; reason: string }[] = [];
+  let picked: { userId: string; name: string }[];
+  if (listed) {
+    const r = await resolveBulk(ctx, { names: i.names, employeeIds: i.employeeIds, userIds: i.userIds });
+    picked = r.people;
+    skipped.push(...r.skipped);
+  } else {
+    const onSrc = await salaryStructures().find({ org: ctx.org, salaryTemplateCode: src!.code }, { projection: { _id: 0, userId: 1 } }).toArray();
+    picked = await users().find({ org: ctx.org, ...ACTIVE, userId: { $in: onSrc.map((s) => s.userId) } } as never, { projection: { _id: 0, userId: 1, name: 1 } }).toArray() as { userId: string; name: string }[];
+  }
+  const structures = new Map((await salaryStructures().find({ org: ctx.org, userId: { $in: picked.map((p) => p.userId) } }).toArray()).map((s) => [s.userId, s]));
+  const nameOfTpl = new Map(all.map((t) => [t.code, t.name]));
+  const moving: { userId: string; name: string; existing: SalaryStructure }[] = [];
+  let already = 0;
+  for (const p of picked) {
+    const s = structures.get(p.userId);
+    if (!s?.salaryTemplateCode || !s.annualCtcPaise) { skipped.push({ who: p.name, reason: 'No salary assigned yet: give a CTC on their Salary details, or ask for this one person with a CTC' }); continue; }
+    if (src && s.salaryTemplateCode !== src.code) { skipped.push({ who: p.name, reason: `On ${nameOfTpl.get(s.salaryTemplateCode) ?? s.salaryTemplateCode}, not ${src.name}` }); continue; }
+    if (s.salaryTemplateCode === tpl.code) { already++; continue; }
+    moving.push({ ...p, existing: s });
+  }
+  if (moving.length === 1 && !src && !skipped.length && !already) return { single: moving[0].userId };
+  if (!moving.length) {
+    return { data: { nothingToDo: true, already, skipped, message: already ? `${already === 1 ? 'They are' : `All ${already} are`} already on ${tpl.name}.` : src ? `Nobody active is on ${src.name}.` : 'Nobody could be matched; see skipped.' } };
+  }
+  if (moving.length > 200) throw new Error(`That is ${moving.length} people; Suwi moves up to 200 salaries in one card. Narrow it by template or names.`);
+
+  const from = typeof i.effectiveFrom === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(i.effectiveFrom) ? i.effectiveFrom : `${nextPeriod(ctx.today.slice(0, 7))}-01`;
+  const period = from.slice(0, 7);
+  const run = await payrollRuns().findOne({ org: ctx.org, period }, { projection: { status: 1 } });
+  if (run?.status === 'paid') throw new Error(`${monthName(period)}'s payroll is already submitted. Choose ${monthName(nextPeriod(period))} or later; a submitted month is never worked out again.`);
+
+  // Each person's pay before and after, ten at a time (the same calculation the Salary details page shows).
+  const rows: { name: string; current: string; next: string }[] = [];
+  const stops = new Map<string, number>();
+  let up = 0, down = 0, netDiff = 0;
+  for (let k = 0; k < moving.length; k += 10) {
+    await Promise.all(moving.slice(k, k + 10).map(async (m) => {
+      const [before, after] = await Promise.all([
+        previewSalaryStructure(ctx.userId, m.userId, {}).then((r) => r.computed),
+        previewSalaryStructure(ctx.userId, m.userId, { salaryTemplateCode: tpl.code }).then((r) => r.computed),
+      ]);
+      const d = after.netMonthlyPaise - before.netMonthlyPaise;
+      netDiff += d;
+      if (d > 0) up++; else if (d < 0) down++;
+      const kept = new Set(after.earnings.filter((l) => l.monthlyPaise > 0).map((l) => l.code));
+      for (const l of before.earnings) if (l.monthlyPaise > 0 && !kept.has(l.code)) stops.set(l.payslipName, (stops.get(l.payslipName) ?? 0) + 1);
+      rows.push({
+        name: m.name,
+        current: `${nameOfTpl.get(m.existing.salaryTemplateCode ?? "") ?? m.existing.salaryTemplateCode} · net ${rupees(before.netMonthlyPaise)}`,
+        next: `${tpl.name} · net ${rupees(after.netMonthlyPaise)}${d ? ` (${signed(d)})` : ''}`,
+      });
+    }));
+  }
+  rows.sort((a, b) => a.name.localeCompare(b.name));
+  const fromNice = niceDate(from);
+  const who = src ? `Everyone on ${src.name}` : `${moving.length} named`;
+  const title = `Move ${moving.length === 1 ? moving[0].name : `${moving.length} people`} to ${tpl.name} from ${fromNice}`;
+  const lines: { text: string; why?: string; tone?: 'info' | 'warn' }[] = [
+    { text: 'Each person keeps their annual CTC and their own amounts (a set Basic, allowance values); the components follow ' + tpl.name + '\'s rules.', why: 'The same save as Salary details with only the template changed, recorded in each person\'s salary history.' },
+    up || down
+      ? { text: `Net before tax changes for ${up + down} of ${moving.length}: ${up ? `${up} up` : ''}${up && down ? ', ' : ''}${down ? `${down} down` : ''}; ${signed(netDiff)} a month in all.`, tone: 'warn', why: 'A different template splits the same CTC into different components, which moves PF, ESI and PT.' }
+      : { text: 'Net before tax stays the same for everyone.', tone: 'info' },
+    ...(stops.size ? [{ text: `Stops: ${[...stops.entries()].map(([n, c]) => `${n} (${c})`).join(', ')}, as ${tpl.name} does not have ${stops.size === 1 ? 'it' : 'them'}; the balancing component takes up the amount.`, tone: 'warn' as const }] : []),
+    ...(already ? [{ text: `${already} already on ${tpl.name}; left as they are.`, tone: 'info' as const }] : []),
+    { text: `${monthName(period)} onward follows ${tpl.name}${run?.status === 'draft' ? '; its draft run picks this up when HR next calculates it' : ''}.`, tone: 'info' },
+  ];
+  const proposalId = await propose(ctx, {
+    kind: 'bulk_assign_salary_template', area: 'payroll', title,
+    summary: `${who}: ${moving.length} ${moving.length === 1 ? 'person moves' : 'people move'} to ${tpl.name} from ${fromNice}, each on their current CTC.`,
+    lines, effectiveFrom: from, undoable: true, typeToConfirm: moving.length >= 10 ? String(moving.length) : undefined,
+    preview: { field: 'Salary template', rows, skipped: skipped.slice(0, 100) },
+    payload: {
+      byUserId: ctx.userId, templateCode: tpl.code, templateName: tpl.name, effectiveFrom: from,
+      people: moving.map((m) => ({ userId: m.userId, name: m.name, annualCtcPaise: m.existing.annualCtcPaise, previous: { ...m.existing, _id: undefined } })),
+    },
+  });
+  return {
+    data: { prepared: true, title, moving: moving.length, already, netChangesFor: up + down, skipped, note: 'Nothing is saved until HR presses Confirm on the card.' },
+    proposalId,
+    links: [{ label: 'Open salary templates', view: 'templates' }],
+  };
+}
+
+type BulkSalaryPayload = { byUserId: string; templateCode: string; templateName: string; effectiveFrom: string; people: { userId: string; name: string; annualCtcPaise: number; previous: SalaryStructure & { _id?: unknown } }[] };
+defineExecutor('bulk_assign_salary_template', {
+  async run(p) {
+    const { byUserId, templateCode, templateName, effectiveFrom, people } = p.payload as BulkSalaryPayload;
+    const run = await payrollRuns().findOne({ org: p.org, period: effectiveFrom.slice(0, 7) }, { projection: { status: 1 } });
+    if (run?.status === 'paid') throw new Error(`${monthName(effectiveFrom.slice(0, 7))}'s payroll was submitted since this was prepared; ask Suwi again with a later month.`);
+    const failed: { name: string; reason: string }[] = [];
+    let done = 0;
+    for (const x of people) {
+      try {
+        // Someone whose salary changed since the card was made is left alone: the card no longer shows their pay.
+        const now = await salaryStructures().findOne({ org: p.org, userId: x.userId }, { projection: { salaryTemplateCode: 1, annualCtcPaise: 1 } });
+        if (now?.salaryTemplateCode !== x.previous.salaryTemplateCode || now?.annualCtcPaise !== x.annualCtcPaise) { failed.push({ name: x.name, reason: 'their salary changed since this card was made' }); continue; }
+        await upsertSalaryStructure(byUserId, x.userId, { salaryTemplateCode: templateCode, annualCtcPaise: x.annualCtcPaise, effectiveFrom, status: 'active' });
+        done++;
+      } catch (e) { failed.push({ name: x.name, reason: (e as Error).message }); }
+    }
+    if (!done && failed.length) throw new Error(`${failed[0].name}: ${failed[0].reason}`);
+    return { message: `On ${templateName} from ${niceDate(effectiveFrom)}: ${done}.${failed.length ? ` Skipped ${failed.length}: ${failed.slice(0, 5).map((f) => `${f.name} (${f.reason})`).join(', ')}.` : ''}` };
+  },
+  async undo(p) {
+    const { byUserId, templateCode, people } = p.payload as BulkSalaryPayload;
+    let done = 0;
+    for (const x of people) {
+      const now = await salaryStructures().findOne({ org: p.org, userId: x.userId }, { projection: { salaryTemplateCode: 1 } });
+      if (now?.salaryTemplateCode !== templateCode) continue; // changed again since; left as it is
+      try { await restoreStructure(p.org, byUserId, x.userId, x.previous); done++; } catch { /* left as it is */ }
+    }
+    return `Put back the earlier salary template for ${done} of ${people.length}, with their salary history.`;
   },
 });
 

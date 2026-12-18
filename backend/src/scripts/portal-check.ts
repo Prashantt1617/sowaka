@@ -854,6 +854,9 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
     ok('the portal no longer takes bank and PF (the app’s own task since 24 Nov): 400', (await refusal(async () => profileSvc.saveProfileSection(await jp(), 'bank', { holderName: 'Nia Profile', ifsc: 'HDFC0001234', accountNumber: '123456789012', accountNumberAgain: '123456789012' }))).status === 400);
     // What the portal stored before 24 Nov stays readable: the bank account saved then, as it was saved.
     await db.journeys().updateOne({ id: P }, { $set: { 'profile.bank': profileSvc.sectionValue('bank', { holderName: 'Nia Profile', ifsc: 'HDFC0001234', accountNumber: '123456789012', accountNumberAgain: '123456789012' }, await jp(), new Date()).bank } });
+    // The ID numbers are saved under the field key (as on the live server), so HR can read them back whole.
+    const idKeyBefore = process.env.PAYROLL_FIELD_KEY;
+    process.env.PAYROLL_FIELD_KEY = Buffer.alloc(32, 9).toString('base64');
     await profileSvc.saveProfileSection(await jp(), 'ids', { aadhaar: '234567890123', pan: 'ABCDE1234F' });
     await portalSvc.saveAboutYou(await jp(), { emergencyContact: { name: 'Asha Rao', relation: 'Parent', phone: '+91 91234 56789' }, pf: { firstJob: false, uan: '100000000001' } });
 
@@ -870,8 +873,20 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
     ok('…readable fields: the date of birth, the last job, the emergency contact, the UAN', value(hp, 'personal', 'Date of birth') === '12 Mar 1998' && value(hp, 'personal', 'Full name') === 'Nia Profile'
       && value(hp, 'education', 'Last job') === 'Designer at Acme (Mar 2020 – Jun 2023)' && value(hp, 'education', 'Year of passing') === '2019'
       && value(hp, 'emergency', 'Name') === 'Asha Rao' && value(hp, 'emergency', 'Mobile') === '+919123456789' && bankValue(hp, 'PF') === 'UAN 100000000001', hp.sections.map((x) => [x.key, x.fields]));
-    ok('…secrets as their last four only (account, Aadhaar, PAN), never the whole number', bankValue(hp, 'Account number') === '•••• 9012' && value(hp, 'ids', 'Aadhaar')?.endsWith('0123') === true
-      && value(hp, 'ids', 'PAN') === '••••••234F' && !JSON.stringify(hp).includes('123456789012') && !JSON.stringify(hp).includes('234567890123') && !JSON.stringify(hp).includes('ABCDE1234F'), hp.sections.find((x) => x.key === 'ids'));
+    ok('…the Aadhaar and PAN in full for HR; the account number as its last four, and nothing encrypted sent', bankValue(hp, 'Account number') === '•••• 9012' && value(hp, 'ids', 'Aadhaar') === '2345 6789 0123'
+      && value(hp, 'ids', 'PAN') === 'ABCDE1234F' && !JSON.stringify(hp).includes('123456789012') && !JSON.stringify(hp).includes('Enc'), hp.sections.find((x) => x.key === 'ids'));
+    {
+      const suwi = (await call(lifecycleAdminRouter as never, 'GET', `/journeys/${P}/profile`, appToken, {}, { 'x-suwi-read': '1' })).body as HrProfile;
+      ok('…Suwi’s own read of the route keeps both as their last four', value(suwi, 'ids', 'Aadhaar') === '•••• •••• 0123' && value(suwi, 'ids', 'PAN') === '••••••234F'
+        && !JSON.stringify(suwi).includes('234567890123') && !JSON.stringify(suwi).includes('2345 6789') && !JSON.stringify(suwi).includes('ABCDE1234F'), suwi.sections.find((x) => x.key === 'ids'));
+      process.env.PAYROLL_FIELD_KEY = Buffer.alloc(32, 3).toString('base64');
+      const otherKey = (await getProfile()).body as HrProfile;
+      delete process.env.PAYROLL_FIELD_KEY;
+      const noKey = (await getProfile()).body as HrProfile;
+      ok('…under another field key, or none, the last four are all there is to show', value(otherKey, 'ids', 'Aadhaar') === '•••• •••• 0123' && value(otherKey, 'ids', 'PAN') === '••••••234F'
+        && value(noKey, 'ids', 'Aadhaar') === '•••• •••• 0123' && value(noKey, 'ids', 'PAN') === '••••••234F', [otherKey.sections.find((x) => x.key === 'ids'), noKey.sections.find((x) => x.key === 'ids')]);
+      if (idKeyBefore === undefined) delete process.env.PAYROLL_FIELD_KEY; else process.env.PAYROLL_FIELD_KEY = idKeyBefore;
+    }
     ok('…each section carries its template documents (ID proof under IDs, address proof under contact, the photo nowhere)',
       JSON.stringify(hp.sections.find((x) => x.key === 'ids')?.documents.map((d) => [d.label, d.required, d.status])) === '[["ID proof",true,"todo"]]'
       && hp.sections.find((x) => x.key === 'contact')?.documents[0]?.label === 'Address proof' && !hp.sections.some((x) => x.documents.some((d) => d.label === 'Passport photo')), hp.sections.map((x) => [x.key, x.documents]));
@@ -1012,8 +1027,8 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
       await db.journeys().updateOne({ id: P }, { $unset: { bankPfRequest: '' } });
 
       res = await put('ids', { aadhaar: '', pan: 'fghij5678k' });
-      ok('PUT ids with Aadhaar blank: Aadhaar kept, PAN replaced (last four only back)', res.status === 200 && JSON.stringify(sec(res.body, 'ids')?.values) === JSON.stringify({ aadhaarLast4: '0123', panLast4: '678K' })
-        && !JSON.stringify(res.body).includes('FGHIJ5678K') && (await jp()).profile?.ids?.aadhaarLast4 === '0123', res.body);
+      ok('PUT ids with Aadhaar blank: Aadhaar kept, PAN replaced (the form gets the last four back)', res.status === 200 && JSON.stringify(sec(res.body, 'ids')?.values) === JSON.stringify({ aadhaarLast4: '0123', panLast4: '678K' })
+        && sec(res.body, 'ids')?.fields.find((f) => f.label === 'PAN')?.value.endsWith('678K') === true && (await jp()).profile?.ids?.aadhaarLast4 === '0123', res.body);
       ok('…a bad PAN: 400', (await put('ids', { pan: '12345' })).status === 400);
       res = await put('education', { qualification: 'Postgraduate', institution: 'IIT Bombay', year: '2021', firstJob: false, jobs: [{ company: 'Acme', role: 'Designer', from: '2020-03', to: '2023-06' }] });
       ok('PUT education: qualification and jobs, values back in the same shape', res.status === 200 && JSON.stringify(sec(res.body, 'education')?.values) === JSON.stringify({

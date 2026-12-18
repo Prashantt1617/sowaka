@@ -73,6 +73,7 @@ const LOADERS: Partial<Record<View, Loader>> = {
   suwi: () => import('./views/SuwiSettings').then((m) => ({ default: m.SuwiSettings })),
   suwitimings: () => import('./views/SuwiTimings').then((m) => ({ default: m.SuwiTimings })),
   suwilessons: () => import('./views/SuwiLessons').then((m) => ({ default: m.SuwiLessons })),
+  suwimemory: () => import('./views/SuwiMemory').then((m) => ({ default: m.SuwiMemory })),
   placements: () => import('./views/Placements').then((m) => ({ default: m.Placements })),
   placementclients: () => import('./views/Placements').then((m) => ({ default: m.PlacementClients })),
   placementcustomers: () => import('./views/Placements').then((m) => ({ default: m.PlacementCustomers })),

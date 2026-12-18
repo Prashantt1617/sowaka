@@ -16,6 +16,12 @@ import { defineExecutor, propose } from '../proposals';
 
 const ACTIVE = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] } } as const;
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// A department filter. "all", "company", "every team" and the like mean no filter: the whole company (18 Dec 2026,
+// Convrse: "team wise summary?" came in as department "all" and matched nobody).
+const depOf = (s: unknown) => {
+  const d = norm(s).replace(/^the /, '');
+  return /^((all|every|each|whole|entire)( the)?( of)?( the)? ?(company|org|organisation|organization|departments?|teams?|one|everyone)?|everyone|company|org|organisation|organization|departments?|teams?)$/.test(d) ? '' : d;
+};
 const isPeriod = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -148,7 +154,7 @@ defineTools(
       const periods = periodsBack(isPeriod(i.to) ? i.to : live.period, num(i.cycles, 6, 1, 12));
       const all = await roster(ctx);
       const byId = new Map(all.map((p) => [p.userId, p]));
-      const dep = norm(i.department), mgr = norm(i.manager), uid = str(i.userId);
+      const dep = depOf(i.department), mgr = norm(i.manager), uid = str(i.userId);
       const team = mgr ? await teamUnder(ctx, i.manager, all) : null;
       const managerIds = team ? new Set(team.map((p) => p.userId)) : null;
       const inScope = (p: Person | undefined) => {
@@ -313,8 +319,8 @@ defineTools({
     type: 'object',
     properties: {
       order: { type: 'string', enum: ['lowest', 'highest'] },
-      period: { type: 'string', description: 'Cycle YYYY-MM (default: the cycle in progress)' },
-      parameter: { type: 'string', description: 'KPI parameter name; omit for the overall score' },
+      period: { type: 'string', description: 'Only when they name a month: cycle YYYY-MM. Left out: the last finished cycle' },
+      parameter: { type: 'string', description: 'KPI parameter name (one of the company\'s KPIs: a quality they ask about, like learning or communication, is the KPI that measures it); omit for the overall score' },
       manager: { type: 'string', description: "Manager's name: everyone under them" },
       department: { type: 'string' },
       below: { type: 'number', description: 'Only scores below this (0–5)' },
@@ -324,12 +330,13 @@ defineTools({
   api: { method: 'GET', path: '/admin/feedback' },
   async run(ctx, i) {
     const all = await roster(ctx);
-    const dep = norm(i.department);
+    const dep = depOf(i.department);
     const team = i.manager ? await teamUnder(ctx, i.manager, all) : null;
     let scope: Person[] = team ?? all;
     if (dep) scope = scope.filter((p) => norm(p.department).includes(dep));
     const live = await cycleOf(ctx, undefined);
-    const asked = isPeriod(i.period) ? i.period : live.period;
+    // Not asked for a cycle: the last finished one (17 Dec 2026, Convrse: the cycle in progress had 16 of 237 in).
+    const asked = isPeriod(i.period) ? i.period : previousPeriod(live.period);
     const param = norm(i.parameter);
     const ids = scope.map((p) => p.userId);
     let period = asked;
@@ -365,3 +372,168 @@ defineTools({
   },
 });
 
+
+// —— How a team did in one cycle, worked out here (17 Dec 2026: "summarise last month's performance of the 3D team"
+// was answered from a lowest-first ranking, so the average, the best and the change were never in the answer). ——
+
+type Scored = { userId: string; name: string; department: string; manager: string; score: number };
+
+/**
+ * How a leadership summary reads (the owner, 18 Dec 2026: "I expect such responses", given as an example, "loose ones,
+ * do not restrict Suwi"). A guide to the kind of answer, not a form to fill: the model keeps to what was asked.
+ */
+const LEADERSHIP_SHAPE = `A guide, not a form: follow it when they ask for a summary, an overview or how things went; for a narrower question answer just that. Shape it like a short leadership report:
+1) A bold headline line: scope and cycle, the average out of 5 with its change, how many were reviewed of how many (and the share), the share at 4 and above and below 3.
+2) "What stands out": 2 to 4 numbered points drawn from the figures, each one sentence: the team that moves the company number (teams), the strongest and weakest KPI, how complete the reviews are (managersWithReviewsPending), a trend over the cycles (trend) or the biggest movers.
+3) "Needs attention": the lowest scores (how many share it) and anyone below 2 two cycles running, when the data has them.
+4) "Suggested next step": one line that follows from the figures (finish the pending reviews before drawing conclusions, look at the weakest KPI…). Never invent a date or a figure.
+For "team wise" lead with the teams; for "last N months" or a trend, lead with the cycles side by side (trend). Numbers exactly as given; name people only from the data; never judge anyone. Example of the tone (figures illustrative): "**Performance, November 2026 · Average 2.5 / 5** (down 0.2 from October) · 92 of 237 reviewed (39%) · 18% scored 4+, 41% below 3. **What stands out** 1. 3D (171 people) sets the company number: 2.4, down 0.3. 2. Upward Communication is the weakest KPI (2.1); Ownership the strongest (3.2). 3. Only 39% of reviews are in: 29 managers haven't finished. **Needs attention:** 7 people at 1/5. **Suggested next step:** close the pending reviews before drawing conclusions."`;
+const avgOf = (xs: number[]) => (xs.length ? round1(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+const medianOf = (xs: number[]) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return round1(s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2);
+};
+/**
+ * The people at one end of the scores: everyone tied at the top (or bottom) score, then the next few on the same
+ * side of the average (so with few reviews the best never lists someone below average, nor the weakest above it).
+ */
+function ends(rows: Scored[], high: boolean, average: number, take = 3) {
+  const sorted = [...rows].sort((a, b) => (high ? b.score - a.score : a.score - b.score) || a.name.localeCompare(b.name));
+  const first = sorted[0]?.score;
+  const tied = sorted.filter((r) => r.score === first);
+  const sameSide = sorted.filter((r) => r.score === first || (high ? r.score > average : r.score < average));
+  return {
+    score: first ?? null,
+    tiedAtIt: tied.length,
+    people: sameSide.slice(0, Math.max(take, Math.min(tied.length, take))).map((r) => ({ name: r.name, userId: r.userId, score: r.score, department: r.department || undefined })),
+  };
+}
+const scoreRows = (reviews: Awaited<ReturnType<typeof reviewsFor>>, param: string): Scored[] => reviews.flatMap((r) => {
+  const line = param ? (r.parameters.find((x) => norm(x.name) === param) ?? r.parameters.find((x) => norm(x.name).includes(param))) : null;
+  const score = param ? line?.score : r.overallScore;
+  return typeof score === 'number' ? [{ userId: r.employeeUserId, name: r.employeeName, department: r.department ?? '', manager: r.managerName ?? '', score }] : [];
+});
+
+defineTools({
+  name: 'performance_summary',
+  area: 'performance',
+  timeoutMs: 12_000,
+  label: (i) => `Performance summary${i.manager ? ` for ${str(i.manager, 60)}'s team` : i.department ? ` for ${str(i.department, 60)}` : ''}${isPeriod(i.period) ? `, ${cycleName(i.period)}` : ''}`,
+  description: 'How a team did in one review cycle, worked out from the sent reviews: the average score (overall, or one KPI parameter), the best and the weakest with their scores (and how many share each), how many were reviewed out of how many, the spread (4 and above, 3 to 4, below 3), the change from the cycle before, the company average to compare with, and the strongest and weakest KPI. For a department, everyone under a manager, or the whole company. Also team by team (departments for the company, each manager\'s team inside a department), the cycles before it side by side (trend), who has been below 2 two cycles running, the biggest movers, and how many managers still have reviews to finish. Use it for "how did X do", "summarise the performance of…", "leadership summary", "team wise", "last 2 months", "how is the 3D team doing", "best and worst in…". review_scores only ranks people; this is the summary. Default cycle: the last finished one (the one in progress only when asked). Report the numbers; never judge anyone.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      department: { type: 'string', description: 'A department (misspellings are fine); omit for the whole company' },
+      manager: { type: 'string', description: "Manager's name: everyone under them" },
+      period: { type: 'string', description: 'Only when they name a month: cycle YYYY-MM ("last month" = the previous cycle, "this month" = the one in progress). Leave it out otherwise: the last finished cycle is used' },
+      parameter: { type: 'string', description: 'One KPI parameter; omit for the overall score' },
+    },
+  },
+  api: { method: 'GET', path: '/admin/feedback' },
+  async run(ctx, i) {
+    const all = await roster(ctx);
+    const dep = depOf(i.department);
+    const team = i.manager ? await teamUnder(ctx, i.manager, all) : null;
+    let scope: Person[] = team ?? all;
+    if (dep) scope = scope.filter((p) => norm(p.department).includes(dep));
+    const whole = !team && !dep;
+    const scopeName = team ? `everyone under ${team.lead}` : dep ? `${str(i.department, 60)} department` : 'the whole company';
+    const ids = scope.map((p) => p.userId);
+    const param = norm(i.parameter);
+    const what = i.parameter ? `"${str(i.parameter, 60)}" score` : 'overall score';
+    const live = await cycleOf(ctx, undefined);
+    // Not asked for a cycle: the last finished one (the live cycle is still being written: 17 Dec 2026, Convrse's
+    // December had 13 of 171 reviews in). Asked for one: that one.
+    const asked = isPeriod(i.period) ? i.period : previousPeriod(live.period);
+    // Everything in one read each, side by side (17 Dec 2026: one read per cycle, one after another, ran past the time
+    // limit at Convrse's size): the cycle asked, the four before it (a fallback, and the one to compare with), and the
+    // company's for the same cycles.
+    const window = periodsBack(asked, 6);
+    const compare = !whole && !teamScoped(ctx.user);
+    const [scopeReviews, companyReviews] = await Promise.all([
+      reviewsFor(ctx, ids, window, true),
+      compare ? reviewsFor(ctx, all.map((p) => p.userId), window, true) : Promise.resolve([] as Awaited<ReturnType<typeof reviewsFor>>),
+    ]);
+    const inCycle = (list: typeof scopeReviews, p: string) => list.filter((r) => r.period === p);
+    // The cycle asked for, or (nothing sent in it yet) the latest of the ones before it that has sent reviews.
+    const period = [...window].reverse().find((p) => inCycle(scopeReviews, p).length) ?? asked;
+    const reviews = inCycle(scopeReviews, period);
+    const report = viewLink('Performance reviews', 'feedback');
+    const rows = scoreRows(reviews, param);
+    if (!rows.length) {
+      return { data: { scope: scopeName, inScope: scope.length, cycle: cycleName(asked), reviewed: 0, note: `No sent reviews with a ${what} for ${scopeName} in ${cycleName(asked)} or the five cycles before it.` }, links: [report] };
+    }
+    const scores = rows.map((r) => r.score);
+    const prevPeriod = previousPeriod(period);
+    const prevRows = scoreRows(inCycle(scopeReviews, prevPeriod), param);
+    const prevAvg = avgOf(prevRows.map((r) => r.score));
+    const avg = avgOf(scores)!;
+    // The company to compare with: not for a manager (their "company" is their own team) and not when it is the company.
+    const companyAvg = compare ? avgOf(scoreRows(inCycle(companyReviews, period), param).map((r) => r.score)) : null;
+    // KPI parameters (overall summary only): each one's average, the strongest and the weakest with at least 3 scores.
+    const byParam = new Map<string, number[]>();
+    if (!param) for (const r of reviews) for (const p of r.parameters ?? []) if (typeof p.score === 'number' && p.name) byParam.set(p.name, [...(byParam.get(p.name) ?? []), p.score]);
+    const params = [...byParam.entries()].filter(([, xs]) => xs.length >= 3).map(([name, xs]) => ({ name, average: avgOf(xs)!, reviews: xs.length })).sort((a, b) => b.average - a.average);
+    // Departments (whole company only): the best and the weakest by average, with at least 3 reviewed.
+    const byDep = new Map<string, number[]>();
+    if (whole) for (const r of rows) if (r.department) byDep.set(r.department, [...(byDep.get(r.department) ?? []), r.score]);
+    const deps = [...byDep.entries()].filter(([, xs]) => xs.length >= 3).map(([name, xs]) => ({ name, average: avgOf(xs)!, reviewed: xs.length })).sort((a, b) => b.average - a.average);
+    const fellBack = period !== asked;
+    const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
+    const nameOf = new Map(all.map((p) => [p.userId, p.name]));
+    // Team by team (18 Dec 2026, Convrse: "team wise summary?" was answered "not split by team"): departments for the
+    // company, the managers' teams inside a department or under a manager. Each with its people, reviews in, average,
+    // and the change from the cycle before.
+    const groupOf = (p: Person) => (whole ? (p.department || '(no department)') : (p.managerUserId ? nameOf.get(p.managerUserId) ?? '(manager not found)' : '(no manager)'));
+    const scoreOf = new Map(rows.map((r) => [r.userId, r.score]));
+    const prevScoreOf = new Map(prevRows.map((r) => [r.userId, r.score]));
+    const groups = new Map<string, Person[]>();
+    for (const p of scope) groups.set(groupOf(p), [...(groups.get(groupOf(p)) ?? []), p]);
+    const teams = [...groups.entries()].map(([name, people]) => {
+      const now = people.map((p) => scoreOf.get(p.userId)).filter((x): x is number => typeof x === 'number');
+      const before = people.map((p) => prevScoreOf.get(p.userId)).filter((x): x is number => typeof x === 'number');
+      const a = avgOf(now); const b = avgOf(before);
+      return { team: name, people: people.length, reviewed: now.length, reviewedPct: pct(now.length, people.length), average: a, ...(a !== null && b !== null ? { change: round1(a - b) } : {}), fourAndAbove: now.filter((x) => x >= 4).length, belowThree: now.filter((x) => x < 3).length };
+    }).sort((a, b) => b.people - a.people);
+    // Who has not been reviewed, and how many managers that leaves with reviews to finish.
+    const pendingPeople = scope.filter((p) => !scoreOf.has(p.userId));
+    const managersPending = new Set(pendingPeople.map((p) => p.managerUserId).filter(Boolean)).size;
+    // Low two cycles running, and who moved most between the two cycles.
+    const lowTwice = rows.filter((r) => r.score < 2 && (prevScoreOf.get(r.userId) ?? 5) < 2);
+    const moves = rows.filter((r) => prevScoreOf.has(r.userId)).map((r) => ({ name: r.name, userId: r.userId, from: prevScoreOf.get(r.userId)!, to: r.score, change: round1(r.score - prevScoreOf.get(r.userId)!) }));
+    const improved = moves.filter((m) => m.change > 0).sort((a, b) => b.change - a.change).slice(0, 3);
+    const declined = moves.filter((m) => m.change < 0).sort((a, b) => a.change - b.change).slice(0, 3);
+    // Month by month over the cycles read (for "last 2 months", "trend", "since September").
+    const trend = window.filter((p) => p <= period).map((p) => {
+      const xs = scoreRows(inCycle(scopeReviews, p), param).map((r) => r.score);
+      return xs.length ? { cycle: cycleName(p), average: avgOf(xs), reviewed: xs.length, reviewedPct: pct(xs.length, scope.length), fourAndAbovePct: pct(xs.filter((x) => x >= 4).length, xs.length), belowThreePct: pct(xs.filter((x) => x < 3).length, xs.length) } : null;
+    }).filter(Boolean);
+    const teamTable = teams.length > 1 ? listTable(`${whole ? 'Departments' : 'Teams by manager'} · ${scopeName} · ${cycleName(period)}`, teams.slice(0, 40), [[whole ? 'Department' : 'Manager\'s team', (t) => t.team], ['People', (t) => t.people], ['Reviewed', (t) => `${t.reviewed} (${t.reviewedPct}%)`], ['Average', (t) => t.average ?? '—'], [`vs ${cycleName(prevPeriod)}`, (t) => (t.change === undefined ? '—' : t.change > 0 ? `+${t.change}` : String(t.change))], ['4 and above', (t) => t.fourAndAbove], ['Below 3', (t) => t.belowThree]]) : undefined;
+    // Everyone's scores, offered as a table: the model shows it only when the answer is the list (voice.ts TABLES_RULE).
+    const table = listTable(`${what[0].toUpperCase()}${what.slice(1)} · ${scopeName} · ${cycleName(period)}`, [...rows].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 200), [['Who', (r) => r.name], ['Department', (r) => r.department], ['Manager', (r) => r.manager], ['Score (0–5)', (r) => r.score]]);
+    return {
+      data: {
+        scope: scopeName, cycle: cycleName(period), scale: '0–5', scoring: what,
+        average: avg, median: medianOf(scores),
+        reviewed: rows.length, inScope: scope.length, reviewedPct: pct(rows.length, scope.length), notReviewed: pendingPeople.length, managersWithReviewsPending: managersPending,
+        best: ends(rows, true, avg), weakest: ends(rows, false, avg),
+        spread: { fourAndAbove: scores.filter((s) => s >= 4).length, threeToFour: scores.filter((s) => s >= 3 && s < 4).length, belowThree: scores.filter((s) => s < 3).length, fourAndAbovePct: pct(scores.filter((s) => s >= 4).length, scores.length), belowThreePct: pct(scores.filter((s) => s < 3).length, scores.length) },
+        teams: teams.slice(0, 15), teamsBy: whole ? 'department' : 'manager',
+        trend,
+        ...(lowTwice.length ? { belowTwoTwoCyclesRunning: { count: lowTwice.length, first: lowTwice.slice(0, 3).map((r) => ({ name: r.name, userId: r.userId, score: r.score, before: prevScoreOf.get(r.userId) })) } } : {}),
+        ...(improved.length || declined.length ? { movers: { mostImproved: improved, mostDeclined: declined } } : {}),
+        previousCycle: prevAvg !== null ? { cycle: cycleName(prevPeriod), average: prevAvg, reviewed: prevRows.length, change: round1(avg - prevAvg) } : { cycle: cycleName(prevPeriod), note: 'No sent reviews in the cycle before to compare with.' },
+        ...(companyAvg !== null ? { companyAverage: companyAvg } : {}),
+        ...(params.length >= 2 ? { strongestKpi: params[0], weakestKpi: params[params.length - 1] } : {}),
+        ...(deps.length >= 2 ? { bestDepartment: deps[0], weakestDepartment: deps[deps.length - 1], departments: deps.length } : {}),
+        ...(fellBack ? { note: `No reviews sent yet for ${cycleName(asked)}; this is ${cycleName(period)}, the latest cycle with sent reviews.` } : {}),
+        answerShape: LEADERSHIP_SHAPE,
+        everyone: 'Each person\'s score is in the table offered with this lookup.',
+      },
+      ...(table || teamTable ? { tables: [teamTable, table].filter((x): x is NonNullable<typeof x> => Boolean(x)) } : {}),
+      links: [report],
+    };
+  },
+});

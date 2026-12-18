@@ -46,6 +46,8 @@ app.use('/suwi/ask', express.json({ limit: '8mb' }));
 app.use('/portal/letters', express.json({ limit: '2mb' }));
 // The final settlement PDF HR emails from the Offboarding board (base64, up to 10 MB).
 app.use('/admin/lifecycle/offboarding', express.json({ limit: '15mb' }));
+// Secret Santa's sheet of people (up to 2,000 rows of name, email and phone).
+app.use('/admin/engagement/games/santa/people', express.json({ limit: '2mb' }));
 // Meta's WhatsApp webhook is signed over its exact bytes: kept raw here, so express.json leaves it alone.
 app.use('/whatsapp/webhook', express.raw({ type: '*/*', limit: '1mb' }));
 app.use(express.json());

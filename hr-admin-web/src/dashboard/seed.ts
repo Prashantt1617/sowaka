@@ -68,6 +68,8 @@ export type Overtime = {
   decisionDiffers?: boolean;
   /** Whether comp-off can be decided for this person (HR has a Comp-off leave type for them). */
   compOffAvailable: boolean;
+  /** Whether overtime pay can be decided: not where their overtime template offers comp-off only. */
+  payAvailable?: boolean;
   /** Comp-off days the approved request credits (0 until approved), as the server credits them. */
   compOffDays: number;
   /** Approved and paid as overtime in payroll: decided as pay, or an older request with no choice. */

@@ -155,6 +155,8 @@ export interface SquadSession {
   totals: Record<string, number>;
   /** Seeds the rotating QR codes; never sent to a page. */
   codeSeed: string;
+  /** Every pair in a squad must scan each other: links don't chain (A–B and B–C don't link A with C). */
+  everyPair?: boolean;
   cancelReason?: string;
   version: number;
   createdAt: number;
@@ -170,6 +172,10 @@ export interface SquadSchedule {
   rounds: SquadRoundConfig[];
   /** The office plan its rounds were copied from, if any. */
   plan?: string;
+  /** Every pair in a squad must scan each other (copied to the session). */
+  everyPair?: boolean;
+  /** Who is told when the lobby opens: the office's people (default), the whole company, or nobody. */
+  lobbyPush?: 'office' | 'company' | 'none';
   status: 'scheduled' | 'opened' | 'cancelled';
   /** The feed card announcing it, once posted. */
   postId?: string;

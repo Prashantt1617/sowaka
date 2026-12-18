@@ -3,12 +3,18 @@
 // it prepared as a "What will happen" card that only Confirm carries out.
 import { isTeamScope } from '../access';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ChangeEvent, KeyboardEvent } from 'react';
+import type { ChangeEvent, CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
+
+const PANEL_WIDTH_KEY = 'sowaka.suwi.width';
+const DEFAULT_WIDTH = 420;
+const MIN_WIDTH = 360;
+/** Wide enough to read tables, never wider than the window leaves room for the page's edge. */
+const clampWidth = (w: number) => Math.round(Math.max(MIN_WIDTH, Math.min(w, Math.max(MIN_WIDTH, window.innerWidth - 120))));
 import { useStore, type SuwiBulkArea } from '../store';
 import type { View } from '../theme';
 import { IconClose } from '../icons';
 import { ApiError } from '../../services/http';
-import { askSuwi, cancelSuwiAction, confirmSuwiAction, downloadSuwiFile, sendSuwiFeedback, undoSuwiAction, type SuwiFeedbackReason, type SuwiAnswer, type SuwiHistoryTurn, type SuwiLink, type SuwiProposal, type SuwiTable } from '../../services/suwi';
+import { askSuwi, cancelSuwiAction, confirmSuwiAction, downloadSuwiFile, sendSuwiFeedback, undoSuwiAction, type SuwiFeedbackReason, type SuwiAnswer, type SuwiChoice, type SuwiHistoryTurn, type SuwiLink, type SuwiProposal, type SuwiTable } from '../../services/suwi';
 import { Markdown } from './markdown';
 import { downloadCsv } from '../export';
 import { BULK_GUIDES } from './bulkGuide';
@@ -54,6 +60,26 @@ export function SuwiPanel() {
   const [checking, setChecking] = useState('');
   const [partial, setPartial] = useState('');
   const panelRef = useRef<HTMLElement>(null);
+  // The panel's width: dragged wider from its left edge (owner, 17 Dec 2026), kept for next time on this browser.
+  const [width, setWidth] = useState<number>(() => {
+    try { const w = Number(window.localStorage.getItem(PANEL_WIDTH_KEY)); return Number.isFinite(w) && w >= MIN_WIDTH ? w : DEFAULT_WIDTH; } catch { return DEFAULT_WIDTH; }
+  });
+  const [dragging, setDragging] = useState(false);
+  const startDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = panelRef.current?.getBoundingClientRect().width ?? width;
+    let next = startW;
+    setDragging(true);
+    const move = (ev: PointerEvent) => { next = clampWidth(startW + (startX - ev.clientX)); setWidth(next); };
+    const up = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+      setDragging(false);
+      try { window.localStorage.setItem(PANEL_WIDTH_KEY, String(Math.round(next))); } catch { /* not kept: the width still applies now */ }
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
+  const resetWidth = () => { setWidth(DEFAULT_WIDTH); try { window.localStorage.removeItem(PANEL_WIDTH_KEY); } catch { /* nothing kept */ } };
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -94,6 +120,14 @@ export function SuwiPanel() {
     const focusT = window.setTimeout(() => inputRef.current?.focus(), still ? 60 : 2400);
     return () => { window.clearTimeout(introT); window.clearTimeout(focusT); };
   }, [open]);
+  // The field grows with what is typed, up to the height its style allows, then scrolls (owner, 15 Dec 2026).
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    // Nothing to measure while the panel is closed: the next open or keystroke sets it.
+    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`;
+  }, [draft, open]);
   useEffect(() => { bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight, behavior: 'smooth' }); }, [msgs, busy]);
   useEffect(() => {
     if (!open) return;
@@ -124,7 +158,7 @@ export function SuwiPanel() {
     setAttached(null);
     setAttachError('');
   };
-  const ask = async (q: string) => {
+  const ask = async (q: string, choice?: SuwiChoice) => {
     const question = q.trim();
     const file = attached;
     if ((!question && !file) || busy || reading) return;
@@ -137,7 +171,7 @@ export function SuwiPanel() {
     try {
       setChecking('');
       setPartial('');
-      const answer = await askSuwi(question, bulk ? `bulk:${bulk}` : s.view, history, file?.send, setChecking, setPartial);
+      const answer = await askSuwi(question, bulk ? `bulk:${bulk}` : s.view, history, file?.send, setChecking, setPartial, choice, { view: s.view, ...(s.viewParam ? { param: s.viewParam } : {}), ...(s.suwiPerson ? { person: s.suwiPerson } : {}) });
       setMsgs((m) => [...m, { role: 'assistant', answer }]);
     } catch (e) {
       const text = e instanceof ApiError ? e.message : 'Suwi could not answer just now. Try again in a moment.';
@@ -183,7 +217,8 @@ export function SuwiPanel() {
 
   // Always in the page, hidden while closed, so opening and closing can dissolve.
   return (
-    <aside ref={panelRef} className={open ? 'sora on' : 'sora'} role="dialog" aria-label="Ask Suwi" aria-hidden={!open} inert={!open}>
+    <aside ref={panelRef} className={`${open ? 'sora on' : 'sora'}${dragging ? ' sora-dragging' : ''}`} role="dialog" aria-label="Ask Suwi" aria-hidden={!open} inert={!open} style={{ '--sora-w': `${clampWidth(width)}px` } as CSSProperties}>
+      <div className="sora-grip" onPointerDown={startDrag} onDoubleClick={resetWidth} role="separator" aria-orientation="vertical" aria-label="Drag to make Suwi wider" title="Drag to resize · double-click to reset" />
       <div className="suwi-veil" aria-hidden><div className="suwi-dots" /></div>
       <div className="suwi-greet" aria-hidden><b>Hi {first}!</b><span>What would you like to know about your people?</span></div>
       <div className="suwi-c">
@@ -246,7 +281,12 @@ export function SuwiPanel() {
                 </div>
                 {m.answer.proposals.map((p) => <ProposalCard key={p.id} p={p} onChange={updateProposal} />)}
                 {/* What to ask next: on the latest answer only, so the thread stays clean. */}
-                {!busy && i === msgs.length - 1 && (m.answer.followUps ?? []).length > 0 && (
+                {/* A question Suwi asked: its choices, each sent back with its id. Otherwise the next questions to ask. */}
+                {!busy && i === msgs.length - 1 && (m.answer.ask?.choices.length ?? 0) > 0 ? (
+                  <div className="sora-next">
+                    {m.answer.ask!.choices.map((c) => <button key={c.id} type="button" onClick={() => void ask(c.label, { askId: m.answer.ask!.id, id: c.id })} className="sora-chip">{c.label}</button>)}
+                  </div>
+                ) : !busy && i === msgs.length - 1 && (m.answer.followUps ?? []).length > 0 && (
                   <div className="sora-next">
                     {m.answer.followUps!.map((f) => <button key={f} type="button" onClick={() => void ask(f)} className="sora-chip">{f}</button>)}
                   </div>

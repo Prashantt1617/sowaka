@@ -137,6 +137,32 @@ export interface Company {
    * Absent: no logo (the company name shows) and no video item.
    */
   lifecyclePortal?: { logoUrl?: string; videoUrl?: string; videoTitle?: string };
+  /**
+   * This company may be emailed (sign-in codes, invites, every mail), as if it were on the
+   * server's EMAIL_ORGS list. For a company made by a script, so that it needs no restart
+   * (services/email-orgs.ts). Absent: only EMAIL_ORGS decides.
+   */
+  emailAllowed?: boolean;
+  /**
+   * Every account at this company may sign in with the fixed code 123456, beside the emailed
+   * code (services/fixed-code-orgs.ts). Only for a company we set up ourselves for a trial:
+   * it opens the accounts to anyone who knows a colleague's email. Each use is logged.
+   */
+  fixedSignInCode?: boolean;
+  /**
+   * A company we set up for a free trial of one thing (Secret Santa, Dec 2026): who asked
+   * for it and when, so every such company can be listed and its access ended later.
+   * Written by scripts/secret-santa.ts; nothing reads it to decide anything.
+   */
+  trial?: {
+    kind: 'secret-santa';
+    createdAt: Date;
+    createdBy: string;
+    contact: { name: string; email: string; phone?: string };
+    /** Free text: where the request came from, team size, anything said. */
+    note?: string;
+    endedAt?: Date;
+  };
   /** Features only some companies have; see CompanyFeatures. Absent is all off. */
   features?: CompanyFeatures;
   /**
@@ -226,11 +252,43 @@ export interface CompanyFeatures {
    */
   claimProjects?: boolean;
   /**
+   * Attendance corrections may carry the punch-in and punch-out times the person worked
+   * (18 Dec 2026, Maxima's ask), beside the day type. Approved, the times are written to
+   * the day. Off: the app shows no time fields and the server refuses times with a day type.
+   */
+  correctionTimes?: boolean;
+  /**
+   * Secret Santa (16 Dec 2026, Sowaka Test first): HR's card on Engagement › Games, the
+   * page in the app and its poster on the Games tab (services/secret-santa.service.ts).
+   * The game `secret-santa` must also be on the company's `enabledGames`. Off: no card,
+   * no poster, and the routes answer 403.
+   */
+  secretSanta?: boolean;
+  /**
+   * With Secret Santa: HR may add people from a sheet (name, work email, phone), each
+   * becoming an account. For a company that came for Secret Santa alone; a company
+   * already on Sowaka adds its people the usual way and keeps this off.
+   */
+  secretSantaPeople?: boolean;
+  /**
+   * Secret Santa as a demo (Sowaka Test only, 17 Dec 2026): HR's page has Reset demo, which puts the
+   * event back to open with names not drawn, keeps the demo participants (santa_members.demo) and
+   * their wishlists, and clears everyone else's answer. Never for a real company.
+   */
+  secretSantaDemo?: boolean;
+  /**
    * Paid days templates may dock a set part of a day for each arrival late by a set time
    * (PaidDaysTemplate.lateBy). Off: the setting is not shown and the server refuses it.
    * Sowaka Demo first (8 Dec 2026).
    */
   lateByDeduction?: boolean;
+  /**
+   * Leave types may give a year's days at once on the first day of the leave year (joiners: the
+   * months left, from their joining month), give an exact number of days a year, and start only
+   * N months after joining (LeaveTypeRule.creditAt / perYear / eligibleAfterMonths). Off: the
+   * settings are not shown and the server refuses them. Maxima first (15 Dec 2026).
+   */
+  leaveCreditRules?: boolean;
   /**
    * WhatsApp messages to this company's people from Sowaka's number
    * (services/whatsapp.service.ts). Off: nothing is sent. The server's

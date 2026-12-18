@@ -60,6 +60,8 @@ export type OvertimeDTO = {
   preferredCompensation?: OvertimeCompensation | null;
   /** Whether comp-off can be decided for this person (HR has a Comp-off leave type for them). */
   compOffAvailable?: boolean;
+  /** Whether overtime pay can be decided: not where their overtime template offers comp-off only. */
+  payAvailable?: boolean;
   hours: number;
   note?: string;
   managerNote?: string;
@@ -673,6 +675,14 @@ export type LeaveTypeRule = {
    * approved day is loss of pay. Only HR sets it, here. Never on comp-off.
    */
   unpaid?: boolean;
+  /** Days a year, exactly (company feature leaveCreditRules); perMonth then is its rounded twelfth. */
+  perYear?: number;
+  /** 'year_start': the whole year's days at once on its first day (joiners: the months left). */
+  creditAt?: 'monthly' | 'year_start';
+  /** Rule based on joining date: nothing until this many months after joining. */
+  eligibleAfterMonths?: number;
+  /** Until then: 'apply' they can still apply (manager decides), 'apply_unpaid' they can apply but it is loss of pay, else they cannot. */
+  beforeEligible?: 'apply' | 'apply_unpaid' | 'cannot_apply';
   /** Off means nobody can apply for it; leave already taken keeps reading. */
   active: boolean;
 };
@@ -1441,6 +1451,8 @@ export type OvertimeTemplateDTO = {
   eligible: boolean;
   /** How far back a claim may reach, in days. */
   backdateDays: number;
+  /** How their overtime is compensated: comp-off only, overtime pay only, or either (the app's choices). */
+  compensation: OvertimeCompensationOffer;
   approver: OvertimeApproverDTO;
   /** Locations it takes by default: anyone there with no template of their own is on it (new joiners included). */
   locations: string[];
@@ -1449,7 +1461,9 @@ export type OvertimeTemplateDTO = {
   people: number;
   updatedAt: string;
 };
-export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays' | 'locations'> & {
+/** Comp-off only, overtime pay only, or either. */
+export type OvertimeCompensationOffer = 'both' | 'pay' | 'comp_off';
+export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays' | 'compensation' | 'locations'> & {
   approver: { kind: 'manager' } | { kind: 'hr' } | { kind: 'person'; userId: string };
 };
 /** Someone the page can put on a template, with the template they are on now. */
