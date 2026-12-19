@@ -1,9 +1,12 @@
 import { NextFunction, Request, Response, Router } from 'express';
-import { companies, users } from '../config/db';
+import { users } from '../config/db';
+import { cachedLifecycle } from '../services/lifecycle/readCache';
+import { warmErp } from '../services/erp-warm';
 import { requireAuth } from '../middleware/auth.middleware';
 import { requireDashboardAccess, requireDashboardTabs } from '../middleware/admin.middleware';
 import {
-  accounts, act, addDays, ERP_KINDS, ErpDoc, erpDocs, ErpError, ErpKind, getDoc, insertDoc, priced, r2, shortages, summary, today,
+  accounts, act, addDays, ERP_KINDS, ErpDoc, erpDocs, ErpError, ErpKind, erpOn, erpPeople, getDoc, insertDoc, lastClosedMonth, listDocs, priced, r2, shortages, summary, today,
+  type ListAsk,
 } from '../services/erp.service';
 
 /**
@@ -11,21 +14,14 @@ import {
  * manufacturing and accounts beside the HRMS. Only where `companies.features.erp` is true; every
  * other company gets 403 and the dashboard hides the ERP section. Mounted at `/admin/erp`.
  * The documents live in `erp_docs` (services/erp.service.ts).
+ *
+ * Reads are kept answers, as the rest of the dashboard's slow reads are (lifecycle/readCache.ts over
+ * swr-cache): ERP home, a month's accounts, each list and the people are served from memory and brought
+ * up to date behind the reader; any write by the company drops them before its response goes out (the
+ * same middleware, and the cache bus for the other blue/green process); the background warm-up keeps the
+ * pages each page opens on fresh (services/erp-warm.ts). Opening one document reads live.
  */
 export const erpRouter = Router();
-
-const TTL_MS = 30_000;
-const kept = new Map<string, { at: number; on: boolean }>();
-
-export async function erpOn(org: string | undefined): Promise<boolean> {
-  if (!org) return false;
-  const k = kept.get(org);
-  if (k && Date.now() - k.at < TTL_MS) return k.on;
-  const company = await companies().findOne({ id: org }, { projection: { _id: 0, features: 1 } });
-  const on = (company?.features as { erp?: boolean } | undefined)?.erp === true;
-  kept.set(org, { at: Date.now(), on });
-  return on;
-}
 
 const fail = (res: Response, status: number, message: string) => res.status(status).json({ success: false, message });
 
@@ -39,6 +35,16 @@ async function requireErp(req: Request, res: Response, next: NextFunction) {
 }
 
 erpRouter.use(requireAuth, requireDashboardAccess, requireDashboardTabs, requireErp);
+
+// After an ERP change, once its response is out (and the kept answers dropped with it), work the pages out
+// again in the background, so the next page HR opens is served warm too.
+erpRouter.use((req, res, next) => {
+  if (req.method !== 'GET') {
+    const org = orgOf(req);
+    res.on('finish', () => { if (res.statusCode < 400) void warmErp(org, () => false).catch(() => undefined); });
+  }
+  next();
+});
 
 const orgOf = (req: Request) => String(req.auth?.user?.org ?? '');
 const me = (req: Request) => ({ userId: String(req.auth?.user?.userId ?? ''), name: String(req.auth?.user?.name ?? '') });
@@ -83,42 +89,48 @@ function masterData(kind: ErpKind, raw: Record<string, unknown>, prev: Record<st
 
 erpRouter.get('/summary', async (req, res, next) => {
   try {
-    res.json({ success: true, data: await summary(orgOf(req)) });
+    const org = orgOf(req);
+    res.json({ success: true, data: await cachedLifecycle(org, 'erp-summary', null, () => summary(org)) });
   } catch (error) { handle(res, next, error); }
 });
 
 erpRouter.get('/accounts', async (req, res, next) => {
   try {
-    // No month asked: the last month that has closed, so salaries and claims are in.
-    const last = new Date(`${today().slice(0, 7)}-01T00:00:00Z`); last.setUTCMonth(last.getUTCMonth() - 1);
-    const m = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : last.toISOString().slice(0, 7);
-    res.json({ success: true, data: await accounts(orgOf(req), m) });
+    const org = orgOf(req);
+    const m = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : lastClosedMonth();
+    res.json({ success: true, data: await cachedLifecycle(org, 'erp-accounts', { m }, () => accounts(org, m)) });
   } catch (error) { handle(res, next, error); }
 });
 
 /** The company's people, for "raised by" and work order operators. */
 erpRouter.get('/people', async (req, res, next) => {
   try {
-    const rows = await users().find({ org: orgOf(req), status: { $ne: 'exited' }, hiddenFromDirectory: { $ne: true } } as never, { projection: { _id: 0, userId: 1, name: 1, department: 1, designation: 1, employeeId: 1, managerUserId: 1 } }).sort({ name: 1 }).limit(2000).toArray();
-    res.json({ success: true, data: { people: rows } });
+    const org = orgOf(req);
+    res.json({ success: true, data: { people: await cachedLifecycle(org, 'erp-list', { people: true }, () => erpPeople(org)) } });
   } catch (error) { handle(res, next, error); }
 });
 
+/** A list as a page asks for it, in one shape, so the page's ask and the warm-up's are the same kept answer. */
+export function listAskOf(query: Record<string, unknown>): ListAsk | null {
+  const kinds = String(query.kind ?? '').split(',').filter(isKind).sort();
+  if (!kinds.length) return null;
+  return {
+    kinds,
+    q: str(query.q, 80),
+    status: typeof query.status === 'string' ? query.status.slice(0, 200) : '',
+    itemId: typeof query.itemId === 'string' ? query.itemId.slice(0, 40) : '',
+    limit: Math.min(2000, Math.max(1, Math.round(num(query.limit) || 500))),
+  };
+}
+
 erpRouter.get('/docs', async (req, res, next) => {
   try {
-    const kinds = String(req.query.kind ?? '').split(',').filter(isKind);
-    if (!kinds.length) return void fail(res, 400, 'Say which kind');
-    const q = str(req.query.q, 80);
-    const filter: Record<string, unknown> = { org: orgOf(req), kind: { $in: kinds } };
-    if (typeof req.query.status === 'string' && req.query.status) filter.status = { $in: req.query.status.split(',').map((s) => s.slice(0, 30)) };
-    if (typeof req.query.itemId === 'string') filter['data.itemId'] = req.query.itemId.slice(0, 40);
-    if (q) {
-      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      filter.$or = [{ no: re }, { name: re }, { partyName: re }, { byName: re }, { 'lines.name': re }, { 'data.sku': re }];
-    }
-    const limit = Math.min(2000, Math.max(1, Math.round(num(req.query.limit) || 500)));
-    const rows = await erpDocs().find(filter, { projection: { _id: 0 } }).sort({ date: -1, no: -1 }).limit(limit).toArray();
-    res.json({ success: true, data: { docs: rows } });
+    const org = orgOf(req);
+    const ask = listAskOf(req.query as Record<string, unknown>);
+    if (!ask) return void fail(res, 400, 'Say which kind');
+    // A search is typed letter by letter: read live, not kept.
+    const docs = ask.q ? await listDocs(org, ask) : await cachedLifecycle(org, 'erp-list', ask, () => listDocs(org, ask));
+    res.json({ success: true, data: { docs } });
   } catch (error) { handle(res, next, error); }
 });
 

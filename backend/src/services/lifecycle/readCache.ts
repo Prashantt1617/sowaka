@@ -41,7 +41,9 @@ export const TIME_OFFICE_LIST_KINDS: SwrKind[] = ['adm-regs', 'adm-leaves', 'adm
  * a drop cheap: the company's list and the games' versions are read again, not the games).
  */
 export const PER_PERSON_KINDS: SwrKind[] = ['pay-home', 'pay-salary', 'pay-earnings'];
-export const KEPT_READ_KINDS: SwrKind[] = ['adm-employees', 'pay-run', 'games-catalog', 'mgr-photos', ...PER_PERSON_KINDS];
+/** Sowaka ERP's kept answers: any company write may change them (an ERP step, and a pay run or claim feeds its accounts). */
+export const ERP_KINDS: SwrKind[] = ['erp-summary', 'erp-accounts', 'erp-list'];
+export const KEPT_READ_KINDS: SwrKind[] = ['adm-employees', 'pay-run', 'games-catalog', 'mgr-photos', ...PER_PERSON_KINDS, ...ERP_KINDS];
 export const LIFECYCLE_READ_KINDS: SwrKind[] = ['lc-board-data', 'lc-new-joiners', 'lc-templates', 'off-board-data', 'suwi-notices', 'suwi-org-data', 'mgr-roster', ...TIME_OFFICE_LIST_KINDS, ...KEPT_READ_KINDS];
 const SUWI_KINDS: SwrKind[] = ['suwi-notices', 'suwi-org-data'];
 /** What a new, edited or deleted feed post can change: the lifecycle boards (never Suwi's or the payroll copies). */

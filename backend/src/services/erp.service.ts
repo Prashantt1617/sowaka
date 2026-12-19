@@ -11,7 +11,7 @@
  * which is what ties the ERP to the HRMS.
  */
 import { ObjectId } from 'mongodb';
-import { getDb, payrollRuns, reimbursementClaims, users } from '../config/db';
+import { companies, getDb, payrollRuns, reimbursementClaims, users } from '../config/db';
 
 export const ERP_KINDS = [
   'settings', 'customer', 'vendor', 'item', 'warehouse', 'bom',
@@ -63,6 +63,19 @@ export interface ErpDoc {
 }
 
 export const erpDocs = () => getDb().collection<ErpDoc>('erp_docs');
+
+const SWITCH_TTL_MS = 30_000;
+const switchKept = new Map<string, { at: number; on: boolean }>();
+/** Whether the company has ERP switched on (companies.features.erp), remembered for half a minute. */
+export async function erpOn(org: string | undefined): Promise<boolean> {
+  if (!org) return false;
+  const k = switchKept.get(org);
+  if (k && Date.now() - k.at < SWITCH_TTL_MS) return k.on;
+  const company = await companies().findOne({ id: org }, { projection: { _id: 0, features: 1 } });
+  const on = (company?.features as { erp?: boolean } | undefined)?.erp === true;
+  switchKept.set(org, { at: Date.now(), on });
+  return on;
+}
 const counters = () => getDb().collection<{ org: string; kind: string; n: number }>('erp_counters');
 
 export class ErpError extends Error {
@@ -335,8 +348,27 @@ const lastMonths = (n: number, end = month(today())) => {
   return Array.from({ length: n }, (_, i) => { const d = new Date(Date.UTC(y, m - 1 - (n - 1 - i), 1)); return d.toISOString().slice(0, 7); });
 };
 
+/**
+ * Every document but the stock log, for ERP home and the accounts: only the fields they add up, never the
+ * lines beyond the first (the lines are most of a document's bytes, and the database tier hands rows back
+ * at about 100 KB/s: all of them made ERP home take ten seconds).
+ */
 async function allDocs(org: string): Promise<ErpDoc[]> {
-  return (await erpDocs().find({ org, kind: { $ne: 'stockmove' } }, { projection: { _id: 0 } }).toArray()) as ErpDoc[];
+  return (await erpDocs().find({ org, kind: { $ne: 'stockmove' } }, {
+    projection: { _id: 0, lines: { $slice: 1 }, byUserId: 0, ref: 0, createdAt: 0, updatedAt: 0, demoSeed: 0, 'data.note': 0, 'data.operators': 0, 'data.email': 0, 'data.phone': 0, 'data.contact': 0, 'data.gstin': 0 },
+  }).toArray()) as ErpDoc[];
+}
+
+/** A planned work order's missing parts, from documents already read (no queries). */
+function shortagesIn(wo: ErpDoc, byId: Map<string, ErpDoc>, mainWh: string): { itemId: string; name: string; need: number; have: number }[] {
+  const bom = byId.get(String(wo.data?.bomId ?? ''));
+  if (!bom) return [];
+  const wh = whOf(wo, mainWh);
+  const qty = Number(wo.data?.qty ?? 0);
+  return ((bom.data?.components as { itemId: string; qty: number }[] | undefined) ?? []).map((c) => {
+    const it = byId.get(c.itemId);
+    return { itemId: c.itemId, name: it?.name ?? c.itemId, need: c.qty * qty, have: Number((it?.data?.stock as Record<string, number> | undefined)?.[wh] ?? 0) };
+  }).filter((x) => x.have < x.need);
 }
 
 /** ERP home: the tiles, six months of income and spend, and what is waiting. */
@@ -360,7 +392,9 @@ export async function summary(org: string) {
   const waiting: { kind: ErpKind; id: string; no: string; text: string; tone: 'warn' | 'bad' | 'info' }[] = [];
   of('po').filter((d) => d.status === 'awaiting_approval').forEach((d) => waiting.push({ kind: 'po', id: d.id, no: d.no, text: `${d.no} · ${d.partyName} needs approval`, tone: 'warn' }));
   of('request').filter((d) => d.status === 'pending').forEach((d) => waiting.push({ kind: 'request', id: d.id, no: d.no, text: `${d.no} · ${d.byName ?? 'Someone'} asked for ${d.lines?.[0]?.name ?? 'items'}`, tone: 'warn' }));
-  for (const w of wos.filter((d) => d.status === 'planned')) if ((await shortages(org, w)).length) waiting.push({ kind: 'workorder', id: w.id, no: w.no, text: `${w.no} · short of parts for ${w.data?.itemName}`, tone: 'bad' });
+  const byId = new Map(docs.map((d) => [d.id, d]));
+  const mainWh = String(docs.find((d) => d.kind === 'settings')?.data?.mainWarehouse ?? 'WH-0001');
+  for (const w of wos.filter((d) => d.status === 'planned')) if (shortagesIn(w, byId, mainWh).length) waiting.push({ kind: 'workorder', id: w.id, no: w.no, text: `${w.no} · short of parts for ${w.data?.itemName}`, tone: 'bad' });
   openInv.filter((d) => d.due && d.due < t).sort((a, b) => (a.due! < b.due! ? -1 : 1)).slice(0, 4).forEach((d) => waiting.push({ kind: 'invoice', id: d.id, no: d.no, text: `${d.no} · ${d.partyName} overdue ${daysBetween(d.due!, t)} days`, tone: 'bad' }));
   const byCustomer: Record<string, number> = {};
   invoices.filter((d) => d.date >= lastMonths(6)[0]).forEach((d) => { byCustomer[d.partyName ?? '—'] = r2((byCustomer[d.partyName ?? '—'] ?? 0) + (d.subtotal ?? 0)); });
@@ -463,4 +497,33 @@ export async function accounts(org: string, m: string) {
     receivables: ageing(docs.filter((d) => d.kind === 'invoice')),
     payables: ageing(docs.filter((d) => d.kind === 'bill')),
   };
+}
+
+// ———————————————————————————————————————————— lists, as the pages ask for them
+
+export type ListAsk = { kinds: ErpKind[]; q: string; status: string; itemId: string; limit: number };
+
+/** The documents a list shows, newest first. The stock log is long, so it shows its latest 300 unless asked for more. */
+export async function listDocs(org: string, ask: ListAsk): Promise<ErpDoc[]> {
+  const filter: Record<string, unknown> = { org, kind: { $in: ask.kinds } };
+  if (ask.status) filter.status = { $in: ask.status.split(',').map((s) => s.slice(0, 30)) };
+  if (ask.itemId) filter['data.itemId'] = ask.itemId;
+  if (ask.q) {
+    const re = new RegExp(ask.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = [{ no: re }, { name: re }, { partyName: re }, { byName: re }, { 'lines.name': re }, { 'data.sku': re }];
+  }
+  const limit = ask.kinds.length === 1 && ask.kinds[0] === 'stockmove' ? Math.min(ask.limit, 300) : ask.limit;
+  return (await erpDocs().find(filter, { projection: { _id: 0, createdAt: 0, updatedAt: 0, demoSeed: 0 } }).sort({ date: -1, no: -1 }).limit(limit).toArray()) as ErpDoc[];
+}
+
+/** The month the Accounts page opens on: the last one that has closed, so its salaries and claims are in. */
+export function lastClosedMonth(): string {
+  const d = new Date(`${today().slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - 1);
+  return d.toISOString().slice(0, 7);
+}
+
+/** The company's people, for "raised by" and work order operators. */
+export async function erpPeople(org: string) {
+  return users().find({ org, status: { $ne: 'exited' }, hiddenFromDirectory: { $ne: true } } as never, { projection: { _id: 0, userId: 1, name: 1, department: 1, designation: 1, employeeId: 1, managerUserId: 1 } }).sort({ name: 1 }).limit(2000).toArray();
 }
