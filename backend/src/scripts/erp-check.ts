@@ -15,6 +15,8 @@ import { app } from '../app';
 import { authSessions, closeDb, companies, connectDb, getDb, payrollRuns, users } from '../config/db';
 import type { User } from '../models/user.model';
 import { hashSessionToken } from '../services/auth.service';
+import { listAskOf } from '../routes/erp.routes';
+import { WARM_LISTS } from '../services/erp-warm';
 
 const PORT = Number(process.env.ERP_CHECK_PORT ?? 4098);
 const ORG = 'erpcheck';
@@ -189,6 +191,13 @@ const stockOf = (d: any, wh = 'WH-0001') => Number(d?.data?.stock?.[wh] ?? 0);
     ok('an item can be edited', a.body.data?.doc?.name === 'Armrest pad (PU)' && a.body.data.doc.data.cost === 95);
     ok('a delivered challan cannot be made by hand', (await call('POST', '/admin/erp/docs', { as: 'hr', body: { kind: 'challan' } })).status === 400);
     ok('another company\'s document is not found', (await call('GET', `/admin/erp/docs/${quote.id}`, { as: 'plainhr' })).status === 403);
+
+    console.log('Kept answers');
+    ok('the warm-up keeps the lists under the keys the pages ask with', JSON.stringify(listAskOf({ kind: 'invoice', limit: '1000' })) === JSON.stringify(WARM_LISTS[0]) && JSON.stringify(listAskOf({ kind: 'workorder,qc', limit: '1000' })) === JSON.stringify(WARM_LISTS.find((a) => a.kinds.length === 2)), { page: listAskOf({ kind: 'workorder,qc', limit: '1000' }), warm: WARM_LISTS[4] });
+    const log = (await call("GET", "/admin/erp/docs?kind=stockmove&limit=1000", { as: "hr" })).body.data?.docs;
+    ok("the stock log shows its latest 300", log?.length === 300, log?.length);
+    const sum2 = (await call('GET', '/admin/erp/summary', { as: 'hr' })).body.data;
+    ok('ERP home still flags the short work order with the lighter read', sum2?.waiting?.some((w: { kind: string }) => w.kind === 'workorder'));
 
     console.log('Undo');
     const undo = execFileSync('node', [path.join(__dirname, 'erp-demo-seed.cjs'), '--org', ORG, '--undo'], { env: { ...process.env, MONGODB_DB: getDb().databaseName }, encoding: 'utf8' });
