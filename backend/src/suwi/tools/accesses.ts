@@ -19,7 +19,7 @@ export const TAB_LABEL: Record<DashboardTab, string> = {
   attendancereport: 'Attendance report', payschedule: 'Pay schedule', taxdetails: 'Tax details', payheads: 'Salary components', statutorycomponents: 'Statutory & tax',
   templates: 'Salary templates', paiddays: 'Paid days templates', payruns: 'Payroll runs', payrolldash: 'Payroll dashboard', payrollreports: 'Payroll reports',
   payrollbulk: 'Payroll bulk assign', fbprequests: 'FBP requests', fbpsplits: 'FBP splits', reimbursements: 'Reimbursements (claims)', reimbursementtypes: 'Reimbursement types',
-  appusage: 'App usage', feed: 'Feed', engagementplan: 'Engagement plan', contests: 'Contests', games: 'Games', placements: 'Placements',
+  appusage: 'App usage', feed: 'Feed', engagementplan: 'Engagement plan', contests: 'Contests', games: 'Games', placements: 'Placements', erp: 'ERP',
   onboarding: 'Onboarding', offboarding: 'Offboarding', exit_insights: 'Exit insights', lifecycle_documents: 'Lifecycle documents', lifecycle_templates: 'Lifecycle templates',
 };
 /** What HR calls a tab when it isn't the tab's own name. */
