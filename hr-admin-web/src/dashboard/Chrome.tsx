@@ -296,7 +296,8 @@ function NavSection({
         }}
       >
         {/* Sentence case on screen, like the rest of the design; the title itself is unchanged. */}
-        <span style={{ textTransform: 'capitalize' }}>{title.toLowerCase()}</span>
+        {/* An initialism (ERP) stays in capitals. */}
+        <span style={{ textTransform: 'capitalize' }}>{title === 'ERP' ? title : title.toLowerCase()}</span>
         <Chevron open={open} />
       </button>
       {open && items.map((item) => <NavButton key={item.key} item={item} badge={badgeFor(item.key)} sub />)}

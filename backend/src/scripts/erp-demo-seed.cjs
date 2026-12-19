@@ -5,7 +5,10 @@
 // Only for demo companies: refuses any org not in DEMO_ORGS unless MONGODB_DB is a scratch database.
 // Everything runs through the same steps the dashboard uses (buy → receive → check → make → deliver → invoice → get paid),
 // worked out in memory so stock and money add up. Sales are sized from the company's real monthly payroll cost.
-const { MongoClient, ObjectId } = require('mongodb');
+const path = require('path');
+const { createRequire } = require('module');
+// Resolved from the backend folder it runs in, so a copy of this file can run from anywhere on the server.
+const { MongoClient, ObjectId } = createRequire(path.join(process.cwd(), 'package.json'))('mongodb');
 
 const DEMO_ORGS = ['sowakaerp'];
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -91,7 +94,7 @@ const LABOUR_RATE = 220;
   const runs = await db.collection('payroll_runs').find({ org: ORG, status: { $ne: 'rejected' } }).toArray();
   const costs = runs.map((r) => (r.totals?.employerCostPaise ?? 0) / 100).filter(Boolean);
   const payroll = costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : 3_000_000;
-  const salesTarget = payroll * 2.4;
+  const salesTarget = payroll * 2.8;
 
   const now = new Date();
   const out = [];
@@ -145,8 +148,9 @@ const LABOUR_RATE = 220;
     const due = bill.due, roll = rnd();
     const late = due < addDays(TODAY, -5);
     let when = null, amount = bill.total;
-    if (late && roll < 0.86) when = addDays(due, between(-6, 4));
-    else if (late && roll < 0.93) { when = addDays(due, between(-3, 3)); amount = r2(bill.total * pick([0.4, 0.5, 0.6])); }
+    const veryLate = due < addDays(TODAY, -45);
+    if (late && (roll < 0.9 || (veryLate && roll < 0.97))) when = addDays(due, between(-6, 4));
+    else if (late && roll < 0.95) { when = addDays(due, between(-3, 3)); amount = r2(bill.total * pick([0.4, 0.5, 0.6])); }
     else if (!late && roll < 0.3) when = addDays(bill.date, between(5, Math.max(6, creditDays - 3)));
     if (!when || when > TODAY) return;
     mk(payKind, { date: when, status: payKind === 'receipt' ? 'received' : 'paid', partyId: bill.partyId, partyName: bill.partyName, total: amount, ref: refOf(bill), ...who(accounts), data: { mode: pick(['Bank transfer', 'Bank transfer', 'NEFT', 'RTGS', 'Cheque']) } });
@@ -167,7 +171,7 @@ const LABOUR_RATE = 220;
       const skus = [...new Set(Array.from({ length: n }, () => pick(FGS)))];
       const lines = skus.map((sku) => { const f = FG.find((x) => x[0] === sku); return { itemId: item[sku].id, name: item[sku].name, qty: between(f[6][0], f[6][1]), unit: 'pcs', rate: item[sku].data.price, taxPct: 18 }; });
       const p = priced(lines);
-      orders.push({ cust, ...p, day: between(6, Math.max(7, L - (isNow(m) ? 0 : 3))) });
+      orders.push({ cust, ...p, day: isNow(m) ? between(1, Math.max(2, L - 7)) : between(6, L - 3) });
       planned += p.subtotal;
     }
     orders.sort((a, b) => a.day - b.day);
@@ -220,14 +224,19 @@ const LABOUR_RATE = 220;
       if (short) return; // stays planned, short of parts
       f[5].forEach(([p, per]) => move(p, 'WH-0001', -r1(per * q), 'Issued to production', refOf(wo), start));
       wo.status = 'in_progress'; wo.data.startedOn = start;
-      if (!done(finish) || (isNow(m) && k % 3 === 0)) return;
+      if (!done(finish)) return;
       const rej = rnd() < 0.4 ? Math.max(0, Math.round(q * pick([0.01, 0.02, 0.03]))) : 0;
       move(sku, 'WH-0001', q - rej, 'Made in production', refOf(wo), finish);
       mk('qc', { date: finish, status: rej ? 'part_rejected' : 'passed', partyName: item[sku].name, ref: refOf(wo), ...who(quality), data: { stage: 'Final', checked: q, rejected: rej, note: rej ? 'Sent for rework' : '' } });
       wo.status = 'done'; wo.data.doneOn = finish; wo.data.good = q - rej; wo.data.rejected = rej;
     });
-    // December: a conference table order waiting on glass tops.
+    // This month: two batches for January on the line now, and a conference table order waiting on glass tops.
     if (isNow(m)) {
+      [['FG-CHM', 40], ['FG-DSK15', 25]].forEach(([sku, q], k) => {
+        const start = addDays(TODAY, -1 - k);
+        const wo = mk('workorder', { date: start, status: 'in_progress', ...who(shop), data: { bomId: boms[sku].id, itemId: item[sku].id, itemName: item[sku].name, qty: q, warehouse: 'WH-0001', due: addDays(start, 6), startedOn: start, operators: [...new Set(Array.from({ length: 4 }, () => pick(shop)?.userId).filter(Boolean))] } });
+        FG.find((x) => x[0] === sku)[5].forEach(([p, per]) => move(p, 'WH-0001', -r1(Math.min(per * q, st(p, 'WH-0001'))), 'Issued to production', refOf(wo), start));
+      });
       const sku = 'FG-CNF';
       mk('workorder', { date: TODAY, status: 'planned', ...who(shop), data: { bomId: boms[sku].id, itemId: item[sku].id, itemName: item[sku].name, qty: 12, warehouse: 'WH-0001', due: addDays(TODAY, 10), operators: [...new Set(shop.slice(0, 4).map((u) => u.userId))], salesOrder: 'Meridian Schools' } });
     }
@@ -272,6 +281,16 @@ const LABOUR_RATE = 220;
   });
   mk('request', { date: addDays(TODAY, -2), status: 'pending', ...priced([{ itemId: item['RM-PNT'].id, name: item['RM-PNT'].name, qty: 90, unit: 'kg', rate: item['RM-PNT'].data.cost, taxPct: 18 }]), ...who(shop), data: { reason: 'New colour for Orbit Fintech workstations' } });
   mk('journal', { date: dayOf(TODAY.slice(0, 7), 1), status: 'posted', total: 85000, ...who(accounts), data: { memo: 'Depreciation on plant machinery', lines: [{ account: 'Depreciation', dr: 85000, cr: 0 }, { account: 'Plant and machinery', dr: 0, cr: 85000 }] } });
+
+  // ---- numbers in date order, as they would have been given out on the day
+  const byKind = {};
+  out.forEach((d, i) => { if (PFX[d.kind] && !['customer', 'vendor', 'bom'].includes(d.kind)) (byKind[d.kind] = byKind[d.kind] ?? []).push([d, i]); });
+  const newNo = {};
+  for (const [kind, list] of Object.entries(byKind)) {
+    list.sort((a, b) => (a[0].date < b[0].date ? -1 : a[0].date > b[0].date ? 1 : a[1] - b[1]));
+    list.forEach(([d], j) => { d.no = `${PFX[kind]}-${String(j + 1).padStart(4, '0')}`; newNo[d.id] = d.no; });
+  }
+  out.forEach((d) => { if (d.ref && newNo[d.ref.id]) d.ref.no = newNo[d.ref.id]; });
 
   // ---- report
   const count = {}; out.forEach((d) => { count[d.kind] = (count[d.kind] ?? 0) + 1; });

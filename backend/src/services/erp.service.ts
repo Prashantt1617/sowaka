@@ -346,7 +346,7 @@ export async function summary(org: string) {
   const of = (k: ErpKind) => docs.filter((d) => d.kind === k);
   const invoices = of('invoice'), bills = of('bill'), items = of('item'), expenses = of('expense');
   const pay = await payrollByMonth(org), claims = await claimsByMonth(org);
-  const sales = (m: string) => r2(invoices.filter((d) => month(d.date) === m).reduce((s, d) => s + (d.subtotal ?? 0), 0));
+  const sales = (m: string, upToDay = 31) => r2(invoices.filter((d) => month(d.date) === m && Number(d.date.slice(8, 10)) <= upToDay).reduce((s, d) => s + (d.subtotal ?? 0), 0));
   const openInv = invoices.filter((d) => d.status !== 'paid');
   const openBills = bills.filter((d) => d.status !== 'paid');
   const months = lastMonths(6).map((m) => {
@@ -368,6 +368,8 @@ export async function summary(org: string) {
     today: t,
     salesThisMonth: sales(thisM),
     salesLastMonth: sales(lastM),
+    /** Last month up to the same day of the month, so a month in progress is compared fairly. */
+    salesLastMonthToDate: sales(lastM, Number(t.slice(8, 10))),
     receivable: r2(openInv.reduce((s, d) => s + open(d), 0)),
     overdue: r2(openInv.filter((d) => d.due && d.due < t).reduce((s, d) => s + open(d), 0)),
     payable: r2(openBills.reduce((s, d) => s + open(d), 0)),

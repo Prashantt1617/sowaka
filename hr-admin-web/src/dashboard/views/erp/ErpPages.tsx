@@ -70,7 +70,8 @@ const C = {
 
 function Bars({ months }: { months: ErpSummary['months'] }) {
   const max = Math.max(1, ...months.flatMap((m) => [m.income, m.spend]));
-  const step = max > 5e6 ? 2e6 : max > 2e6 ? 1e6 : max > 5e5 ? 2e5 : 1e5;
+  const raw = max / 5, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw) ?? 10 * mag;
   const top = Math.ceil(max / step) * step;
   const W = 560, H = 220, L = 48, B = 26, T = 8, ch = H - B - T, gw = (W - L) / months.length;
   const y = (v: number) => T + ch - (v / top) * ch;
@@ -80,7 +81,7 @@ function Bars({ months }: { months: ErpSummary['months'] }) {
       {ticks.map((t) => (
         <g key={t}>
           <line x1={L} x2={W} y1={y(t)} y2={y(t)} stroke="var(--line)" />
-          <text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="10.5" fill="var(--ink-3)">{t ? `${t / 1e5}L` : '0'}</text>
+          <text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="10.5" fill="var(--ink-3)">{t ? (t >= 1e7 ? `${t / 1e7}Cr` : `${t / 1e5}L`) : '0'}</text>
         </g>
       ))}
       {months.map((m, i) => {
@@ -106,11 +107,11 @@ export function ErpHome() {
   const load = useCallback(() => { erpSummary().then((x) => { setS(x); setState('ready'); }).catch(() => setState('error')); }, []);
   useEffect(() => { load(); }, [load]);
   if (!s) return <ListPending state={state} onRetry={load} rows={4} />;
-  const change = s.salesLastMonth ? Math.round(((s.salesThisMonth - s.salesLastMonth) / s.salesLastMonth) * 100) : 0;
+  const change = s.salesLastMonthToDate ? Math.round(((s.salesThisMonth - s.salesLastMonthToDate) / s.salesLastMonthToDate) * 100) : 0;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ ...TILES, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
-        <SummaryCard label="Sales this month" value={inrShort(s.salesThisMonth)} sub={`${change >= 0 ? '+' : ''}${change}% on last month (${inrShort(s.salesLastMonth)})`} />
+        <SummaryCard label="Sales this month" value={inrShort(s.salesThisMonth)} sub={`${change >= 0 ? '+' : ''}${change}% on the same days last month`} />
         <SummaryCard label="Customers owe" value={inrShort(s.receivable)} sub={`${inrShort(s.overdue)} overdue`} />
         <SummaryCard label="We owe vendors" value={inrShort(s.payable)} sub={`${inrShort(s.payableThisWeek)} due within a week`} />
         <SummaryCard label="Stock value" value={inrShort(s.stockValue)} sub={`${s.lowStock} items below reorder level`} />
@@ -205,7 +206,7 @@ export function ErpPurchases() {
       tabs={['po', 'request', 'grn', 'bill', 'vendorpayment', 'expense', 'vendor']}
       labels={{ po: 'Purchase orders', request: 'Purchase requests', grn: 'Goods received', bill: 'Bills', vendorpayment: 'Payments made', expense: 'Expenses', vendor: 'Vendors' }}
       kindOf={{ po: 'po', request: 'request', grn: 'grn', bill: 'bill', vendorpayment: 'vendorpayment', expense: 'expense', vendor: 'vendor' }}
-      newKinds={['po', 'request', 'bill', 'expense', 'vendor']}
+      newKinds={['po', 'request', 'vendor']}
       cols={{
         po: [C.no('PO'), party, C.by(), { label: 'Approver', w: 'minmax(110px,1fr)', render: (d) => d.data?.approvedBy ?? (d.status === 'awaiting_approval' ? managerOf(d.byUserId) ?? 'Admin' : '—') }, C.date(), C.total(), C.status()],
         request: [C.no('Request'), { label: 'Items', w: 'minmax(160px,1.4fr)', render: (d) => <Two a={d.lines?.map((l) => `${l.qty} ${l.name}`).join(', ')} b={d.data?.reason} /> }, C.by(), C.date(), C.total('Estimate'), C.status()],
@@ -248,7 +249,7 @@ export function ErpInventory() {
   const itemCols: Col[] = [
     { label: 'Item', w: 'minmax(180px,1.6fr)', render: (d) => <Two a={d.name} b={d.data?.sku} /> },
     { label: 'Type', w: '110px', render: (d) => (d.data?.type === 'finished' ? 'Finished' : d.data?.type === 'consumable' ? 'Consumable' : 'Raw material') },
-    { label: 'By warehouse', w: 'minmax(130px,1fr)', render: (d) => Object.entries((d.data?.stock ?? {}) as Record<string, number>).filter(([, q]) => q).map(([w, q]) => `${w} ${q}`).join(' · ') || '—' },
+    { label: 'By warehouse', w: 'minmax(130px,1fr)', render: (d) => Object.entries((d.data?.stock ?? {}) as Record<string, number>).filter(([, q]) => q).map(([w, q]) => `${w}: ${q}`).join(' · ') || '—' },
     { label: 'In stock', w: '90px', align: 'right', render: (d) => `${stockOf(d)} ${d.data?.unit ?? ''}` },
     { label: 'Against reorder level', w: '170px', render: (d) => <ReorderBar d={d} /> },
     { label: 'Value', w: '110px', align: 'right', render: (d) => inr(stockOf(d) * Number(d.data?.cost ?? 0)) },

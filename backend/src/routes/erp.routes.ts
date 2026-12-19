@@ -89,7 +89,9 @@ erpRouter.get('/summary', async (req, res, next) => {
 
 erpRouter.get('/accounts', async (req, res, next) => {
   try {
-    const m = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : today().slice(0, 7);
+    // No month asked: the last month that has closed, so salaries and claims are in.
+    const last = new Date(`${today().slice(0, 7)}-01T00:00:00Z`); last.setUTCMonth(last.getUTCMonth() - 1);
+    const m = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : last.toISOString().slice(0, 7);
     res.json({ success: true, data: await accounts(orgOf(req), m) });
   } catch (error) { handle(res, next, error); }
 });

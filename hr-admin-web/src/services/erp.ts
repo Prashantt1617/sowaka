@@ -47,6 +47,7 @@ export type ErpSummary = {
   today: string;
   salesThisMonth: number;
   salesLastMonth: number;
+  salesLastMonthToDate: number;
   receivable: number;
   overdue: number;
   payable: number;

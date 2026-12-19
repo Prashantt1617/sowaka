@@ -176,7 +176,7 @@ function Lines({ lines, d }: { lines: ErpLine[]; d: ErpDoc }) {
       <div style={TH(grid)}><div>Item</div><div style={{ textAlign: 'right' }}>Qty</div><div style={{ textAlign: 'right' }}>Rate</div><div style={{ textAlign: 'right' }}>Amount</div></div>
       {lines.map((l, i) => (
         <div key={i} style={TR(grid, false)}>
-          <Two a={l.name} b={l.taxPct ? `GST ${l.taxPct}%` : undefined} />
+          <div style={{ minWidth: 0 }}><div style={{ fontWeight: 500, overflowWrap: 'anywhere' }}>{l.name}</div>{l.taxPct ? <div style={cellSub}>GST {l.taxPct}%</div> : null}</div>
           <div style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{l.qty}{l.unit ? ` ${l.unit}` : ''}</div>
           <div style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{inr(l.rate)}</div>
           <div style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{inr(l.amount)}</div>
