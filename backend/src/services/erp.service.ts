@@ -360,8 +360,8 @@ export async function summary(org: string) {
   const waiting: { kind: ErpKind; id: string; no: string; text: string; tone: 'warn' | 'bad' | 'info' }[] = [];
   of('po').filter((d) => d.status === 'awaiting_approval').forEach((d) => waiting.push({ kind: 'po', id: d.id, no: d.no, text: `${d.no} · ${d.partyName} needs approval`, tone: 'warn' }));
   of('request').filter((d) => d.status === 'pending').forEach((d) => waiting.push({ kind: 'request', id: d.id, no: d.no, text: `${d.no} · ${d.byName ?? 'Someone'} asked for ${d.lines?.[0]?.name ?? 'items'}`, tone: 'warn' }));
-  openInv.filter((d) => d.due && d.due < t).sort((a, b) => (a.due! < b.due! ? -1 : 1)).slice(0, 4).forEach((d) => waiting.push({ kind: 'invoice', id: d.id, no: d.no, text: `${d.no} · ${d.partyName} overdue ${daysBetween(d.due!, t)} days`, tone: 'bad' }));
   for (const w of wos.filter((d) => d.status === 'planned')) if ((await shortages(org, w)).length) waiting.push({ kind: 'workorder', id: w.id, no: w.no, text: `${w.no} · short of parts for ${w.data?.itemName}`, tone: 'bad' });
+  openInv.filter((d) => d.due && d.due < t).sort((a, b) => (a.due! < b.due! ? -1 : 1)).slice(0, 4).forEach((d) => waiting.push({ kind: 'invoice', id: d.id, no: d.no, text: `${d.no} · ${d.partyName} overdue ${daysBetween(d.due!, t)} days`, tone: 'bad' }));
   const byCustomer: Record<string, number> = {};
   invoices.filter((d) => d.date >= lastMonths(6)[0]).forEach((d) => { byCustomer[d.partyName ?? '—'] = r2((byCustomer[d.partyName ?? '—'] ?? 0) + (d.subtotal ?? 0)); });
   return {
@@ -380,7 +380,7 @@ export async function summary(org: string) {
       madeThisMonth: wos.filter((d) => d.status === 'done' && month(String(d.data?.doneOn ?? d.date)) === thisM).reduce((s, d) => s + Number(d.data?.good ?? 0), 0),
     },
     months,
-    waiting: waiting.slice(0, 8),
+    waiting: waiting.slice(0, 10),
     topCustomers: Object.entries(byCustomer).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, amount]) => ({ name, amount })),
   };
 }
