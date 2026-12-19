@@ -135,7 +135,17 @@ const LIFECYCLE: NavItem[] = [
   { key: 'lifecycle_documents', label: 'Documents' },
   { key: 'lifecycle_templates', label: 'Templates', hidden: true },
 ];
+// Sowaka ERP: a company feature (features.erp); the business side of a manufacturing company, so it comes first.
+const ERP: NavItem[] = [
+  { key: 'erp', label: 'ERP home' },
+  { key: 'erpsales', label: 'Sales' },
+  { key: 'erppurchases', label: 'Purchases' },
+  { key: 'erpinventory', label: 'Inventory' },
+  { key: 'erpmfg', label: 'Manufacturing' },
+  { key: 'erpaccounts', label: 'Accounts' },
+];
 export const SECTIONS: { title: string; items: NavItem[] }[] = [
+  { title: 'ERP', items: ERP },
   { title: 'PLACEMENTS', items: PLACEMENTS },
   { title: 'TIME OFFICE', items: REQUESTS },
   { title: 'SUPPORT', items: SUPPORT },
@@ -286,7 +296,8 @@ function NavSection({
         }}
       >
         {/* Sentence case on screen, like the rest of the design; the title itself is unchanged. */}
-        <span style={{ textTransform: 'capitalize' }}>{title.toLowerCase()}</span>
+        {/* An initialism (ERP) stays in capitals. */}
+        <span style={{ textTransform: 'capitalize' }}>{title === 'ERP' ? title : title.toLowerCase()}</span>
         <Chevron open={open} />
       </button>
       {open && items.map((item) => <NavButton key={item.key} item={item} badge={badgeFor(item.key)} sub />)}

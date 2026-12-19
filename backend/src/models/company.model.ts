@@ -265,6 +265,12 @@ export interface CompanyFeatures {
    */
   secretSanta?: boolean;
   /**
+   * Sowaka ERP (19 Dec 2026, a demo for a manufacturing company): the dashboard's ERP section with
+   * sales, purchases, inventory, manufacturing and accounts (routes/erp.routes.ts, services/erp.service.ts).
+   * Off: no ERP section and its routes answer 403.
+   */
+  erp?: boolean;
+  /**
    * With Secret Santa: HR may add people from a sheet (name, work email, phone), each
    * becoming an account. For a company that came for Secret Santa alone; a company
    * already on Sowaka adds its people the usual way and keeps this off.

@@ -23,6 +23,8 @@ export const DASHBOARD_TABS = [
   'appusage', 'feed', 'engagementplan', 'contests', 'games',
   // Only for a company with features.placements; its routes check that too.
   'placements',
+  // Only for a company with features.erp; its routes check that too. One tab for the whole ERP section.
+  'erp',
   // Employee lifecycle: only for a company with features.lifecycle; its routes check that too.
   'onboarding', 'offboarding', 'exit_insights', 'lifecycle_documents', 'lifecycle_templates',
 ] as const;
@@ -132,6 +134,8 @@ const RULES: Rule[] = [
   { path: /^\/admin\/(games|relay|cup)/, read: ['games'], write: ['games'] },
   // Placements: a placement agency's clients, candidates and placements, reading included.
   { path: /^\/admin\/placements/, read: ['placements'], write: ['placements'] },
+  // Sowaka ERP (features.erp): the one ERP tab, reading included.
+  { path: /^\/admin\/erp/, read: ['erp'], write: ['erp'] },
   // Applied candidates (features.appliedCandidates) goes with the Onboarding board.
   { path: /^\/admin\/applicants/, read: ['onboarding'], write: ['onboarding'] },
   // Employee lifecycle. /settings is open to every dashboard user (it says which of these tabs they have).

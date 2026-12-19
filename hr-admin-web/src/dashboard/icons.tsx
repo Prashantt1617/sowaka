@@ -27,6 +27,43 @@ export const Logo = ({ stroke = 'var(--on-accent)', size = 19 }: { stroke?: stri
 
 // ---- Nav / section icons (18px, currentColor) ----
 export const navIcon: Record<View, ReactElement> = {
+  // Sowaka ERP
+  erp: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </svg>
+  ),
+  erpsales: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M6 3h9l4 4v14H6z" />
+      <path d="M15 3v4h4M9 12h7M9 16h5" />
+    </svg>
+  ),
+  erppurchases: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M3 4h2l2.4 11h10.2L20 7H6.2" />
+      <circle cx="9" cy="19" r="1.4" />
+      <circle cx="17" cy="19" r="1.4" />
+    </svg>
+  ),
+  erpinventory: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" />
+      <path d="M4 7.5l8 4.5 8-4.5M12 12v9" />
+    </svg>
+  ),
+  erpmfg: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M3 21V11l5 3V11l5 3V8l8 4v9z" />
+      <path d="M7 18h2M12 18h2M17 18h2" />
+    </svg>
+  ),
+  erpaccounts: (
+    <svg {...base(18, 'currentColor')}>
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M8 7h8M8 11h2M14 11h2M8 15h2M14 15h2" />
+    </svg>
+  ),
   suwimemory: (
     <svg {...base(18, 'currentColor')}>
       <path d="M9 4.5a3 3 0 0 0-3 3v.2A3 3 0 0 0 4 10.5a3 3 0 0 0 1.2 2.4A3 3 0 0 0 7.5 17.5H9z" />
