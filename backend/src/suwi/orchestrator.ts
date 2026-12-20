@@ -19,7 +19,7 @@ import { SUWI_SMALL_MODEL } from './digest';
 import { defaultLinks, SuwiContext, SuwiLink, SuwiTable, SuwiTool, teamScoped, toolAllowed, toolByName, toolsFor, userFacingText } from './tools';
 import { LEVEL_LABEL } from './store';
 import { SUWI_AREAS } from './tools';
-import { dayHint, finish, NEXT_RULE, replyIn, streamable, TABLES_RULE, takeTables, VOICE_RULES, withoutTypedTables } from './voice';
+import { dayHint, finish, NEXT_RULE, pickTables, replyIn, streamable, TABLES_RULE, takeTables, VOICE_RULES, withoutTypedTables } from './voice';
 import { relevantTools } from './areas';
 import { tablesAsked } from './tableFocus';
 import { lessonHints } from './lessons';
@@ -430,9 +430,9 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   }
   if (modelFormat) {
     // Only the tables the writer chose; none when it chose none or said nothing.
-    const { text: rest, chosen } = takeTables(text);
+    const { text: rest, chosen, columns } = takeTables(text);
     text = rest;
-    gathered.tables = (chosen ?? []).map((id) => offered[Number(id.slice(1)) - 1]).filter(Boolean);
+    gathered.tables = pickTables(chosen, columns, offered);
   }
   let followUps: string[] = [];
   if (input.voice) ({ text, followUps } = finish(text));
