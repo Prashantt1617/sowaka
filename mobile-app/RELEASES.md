@@ -20,7 +20,8 @@ sale, change its word to `live`.
 
 | version | build | commit | branch | status | notes |
 |---|---|---|---|---|---|
-| 1.4.5 | 103 | 807c1bf7 | release-1.4.5-103 | built | 102 + main: times on a correction back behind features.correctionTimes (#577; needs backend 88950c17+), the punch card on the server's day, claim projects (#530, #532 server); supersedes 102; IPA ~/Downloads/Sowaka-1.4.5-103.ipa, AAB ~/Downloads/Sowaka-1.4.5-103.aab |
+| 1.4.5 | 104 | 6dd7d34a | release-1.4.5-104 | built | 103 + receipts grid without the safe-area gap (#582); IPA/AAB ~/Downloads/Sowaka-1.4.5-104.* |
+| 1.4.5 | 103 | 807c1bf7 | release-1.4.5-103 | superseded | 102 + main: times on a correction back behind features.correctionTimes (#577; needs backend 88950c17+), the punch card on the server's day, claim projects (#530, #532 server); supersedes 102; IPA ~/Downloads/Sowaka-1.4.5-103.ipa, AAB ~/Downloads/Sowaka-1.4.5-103.aab |
 | 1.4.5 | 102 | c125a8fc | release-1.4.5-102 | superseded | 101 + main: the punch card's day is the server's day (05:30–05:30 IST), so a shift past midnight can be punched out (#569/#570); claim projects + several receipts (#530), overtime comp-off/OT pay/both (#535), leave credit rules app part; IPA ~/Downloads/Sowaka-1.4.5-102.ipa, AAB ~/Downloads/Sowaka-1.4.5-102.aab |
 | 1.4.5 | 101 | b7fc4c1c | release-1.4.5-101 | built | 100 + Maxima: MAXIMA logo (splash, home header) in place of Prime Garments, and its own phone icon (white MAXIMA on black, AppIconMaxima / LauncherMaxima); IPA ~/Downloads/Sowaka-1.4.5-101.ipa, AAB ~/Downloads/Sowaka-1.4.5-101.aab |
 | 1.4.5 | 100 | abb809ee | release-1.4.5-100 | built | 99 + main + sign in with an email or a mobile number (code screen says where the code went); a mobile number needs backend e9d4d227+ and the company's WhatsApp sign-in switch; IPA ~/Downloads/Sowaka-1.4.5-100.ipa, AAB ~/Downloads/Sowaka-1.4.5-100.aab |
