@@ -252,6 +252,12 @@ export interface CompanyFeatures {
    */
   claimProjects?: boolean;
   /**
+   * Bills fill the claim form (20 Dec 2026): in the app the person picks the bills
+   * first and the form opens with the total, the latest bill date, the claim type and
+   * the shops read from them (services/bill-autofill.service.ts). Off: the form as before.
+   */
+  billAutofill?: boolean;
+  /**
    * Attendance corrections may carry the punch-in and punch-out times the person worked
    * (18 Dec 2026, Maxima's ask), beside the day type. Approved, the times are written to
    * the day. Off: the app shows no time fields and the server refuses times with a day type.

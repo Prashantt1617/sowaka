@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { ObjectId } from 'mongodb';
 import { receiptFiles } from '../middleware/reimbursement-upload.middleware';
+import { readBillsForClaim } from '../services/bill-autofill.service';
 import { groupClaimProject } from '../services/claim-projects.service';
 import {
   createReimbursementClaim,
@@ -29,6 +30,20 @@ export async function createReimbursement(req: Request, res: Response, next: Nex
     res.status(201).json({ success: true, claim });
     // The typed project is grouped after the answer has gone: sending a claim never waits on it.
     if (claim.project) void groupClaimProject(new ObjectId(claim.id));
+  } catch (error) {
+    next(error);
+  }
+}
+
+/** The bills a person is about to claim, read to fill the form (features.billAutofill). Nothing is saved as a claim. */
+export async function readClaimBills(req: Request, res: Response, next: NextFunction) {
+  try {
+    const read = await readBillsForClaim(requireUserId(req), receiptFiles(req).map((file) => ({
+      originalName: file.originalname,
+      contentType: file.mimetype,
+      bytes: file.buffer,
+    })));
+    res.json({ success: true, ...read });
   } catch (error) {
     next(error);
   }

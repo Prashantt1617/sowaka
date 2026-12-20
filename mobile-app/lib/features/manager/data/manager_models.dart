@@ -1283,13 +1283,91 @@ class ReimbursementClaim {
 /// How the claim form is laid out for this company (`features.claimProjects`
 /// on the server): a typed project and several receipts, or neither.
 class ClaimFormSettings {
-  const ClaimFormSettings({this.projects = false, this.maxReceipts = 1});
+  const ClaimFormSettings({
+    this.projects = false,
+    this.maxReceipts = 1,
+    this.billAutofill = false,
+  });
 
   /// Show the optional "Project name" field.
   final bool projects;
 
   /// The most receipts one claim may carry (1 where the switch is off).
   final int maxReceipts;
+
+  /// Bills first (`features.billAutofill`): Apply opens the bill picker, and
+  /// the form fills itself from what the server reads on them.
+  final bool billAutofill;
+}
+
+/// What the server read on one bill picked for a new claim. Any field it
+/// could not read is null.
+class ClaimBillRead {
+  const ClaimBillRead({
+    this.amount,
+    this.date,
+    this.vendor,
+    this.category,
+  });
+
+  final double? amount;
+
+  /// The bill's own date (a day, no time).
+  final DateTime? date;
+  final String? vendor;
+
+  /// One of the company's claim type names, exactly as written there.
+  final String? category;
+
+  factory ClaimBillRead.fromJson(Map<String, dynamic> json) {
+    final date = json['date'] as String?;
+    final vendor = (json['vendor'] as String?)?.trim();
+    final category = (json['category'] as String?)?.trim();
+    return ClaimBillRead(
+      amount: (json['amount'] as num?)?.toDouble(),
+      date: date == null || date.length != 10 ? null : DateTime.tryParse(date),
+      vendor: vendor == null || vendor.isEmpty ? null : vendor,
+      category: category == null || category.isEmpty ? null : category,
+    );
+  }
+}
+
+/// The claim form's values from the bills read: the total, the latest bill
+/// date that isn't after [today], the claim type most of the money went on,
+/// and the shops, each once in the order picked. The server works these out
+/// the same way; the app does it again when bills are added or removed.
+({double? total, DateTime? date, String? category, List<String> vendors})
+combineClaimBills(Iterable<ClaimBillRead> bills, DateTime today) {
+  double? total;
+  DateTime? date;
+  final byType = <String, double>{};
+  final vendors = <String>[];
+  for (final bill in bills) {
+    if (bill.amount != null) total = (total ?? 0) + bill.amount!;
+    final day = bill.date;
+    if (day != null && !day.isAfter(today) && (date == null || day.isAfter(date))) {
+      date = day;
+    }
+    if (bill.category != null) {
+      byType[bill.category!] =
+          (byType[bill.category!] ?? 0) + (bill.amount ?? 0) + 1e-6;
+    }
+    final vendor = bill.vendor;
+    if (vendor != null &&
+        !vendors.any((v) => v.toLowerCase() == vendor.toLowerCase())) {
+      vendors.add(vendor);
+    }
+  }
+  String? category;
+  for (final entry in byType.entries) {
+    if (category == null || entry.value > byType[category]!) category = entry.key;
+  }
+  return (
+    total: total == null ? null : (total * 100).roundToDouble() / 100,
+    date: date,
+    category: category,
+    vendors: vendors,
+  );
 }
 
 /// The server's final word on one of the employee's days. The server grades

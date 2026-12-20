@@ -9,6 +9,7 @@
 @Tags(['screenshots'])
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -80,7 +81,19 @@ http.Response _json(Object body) => http.Response.bytes(
 final _today = DateTime.now();
 String _iso(DateTime d) => DateTime.utc(d.year, d.month, d.day).toIso8601String();
 
-MockClient _server() => MockClient((request) async {
+/// [gate] holds the bill read open until the test lets it go (the "reading" frame).
+MockClient _server({bool autofill = false, Completer<void>? gate}) => MockClient((request) async {
+  if (request.url.path.endsWith('/reimbursements/read-bills')) {
+    await gate?.future;
+    return _json({
+      'success': true,
+      'bills': [
+        {'amount': 1240, 'date': _iso(_today.subtract(const Duration(days: 3))).substring(0, 10), 'vendor': 'Uber', 'category': 'Travel'},
+        {'amount': 340, 'date': _iso(_today.subtract(const Duration(days: 3))).substring(0, 10), 'vendor': "Haldiram's", 'category': 'Food'},
+        {'amount': 3280, 'date': _iso(_today.subtract(const Duration(days: 2))).substring(0, 10), 'vendor': 'Hotel Sea View', 'category': 'Travel'},
+      ],
+    });
+  }
   if (request.url.path.endsWith('/manager/workspace')) {
     return _json({
       'success': true,
@@ -132,6 +145,7 @@ MockClient _server() => MockClient((request) async {
     ],
     'claimProjects': true,
     'maxReceipts': 10,
+    'billAutofill': autofill,
     'records': <dynamic>[],
     'balance': <String, dynamic>{},
   });
@@ -277,6 +291,105 @@ void main() {
       for (final (i, f) in frames.indexed) {
         final b = await f.toByteData(format: ui.ImageByteFormat.png);
         File('$_out/claims-${i + 1}.png').writeAsBytesSync(b!.buffer.asUint8List());
+      }
+    });
+  });
+
+  testWidgets('bills first: the form fills itself', skip: _skip != null, (tester) async {
+    tester.view.physicalSize = const Size(_w * _dpr, _h * _dpr);
+    tester.view.devicePixelRatio = _dpr;
+    final inset = FakeViewPadding(top: 59 * _dpr, bottom: 34 * _dpr);
+    tester.view.padding = inset;
+    tester.view.viewPadding = inset;
+    addTearDown(tester.view.reset);
+    OrgBranding.current.value = OrgBranding.of('halcyon');
+    addTearDown(() => OrgBranding.current.value = OrgBranding.sowaka);
+    debugPickPhotos = () async => [
+      XFile.fromData(_receipt(60), name: 'IMG_1.jpg'),
+      XFile.fromData(_receipt(200), name: 'IMG_2.jpg'),
+      XFile.fromData(_receipt(120), name: 'IMG_3.jpg'),
+    ];
+    final gate = Completer<void>();
+    final bloc = ManagerBloc(
+      session: _session,
+      service: ManagerApiService(session: _session, baseUrl: 'https://example.test', client: _server(autofill: true, gate: gate)),
+    );
+    await tester.runAsync(() => bloc.add(const LoadManagerDashboard()));
+    final controller = QuickActionsController();
+    addTearDown(() async {
+      bloc.dispose();
+      controller.dispose();
+    });
+    await tester.pumpWidget(RepaintBoundary(
+      key: _key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: sowakaTheme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: QuickActionsScreen(
+            bloc: bloc,
+            dashboard: bloc.state.dashboard!,
+            controller: controller,
+            profileAction: const CircleAvatar(radius: 15, backgroundColor: Color(0xFFE0E7FF), child: Text('A', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
+            onNotifications: () {},
+            onOpenComposer: () {},
+          ),
+        ),
+      ),
+    ));
+
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> tapOn(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      await tester.tap(finder);
+      await settle();
+    }
+
+    final frames = <ui.Image>[];
+    Future<void> shot() async {
+      await settle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pump();
+      await tester.runAsync(() async {
+        final boundary = _key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        frames.add(await boundary.toImage(pixelRatio: _dpr));
+      });
+    }
+
+    await settle();
+    await tapOn(find.text('Reimbursement').first);
+    // 1. Apply: the bills come first.
+    await tapOn(find.text('Apply').first);
+    await shot();
+    // 2. The bills picked: the form opens while they are read.
+    await tapOn(find.text('Choose from gallery'));
+    await shot();
+    // 3. Read: total, latest date, type and shops filled; the project is theirs to type.
+    gate.complete();
+    await settle();
+    await tester.enterText(find.byKey(const ValueKey('reimbursement-project')), 'Mumbai client demo');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await shot();
+    // 4. Further down: the description from the shops, ready to apply.
+    await tester.ensureVisible(find.text('Apply Reimbursement'));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
+    await shot();
+
+    await tester.runAsync(() async {
+      for (final (i, f) in frames.indexed) {
+        final b = await f.toByteData(format: ui.ImageByteFormat.png);
+        File('$_out/bills-${i + 1}.png').writeAsBytesSync(b!.buffer.asUint8List());
       }
     });
   });
