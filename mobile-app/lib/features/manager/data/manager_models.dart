@@ -1326,9 +1326,14 @@ class ClaimBillRead {
     this.date,
     this.vendor,
     this.category,
+    this.ref,
   });
 
   final double? amount;
+
+  /// The bill as the server kept it when reading it: the claim sends this
+  /// instead of the file again. Null when it wasn't kept.
+  final String? ref;
 
   /// The bill's own date (a day, no time).
   final DateTime? date;
@@ -1346,6 +1351,7 @@ class ClaimBillRead {
       date: date == null || date.length != 10 ? null : DateTime.tryParse(date),
       vendor: vendor == null || vendor.isEmpty ? null : vendor,
       category: category == null || category.isEmpty ? null : category,
+      ref: json['ref'] as String?,
     );
   }
 }

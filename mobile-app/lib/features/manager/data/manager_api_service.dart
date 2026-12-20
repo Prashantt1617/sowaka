@@ -849,10 +849,15 @@ class ManagerApiService {
     String project = '',
     required String note,
     List<({DateTime? date, double? amount, String? vendor})> bills = const [],
+    List<String?> receiptRefs = const [],
   }) async {
     final trimmedProject = project.trim();
+    // Bills the server kept when it read them go as refs, not as files again.
+    final useRefs =
+        receiptRefs.length == receipts.length &&
+        receiptRefs.any((ref) => ref != null);
     if (receipts.isNotEmpty) {
-      final field = receipts.length == 1 ? 'receipt' : 'receipts';
+      final field = receipts.length == 1 && !useRefs ? 'receipt' : 'receipts';
       final request =
           http.MultipartRequest('POST', Uri.parse('$_baseUrl/reimbursements'))
             ..headers['Authorization'] = 'Bearer ${session.token}'
@@ -871,17 +876,35 @@ class ManagerApiService {
                       if (bill.vendor != null) 'vendor': bill.vendor,
                     },
                 ]),
+              if (useRefs) 'receiptRefs': jsonEncode(receiptRefs),
             })
             ..files.addAll([
-              for (final receipt in receipts)
-                http.MultipartFile.fromBytes(
-                  field,
-                  receipt.bytes,
-                  filename: receipt.name,
-                ),
+              for (final (index, receipt) in receipts.indexed)
+                if (!useRefs || receiptRefs[index] == null)
+                  http.MultipartFile.fromBytes(
+                    field,
+                    receipt.bytes,
+                    filename: receipt.name,
+                  ),
             ]);
-      final json = await _send(request);
-      return ReimbursementClaim.fromJson(json['claim'] as Map<String, dynamic>);
+      try {
+        final json = await _send(request);
+        return ReimbursementClaim.fromJson(
+          json['claim'] as Map<String, dynamic>,
+        );
+      } catch (error) {
+        // A kept bill expired (the form was left open a day): send the files.
+        if (!useRefs || !error.toString().contains('no longer kept')) rethrow;
+        return submitReimbursement(
+          expenseDate: expenseDate,
+          amount: amount,
+          category: category,
+          receipts: receipts,
+          project: project,
+          note: note,
+          bills: bills,
+        );
+      }
     }
     final json = await _request(
       'POST',

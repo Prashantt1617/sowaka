@@ -54,6 +54,7 @@ final _reads = <String, Map<String, Object?>>{
     'date': _iso(_day(2)),
     'vendor': 'Uber',
     'category': 'Travel',
+    'ref': '11111111-1111-4111-8111-111111111111',
   },
   'IMG_1.jpg': {
     'amount': 340.5,
@@ -66,6 +67,13 @@ final _reads = <String, Map<String, Object?>>{
     'date': _iso(_day(1)),
     'vendor': 'Hotel Sea View',
     'category': 'Travel',
+  },
+  // A bill of a catch-all type: the server reads it with no type.
+  'IMG_3.jpg': {
+    'amount': 450,
+    'date': _iso(_day(1)),
+    'vendor': 'Stationery Mart',
+    'category': null,
   },
 };
 
@@ -284,6 +292,24 @@ void main() {
     expect(sent, contains('"date":"${_iso(_day(1))}","amount":300.0,"vendor":"Haldiram\'s"'));
     // Dated by the oldest bill.
     expect(sent, contains(_iso(_day(2))));
+    // The bill the server kept goes as its ref; only the other one goes up again.
+    expect(
+      sent,
+      contains('["11111111-1111-4111-8111-111111111111",null]'),
+    );
+    expect('filename='.allMatches(sent).length, 1);
+  });
+
+  testWidgets('a bill with no type read: the person picks the type', (
+    tester,
+  ) async {
+    gallery(['IMG_3.jpg']);
+    await openList(tester);
+    await tapOn(tester, find.text('Apply').first);
+    await tapOn(tester, find.text('Choose from gallery'));
+    expect(find.text('Stationery Mart'), findsWidgets);
+    expect(fieldText(tester, 'Enter amount'), '450');
+    expect(find.text('Select category'), findsOneWidget);
   });
 
   testWidgets('a bill that was not read needs its date and amount', (

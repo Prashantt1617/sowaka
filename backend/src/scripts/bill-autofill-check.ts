@@ -7,12 +7,13 @@
  *   npm run bill-autofill:check
  */
 import { randomBytes } from 'node:crypto';
+import { ObjectId } from 'mongodb';
 import type { Server } from 'node:http';
 import { app } from '../app';
 import { authSessions, closeDb, companies, connectDb, getDb, reimbursementClaims, reimbursementTypes, users } from '../config/db';
 import type { User } from '../models/user.model';
 import { hashSessionToken } from '../services/auth.service';
-import { billAutofillDeps, combineBills } from '../services/bill-autofill.service';
+import { billAutofillDeps, combineBills, isCatchAllType } from '../services/bill-autofill.service';
 import { parseBillRows } from '../services/reimbursement.service';
 import { billModel } from '../suwi/tools/bills';
 
@@ -47,10 +48,13 @@ const ANSWERS: Record<string, string> = {
   hotel: '{"amount": 2000, "date": "2099-01-01", "vendor": "uber", "category": "Travel", "confidence": 0.8}',
   odd: '{"amount": 99, "date": "19/12/2026", "vendor": null, "category": "Flights", "confidence": 0.7}',
   selfie: '{"amount": null, "date": null, "vendor": null, "category": null, "confidence": 0}',
+  misc: '{"amount": 500, "date": "2026-12-19", "vendor": "Stationery Mart", "category": "Other", "confidence": 0.9}',
 };
 let modelCalls = 0;
-billModel.call = (async (input: { messages: { images?: { data: string }[] }[] }) => {
+let lastPrompt = '';
+billModel.call = (async (input: { messages: { content: string; images?: { data: string }[] }[] }) => {
   modelCalls += 1;
+  lastPrompt = input.messages[0].content;
   const bytes = Buffer.from(input.messages[0].images![0].data, 'base64').subarray(PNG.length).toString();
   if (bytes === 'broken') throw new Error('model down');
   return { content: [{ type: 'text', text: ANSWERS[bytes] ?? '{}' }], stop_reason: 'end_turn', usage: { input_tokens: 900, output_tokens: 40 }, model: 'gpt-6-luna' };
@@ -76,7 +80,7 @@ function form(...tags: string[]) {
     ] as never);
     await users().insertMany([person('riya', ORG), person('plainemp', 'plainco')]);
     const now = new Date();
-    for (const [org, name] of [[ORG, 'Travel'], [ORG, 'Food'], ['plainco', 'Travel']]) {
+    for (const [org, name] of [[ORG, 'Travel'], [ORG, 'Food'], [ORG, 'Other'], ['plainco', 'Travel']]) {
       await reimbursementTypes().insertOne({ org, name, maxLimit: 0, backdateDays: 30, active: true, createdAt: now, updatedAt: now });
     }
     await getDb().collection('suwi_settings').insertMany([{ org: ORG, enabled: true, monthlyBudgetUsd: 5 }, { org: 'plainco', enabled: true, monthlyBudgetUsd: 5 }]);
@@ -181,6 +185,51 @@ function form(...tags: string[]) {
     a = await call('GET', '/reimbursements/mine', { as: 'riya' });
     const mine = (a.body.claims ?? []).find((x: { id: string }) => x.id === saved.insertedId.toHexString());
     ok('the claim comes back with each bill\'s date, shop and amount', JSON.stringify(mine?.receipts?.map((r: { date: string; amount: number; vendor: string }) => [r.date, r.vendor, r.amount])) === JSON.stringify([[ago(2), 'Uber', 1200], [ago(1), "Haldiram's", 340.5]]), mine?.receipts);
+
+    console.log('A catch-all type is left for the person');
+    a = await call('POST', '/reimbursements/read-bills', { as: 'riya', form: form('misc') });
+    ok('"Other" is not offered to the model', a.status === 200 && lastPrompt.includes('"Travel"') && !lastPrompt.includes('"Other"'), lastPrompt.slice(-200));
+    ok('a bill the model calls Other: no type filled in, the rest still read', a.body.bills?.[0]?.category === null && a.body.category === null && a.body.bills?.[0]?.amount === 500, a.body);
+    ok('isCatchAllType: Other, Others, Misc., Miscellaneous expenses, General; not Office supplies', ['Other', 'others', 'Misc.', 'Miscellaneous expenses', 'General'].every(isCatchAllType) && !isCatchAllType('Office supplies') && !isCatchAllType('Other travel'));
+
+    console.log('Bills go up once');
+    const keptKeys: string[] = [];
+    const removed: string[] = [];
+    billAutofillDeps.upload = (async (_userId: string, file: { originalName: string; contentType: string; size: number }) => {
+      const objectKey = `kept/${keptKeys.length}-${file.originalName}`;
+      keptKeys.push(objectKey);
+      return { objectKey, contentType: file.contentType, size: file.size };
+    }) as typeof billAutofillDeps.upload;
+    billAutofillDeps.remove = (async (key: string) => { removed.push(key); }) as typeof billAutofillDeps.remove;
+    a = await call('POST', '/reimbursements/read-bills', { as: 'riya', form: form('cab', 'food') });
+    const refs: string[] = a.body.bills?.map((b: { ref: string }) => b.ref) ?? [];
+    ok('each bill read is kept and comes back with a ref', refs.length === 2 && refs.every((r) => /^[0-9a-f-]{36}$/.test(r)) && (await getDb().collection('claim_bill_uploads').countDocuments({ userId: 'riya' })) === 2, a.body.bills);
+    const refClaim = (slots: unknown, tags: string[] = [], rows: unknown = [{ date: ago(2), amount: 1200, vendor: 'Uber' }, { date: ago(1), amount: 340.5, vendor: "Haldiram's" }]) => {
+      const f = form(...tags);
+      f.set('expenseDate', ago(0)); f.set('amount', '1540.5'); f.set('category', 'Travel'); f.set('note', 'x');
+      f.set('bills', JSON.stringify(rows)); f.set('receiptRefs', JSON.stringify(slots));
+      return call('POST', '/reimbursements', { as: 'riya', form: f });
+    };
+    a = await refClaim([null], ['cab', 'food']);
+    ok('slots and files that do not match: refused', a.status === 400 && /do not match/.test(JSON.stringify(a.body)), a);
+    a = await refClaim(['not-a-ref', null], ['food']);
+    ok('a ref that is not one: refused', a.status === 400 && /Receipts are invalid/.test(JSON.stringify(a.body)), a);
+    await getDb().collection('claim_bill_uploads').insertOne({ _id: '00000000-0000-4000-8000-000000000000', userId: 'someone', org: ORG, name: 'x.png', objectKey: 'kept/x', contentType: 'image/png', size: 1, at: new Date() } as never);
+    a = await refClaim([refs[0], '00000000-0000-4000-8000-000000000000']);
+    ok("someone else's kept bill: refused", a.status === 400 && /no longer kept/.test(JSON.stringify(a.body)), a);
+    a = await refClaim([refs[0], null], ['food']);
+    ok('a kept bill and a new file, storage down: 503 and the kept bill is given back', a.status === 503 && (await getDb().collection('claim_bill_uploads').countDocuments({ _id: refs[0] } as never)) === 1, a);
+    a = await refClaim(refs);
+    ok('only kept bills: the claim is made with no file sent', a.status === 201, a);
+    const made = a.status === 201 ? await reimbursementClaims().findOne({ _id: new ObjectId(a.body.claim.id) }) : null;
+    ok('the claim holds the kept files, in order, with their bill rows', JSON.stringify(made?.receipts?.map((r) => [r.name, r.objectKey, r.vendor])) === JSON.stringify([['cab.png', keptKeys[0], 'Uber'], ['food.png', keptKeys[1], "Haldiram's"]]) && made?.receiptObjectKey === keptKeys[0], made?.receipts);
+    ok('the kept bills are used up', (await getDb().collection('claim_bill_uploads').countDocuments({ _id: { $in: refs } } as never)) === 0);
+    a = await refClaim(refs);
+    ok('the same refs again: refused', a.status === 400 && /no longer kept/.test(JSON.stringify(a.body)), a);
+    await getDb().collection('claim_bill_uploads').insertOne({ _id: '11111111-1111-4111-8111-111111111111', userId: 'riya', org: ORG, name: 'old.png', objectKey: 'kept/old', contentType: 'image/png', size: 1, at: new Date(Date.now() - 2 * 86_400_000) } as never);
+    a = await call('POST', '/reimbursements/read-bills', { as: 'riya', form: form('cab') });
+    await new Promise((r) => setTimeout(r, 300));
+    ok('a bill kept over a day and never claimed is removed (file and record)', removed.includes('kept/old') && (await getDb().collection('claim_bill_uploads').countDocuments({ _id: '11111111-1111-4111-8111-111111111111' } as never)) === 0, removed);
 
     console.log('combineBills');
     const c = combineBills([
