@@ -34,7 +34,9 @@ export type SwrKind = 'ool'
   // The Games list and the Games home page (keptReads.ts): Sowaka's scripts change them, so they are checked by version.
   | 'games-catalog' | 'app-page'
   // The org's onboarding templates (lifecycle/design.ts): every joiner, teammate and HR/IT view reads their design rows.
-  | 'lc-templates';
+  | 'lc-templates'
+  // Sowaka ERP (routes/erp.routes.ts): ERP home, a month's accounts, and each list a page opens on, per company.
+  | 'erp-summary' | 'erp-accounts' | 'erp-list';
 
 const FRESH_MS = 60_000;
 const MAX_STALE_MS = 15 * 60_000;

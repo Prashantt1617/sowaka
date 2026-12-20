@@ -10,7 +10,7 @@
  *   npm run suwi-intelligence:check
  */
 import '../suwi/registry';
-import { connectDb, feedbackRecords, getDb, policyDocuments, users } from '../config/db';
+import { connectDb, feedbackRecords, getDb, leaves, policyDocuments, users } from '../config/db';
 import { cycleInfoFor, previousPeriod } from '../services/cycle';
 import { contextFor, toolByName, type SuwiContext, type SuwiLevel } from '../suwi/tools';
 import { confirmProposal, undoProposal } from '../suwi/proposals';
@@ -86,6 +86,39 @@ async function main() {
   ok('department "all" means the whole company', asAll.teamsBy === 'department' && asAll.inScope === whole.inScope && asAll.reviewed === whole.reviewed, [asAll.scope, asAll.inScope, asAll.reviewed]);
   const low = (await run(ctx, 'performance_summary', { department: '3D' })).data as Record<string, any>;
   ok('below 2 two cycles running comes with ids, to link the names', !low.belowTwoTwoCyclesRunning || low.belowTwoTwoCyclesRunning.first.every((x: { userId?: string }) => typeof x.userId === 'string'), low.belowTwoTwoCyclesRunning);
+
+  console.log('query_data: Suwi works figures out itself, read-only and inside the company');
+  await users().insertOne({ userId: 'other1', name: 'Outsider', email: 'o@x.test', org: 'someoneelse', role: 'employee', lifecycleStatus: 'active', department: '3D', phone: '999' } as never);
+  await users().updateOne({ userId: 'd1' }, { $set: { phone: '+91 98' } });
+  await feedbackRecords().insertOne(review('other1', last, 1, 1, 1) as never);
+  const q = (input: Record<string, unknown>, c: SuwiContext = ctx) => run(c, 'query_data', { purpose: 'check', ...input });
+  const byManager = (await q({ dataset: 'reviews', pipeline: [{ $match: { period: last, status: 'sent' } }, { $lookup: { from: 'people', localField: 'managerUserId', foreignField: 'userId', as: 'm' } }, { $group: { _id: { $first: '$m.name' }, avg: { $avg: '$overallScore' }, n: { $sum: 1 } } }] })).data as Record<string, any>;
+  ok('a breakdown by manager, joined to people by name, other companies left out', byManager.rows.length === 1 && byManager.rows[0]._id === 'Ravi Lead' && byManager.rows[0].n === 7, byManager.rows);
+  const fields = (await q({ dataset: 'people', pipeline: [{ $match: { userId: 'd1' } }] })).data as Record<string, any>;
+  ok('only the listed fields: no phone', fields.rows.length === 1 && fields.rows[0].name === 'Employee A' && !('phone' in fields.rows[0]), fields.rows);
+  const outsiders = (await q({ dataset: 'people', pipeline: [{ $match: { org: 'someoneelse' } }] })).data as Record<string, any>;
+  ok('another company is never read, even when asked for', outsiders.rows.length === 0, outsiders.rows);
+  const refuses = async (input: Record<string, unknown>, c?: SuwiContext) => { try { await q(input, c); return false; } catch { return true; } };
+  ok('writing stages and code are refused', await refuses({ dataset: 'people', pipeline: [{ $out: 'x' }] }) && await refuses({ dataset: 'people', pipeline: [{ $merge: { into: 'x' } }] }) && await refuses({ dataset: 'people', pipeline: [{ $match: { $where: 'true' } }] }) && await refuses({ dataset: 'people', pipeline: [{ $addFields: { x: { $function: { body: 'function(){}', args: [], lang: 'js' } } } }] }));
+  ok('a $lookup only into a dataset by its name, never a raw collection', await refuses({ dataset: 'people', pipeline: [{ $lookup: { from: 'users', localField: 'userId', foreignField: 'userId', as: 'u' } }] }) && await refuses({ dataset: 'people', pipeline: [{ $lookup: { from: 'otp_challenges', pipeline: [], as: 'o' } }] }));
+  const leaveOnly = contextFor({ ...hr2, dashboardTabs: ['leave'] } as never, levels as never, today);
+  ok('payroll data needs payroll access, and a page this person can\'t open is refused', await refuses({ dataset: 'payslips', pipeline: [] }, leaveOnly) && await refuses({ dataset: 'reviews', pipeline: [] }, leaveOnly) && !(await refuses({ dataset: 'leave', pipeline: [] }, leaveOnly)));
+  const looked = (await q({ dataset: 'reviews', pipeline: [{ $match: { employeeUserId: 'other1' } }] })).data as Record<string, any>;
+  ok('reviews of someone in another company are not read', looked.rows.length === 0, looked.rows);
+  await users().deleteOne({ userId: 'other1' });
+
+  console.log('Who is on leave over some dates');
+  const dayAfter = (n: number) => new Date(Date.parse(`${today}T00:00:00.000Z`) + n * 86_400_000);
+  const leave = (userId: string, a: number, b: number, status: string) => ({ userId, type: 'casual', startDate: dayAfter(a), endDate: dayAfter(b), days: b - a + 1, reason: 'x', status, createdAt: new Date(), updatedAt: new Date() });
+  await leaves().insertMany([leave('d1', 5, 6, 'approved'), leave('d2', 3, 8, 'pending'), leave('s1', 4, 5, 'rejected'), leave('d3', 20, 21, 'approved')] as never);
+  const ymd = (n: number) => dayAfter(n).toISOString().slice(0, 10);
+  const off = await run(ctx, 'leave_on_dates', { from: ymd(4), to: ymd(7) });
+  const od = off.data as Record<string, any>;
+  ok('days still to come: approved and pending, rejected left out, and the people counted', od.peopleOnLeave === 2 && od.approvedPeople === 1 && od.pendingPeople === 1 && od.rows.every((r: { name: string }) => r.name !== 'Employee F'), od);
+  ok('the busiest day, the days in range and a table', od.busiestDays?.[0]?.people === 2 && od.rows.find((r: { name: string }) => r.name === 'Employee B')?.daysInRange === 4 && off.tables?.[0]?.rows.length === 2, [od.busiestDays, od.rows, off.tables?.length]);
+  const onlyApproved = (await run(ctx, 'leave_on_dates', { from: ymd(4), to: ymd(7), status: 'approved' })).data as Record<string, any>;
+  const sales = (await run(ctx, 'leave_on_dates', { from: ymd(4), to: ymd(7), department: 'Sales' })).data as Record<string, any>;
+  ok('approved only, and one department', onlyApproved.peopleOnLeave === 1 && sales.peopleOnLeave === 0, [onlyApproved.peopleOnLeave, sales.peopleOnLeave]);
   ok('the whole company: no company comparison, but the best and weakest departments', whole.reviewed === 7 && whole.companyAverage === undefined && whole.bestDepartment?.name === 'Sales' && whole.weakestDepartment?.name === '3D', [whole.bestDepartment, whole.weakestDepartment]);
   const kpi = (await run(ctx, 'performance_summary', { department: '3D', parameter: 'speed' })).data as Record<string, any>;
   ok('one KPI parameter: its own average', kpi.average === 2.5 && /"speed" score/.test(kpi.scoring), kpi);

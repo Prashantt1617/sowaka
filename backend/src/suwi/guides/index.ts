@@ -21,6 +21,7 @@ import { allTools, SuwiArea, SuwiContext, SuwiTool, toolAllowed, toolByName } fr
 import { attendance } from './attendance';
 import { claims } from './claims';
 import { engagement } from './engagement';
+import { erp } from './erp';
 import { exits } from './exits';
 import { leave } from './leave';
 import { onboarding } from './onboarding';
@@ -55,13 +56,13 @@ export interface FeatureGuide {
 }
 
 /** In matching order: a path is owned by the first guide whose `apis` match it, so the narrow ones come first. */
-export const GUIDES: FeatureGuide[] = [exits, overtime, attendance, leave, shifts, payroll, claims, performance, onboarding, engagement, support, placements, setup, people];
+export const GUIDES: FeatureGuide[] = [exits, overtime, attendance, leave, shifts, payroll, claims, performance, onboarding, engagement, support, placements, erp, setup, people];
 
 export const guideByKey = (key: string): FeatureGuide | undefined => GUIDES.find((g) => g.key === key);
 export const guideForPath = (path: string): FeatureGuide | undefined => GUIDES.find((g) => g.apis.some((re) => re.test(path)));
 
 /** Offered whatever the feature: finding people, help, explanations, and the two tools that open guides and read the dashboard. */
-export const GENERAL_TOOLS = new Set(['search_people', 'person_details', 'dashboard_help', 'explain', 'feature_guide', 'dashboard_api', 'ask_user', 'suwi_notes', 'prepare_suwi_note', 'prepare_forget_suwi_note']);
+export const GENERAL_TOOLS = new Set(['search_people', 'person_details', 'dashboard_help', 'explain', 'feature_guide', 'dashboard_api', 'query_data', 'ask_user', 'suwi_notes', 'prepare_suwi_note', 'prepare_forget_suwi_note']);
 
 /** Tool names written in a guide's rules and recipes ("one prepare_bulk_assign call…"). */
 const namedIn = (g: FeatureGuide): Set<string> => new Set([...g.how, ...g.recipes.map((r) => r.do)].flatMap((line) => line.match(/\b[a-z]+(?:_[a-z0-9]+)+\b/g) ?? []));

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { perf2Router } from './perf2.routes';
+import { erpRouter } from './erp.routes';
 import { applicantsAdminRouter, applyPublicRouter } from './applicants.routes';
 import { adminRouter } from './admin.routes';
 import { authRouter } from './auth.routes';
@@ -121,6 +122,8 @@ router.use('/admin/payroll', payrollRouter);
 router.use('/admin/kpi', kpiRouter);
 // The new Performance pages: only a company with features.performanceV2.
 router.use('/admin/perf2', perf2Router);
+// Sowaka ERP (sales, purchases, stock, production, accounts): only a company with features.erp.
+router.use('/admin/erp', erpRouter);
 // Applied candidates: only a company with features.appliedCandidates. The form's own routes need no sign-in.
 router.use('/admin/applicants', applicantsAdminRouter);
 router.use('/apply', applyPublicRouter);

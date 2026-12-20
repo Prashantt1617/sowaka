@@ -31,6 +31,7 @@ import { refreshSwr } from './swr-cache';
 import { warmLifecycle } from './lifecycle/warm';
 import { warmTimeOfficeLists } from './timeOfficeLists';
 import { takePaceStats, yieldToLive } from './background-pace';
+import { warmErp } from './erp-warm';
 
 const ROUND_MS = 4 * 60_000;
 /** After the server starts, so boot is not slowed by it. */
@@ -169,7 +170,7 @@ async function round(opts: { spread?: boolean } = {}): Promise<void> {
   for (const [i, org] of orgs.entries()) {
     if (stopping) break;
     if (i > 0) await pause(between);
-    perOrg[org] = { ...(await warmOrg(org)), ...(await warmTimeOffice(org)), ...(await warmLifecycle(org, () => stopping)) };
+    perOrg[org] = { ...(await warmOrg(org)), ...(await warmTimeOffice(org)), ...(await warmLifecycle(org, () => stopping)), ...(await warmErp(org, () => stopping)) };
   }
   // `waited`: how often and how long the steps held back for live requests.
   logger.info('Engagement warm-up', { orgs: orgs.length, ms: Date.now() - t0, waited: takePaceStats(), boot: opts.spread === false, perOrg });

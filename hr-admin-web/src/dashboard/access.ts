@@ -12,6 +12,9 @@ export type AccessKey = View | typeof SALARY_DETAILS;
 /** The Placements section's pages; Clients and Candidates go with the placements tab. */
 export const PLACEMENT_VIEWS: AccessKey[] = ['placements', 'placementclients', 'placementcustomers'];
 
+/** Sowaka ERP's pages; all of them go with its one tab, `erp`. */
+export const ERP_VIEWS: AccessKey[] = ['erp', 'erpsales', 'erppurchases', 'erpinventory', 'erpmfg', 'erpaccounts'];
+
 /** The employee lifecycle's pages. */
 export const LIFECYCLE_VIEWS: AccessKey[] = ['onboarding', 'offboarding', 'exit_insights', 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'preboarding'];
 
@@ -45,7 +48,7 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
     // Tabs HR gave this manager (Claims, say) open exactly as they would for HR with those tabs.
     const given = user.dashboardGivenTabs ?? [];
     if (given.length && canOpen({ ...user, dashboardScope: undefined, dashboardGivenTabs: undefined, dashboardTabs: given }, view)) return true;
-    if (TEAM_NEVER.includes(view) || PLACEMENT_VIEWS.includes(view)) return false;
+    if (TEAM_NEVER.includes(view) || PLACEMENT_VIEWS.includes(view) || ERP_VIEWS.includes(view)) return false;
     // No Setup page or its pages; of Bulk assign, only KPI templates (reached from Performance).
     if (SETUP_VIEWS.includes(view as View)) return false;
     if (view === 'bulkassign') return false;
@@ -117,6 +120,11 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   // Support desk is a role, never a tab: full access and Admin don't include it.
   if (view === 'support') return user.supportRole === 'head' || user.supportRole === 'staff';
   // Placements is a company feature first, then the one placements tab for all three pages.
+  // Sowaka ERP is a company feature first, then the one ERP tab for all its pages.
+  if (ERP_VIEWS.includes(view)) {
+    if (user.features?.erp !== true) return false;
+    if (view !== 'erp') return canOpen(user, 'erp');
+  }
   if (PLACEMENT_VIEWS.includes(view)) {
     if (user.features?.placements !== true) return false;
     if (view !== 'placements') return canOpen(user, 'placements');

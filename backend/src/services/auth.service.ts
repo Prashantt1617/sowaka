@@ -627,6 +627,8 @@ async function toAuthUser(
       // Secret Santa on Engagement › Games, and adding people from a sheet with it: only where switched on.
       secretSanta: company?.features?.secretSanta === true,
       secretSantaPeople: company?.features?.secretSanta === true && company?.features?.secretSantaPeople === true,
+      // Sowaka ERP (the dashboard's ERP section): only where switched on.
+      erp: company?.features?.erp === true,
     },
   };
 }

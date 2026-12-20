@@ -252,6 +252,12 @@ export interface CompanyFeatures {
    */
   claimProjects?: boolean;
   /**
+   * Bills fill the claim form (20 Dec 2026): in the app the person picks the bills
+   * first and the form opens with the total, the latest bill date, the claim type and
+   * the shops read from them (services/bill-autofill.service.ts). Off: the form as before.
+   */
+  billAutofill?: boolean;
+  /**
    * Attendance corrections may carry the punch-in and punch-out times the person worked
    * (18 Dec 2026, Maxima's ask), beside the day type. Approved, the times are written to
    * the day. Off: the app shows no time fields and the server refuses times with a day type.
@@ -264,6 +270,12 @@ export interface CompanyFeatures {
    * no poster, and the routes answer 403.
    */
   secretSanta?: boolean;
+  /**
+   * Sowaka ERP (19 Dec 2026, a demo for a manufacturing company): the dashboard's ERP section with
+   * sales, purchases, inventory, manufacturing and accounts (routes/erp.routes.ts, services/erp.service.ts).
+   * Off: no ERP section and its routes answer 403.
+   */
+  erp?: boolean;
   /**
    * With Secret Santa: HR may add people from a sheet (name, work email, phone), each
    * becoming an account. For a company that came for Secret Santa alone; a company
