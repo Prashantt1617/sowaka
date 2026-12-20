@@ -24,7 +24,7 @@ import './registry';
 import { describeSheet, lastSheet, parseSheet, rememberSheet } from './sheet';
 import { reviewChat } from './reviewChat';
 import { ObjectId } from 'mongodb';
-import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, replyIn, replyLanguage, streamable, TABLES_RULE, takeTables, voiceOn, VOICE_RULES, withoutTypedTables, dayHint } from './voice';
+import { FIXED_FOLLOW_UPS, finish, NEXT_RULE, pickTables, replyIn, replyLanguage, streamable, TABLES_RULE, takeTables, voiceOn, VOICE_RULES, withoutTypedTables, dayHint } from './voice';
 import { describeMemory, peopleIn, recall, remember } from './memory';
 import { lessonInstant } from './lessons';
 
@@ -804,7 +804,7 @@ async function answer(
         const json = JSON.stringify((out.tables?.length ? shorterForModel(out.data) : out.data) ?? null);
         // With the first read on, a lookup's tables are offered to the model (T1, T2…), shown only if it chooses them.
         const offerIds = modelFirst ? (out.tables ?? []).map((tb) => `T${tables.findIndex((x) => x.title === tb.title) + 1}`) : [];
-        const offer = offerIds.length ? ` [Tables offered: ${(out.tables ?? []).map((tb, k) => `${offerIds[k]} "${tb.title}", ${tb.rows.length} rows`).join('; ')}. Shown under your answer only if you choose them on the TABLES line.]` : '';
+        const offer = offerIds.length ? ` [Tables offered: ${(out.tables ?? []).map((tb, k) => `${offerIds[k]} "${tb.title}", ${tb.rows.length} rows (${tb.columns.join(', ')})`).join('; ')}. Shown under your answer only if you choose them on the TABLES line.]` : '';
         const content = `${json.length > MAX_RESULT_CHARS ? `${json.slice(0, MAX_RESULT_CHARS)}… (cut; ask a narrower question for the rest)` : json}${offer}`;
         const blocker = modelFirst && t.acts && !out.proposalId && !out.proposalIds?.length && !out.say ? blockerOf(out.data) : null;
         // …unless another change of this turn is on a card: what is missing is then most likely what that card creates
@@ -862,7 +862,8 @@ async function answer(
   // The tables the model chose to show (TABLES line), with the first read on; a tool that spoke for itself keeps its own.
   const fixed = said as { text: string; followUps: string[] } | null;
   let chosenTables: string[] | null = null;
-  if (modelFirst && !fixed) ({ text, chosen: chosenTables } = takeTables(text));
+  let chosenColumns: Record<string, string[]> = {};
+  if (modelFirst && !fixed) ({ text, chosen: chosenTables, columns: chosenColumns } = takeTables(text));
   let followUps: string[] = [];
   if (voice) ({ text, followUps } = finish(text));
   if (fixed) followUps = fixed.followUps;
@@ -874,7 +875,7 @@ async function answer(
   // Only when the answer says it can't (1 Dec 2026: "summary … to send to the CEO" lost its department table on "send").
   if (modelFirst && !fixed) {
     // The model's choice decides (none when it chose none or said nothing); the rules below are for when it doesn't choose.
-    const keep = (chosenTables ?? []).map((id) => tables[Number(id.slice(1)) - 1]).filter(Boolean);
+    const keep = pickTables(chosenTables, chosenColumns, tables);
     tables.splice(0, tables.length, ...(asking ? [] : keep));
     lookupTables.clear();
   }

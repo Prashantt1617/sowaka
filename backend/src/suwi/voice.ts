@@ -8,6 +8,7 @@
  * On for the companies in SUWI_NEXT_ORGS (comma-separated; `*` for everyone).
  * Default: Sowaka Test and Convrse (30 Nov 2026, the owner: "rollout in convrse directly").
  */
+import type { SuwiTable } from './tools';
 
 export function voiceOn(org: string): boolean {
   const list = (process.env.SUWI_NEXT_ORGS ?? 'sowaka,convrse').split(',').map((s) => s.trim()).filter(Boolean);
@@ -66,14 +67,41 @@ export function replyIn(question: string): string {
  * format it wants to answer" instead of a rule per kind of question). Lookups offer their tables as T1, T2…; the
  * model names the ones to show on a TABLES line, and none is shown unless it does.
  */
-export const TABLES_RULE = `- Format is yours to choose. Lookups may offer tables (T1, T2…); none is shown unless you choose it, and the answer is normally TABLES: none. Choose a table only when the question itself asks for the list ("list", "who all", "show everyone", "which people", a download) or to compare several things side by side. A figure, a count, a summary ("how did X do", "summarise"), an explanation, a question back or a change on a card is sentences only, even when a table is offered. Follow what HR here has taught you about tables. On its own line at the end (before NEXT, if you write one), exactly: TABLES: T1 (several: TABLES: T1, T2; none: TABLES: none). If you show a table, don't repeat its rows in your text; if you don't, name the first 3 and say how many more. A lookup's note that HR "sees them all in the table" holds only for a table you show.`;
+export const TABLES_RULE = `- Format is yours to choose. Lookups may offer tables (T1, T2…); none is shown unless you choose it, and the answer is normally TABLES: none. Choose a table only when the question itself asks for the list ("list", "who all", "show everyone", "which people", a download) or to compare several things side by side. A figure, a count, a summary ("how did X do", "summarise"), an explanation, a question back or a change on a card is sentences only, even when a table is offered. Follow what HR here has taught you about tables. On its own line at the end (before NEXT, if you write one), exactly: TABLES: T1 (several: TABLES: T1, T2; none: TABLES: none). Show only the columns the question is about, named as offered: TABLES: T1 [Who, Department, Missed punches]. If you show a table, don't repeat its rows in your text; if you don't, name the first 3 and say how many more. A lookup's note that HR "sees them all in the table" holds only for a table you show.`;
 
-/** The tables the model chose, and its answer without the TABLES line. null: it wrote no TABLES line. */
-export function takeTables(raw: string): { text: string; chosen: string[] | null } {
+/**
+ * The tables the model chose, and its answer without the TABLES line. null: it wrote no TABLES line. A choice may name
+ * the columns to keep ("T1 [Who, Missed punches]"; 20 Dec 2026, Convrse: "I'm asking about missed punches, why is it
+ * giving late and early exits also"): the model shapes the table, the rows still come from the lookup.
+ */
+export function takeTables(raw: string): { text: string; chosen: string[] | null; columns: Record<string, string[]> } {
   const m = /(?:^|\n)\s*(?:\*\*)?TABLES(?:\*\*)?:\s*([^\n]*)/i.exec(raw);
-  if (!m) return { text: raw, chosen: null };
-  const chosen = /^\s*none\b/i.test(m[1]) ? [] : [...new Set((m[1].match(/\bT\d{1,2}\b/gi) ?? []).map((t) => t.toUpperCase()))];
-  return { text: (raw.slice(0, m.index) + raw.slice(m.index + m[0].length)).replace(/\n{3,}/g, '\n\n').trim(), chosen };
+  if (!m) return { text: raw, chosen: null, columns: {} };
+  const columns: Record<string, string[]> = {};
+  const chosen: string[] = [];
+  if (!/^\s*none\b/i.test(m[1])) {
+    for (const c of m[1].matchAll(/\bT(\d{1,2})\b(?:\s*\[([^\]]*)\])?/gi)) {
+      const id = `T${c[1]}`;
+      if (!chosen.includes(id)) chosen.push(id);
+      const cols = (c[2] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+      if (cols.length) columns[id] = cols;
+    }
+  }
+  return { text: (raw.slice(0, m.index) + raw.slice(m.index + m[0].length)).replace(/\n{3,}/g, '\n\n').trim(), chosen, columns };
+}
+
+/** A table with only the columns named (in the table's own order, case ignored); all of them when none named matches. */
+export function withColumns(tb: SuwiTable, names: string[] | undefined): SuwiTable {
+  if (!names?.length) return tb;
+  const want = new Set(names.map((n) => n.toLowerCase()));
+  const keep = tb.columns.map((c, k) => (want.has(c.toLowerCase()) ? k : -1)).filter((k) => k >= 0);
+  if (!keep.length || keep.length === tb.columns.length) return tb;
+  return { ...tb, columns: keep.map((k) => tb.columns[k]), rows: tb.rows.map((r) => keep.map((k) => r[k])) };
+}
+
+/** The chosen tables, each cut to the columns the model named. */
+export function pickTables(chosen: string[] | null, columns: Record<string, string[]>, offered: SuwiTable[]): SuwiTable[] {
+  return (chosen ?? []).map((id) => { const tb = offered[Number(id.slice(1)) - 1]; return tb ? withColumns(tb, columns[id]) : undefined; }).filter((tb): tb is SuwiTable => Boolean(tb));
 }
 
 export const NEXT_RULE = `- Last line, exactly: NEXT: <q> | <q> | <q> (2–3 likely next questions, ≤7 words, as they'd type them; after a clarifying question, the choices instead).`;
