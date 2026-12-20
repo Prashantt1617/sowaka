@@ -813,7 +813,9 @@ class ManagerApiService {
     final json = await _send(request);
     return [
       for (final value in json['bills'] as List<dynamic>? ?? const [])
-        ClaimBillRead.fromJson(value as Map<String, dynamic>),
+        ClaimBillRead.fromJson(
+          value is Map<String, dynamic> ? value : const <String, dynamic>{},
+        ),
     ];
   }
 
@@ -846,6 +848,7 @@ class ManagerApiService {
     List<({String name, Uint8List bytes})> receipts = const [],
     String project = '',
     required String note,
+    List<({DateTime? date, double? amount, String? vendor})> bills = const [],
   }) async {
     final trimmedProject = project.trim();
     if (receipts.isNotEmpty) {
@@ -859,6 +862,15 @@ class ManagerApiService {
               'category': category.toLowerCase(),
               'note': note,
               if (trimmedProject.isNotEmpty) 'project': trimmedProject,
+              if (bills.isNotEmpty)
+                'bills': jsonEncode([
+                  for (final bill in bills)
+                    {
+                      if (bill.date != null) 'date': _dateOnly(bill.date!),
+                      if (bill.amount != null) 'amount': bill.amount,
+                      if (bill.vendor != null) 'vendor': bill.vendor,
+                    },
+                ]),
             })
             ..files.addAll([
               for (final receipt in receipts)

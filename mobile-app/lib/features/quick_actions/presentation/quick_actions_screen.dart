@@ -827,6 +827,10 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   /// The bills being read right now.
   final Set<PickedAttachment> _billsReading = Set.identity();
 
+  /// Each bill's own row (features.billAutofill): its date, shop and amount,
+  /// read from the bill and the person's to change.
+  final Map<PickedAttachment, _BillRow> _billRows = Map.identity();
+
   /// The values the bills last put in the form. A field still holding that
   /// value (or empty) keeps following the bills; one the person changed is
   /// theirs and is never written over.
@@ -948,6 +952,9 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
     _reimbursementAmount.dispose();
     _reimbursementDescription.dispose();
     _reimbursementProject.dispose();
+    for (final row in _billRows.values) {
+      row.dispose();
+    }
     super.dispose();
   }
 
@@ -990,7 +997,9 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
         amount > 0 &&
         _reimbursementCapError == null &&
         _reimbursementDescription.text.trim().isNotEmpty &&
-        _reimbursementReceipts.isNotEmpty;
+        _reimbursementReceipts.isNotEmpty &&
+        _billRowsComplete &&
+        _billWindowError == null;
   }
 
   /// Actions › Policies (new-joiner canvas, "Policies · from Actions"): the
@@ -2955,10 +2964,20 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
                       if (claim.project.isNotEmpty)
                         SummaryRow('Project', claim.project),
                       SummaryRow('Amount', _money(claim.amount)),
-                      SummaryRow(
-                        'Expense Date',
-                        _summaryDate(claim.expenseDate),
-                      ),
+                      if (claim.bills.isEmpty)
+                        SummaryRow(
+                          'Expense Date',
+                          _summaryDate(claim.expenseDate),
+                        )
+                      else
+                        for (final (index, bill) in claim.bills.indexed)
+                          SummaryRow(
+                            bill.vendor ?? 'Bill ${index + 1}',
+                            [
+                              if (bill.date != null) _short(bill.date!),
+                              if (bill.amount != null) _money(bill.amount!),
+                            ].join(' · '),
+                          ),
                       SummaryRow('Claimed On', _summaryDate(claim.createdAt)),
                       SummaryRow('Status', claim.statusLabel),
                       if (claim.managerNote.isNotEmpty)
@@ -2984,7 +3003,12 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   Future<void> _openReimbursementForm() async {
     var bills = const <PickedAttachment>[];
     if (_claimForm.billAutofill) {
-      bills = await pickAttachments(context, limit: _claimForm.maxReceipts);
+      bills = await pickAttachments(
+        context,
+        limit: _claimForm.maxReceipts,
+        photoSide: billPhotoSide,
+        photoQuality: billPhotoQuality,
+      );
       if (bills.isEmpty || !mounted) return;
     }
     setState(() {
@@ -2996,6 +3020,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       _reimbursementReceipts = bills;
       _billReads.clear();
       _billsReading.clear();
+      _syncBillRows(bills);
       _billFilled = _noBillFill;
       _page = _QuickPage.applyReimbursement;
     });
@@ -3006,7 +3031,10 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   /// The receipts changed on the form: new ones are read, and the form follows
   /// what is left.
   void _onReceiptsChanged(List<PickedAttachment> files) {
-    setState(() => _reimbursementReceipts = files);
+    setState(() {
+      _reimbursementReceipts = files;
+      if (_claimForm.billAutofill) _syncBillRows(files);
+    });
     if (!_claimForm.billAutofill) return;
     final fresh = [
       for (final file in files)
@@ -3023,8 +3051,21 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       final reads = await widget.bloc.api.readClaimBills([
         for (final file in files) (name: file.name, bytes: file.bytes),
       ]);
+      final today = _dateOnly(DateTime.now());
       for (final (index, file) in files.indexed) {
-        if (index < reads.length) _billReads[file] = reads[index];
+        if (index >= reads.length) continue;
+        final read = reads[index];
+        _billReads[file] = read;
+        final row = _billRows[file];
+        if (row == null) continue;
+        row.vendor ??= read.vendor;
+        if (row.date == null && read.date != null && !read.date!.isAfter(today)) {
+          row.date = read.date;
+        }
+        final amount = read.amount;
+        if (row.amount.text.trim().isEmpty && amount != null) {
+          row.amount.text = _amountText(amount);
+        }
       }
     } catch (_) {
       // Not read (offline, switched off, Suwi's budget used): the person
@@ -3042,6 +3083,10 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       for (final file in _reimbursementReceipts)
         if (_billReads[file] != null) _billReads[file]!,
     ], today);
+    final rows = [
+      for (final file in _reimbursementReceipts)
+        if (_billRows[file] != null) _billRows[file]!,
+    ];
     final was = _billFilled;
 
     String? category = was.category;
@@ -3056,28 +3101,31 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
     var amount = was.amount;
     final amountNow = _reimbursementAmount.text.trim();
     if (amountNow.isEmpty || amountNow == was.amount) {
-      final total = read.total;
-      amount = total == null
+      // The total of the bill rows, as the person has them now.
+      final amounts = [for (final row in rows) ?row.value];
+      amount = amounts.isEmpty
           ? ''
-          : total.toStringAsFixed(total == total.roundToDouble() ? 0 : 2);
+          : _amountText(amounts.fold(0.0, (sum, a) => sum + a));
       if (_reimbursementAmount.text != amount) _reimbursementAmount.text = amount;
     }
 
-    var date = was.date;
-    if (_reimbursementDate == null || _reimbursementDate == was.date) {
-      final earliest = _pickedReimbursementType?.earliestClaimableFrom(today);
-      final day = read.date;
-      // A bill older than this claim type reaches back is left for the person.
-      date = day == null || (earliest != null && day.isBefore(earliest))
-          ? null
-          : day;
-      _reimbursementDate = date;
-    }
+    // The claim is dated by its oldest bill; the Date field shows the span.
+    final dates = [for (final row in rows) ?row.date]..sort();
+    final date = dates.isEmpty ? null : dates.first;
+    _reimbursementDate = date;
 
     var description = was.description;
     final descriptionNow = _reimbursementDescription.text.trim();
     if (descriptionNow.isEmpty || descriptionNow == was.description) {
-      description = read.vendors.join(', ');
+      final vendors = <String>[];
+      for (final row in rows) {
+        final vendor = row.vendor;
+        if (vendor != null &&
+            !vendors.any((v) => v.toLowerCase() == vendor.toLowerCase())) {
+          vendors.add(vendor);
+        }
+      }
+      description = vendors.join(', ');
       if (_reimbursementDescription.text != description) {
         _reimbursementDescription.text = description;
       }
@@ -3092,6 +3140,71 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       ),
     );
   }
+
+  /// Rows for the bills now attached: a new one for each new bill, and the
+  /// rows of bills taken off dropped.
+  void _syncBillRows(List<PickedAttachment> files) {
+    final keep = Set<PickedAttachment>.identity()..addAll(files);
+    for (final file in [..._billRows.keys]) {
+      if (!keep.contains(file)) _billRows.remove(file)!.dispose();
+    }
+    for (final file in files) {
+      _billRows.putIfAbsent(file, () => _BillRow(_onBillRowChanged));
+    }
+  }
+
+  void _onBillRowChanged() {
+    if (_page == _QuickPage.applyReimbursement) _applyBillReads();
+  }
+
+  Future<void> _pickBillDate(_BillRow row) async {
+    final today = _dateOnly(DateTime.now());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: row.date ?? today,
+      firstDate: today.subtract(const Duration(days: 365)),
+      lastDate: today,
+      builder: _pickerTheme,
+    );
+    if (picked == null || !mounted) return;
+    row.date = picked;
+    _applyBillReads();
+  }
+
+  static String _amountText(double amount) =>
+      amount.toStringAsFixed(amount == amount.roundToDouble() ? 0 : 2);
+
+  /// "28 Nov – 20 Dec" across the bills, or the one day they share.
+  String? get _billDateSpan {
+    final dates = [
+      for (final file in _reimbursementReceipts) ?_billRows[file]?.date,
+    ]..sort();
+    if (dates.isEmpty) return null;
+    return dates.first == dates.last
+        ? _short(dates.first)
+        : '${_short(dates.first)} – ${_short(dates.last)}';
+  }
+
+  /// Set when the oldest bill is older than the chosen type reaches back.
+  String? get _billWindowError {
+    final type = _pickedReimbursementType;
+    final date = _reimbursementDate;
+    if (!_claimForm.billAutofill || type == null || date == null) return null;
+    if (!date.isBefore(type.earliestClaimableFrom(_dateOnly(DateTime.now())))) {
+      return null;
+    }
+    return type.backdateDays == 0
+        ? '${type.name} can only be claimed for today.'
+        : '${type.name} can be claimed up to ${type.backdateDays} days back.';
+  }
+
+  /// Every bill row has its date and amount.
+  bool get _billRowsComplete =>
+      !_claimForm.billAutofill ||
+      _reimbursementReceipts.every((file) {
+        final row = _billRows[file];
+        return row != null && row.date != null && row.value != null;
+      });
 
   Widget _applyReimbursementForm() {
     return _HubScaffold(
@@ -3156,13 +3269,33 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
             ],
             const SizedBox(height: 16),
             _LeaveFieldLabel('Date'),
-            _LeaveDropdownField(
-              value: _reimbursementDate == null
-                  ? 'Select date'
-                  : _short(_reimbursementDate!),
-              filled: _reimbursementDate != null,
-              onTap: _pickReimbursementDate,
-            ),
+            if (_claimForm.billAutofill) ...[
+              // Each bill has its own date, in its row; this is their span.
+              _LeaveDropdownField(
+                key: const ValueKey('bill-date-span'),
+                value: _billDateSpan ?? 'From the bills',
+                filled: _billDateSpan != null,
+                onTap: () {},
+              ),
+              if (_billWindowError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _billWindowError!,
+                  style: const TextStyle(
+                    color: Color(0xFFC4382E),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ] else
+              _LeaveDropdownField(
+                value: _reimbursementDate == null
+                    ? 'Select date'
+                    : _short(_reimbursementDate!),
+                filled: _reimbursementDate != null,
+                onTap: _pickReimbursementDate,
+              ),
             const SizedBox(height: 16),
             _LeaveFieldLabel('Description'),
             _FormTextArea(
@@ -3193,6 +3326,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
         files: _reimbursementReceipts,
         limit: _claimForm.maxReceipts,
         onChanged: _onReceiptsChanged,
+        smallPhotos: _claimForm.billAutofill,
       ),
     ] else ...[
       _LeaveFieldLabel('Receipt'),
@@ -3201,8 +3335,20 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
             ? null
             : _reimbursementReceipts.first.name,
         onPicked: (file) => _onReceiptsChanged(file == null ? const [] : [file]),
+        smallPhotos: _claimForm.billAutofill,
       ),
     ],
+    if (_claimForm.billAutofill)
+      for (final (index, file) in _reimbursementReceipts.indexed)
+        if (_billRows[file] case final row?)
+          _BillRowTile(
+            key: ValueKey('bill-row-$index'),
+            number: index + 1,
+            row: row,
+            reading: _billsReading.contains(file),
+            dateLabel: row.date == null ? null : _short(row.date!),
+            onPickDate: () => _pickBillDate(row),
+          ),
   ];
 
   Future<void> _pickReimbursementCategory() async {
@@ -3232,7 +3378,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       // The new type may not reach back as far as the date already chosen.
       final date = _reimbursementDate;
       final type = _pickedReimbursementType;
-      if (date != null &&
+      if (!_claimForm.billAutofill &&
+          date != null &&
           type != null &&
           date.isBefore(
             type.earliestClaimableFrom(_dateOnly(DateTime.now())),
@@ -3283,6 +3430,16 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
           ],
           project: _claimForm.projects ? _reimbursementProject.text.trim() : '',
           note: _reimbursementDescription.text.trim(),
+          bills: _claimForm.billAutofill
+              ? [
+                  for (final file in _reimbursementReceipts)
+                    (
+                      date: _billRows[file]?.date,
+                      amount: _billRows[file]?.value,
+                      vendor: _billRows[file]?.vendor,
+                    ),
+                ]
+              : const [],
         ),
       );
       if (!mounted || !sent) return;
@@ -8053,15 +8210,26 @@ class _FormTextField extends StatelessWidget {
 }
 
 class _ReceiptUploadField extends StatelessWidget {
-  const _ReceiptUploadField({required this.fileName, required this.onPicked});
+  const _ReceiptUploadField({
+    required this.fileName,
+    required this.onPicked,
+    this.smallPhotos = false,
+  });
 
   final String? fileName;
   final ValueChanged<PickedAttachment?> onPicked;
 
+  /// Bill-sized photos (features.billAutofill), so they upload quickly.
+  final bool smallPhotos;
+
   /// Take a photo, Choose from gallery or Choose file: a PDF, JPEG or PNG
   /// of at most 5 MB, as the server takes.
   Future<void> _pick(BuildContext context) async {
-    final file = await pickAttachment(context);
+    final file = await pickAttachment(
+      context,
+      photoSide: smallPhotos ? billPhotoSide : attachmentPhotoSide,
+      photoQuality: smallPhotos ? billPhotoQuality : attachmentPhotoQuality,
+    );
     if (file == null || !context.mounted) return;
     onPicked(file);
   }
@@ -8143,6 +8311,143 @@ class _OptionalFieldLabel extends StatelessWidget {
   }
 }
 
+/// One bill's row on the claim form (features.billAutofill).
+class _BillRow {
+  _BillRow(VoidCallback onChanged) : _onChanged = onChanged {
+    amount.addListener(_onChanged);
+  }
+
+  final VoidCallback _onChanged;
+  DateTime? date;
+  String? vendor;
+  final amount = TextEditingController();
+
+  /// The amount typed or read, when it is a real one.
+  double? get value {
+    final parsed = double.tryParse(amount.text.trim().replaceAll(',', ''));
+    return parsed != null && parsed > 0 ? parsed : null;
+  }
+
+  void dispose() {
+    amount.removeListener(_onChanged);
+    amount.dispose();
+  }
+}
+
+/// A bill's shop, date and amount, under the receipts.
+class _BillRowTile extends StatelessWidget {
+  const _BillRowTile({
+    super.key,
+    required this.number,
+    required this.row,
+    required this.reading,
+    required this.dateLabel,
+    required this.onPickDate,
+  });
+
+  final int number;
+  final _BillRow row;
+  final bool reading;
+  final String? dateLabel;
+  final VoidCallback onPickDate;
+
+  @override
+  Widget build(BuildContext context) {
+    const line = Color(0xFFE5E7EB);
+    final missing = !reading && (dateLabel == null || row.value == null);
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+      decoration: BoxDecoration(
+        border: Border.all(color: missing ? const Color(0xFFF2B8B5) : line),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              reading ? 'Reading…' : (row.vendor ?? 'Bill $number'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: reading
+                    ? const Color(0xFF9CA3AF)
+                    : const Color(0xFF111827),
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            key: ValueKey('bill-date-$number'),
+            onTap: reading ? null : onPickDate,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F4F6),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                dateLabel ?? 'Date',
+                style: TextStyle(
+                  color: dateLabel == null
+                      ? const Color(0xFF9CA3AF)
+                      : const Color(0xFF111827),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 104,
+            child: TextField(
+              key: ValueKey('bill-amount-$number'),
+              controller: row.amount,
+              enabled: !reading,
+              textAlign: TextAlign.right,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              style: const TextStyle(fontSize: 14, color: Color(0xFF111827)),
+              decoration: const InputDecoration(
+                isDense: true,
+                prefixText: '₹ ',
+                hintText: 'Amount',
+                hintStyle: TextStyle(color: Color(0xFF9CA3AF), fontSize: 13),
+                filled: false,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 9,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(8)),
+                  borderSide: BorderSide(color: line),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(8)),
+                  borderSide: BorderSide(color: line),
+                ),
+                disabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(8)),
+                  borderSide: BorderSide(color: line),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(8)),
+                  borderSide: BorderSide(color: Color(0xFF0A6FA8)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Shown under the bills while the server reads them.
 class _ReadingBillsRow extends StatelessWidget {
   const _ReadingBillsRow();
@@ -8182,14 +8487,23 @@ class _ReceiptsField extends StatelessWidget {
     required this.files,
     required this.limit,
     required this.onChanged,
+    this.smallPhotos = false,
   });
 
   final List<PickedAttachment> files;
   final int limit;
   final ValueChanged<List<PickedAttachment>> onChanged;
 
+  /// Bill-sized photos (features.billAutofill), so they upload quickly.
+  final bool smallPhotos;
+
   Future<void> _add(BuildContext context) async {
-    final picked = await pickAttachments(context, limit: limit - files.length);
+    final picked = await pickAttachments(
+      context,
+      limit: limit - files.length,
+      photoSide: smallPhotos ? billPhotoSide : attachmentPhotoSide,
+      photoQuality: smallPhotos ? billPhotoQuality : attachmentPhotoQuality,
+    );
     if (picked.isEmpty || !context.mounted) return;
     onChanged([...files, ...picked]);
   }

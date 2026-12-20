@@ -364,10 +364,14 @@ class SubmitReimbursementApplication extends ManagerEvent {
     required this.receipts,
     this.project = '',
     required this.note,
+    this.bills = const [],
   });
   final DateTime expenseDate;
   final String amount;
   final String category;
+
+  /// One row per receipt, in order (features.billAutofill); empty otherwise.
+  final List<({DateTime? date, double? amount, String? vendor})> bills;
 
   /// The files picked, in order (several where the company allows it).
   final List<({String name, Uint8List bytes})> receipts;
@@ -1079,6 +1083,7 @@ class ManagerBloc {
           :final receipts,
           :final project,
           :final note,
+          :final bills,
         ):
           final claim = await _service.submitReimbursement(
             expenseDate: expenseDate,
@@ -1087,6 +1092,7 @@ class ManagerBloc {
             receipts: receipts,
             project: project,
             note: note,
+            bills: bills,
           );
           final data = _state.dashboard;
           _emit(

@@ -457,6 +457,21 @@ async function main() {
   const loopT = calls.filter((c) => c.kind === 'loop');
   ok('in the loop, the tool result says which tables it offers', /\[Tables offered: T1 "/.test(loopT[1]?.results ?? '') && /Format is yours to choose/.test(loopT[0]?.system ?? ''), loopT[1]?.results?.slice(-200));
   ok('…and the one the model picks is shown, its line removed', (t4.tables?.length ?? 0) === 1 && !/TABLES/.test(t4.text), `${t4.tables?.length} ${t4.text}`);
+  ok('in the loop, the offer names the table\'s columns', /\[Tables offered: T1 "[^"]*", \d+ rows \([^)]+\)/.test(loopT[1]?.results ?? ''), loopT[1]?.results?.slice(-200));
+  // The model shapes a table: it names the columns the question is about (20 Dec 2026, Convrse: missed punches drew
+  // the late and early-exit columns too). The rows still come from the lookup.
+  const { takeTables, withColumns } = await import('../suwi/voice');
+  const tt = takeTables('Three people missed a punch.\nTABLES: T1 [Who, missed punches], T2');
+  ok('a TABLES line may name columns per table', tt.chosen?.join() === 'T1,T2' && tt.columns.T1?.join('|') === 'Who|missed punches' && !tt.columns.T2 && tt.text === 'Three people missed a punch.', JSON.stringify(tt));
+  const wide = { title: 'Attendance · 1–20 Dec (2)', columns: ['Who', 'Department', 'Late', 'Early exits', 'Missed punches', 'Absent'], rows: [['A', 'Ops', 4, 2, 1, 0], ['B', 'Art', 0, 1, 3, 1]] };
+  const narrow = withColumns(wide, ['Who', 'missed punches', 'Dept']);
+  ok('only the named columns are kept, in the table\'s order; an unknown name is ignored', narrow.columns.join() === 'Who,Missed punches' && JSON.stringify(narrow.rows) === '[["A",1],["B",3]]', JSON.stringify(narrow));
+  ok('no named column matching keeps the whole table', withColumns(wide, ['Salary']) === wide);
+  const firstCol = t1.tables?.[0]?.columns[0] ?? 'Name';
+  await flush(); calls.length = 0; writerScript = [`Five people have no manager.\nTABLES: T1 [${firstCol}]`];
+  const t5 = await ask(hr, `${LIST}   `);
+  ok('the writer\'s chosen columns are the only ones shown', t5.tables?.[0]?.columns.join() === firstCol && !/TABLES/.test(t5.text), `${t5.tables?.[0]?.columns} ${t5.text}`);
+  writerScript = [];
   openTask.__clearTasksForCheck();
 
   // Opening another guide mid-way adds that feature's tools from the next round.

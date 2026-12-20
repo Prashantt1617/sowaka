@@ -20,6 +20,7 @@ export const attendance: FeatureGuide = {
   recipes: [
     { ask: 'mark many people for a day, picked by what their day was on another date', do: 'one prepare_bulk_mark_day call (it can pick everyone who was present, absent or late on another date).' },
     { ask: 'the same mark for one person over several days', do: 'one prepare_bulk_mark_day call with date and to.' },
+    { ask: 'who missed punches, was late, left early or was absent over some dates', do: 'attendance_summary with its status set to that one thing; show its table with only Who, Department and that column.' },
     { ask: 'why is a person marked absent, late or half day on a date', do: 'person_attendance for that date, then explain_shift_template with the person and their punch times; punch_attempts shows punches that failed.' },
     { ask: 'approve or decline corrections or out-of-location check-ins', do: 'pending_requests for the ids, then ONE prepare_decide_correction (checkins true for check-ins) for all of them.' },
   ],

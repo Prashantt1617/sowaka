@@ -16,6 +16,7 @@ import { requestViewerWithPhoto } from '../middleware/request-viewer';
 import { resolveTypeForClaim } from './reimbursement-type.service';
 import { notFbpBillFilter } from './reimbursementBills.service';
 import { claimProjectsOn, groupLeftovers } from './claim-projects.service';
+import { billAutofillOn } from './bill-autofill.service';
 import { requireOrg } from './shift.service';
 
 /** Files one claim may carry where features.claimProjects is on; elsewhere one, as before. */
@@ -37,6 +38,11 @@ export async function createReimbursementClaim(
     /** The project as typed (features.claimProjects); ignored where the switch is off. */
     project?: string;
     note?: string;
+    /**
+     * One row per file, in the same order (features.billAutofill): JSON of
+     * [{date, amount, vendor}], each field optional. Ignored where the switch is off.
+     */
+    bills?: string;
   },
 ) {
   const employee = await requireEmployeeWithManager(userId);
@@ -47,8 +53,11 @@ export async function createReimbursementClaim(
   }
   const projectInput = projectsOn ? input.project?.replace(/\s+/g, ' ').trim() || undefined : undefined;
   if (projectInput && projectInput.length > 120) throw new ReimbursementError(400, 'Project name is too long');
-  const expenseDate = parseDateOnly(input.expenseDate);
-  if (expenseDate > startOfUtcDay(new Date())) {
+  const bills = input.bills && (await billAutofillOn(employee.org)) ? parseBillRows(input.bills, files.length) : undefined;
+  // With bill rows the claim is dated by its oldest bill, so the "how far back" rule holds for every bill.
+  const billDates = (bills ?? []).map((b) => b.date).filter((d): d is string => Boolean(d)).sort();
+  const expenseDate = parseDateOnly(billDates[0] ?? input.expenseDate);
+  if (expenseDate > startOfUtcDay(new Date()) || (billDates.length && parseDateOnly(billDates.at(-1)!) > startOfUtcDay(new Date()))) {
     throw new ReimbursementError(400, 'Expense date cannot be in the future');
   }
   const amount = Number(input.amount);
@@ -92,7 +101,7 @@ export async function createReimbursementClaim(
   // All files up together; if one fails, the ones already stored are removed.
   const uploads = await Promise.allSettled(files.map((file) => uploadReimbursementReceipt(userId, file)));
   const stored: ClaimReceipt[] = uploads.flatMap((u, i) =>
-    u.status === 'fulfilled' ? [{ name: files[i].originalName.trim(), objectKey: u.value.objectKey, contentType: u.value.contentType, size: u.value.size }] : [],
+    u.status === 'fulfilled' ? [{ name: files[i].originalName.trim(), objectKey: u.value.objectKey, contentType: u.value.contentType, size: u.value.size, ...(bills?.[i] ?? {}) }] : [],
   );
   if (stored.length !== files.length) {
     await Promise.all(stored.map((r) => deleteReimbursementReceipt(r.objectKey).catch(() => undefined)));
@@ -111,7 +120,7 @@ export async function createReimbursementClaim(
     receiptObjectKey: uploadedReceipt?.objectKey,
     receiptContentType: uploadedReceipt?.contentType,
     receiptSize: uploadedReceipt?.size,
-    ...(stored.length > 1 ? { receipts: stored } : {}),
+    ...(stored.length > 1 || bills ? { receipts: stored } : {}),
     ...(projectInput ? { projectInput } : {}),
     note,
     status: 'pending',
@@ -292,6 +301,28 @@ export async function getReceiptDownloadUrl(
  * refreshes instead of looking like a new file each time.
  */
 /** A claim's files: the list where it has several, else its one receipt. */
+/** The bill rows sent with a claim, one per file; refused when they don't line up or don't make sense. */
+export function parseBillRows(raw: string, files: number): { date?: string; amount?: number; vendor?: string }[] {
+  let rows: unknown;
+  try { rows = JSON.parse(raw); } catch { throw new ReimbursementError(400, 'Bill rows are invalid'); }
+  if (!Array.isArray(rows) || rows.length !== files) throw new ReimbursementError(400, 'Each receipt needs its own bill row');
+  return rows.map((row) => {
+    const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
+    const out: { date?: string; amount?: number; vendor?: string } = {};
+    if (r.date != null && r.date !== '') {
+      if (typeof r.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.date) || Number.isNaN(Date.parse(`${r.date}T00:00:00Z`))) throw new ReimbursementError(400, 'A bill date is invalid');
+      out.date = r.date;
+    }
+    if (r.amount != null && r.amount !== '') {
+      const amount = Number(r.amount);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) throw new ReimbursementError(400, 'A bill amount is invalid');
+      out.amount = Math.round(amount * 100) / 100;
+    }
+    if (typeof r.vendor === 'string' && r.vendor.trim()) out.vendor = r.vendor.replace(/\s+/g, ' ').trim().slice(0, 80);
+    return out;
+  });
+}
+
 export function receiptsOf(claim: ReimbursementClaim): ClaimReceipt[] {
   if (claim.receipts?.length) return claim.receipts;
   return claim.receiptObjectKey
@@ -307,6 +338,9 @@ export async function toView(claim: ReimbursementClaim & { _id: ObjectId }, empl
     receiptsOf(claim).map(async (f) => ({
       name: f.name,
       contentType: f.contentType,
+      ...(f.date ? { date: f.date } : {}),
+      ...(f.amount !== undefined ? { amount: f.amount } : {}),
+      ...(f.vendor ? { vendor: f.vendor } : {}),
       url: await presignReceiptDownload(f.objectKey, f.name).catch(() => undefined),
     })),
   );
