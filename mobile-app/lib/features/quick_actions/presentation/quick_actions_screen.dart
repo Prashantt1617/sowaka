@@ -821,6 +821,24 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   /// The project as typed (features.claimProjects); Suwi groups it on the server.
   final _reimbursementProject = TextEditingController();
 
+  /// What the server read on each bill picked (features.billAutofill), by file.
+  final Map<PickedAttachment, ClaimBillRead> _billReads = Map.identity();
+
+  /// The bills being read right now.
+  final Set<PickedAttachment> _billsReading = Set.identity();
+
+  /// The values the bills last put in the form. A field still holding that
+  /// value (or empty) keeps following the bills; one the person changed is
+  /// theirs and is never written over.
+  ({String? category, String amount, DateTime? date, String description})
+  _billFilled = _noBillFill;
+  static const _noBillFill = (
+    category: null,
+    amount: '',
+    date: null,
+    description: '',
+  );
+
   @override
   void initState() {
     super.initState();
@@ -2961,17 +2979,118 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
     );
   }
 
-  void _openReimbursementForm() {
+  /// Where bills fill the form (features.billAutofill) the bills come first:
+  /// the picker opens straight away, and backing out of it stays on the list.
+  Future<void> _openReimbursementForm() async {
+    var bills = const <PickedAttachment>[];
+    if (_claimForm.billAutofill) {
+      bills = await pickAttachments(context, limit: _claimForm.maxReceipts);
+      if (bills.isEmpty || !mounted) return;
+    }
     setState(() {
       _reimbursementDate = null;
       _reimbursementCategory = null;
       _reimbursementAmount.clear();
       _reimbursementDescription.clear();
       _reimbursementProject.clear();
-      _reimbursementReceipts = const [];
+      _reimbursementReceipts = bills;
+      _billReads.clear();
+      _billsReading.clear();
+      _billFilled = _noBillFill;
       _page = _QuickPage.applyReimbursement;
     });
     widget.controller._navigationChanged();
+    if (bills.isNotEmpty) _readBills(bills);
+  }
+
+  /// The receipts changed on the form: new ones are read, and the form follows
+  /// what is left.
+  void _onReceiptsChanged(List<PickedAttachment> files) {
+    setState(() => _reimbursementReceipts = files);
+    if (!_claimForm.billAutofill) return;
+    final fresh = [
+      for (final file in files)
+        if (!_billReads.containsKey(file) && !_billsReading.contains(file))
+          file,
+    ];
+    if (fresh.isNotEmpty) _readBills(fresh);
+    _applyBillReads();
+  }
+
+  Future<void> _readBills(List<PickedAttachment> files) async {
+    setState(() => _billsReading.addAll(files));
+    try {
+      final reads = await widget.bloc.api.readClaimBills([
+        for (final file in files) (name: file.name, bytes: file.bytes),
+      ]);
+      for (final (index, file) in files.indexed) {
+        if (index < reads.length) _billReads[file] = reads[index];
+      }
+    } catch (_) {
+      // Not read (offline, switched off, Suwi's budget used): the person
+      // fills the form in as before.
+    } finally {
+      if (mounted) setState(() => _billsReading.removeAll(files));
+    }
+    if (mounted && _page == _QuickPage.applyReimbursement) _applyBillReads();
+  }
+
+  /// Puts what the bills say in every field the person hasn't changed.
+  void _applyBillReads() {
+    final today = _dateOnly(DateTime.now());
+    final read = combineClaimBills([
+      for (final file in _reimbursementReceipts)
+        if (_billReads[file] != null) _billReads[file]!,
+    ], today);
+    final was = _billFilled;
+
+    String? category = was.category;
+    if (_reimbursementCategory == null || _reimbursementCategory == was.category) {
+      category = null;
+      for (final type in _reimbursementTypes) {
+        if (type.name == read.category) category = type.name;
+      }
+      _reimbursementCategory = category;
+    }
+
+    var amount = was.amount;
+    final amountNow = _reimbursementAmount.text.trim();
+    if (amountNow.isEmpty || amountNow == was.amount) {
+      final total = read.total;
+      amount = total == null
+          ? ''
+          : total.toStringAsFixed(total == total.roundToDouble() ? 0 : 2);
+      if (_reimbursementAmount.text != amount) _reimbursementAmount.text = amount;
+    }
+
+    var date = was.date;
+    if (_reimbursementDate == null || _reimbursementDate == was.date) {
+      final earliest = _pickedReimbursementType?.earliestClaimableFrom(today);
+      final day = read.date;
+      // A bill older than this claim type reaches back is left for the person.
+      date = day == null || (earliest != null && day.isBefore(earliest))
+          ? null
+          : day;
+      _reimbursementDate = date;
+    }
+
+    var description = was.description;
+    final descriptionNow = _reimbursementDescription.text.trim();
+    if (descriptionNow.isEmpty || descriptionNow == was.description) {
+      description = read.vendors.join(', ');
+      if (_reimbursementDescription.text != description) {
+        _reimbursementDescription.text = description;
+      }
+    }
+
+    setState(
+      () => _billFilled = (
+        category: category,
+        amount: amount,
+        date: date,
+        description: description,
+      ),
+    );
   }
 
   Widget _applyReimbursementForm() {
@@ -2984,7 +3103,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       onQuickCreate: _showQuickCreateComingSoon,
       footer: _FormSubmitBar(
         label: 'Apply Reimbursement',
-        enabled: _reimbursementComplete && !_submitting,
+        enabled:
+            _reimbursementComplete && !_submitting && _billsReading.isEmpty,
         busy: _submitting,
         onTap: _submitReimbursementApplication,
       ),
@@ -2992,6 +3112,11 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       children: [
         _FormCard(
           children: [
+            if (_claimForm.billAutofill) ...[
+              ..._reimbursementReceiptsBlock(),
+              if (_billsReading.isNotEmpty) const _ReadingBillsRow(),
+              const SizedBox(height: 16),
+            ],
             _LeaveFieldLabel('Expense Category'),
             _LeaveDropdownField(
               value: _reimbursementCategory ?? 'Select category',
@@ -3060,37 +3185,40 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
               height: 65.6,
               hintText: 'Brief description...',
             ),
-            const SizedBox(height: 16),
-            if (_claimForm.maxReceipts > 1) ...[
-              _OptionalFieldLabel(
-                'Receipts',
-                trailing: _reimbursementReceipts.isEmpty
-                    ? 'up to ${_claimForm.maxReceipts}'
-                    : '${_reimbursementReceipts.length} added',
-              ),
-              _ReceiptsField(
-                files: _reimbursementReceipts,
-                limit: _claimForm.maxReceipts,
-                onChanged: (files) =>
-                    setState(() => _reimbursementReceipts = files),
-              ),
-            ] else ...[
-              _LeaveFieldLabel('Receipt'),
-              _ReceiptUploadField(
-                fileName: _reimbursementReceipts.isEmpty
-                    ? null
-                    : _reimbursementReceipts.first.name,
-                onPicked: (file) => setState(
-                  () =>
-                      _reimbursementReceipts = file == null ? const [] : [file],
-                ),
-              ),
+            if (!_claimForm.billAutofill) ...[
+              const SizedBox(height: 16),
+              ..._reimbursementReceiptsBlock(),
             ],
           ],
         ),
       ],
     );
   }
+
+  /// The receipts: a grid of several where the company allows it, else one.
+  List<Widget> _reimbursementReceiptsBlock() => [
+    if (_claimForm.maxReceipts > 1) ...[
+      _OptionalFieldLabel(
+        'Receipts',
+        trailing: _reimbursementReceipts.isEmpty
+            ? 'up to ${_claimForm.maxReceipts}'
+            : '${_reimbursementReceipts.length} added',
+      ),
+      _ReceiptsField(
+        files: _reimbursementReceipts,
+        limit: _claimForm.maxReceipts,
+        onChanged: _onReceiptsChanged,
+      ),
+    ] else ...[
+      _LeaveFieldLabel('Receipt'),
+      _ReceiptUploadField(
+        fileName: _reimbursementReceipts.isEmpty
+            ? null
+            : _reimbursementReceipts.first.name,
+        onPicked: (file) => _onReceiptsChanged(file == null ? const [] : [file]),
+      ),
+    ],
+  ];
 
   Future<void> _pickReimbursementCategory() async {
     final picked = await showModalBottomSheet<String>(
@@ -5961,39 +6089,9 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
     super.dispose();
   }
 
-  /// The hours the chosen day type will record, taken from the shift HR saved.
-  /// Shown so the request is made with its consequence visible rather than
-  /// discovered on the calendar after approval.
-  String? get _plannedHours {
-    final type = _dayType;
-    if (type == null || type == 'leave') return null;
-    final start = widget.shift.startMinutes;
-    if (start == null) return null;
-    if (type == 'half_day') {
-      final hours = widget.shift.minHalfDayHours > 0
-          ? widget.shift.minHalfDayHours
-          : 4;
-      return '${_clock(start)} – ${_clock(start + (hours * 60).round())}';
-    }
-    final end = widget.shift.endMinutes;
-    if (end == null) return null;
-    return '${_clock(start)} – ${_clock(end)}';
-  }
-
-  /// Minutes past midnight as a wall clock, wrapping past midnight.
-  static String _clock(int minutes) {
-    final hour = (minutes ~/ 60) % 24;
-    final minute = minutes % 60;
-    final display = hour % 12 == 0 ? 12 : hour % 12;
-    return '$display:${minute.toString().padLeft(2, '0')} '
-        '${hour >= 12 ? 'PM' : 'AM'}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final day = widget.day;
-    // Times given are what gets recorded, not the shift's hours.
-    final planned = _inTime == null && _outTime == null ? _plannedHours : null;
     final record = widget.dayView.record;
     return Container(
       padding: EdgeInsets.fromLTRB(
@@ -6076,28 +6174,6 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
                 ],
               ),
             ),
-            if (planned != null) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.schedule_rounded,
-                    size: 14,
-                    color: Color(0xFF6A6A6A),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Recorded as $planned once approved.',
-                      style: const TextStyle(
-                        color: Color(0xFF6A6A6A),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
             if (_asksTimes) ...[
               const SizedBox(height: 16),
               Row(
@@ -8074,6 +8150,37 @@ class _OptionalFieldLabel extends StatelessWidget {
             style: style.copyWith(
               color: const Color(0xFFB0B5BE),
               fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown under the bills while the server reads them.
+class _ReadingBillsRow extends StatelessWidget {
+  const _ReadingBillsRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      key: ValueKey('reading-bills'),
+      padding: EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          SizedBox(width: 8),
+          Text(
+            'Reading your bills…',
+            style: TextStyle(
+              color: Color(0xFF717171),
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],

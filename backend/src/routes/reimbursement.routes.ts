@@ -4,6 +4,7 @@ import {
   getReimbursementReceiptUrl,
   listMyReimbursements,
   listReimbursementInbox,
+  readClaimBills,
 } from '../controllers/reimbursement.controller';
 import { listClaimableReimbursementTypesHandler } from '../controllers/reimbursement-type.controller';
 import { requireAuth } from '../middleware/auth.middleware';
@@ -15,6 +16,8 @@ reimbursementRouter.use(requireAuth);
 // FBP bill types are not among them: those bills go up from the app's FBP page.
 reimbursementRouter.get('/types', listClaimableReimbursementTypesHandler);
 reimbursementRouter.post('/', uploadReimbursementReceipt, createReimbursement);
+// The bills picked first, read to fill the claim form (features.billAutofill); no claim is made.
+reimbursementRouter.post('/read-bills', uploadReimbursementReceipt, readClaimBills);
 reimbursementRouter.get('/mine', listMyReimbursements);
 reimbursementRouter.get('/inbox', listReimbursementInbox);
 reimbursementRouter.get('/:claimId/receipt-url', getReimbursementReceiptUrl);

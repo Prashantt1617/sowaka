@@ -783,11 +783,38 @@ class ManagerApiService {
         ClaimFormSettings(
           projects: json['claimProjects'] == true,
           maxReceipts: maxReceipts < 1 ? 1 : maxReceipts,
+          billAutofill: json['billAutofill'] == true,
         ),
       );
     } catch (_) {
       return (const <ReimbursementType>[], const ClaimFormSettings());
     }
+  }
+
+  /// Reads the bills picked for a new claim (features.billAutofill), one
+  /// result per file in the order sent. Nothing is filed.
+  Future<List<ClaimBillRead>> readClaimBills(
+    List<({String name, Uint8List bytes})> bills,
+  ) async {
+    final request =
+        http.MultipartRequest(
+            'POST',
+            Uri.parse('$_baseUrl/reimbursements/read-bills'),
+          )
+          ..headers['Authorization'] = 'Bearer ${session.token}'
+          ..files.addAll([
+            for (final bill in bills)
+              http.MultipartFile.fromBytes(
+                'receipts',
+                bill.bytes,
+                filename: bill.name,
+              ),
+          ]);
+    final json = await _send(request);
+    return [
+      for (final value in json['bills'] as List<dynamic>? ?? const [])
+        ClaimBillRead.fromJson(value as Map<String, dynamic>),
+    ];
   }
 
   Future<List<ReimbursementClaim>> fetchMyReimbursements() async {
