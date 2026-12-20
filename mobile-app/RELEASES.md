@@ -20,7 +20,8 @@ sale, change its word to `live`.
 
 | version | build | commit | branch | status | notes |
 |---|---|---|---|---|---|
-| 1.4.6 | 106 | 717c6111 | release-1.4.6-106 | built | 105 + main 34f2e463: bills first, the claim form fills itself (#583, features.billAutofill; needs backend 34f2e463+); no 'Recorded as' line on a correction, no claim-window line under Date; IPA/AAB ~/Downloads/Sowaka-1.4.6-106.* |
+| 1.4.6 | 107 | 9e7a7332 | release-1.4.6-107 | built | 106 + main 92285489: each bill its own row (date, shop, amount), date span, bill photos 1600 px q80 (#585; rows need backend 92285489+); IPA/AAB ~/Downloads/Sowaka-1.4.6-107.* |
+| 1.4.6 | 106 | 717c6111 | release-1.4.6-106 | superseded | 105 + main 34f2e463: bills first, the claim form fills itself (#583, features.billAutofill; needs backend 34f2e463+); no 'Recorded as' line on a correction, no claim-window line under Date; IPA/AAB ~/Downloads/Sowaka-1.4.6-106.* |
 | 1.4.6 | 105 | 2838805f | release-1.4.6-105 | superseded | 104's code as 1.4.6: App Store refused 104 (train 1.4.5 closed, a 1.4.5 build was approved); IPA/AAB ~/Downloads/Sowaka-1.4.6-105.* |
 | 1.4.5 | 104 | 6dd7d34a | release-1.4.5-104 | superseded | App Store refused (1.4.5 train closed), rebuilt as 1.4.6 (105). 103 + receipts grid without the safe-area gap (#582); IPA/AAB ~/Downloads/Sowaka-1.4.5-104.* |
 | 1.4.5 | 103 | 807c1bf7 | release-1.4.5-103 | superseded | 102 + main: times on a correction back behind features.correctionTimes (#577; needs backend 88950c17+), the punch card on the server's day, claim projects (#530, #532 server); supersedes 102; IPA ~/Downloads/Sowaka-1.4.5-103.ipa, AAB ~/Downloads/Sowaka-1.4.5-103.aab |
