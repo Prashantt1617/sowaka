@@ -24,6 +24,15 @@ export function fmtDay(input: string): string {
   return `${d} ${MON[m - 1]}`;
 }
 
+/** "28 Nov – 20 Dec" when a claim's bills are from different days. */
+function billSpan(receipts?: { date?: string }[]): string | undefined {
+  const days = (receipts ?? []).map((r) => r.date).filter((d): d is string => Boolean(d)).sort();
+  if (days.length === 0) return undefined;
+  const first = fmtDay(days[0]);
+  const last = fmtDay(days[days.length - 1]);
+  return first === last ? first : `${first} – ${last}`;
+}
+
 function weekday(dateOnly: string): string {
   const [y, m, d] = dateOnly.slice(0, 10).split('-').map(Number);
   return WD[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
@@ -289,7 +298,7 @@ export function adaptReimb(dto: ClaimDTO, managerName: string): Reimb {
     type: cap(dto.category),
     amount: '₹' + dto.amount.toLocaleString('en-IN'),
     amountN: dto.amount,
-    billDate: fmtDay(dto.expenseDate),
+    billDate: billSpan(dto.receipts) ?? fmtDay(dto.expenseDate),
     applyDate: fmtDay(dto.createdAt),
     status: cap(dto.status) as ReqStatus,
     bill: dto.receiptName || '—',
@@ -304,6 +313,9 @@ export function adaptReimb(dto: ClaimDTO, managerName: string): Reimb {
       name: r.name,
       url: r.url,
       pdf: r.contentType === 'application/pdf' || /\.pdf$/i.test(r.name),
+      date: r.date,
+      amount: r.amount,
+      vendor: r.vendor,
     })),
     project: dto.project,
     projectId: dto.projectId,

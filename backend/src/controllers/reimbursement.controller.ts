@@ -26,6 +26,7 @@ export async function createReimbursement(req: Request, res: Response, next: Nex
       })),
       project: req.body.project == null ? undefined : String(req.body.project),
       note: req.body.note == null ? undefined : String(req.body.note),
+      bills: req.body.bills == null ? undefined : String(req.body.bills),
     });
     res.status(201).json({ success: true, claim });
     // The typed project is grouped after the answer has gone: sending a claim never waits on it.

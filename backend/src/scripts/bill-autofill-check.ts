@@ -13,6 +13,7 @@ import { authSessions, closeDb, companies, connectDb, getDb, reimbursementClaims
 import type { User } from '../models/user.model';
 import { hashSessionToken } from '../services/auth.service';
 import { billAutofillDeps, combineBills } from '../services/bill-autofill.service';
+import { parseBillRows } from '../services/reimbursement.service';
 import { billModel } from '../suwi/tools/bills';
 
 const PORT = Number(process.env.BILL_AUTOFILL_CHECK_PORT ?? 4098);
@@ -146,6 +147,40 @@ function form(...tags: string[]) {
     a = await call('POST', '/reimbursements/read-bills', { as: 'riya', form: form('fresh') });
     ok('no model on the server: 503', a.status === 503, a);
     billAutofillDeps.configured = () => true;
+
+    console.log('Bill rows on a claim');
+    const ago = (n: number) => new Date(Date.now() + 5.5 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10);
+    const claimForm = (rows: unknown, tags = ['cab', 'food'], who = 'riya', expenseDate = ago(0)) => {
+      const f = form(...tags);
+      f.set('expenseDate', expenseDate); f.set('amount', '1540.5'); f.set('category', 'Travel'); f.set('note', 'Uber, Haldiram');
+      f.set('bills', JSON.stringify(rows));
+      return call('POST', '/reimbursements', { as: who, form: f });
+    };
+    a = await claimForm([{ date: ago(2), amount: 1200, vendor: 'Uber' }]);
+    ok('one row for two receipts: refused', a.status === 400 && /own bill row/.test(JSON.stringify(a.body)), a);
+    a = await claimForm([{ date: ago(2), amount: 1200 }, { date: ago(-1), amount: 340.5 }]);
+    ok('a bill dated tomorrow: refused', a.status === 400 && /future/.test(JSON.stringify(a.body)), a);
+    a = await claimForm([{ date: '19/12/2026', amount: 1200 }, { date: ago(1), amount: 340.5 }]);
+    ok('a date in another form: refused', a.status === 400 && /date is invalid/.test(JSON.stringify(a.body)), a);
+    a = await claimForm([{ date: ago(40), amount: 1200 }, { date: ago(1), amount: 340.5 }]);
+    ok('the oldest bill decides how far back (40 days, Travel allows 30): refused', a.status === 400 && /30 days back/.test(JSON.stringify(a.body)), a);
+    a = await claimForm([{ date: ago(2), amount: 1200, vendor: 'Uber' }, { date: ago(1), amount: 340.5, vendor: "Haldiram's" }]);
+    ok('good rows pass every check (then storage, absent here: 503)', a.status === 503, a);
+    a = await claimForm([{ date: ago(-3) }], ['cab'], 'plainemp');
+    ok('switched off: rows are ignored (no refusal for them)', a.status === 503, a);
+    const rows = parseBillRows(JSON.stringify([{ date: '2026-12-01', amount: '340.555', vendor: '  Haldiram\'s   Sweets ' }, { date: '', amount: null }]), 2);
+    ok('rows tidied: amount to paise, shop spacing, empty fields left out', JSON.stringify(rows) === JSON.stringify([{ date: '2026-12-01', amount: 340.56, vendor: "Haldiram's Sweets" }, {}]), rows);
+    const saved = await reimbursementClaims().insertOne({
+      userId: 'riya', expenseDate: new Date(`${ago(2)}T00:00:00Z`), amount: 1540.5, category: 'travel', status: 'pending', createdAt: now, updatedAt: now,
+      receiptName: 'cab.png', receiptObjectKey: 'k/cab.png', receiptContentType: 'image/png', receiptSize: 10,
+      receipts: [
+        { name: 'cab.png', objectKey: 'k/cab.png', contentType: 'image/png', size: 10, date: ago(2), amount: 1200, vendor: 'Uber' },
+        { name: 'food.png', objectKey: 'k/food.png', contentType: 'image/png', size: 10, date: ago(1), amount: 340.5, vendor: "Haldiram's" },
+      ],
+    });
+    a = await call('GET', '/reimbursements/mine', { as: 'riya' });
+    const mine = (a.body.claims ?? []).find((x: { id: string }) => x.id === saved.insertedId.toHexString());
+    ok('the claim comes back with each bill\'s date, shop and amount', JSON.stringify(mine?.receipts?.map((r: { date: string; amount: number; vendor: string }) => [r.date, r.vendor, r.amount])) === JSON.stringify([[ago(2), 'Uber', 1200], [ago(1), "Haldiram's", 340.5]]), mine?.receipts);
 
     console.log('combineBills');
     const c = combineBills([

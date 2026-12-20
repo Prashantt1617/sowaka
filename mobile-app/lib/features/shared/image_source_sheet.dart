@@ -109,11 +109,14 @@ Future<XFile?> Function(ImageSource source)? debugPickPhoto;
 /// One photo from the camera or the gallery, sized and compressed as every
 /// photo the app takes; a denied permission is said in a toast. Null when
 /// the person backs out, and for [ImageSourceChoice.files], which is each
-/// caller's own file picker.
+/// caller's own file picker. [maxSide] and [quality] make it smaller still
+/// where the photo only has to be read (a bill), so it uploads faster.
 Future<XFile?> takeOrChoosePhoto(
   BuildContext context,
-  ImageSourceChoice source,
-) async {
+  ImageSourceChoice source, {
+  double maxSide = _maxPhotoSide,
+  int quality = _photoQuality,
+}) async {
   if (source == ImageSourceChoice.files) return null;
   final from = source == ImageSourceChoice.camera
       ? ImageSource.camera
@@ -123,9 +126,9 @@ Future<XFile?> takeOrChoosePhoto(
     if (override != null) return await override(from);
     return await ImagePicker().pickImage(
       source: from,
-      maxWidth: _maxPhotoSide,
-      maxHeight: _maxPhotoSide,
-      imageQuality: _photoQuality,
+      maxWidth: maxSide,
+      maxHeight: maxSide,
+      imageQuality: quality,
     );
   } on PlatformException catch (error) {
     // A denied camera or photo permission arrives here rather than as a crash.

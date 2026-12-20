@@ -41,6 +41,9 @@ DateTime _day(int back) {
   return DateTime(now.year, now.month, now.day).subtract(Duration(days: back));
 }
 
+String _short(DateTime d) =>
+    '${d.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.month - 1]}';
+
 String _iso(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -75,6 +78,9 @@ class _Server {
   /// the stub answers by order, not by name.
   final List<String> queue = [];
 
+  /// The claim as sent (multipart body), once Apply is tapped.
+  String? sent;
+
   MockClient get client => MockClient((request) async {
     if (request.url.path.endsWith('/reimbursements/read-bills')) {
       reads += 1;
@@ -86,9 +92,25 @@ class _Server {
         'success': true,
         'bills': [
           for (var i = 0; i < count; i++)
-            queue.isEmpty ? <String, Object?>{} : _reads[queue.removeAt(0)],
+            queue.isEmpty
+                ? <String, Object?>{}
+                : _reads[queue.removeAt(0)] ?? <String, Object?>{},
         ],
       });
+    }
+    if (request.method == 'POST' &&
+        request.url.path.endsWith('/reimbursements')) {
+      sent = latin1.decode(request.bodyBytes);
+      return _json({
+        'success': true,
+        'claim': {
+          'id': 'new',
+          'category': 'travel',
+          'amount': 1540.5,
+          'expenseDate': _iso(_day(2)),
+          'status': 'pending',
+        },
+      }, 201);
     }
     if (request.url.path.endsWith('/manager/workspace')) {
       return _json({
@@ -200,6 +222,11 @@ void main() {
     return stub;
   }
 
+  String rowAmount(WidgetTester tester, int number) => tester
+      .widget<TextField>(find.byKey(ValueKey('bill-amount-$number')))
+      .controller!
+      .text;
+
   String fieldText(WidgetTester tester, String hint) => tester
       .widget<TextField>(find.widgetWithText(TextField, hint))
       .controller!
@@ -222,16 +249,69 @@ void main() {
     // More money on Travel (₹1,200) than Food (₹340.50).
     expect(find.text('Travel'), findsOneWidget);
     expect(fieldText(tester, 'Enter amount'), '1540.50');
+    // Each bill its own row; the Date field shows their span.
+    expect(find.text('Uber'), findsOneWidget);
+    expect(find.text("Haldiram's"), findsOneWidget);
+    expect(find.text(_short(_day(2))), findsOneWidget);
+    expect(find.text(_short(_day(1))), findsOneWidget);
     expect(
-      find.text(
-        '${_day(1).day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][_day(1).month - 1]}',
-      ),
+      find.text('${_short(_day(2))} – ${_short(_day(1))}'),
       findsOneWidget,
     );
+    expect(rowAmount(tester, 1), '1200');
+    expect(rowAmount(tester, 2), '340.50');
     expect(fieldText(tester, 'Brief description...'), "Uber, Haldiram's");
     // The project is theirs to type.
     expect(fieldText(tester, 'e.g. Mumbai client demo'), '');
     expect(find.byKey(const ValueKey('reading-bills')), findsNothing);
+  });
+
+  testWidgets('a row changed moves the total; Apply sends every row', (
+    tester,
+  ) async {
+    gallery(['IMG_0.jpg', 'IMG_1.jpg']);
+    final server = await openList(tester);
+    await tapOn(tester, find.text('Apply').first);
+    await tapOn(tester, find.text('Choose from gallery'));
+
+    await tester.enterText(find.byKey(const ValueKey('bill-amount-2')), '300');
+    await settle(tester);
+    expect(fieldText(tester, 'Enter amount'), '1500');
+
+    await tapOn(tester, find.text('Apply Reimbursement').last);
+    final sent = server.sent ?? '';
+    expect(sent, contains('"date":"${_iso(_day(2))}","amount":1200.0,"vendor":"Uber"'));
+    expect(sent, contains('"date":"${_iso(_day(1))}","amount":300.0,"vendor":"Haldiram\'s"'));
+    // Dated by the oldest bill.
+    expect(sent, contains(_iso(_day(2))));
+  });
+
+  testWidgets('a bill that was not read needs its date and amount', (
+    tester,
+  ) async {
+    gallery(['IMG_0.jpg', 'unknown.jpg']);
+    final server = await openList(tester);
+    await tapOn(tester, find.text('Apply').first);
+    await tapOn(tester, find.text('Choose from gallery'));
+    expect(find.text('Bill 2'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('bill-date-2')),
+        matching: find.text('Date'),
+      ),
+      findsOneWidget,
+    );
+
+    await tapOn(tester, find.text('Apply Reimbursement').last);
+    expect(server.sent, isNull);
+
+    await tapOn(tester, find.byKey(const ValueKey('bill-date-2')));
+    await tapOn(tester, find.text('OK'));
+    await tester.enterText(find.byKey(const ValueKey('bill-amount-2')), '99');
+    await settle(tester);
+    expect(fieldText(tester, 'Enter amount'), '1299');
+    await tapOn(tester, find.text('Apply Reimbursement').last);
+    expect(server.sent, isNotNull);
   });
 
   testWidgets('backing out of the picker stays on the list', (tester) async {
@@ -252,7 +332,10 @@ void main() {
     await tapOn(tester, find.text('Choose from gallery'));
     expect(fieldText(tester, 'Enter amount'), '1200');
 
-    await tester.enterText(find.widgetWithText(TextField, '1200'), '1100');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Enter amount'),
+      '1100',
+    );
     gallery(['IMG_2.jpg']);
     await tapOn(
       tester,

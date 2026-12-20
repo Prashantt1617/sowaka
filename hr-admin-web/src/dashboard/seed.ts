@@ -213,7 +213,7 @@ export type Reimb = {
   submitterId?: string;
   byAdmin?: boolean;
   /** Every file sent with the claim (several where features.claimProjects is on). */
-  receipts?: { name: string; url?: string; pdf: boolean }[];
+  receipts?: { name: string; url?: string; pdf: boolean; date?: string; amount?: number; vendor?: string }[];
   /** As typed by the employee. */
   project?: string;
   /** The project it is grouped under, for HR. */
