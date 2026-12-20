@@ -16,7 +16,7 @@ import { requestViewerWithPhoto } from '../middleware/request-viewer';
 import { resolveTypeForClaim } from './reimbursement-type.service';
 import { notFbpBillFilter } from './reimbursementBills.service';
 import { claimProjectsOn, groupLeftovers } from './claim-projects.service';
-import { billAutofillOn } from './bill-autofill.service';
+import { billAutofillOn, giveBackKeptBills, keptBillsFor, takeKeptBills, type KeptBill } from './bill-autofill.service';
 import { requireOrg } from './shift.service';
 
 /** Files one claim may carry where features.claimProjects is on; elsewhere one, as before. */
@@ -43,17 +43,34 @@ export async function createReimbursementClaim(
      * [{date, amount, vendor}], each field optional. Ignored where the switch is off.
      */
     bills?: string;
+    /**
+     * One slot per receipt, in order (features.billAutofill): JSON of [ref | null].
+     * A ref is a bill kept when it was read; null slots take the files sent, in order.
+     */
+    receiptRefs?: string;
   },
 ) {
   const employee = await requireEmployeeWithManager(userId);
   const projectsOn = await claimProjectsOn(employee.org);
   const files = input.receipts ?? [];
-  if (files.length > (projectsOn ? MAX_CLAIM_RECEIPTS : 1)) {
+  const autofillOn = Boolean(input.bills || input.receiptRefs) && (await billAutofillOn(employee.org));
+  const slots = input.receiptRefs && autofillOn ? parseReceiptRefs(input.receiptRefs) : undefined;
+  if (slots && slots.filter((r) => r === null).length !== files.length) {
+    throw new ReimbursementError(400, 'Receipts and bills do not match');
+  }
+  const kept: KeptBill[] = slots ? await keptBillsFor(userId, slots.filter((r): r is string => r !== null)) : [];
+  // Each receipt in order: a kept bill or the next file sent.
+  let nextFile = 0;
+  let nextKept = 0;
+  const order: ({ file: ReceiptFile } | { kept: KeptBill })[] = slots
+    ? slots.map((r) => (r === null ? { file: files[nextFile++] } : { kept: kept[nextKept++] }))
+    : files.map((file) => ({ file }));
+  if (order.length > (projectsOn ? MAX_CLAIM_RECEIPTS : 1)) {
     throw new ReimbursementError(400, projectsOn ? `A claim can carry up to ${MAX_CLAIM_RECEIPTS} receipts` : 'Attach one receipt');
   }
   const projectInput = projectsOn ? input.project?.replace(/\s+/g, ' ').trim() || undefined : undefined;
   if (projectInput && projectInput.length > 120) throw new ReimbursementError(400, 'Project name is too long');
-  const bills = input.bills && (await billAutofillOn(employee.org)) ? parseBillRows(input.bills, files.length) : undefined;
+  const bills = input.bills && autofillOn ? parseBillRows(input.bills, order.length) : undefined;
   // With bill rows the claim is dated by its oldest bill, so the "how far back" rule holds for every bill.
   const billDates = (bills ?? []).map((b) => b.date).filter((d): d is string => Boolean(d)).sort();
   const expenseDate = parseDateOnly(billDates[0] ?? input.expenseDate);
@@ -92,21 +109,31 @@ export async function createReimbursementClaim(
     );
   }
   const category = type.name.toLowerCase();
-  const receiptName = files[0]?.originalName.trim() ?? input.receiptName?.trim();
+  const names = order.map((o) => ('kept' in o ? o.kept.name : o.file.originalName.trim()));
+  const receiptName = names[0] ?? input.receiptName?.trim();
   const note = input.note?.trim();
-  if (files.some((f) => f.originalName.trim().length > 255) || (receiptName && receiptName.length > 255))
+  if (names.some((n) => n.length > 255) || (receiptName && receiptName.length > 255))
     throw new ReimbursementError(400, 'Receipt name is too long');
   if (note && note.length > 500) throw new ReimbursementError(400, 'Note is too long');
 
-  // All files up together; if one fails, the ones already stored are removed.
+  // Kept bills are taken for this claim; the files sent go up together. If anything
+  // fails, the files just stored are removed and the kept bills given back.
+  await takeKeptBills(userId, kept);
   const uploads = await Promise.allSettled(files.map((file) => uploadReimbursementReceipt(userId, file)));
-  const stored: ClaimReceipt[] = uploads.flatMap((u, i) =>
-    u.status === 'fulfilled' ? [{ name: files[i].originalName.trim(), objectKey: u.value.objectKey, contentType: u.value.contentType, size: u.value.size, ...(bills?.[i] ?? {}) }] : [],
-  );
-  if (stored.length !== files.length) {
-    await Promise.all(stored.map((r) => deleteReimbursementReceipt(r.objectKey).catch(() => undefined)));
+  const fresh = uploads.flatMap((u) => (u.status === 'fulfilled' ? [u.value] : []));
+  const undo = async () => {
+    await Promise.all(fresh.map((r) => deleteReimbursementReceipt(r.objectKey).catch(() => undefined)));
+    await giveBackKeptBills(kept);
+  };
+  if (fresh.length !== files.length) {
+    await undo();
     throw new ReimbursementError(503, 'Receipt storage is unavailable');
   }
+  let nextUpload = 0;
+  const stored: ClaimReceipt[] = order.map((o, i) => {
+    const s = 'kept' in o ? o.kept : fresh[nextUpload++];
+    return { name: names[i], objectKey: s.objectKey, contentType: s.contentType, size: s.size, ...(bills?.[i] ?? {}) };
+  });
   const uploadedReceipt = stored[0];
 
   const now = new Date();
@@ -132,7 +159,7 @@ export async function createReimbursementClaim(
     emitRequestsChanged([claim.userId, claim.managerUserId], 'reimbursement_submitted');
     return await toView({ ...claim, _id: result.insertedId }, employee);
   } catch (error) {
-    await Promise.all(stored.map((r) => deleteReimbursementReceipt(r.objectKey).catch(() => undefined)));
+    await undo();
     throw error;
   }
 }
@@ -302,6 +329,20 @@ export async function getReceiptDownloadUrl(
  */
 /** A claim's files: the list where it has several, else its one receipt. */
 /** The bill rows sent with a claim, one per file; refused when they don't line up or don't make sense. */
+/** The receipt slots of a claim: JSON of [ref | null], up to ten. */
+export function parseReceiptRefs(raw: string): (string | null)[] {
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { throw new ReimbursementError(400, 'Receipts are invalid'); }
+  if (!Array.isArray(value) || value.length > MAX_CLAIM_RECEIPTS) throw new ReimbursementError(400, 'Receipts are invalid');
+  const refs = value.map((r) => {
+    if (r === null) return null;
+    if (typeof r === 'string' && /^[0-9a-f-]{36}$/i.test(r)) return r;
+    throw new ReimbursementError(400, 'Receipts are invalid');
+  });
+  if (new Set(refs.filter(Boolean)).size !== refs.filter(Boolean).length) throw new ReimbursementError(400, 'Receipts are invalid');
+  return refs;
+}
+
 export function parseBillRows(raw: string, files: number): { date?: string; amount?: number; vendor?: string }[] {
   let rows: unknown;
   try { rows = JSON.parse(raw); } catch { throw new ReimbursementError(400, 'Bill rows are invalid'); }
