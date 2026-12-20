@@ -8,6 +8,13 @@ export interface ClaimReceipt {
   objectKey: string;
   contentType: string;
   size: number;
+  /**
+   * The bill's own date, amount and shop (features.billAutofill): read from the bill
+   * and checked by the person before sending. Absent on claims without bill rows.
+   */
+  date?: string;
+  amount?: number;
+  vendor?: string;
 }
 
 export interface ReimbursementClaim {

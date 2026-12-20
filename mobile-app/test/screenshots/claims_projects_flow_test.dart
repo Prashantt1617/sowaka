@@ -88,7 +88,7 @@ MockClient _server({bool autofill = false, Completer<void>? gate}) => MockClient
     return _json({
       'success': true,
       'bills': [
-        {'amount': 1240, 'date': _iso(_today.subtract(const Duration(days: 3))).substring(0, 10), 'vendor': 'Uber', 'category': 'Travel'},
+        {'amount': 1240, 'date': _iso(_today.subtract(const Duration(days: 22))).substring(0, 10), 'vendor': 'Uber', 'category': 'Travel'},
         {'amount': 340, 'date': _iso(_today.subtract(const Duration(days: 3))).substring(0, 10), 'vendor': "Haldiram's", 'category': 'Food'},
         {'amount': 3280, 'date': _iso(_today.subtract(const Duration(days: 2))).substring(0, 10), 'vendor': 'Hotel Sea View', 'category': 'Travel'},
       ],

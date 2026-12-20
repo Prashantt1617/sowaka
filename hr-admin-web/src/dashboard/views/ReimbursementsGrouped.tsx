@@ -10,7 +10,7 @@ import { useStore } from '../store';
 import { STAT } from '../theme';
 import type { ReqStatus } from '../theme';
 import type { Reimb } from '../seed';
-import { inDateRange } from '../adapters';
+import { fmtDay, inDateRange } from '../adapters';
 import { downloadCsv } from '../export';
 import { Card, DateRange, EmptyRow, ListPending, LoadingFigure, PageActions, Pill, SearchInput, SelectBox, StatusTabs, SummaryCard, Th } from '../ui';
 import { PersonAvatar } from '../PersonAvatar';
@@ -410,6 +410,7 @@ function ClaimCard({ r, showPerson, onOpen, onMove }: { r: Reimb; showPerson: bo
           <span><span style={{ color: 'var(--ink-3)' }}>Applied</span> {r.applyDate}</span>
           <span><span style={{ color: 'var(--ink-3)' }}>Manager</span> {r.manager || '—'}</span>
         </div>
+        <BillRows files={files} onOpen={onOpen} />
         {r.eRemark && <div style={{ marginTop: 8, fontSize: 12.5, color: 'var(--ink-2)', background: 'var(--surface-2)', borderRadius: 10, padding: '7px 10px' }}>“{r.eRemark}”</div>}
         {r.mRemark && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ink-3)' }}>HR note: {r.mRemark}</div>}
       </div>
@@ -438,6 +439,22 @@ function Thumb({ file, h, onClick, badge }: { file: { name: string; url?: string
       )}
       {badge && <span style={{ position: 'absolute', right: 6, bottom: 6, background: 'rgba(20,20,22,.72)', color: '#fff', fontSize: 10, borderRadius: 999, padding: '2px 8px' }}>{badge}</span>}
     </button>
+  );
+}
+
+/** Each bill's shop, date and amount, as the person sent them (features.billAutofill). */
+function BillRows({ files, onOpen }: { files: NonNullable<Reimb['receipts']>; onOpen: (index: number) => void }) {
+  if (!files.some((f) => f.date || f.amount != null || f.vendor)) return null;
+  return (
+    <div style={{ marginTop: 8, border: '1px solid var(--line)', borderRadius: 10, overflow: 'hidden' }}>
+      {files.map((f, i) => (
+        <button key={i} onClick={() => onOpen(i)} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: 12, alignItems: 'center', width: '100%', padding: '6px 10px', border: 0, borderTop: i ? '1px solid var(--line)' : 0, background: 'transparent', color: 'var(--ink)', font: 'inherit', fontSize: 12.5, textAlign: 'left', cursor: 'pointer' }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.vendor || `Bill ${i + 1}`}</span>
+          <span style={{ color: 'var(--ink-3)' }}>{f.date ? fmtDay(f.date) : '—'}</span>
+          <span style={{ ...num, minWidth: 70, textAlign: 'right' }}>{f.amount != null ? '₹' + f.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—'}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 

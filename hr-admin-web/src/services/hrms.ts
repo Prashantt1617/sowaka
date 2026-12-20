@@ -121,7 +121,8 @@ export type ClaimDTO = {
   receiptName?: string;
   hasReceipt?: boolean;
   /** Every file sent with the claim, each with a short-lived link (features.claimProjects: up to 10). */
-  receipts?: { name: string; contentType: string; url?: string }[];
+  /** date / amount / vendor: the bill's own row (features.billAutofill). */
+  receipts?: { name: string; contentType: string; url?: string; date?: string; amount?: number; vendor?: string }[];
   /** The project as the employee typed it, and the project Suwi (or HR) grouped it under. */
   project?: string;
   projectId?: string;

@@ -1169,10 +1169,15 @@ class ReimbursementClaim {
     this.managerNote = '',
     this.project = '',
     this.receipts = const [],
+    this.bills = const [],
   });
 
   final String id;
   final String userId;
+
+  /// Each bill's date, shop and amount, in the order of [receipts]
+  /// (features.billAutofill); empty on claims without bill rows.
+  final List<({DateTime? date, double? amount, String? vendor})> bills;
 
   /// The project as the employee typed it; empty when none.
   final String project;
@@ -1252,6 +1257,18 @@ class ReimbursementClaim {
               url: value['url'] as String?,
             ),
       ],
+      bills: [
+        for (final value in json['receipts'] as List<dynamic>? ?? const [])
+          if (value is Map<String, dynamic> &&
+              (value['date'] != null ||
+                  value['amount'] != null ||
+                  value['vendor'] != null))
+            (
+              date: DateTime.tryParse(value['date'] as String? ?? ''),
+              amount: (value['amount'] as num?)?.toDouble(),
+              vendor: value['vendor'] as String?,
+            ),
+      ],
     );
   }
 
@@ -1276,6 +1293,7 @@ class ReimbursementClaim {
       decidedByRole: decidedByRole,
       project: project,
       receipts: receipts,
+      bills: bills,
     );
   }
 }

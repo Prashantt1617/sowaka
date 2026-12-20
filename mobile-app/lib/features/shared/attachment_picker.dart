@@ -27,6 +27,15 @@ const attachmentExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
 /// The servers' limit on one attachment.
 const attachmentMaxBytes = 5 * 1024 * 1024;
 
+/// How big a photo is taken or chosen for an attachment, and how compressed.
+const attachmentPhotoSide = 2048.0;
+const attachmentPhotoQuality = 90;
+
+/// A bill only has to be read, by a person or by Suwi: smaller, so it
+/// uploads quickly on a phone connection, and still sharp enough for print.
+const billPhotoSide = 1600.0;
+const billPhotoQuality = 80;
+
 const _photoExtensions = {'jpg', 'jpeg', 'png', 'heic', 'heif', 'webp'};
 
 /// A chosen attachment, read into memory and ready to send.
@@ -52,6 +61,8 @@ Future<PickedAttachment?> pickAttachment(
   BuildContext context, {
   List<String> allowedExtensions = attachmentExtensions,
   int maxBytes = attachmentMaxBytes,
+  double photoSide = attachmentPhotoSide,
+  int photoQuality = attachmentPhotoQuality,
 }) async {
   if (!hasNativeGallery) {
     return pickAttachmentFrom(
@@ -75,6 +86,8 @@ Future<PickedAttachment?> pickAttachment(
     source,
     allowedExtensions: allowedExtensions,
     maxBytes: maxBytes,
+    photoSide: photoSide,
+    photoQuality: photoQuality,
   );
 }
 
@@ -86,11 +99,18 @@ Future<PickedAttachment?> pickAttachmentFrom(
   ImageSourceChoice source, {
   List<String> allowedExtensions = attachmentExtensions,
   int maxBytes = attachmentMaxBytes,
+  double photoSide = attachmentPhotoSide,
+  int photoQuality = attachmentPhotoQuality,
 }) async {
   if (source == ImageSourceChoice.files || !hasNativeGallery) {
     return _fromFiles(context, allowedExtensions, maxBytes);
   }
-  final photo = await takeOrChoosePhoto(context, source);
+  final photo = await takeOrChoosePhoto(
+    context,
+    source,
+    maxSide: photoSide,
+    quality: photoQuality,
+  );
   if (photo == null || !context.mounted) return null;
   final bytes = await photo.readAsBytes();
   if (!context.mounted) return null;
@@ -118,6 +138,8 @@ Future<List<PickedAttachment>> pickAttachments(
   required int limit,
   List<String> allowedExtensions = attachmentExtensions,
   int maxBytes = attachmentMaxBytes,
+  double photoSide = attachmentPhotoSide,
+  int photoQuality = attachmentPhotoQuality,
 }) async {
   if (limit <= 0) return const [];
   if (limit == 1) {
@@ -125,6 +147,8 @@ Future<List<PickedAttachment>> pickAttachments(
       context,
       allowedExtensions: allowedExtensions,
       maxBytes: maxBytes,
+      photoSide: photoSide,
+      photoQuality: photoQuality,
     );
     return one == null ? const [] : [one];
   }
@@ -144,6 +168,8 @@ Future<List<PickedAttachment>> pickAttachments(
       source,
       allowedExtensions: allowedExtensions,
       maxBytes: maxBytes,
+      photoSide: photoSide,
+      photoQuality: photoQuality,
     );
     return one == null ? const [] : [one];
   }
@@ -156,9 +182,9 @@ Future<List<PickedAttachment>> pickAttachments(
       final photos = override != null
           ? await override()
           : await ImagePicker().pickMultiImage(
-              maxWidth: 2048,
-              maxHeight: 2048,
-              imageQuality: 90,
+              maxWidth: photoSide,
+              maxHeight: photoSide,
+              imageQuality: photoQuality,
               limit: limit,
             );
       for (final photo in photos) {
