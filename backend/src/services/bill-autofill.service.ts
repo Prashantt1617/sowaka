@@ -9,14 +9,19 @@
  * Each file is read once per company: the read is kept by the file's SHA-256 in
  * suwi_bill_reads (claimId `draft:<hash>`), so the same bill picked again costs nothing.
  * Reads count against the company's Suwi budget, like HR's bill reads.
+ *
+ * Each bill is also stored as it is read (claim_bill_uploads) and the app gets a `ref`
+ * for it, so Apply sends the refs and not the photos a second time. A ref is this
+ * person's, used once; bills not claimed within a day are removed.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { companies, getDb } from '../config/db';
 import { billModel } from '../suwi/tools/bills';
 import { costUsd, llmConfigured, SUWI_MODEL } from '../suwi/llm';
 import { auditCol, settingsFor, spentThisMonthUsd } from '../suwi/store';
 import { ReimbursementError } from './reimbursement.service';
 import { listClaimableReimbursementTypes } from './reimbursement-type.service';
+import { deleteReimbursementReceipt, uploadReimbursementReceipt } from './s3-receipt.service';
 import { requireOrg } from './shift.service';
 
 export interface BillFile { originalName: string; contentType: string; bytes: Buffer }
@@ -29,6 +34,8 @@ export interface ReadBill {
   /** One of the company's claim type names, or null. */
   category: string | null;
   confidence: number;
+  /** The stored bill, for the claim to use instead of the file; null when it couldn't be stored. */
+  ref?: string | null;
 }
 
 export interface BillsRead {
@@ -44,7 +51,81 @@ export interface BillsRead {
 }
 
 /** Tests swap these so a check runs with no model key and no cost. */
-export const billAutofillDeps = { configured: llmConfigured };
+export const billAutofillDeps = {
+  configured: llmConfigured,
+  upload: uploadReimbursementReceipt,
+  remove: deleteReimbursementReceipt,
+};
+
+/** A bill stored when it was read, waiting for its claim. */
+export interface KeptBill {
+  _id: string;
+  userId: string;
+  org: string;
+  name: string;
+  objectKey: string;
+  contentType: string;
+  size: number;
+  at: Date;
+}
+
+const KEEP_MS = 24 * 3_600_000;
+const keptBills = () => getDb().collection<KeptBill>('claim_bill_uploads');
+let keptIndexed = false;
+
+async function keepBill(userId: string, org: string, file: BillFile): Promise<string | null> {
+  try {
+    const stored = await billAutofillDeps.upload(userId, { originalName: file.originalName, contentType: file.contentType, size: file.bytes.length, bytes: file.bytes });
+    const ref = randomUUID();
+    await keptBills().insertOne({ _id: ref, userId, org, name: file.originalName.trim().slice(0, 255) || 'receipt', objectKey: stored.objectKey, contentType: stored.contentType, size: stored.size, at: new Date() });
+    return ref;
+  } catch (error) {
+    // Not stored: the app sends this bill with the claim, as before.
+    console.warn('[bill-autofill] bill not kept', (error as Error).message);
+    return null;
+  }
+}
+
+/** Removes bills read more than a day ago and never claimed. */
+async function dropUnclaimedBills(): Promise<void> {
+  if (!keptIndexed) {
+    keptIndexed = true;
+    await keptBills().createIndex({ at: 1 }).catch(() => undefined);
+  }
+  const old = await keptBills().find({ at: { $lt: new Date(Date.now() - KEEP_MS) } }).limit(50).toArray();
+  for (const bill of old) {
+    await billAutofillDeps.remove(bill.objectKey).catch(() => undefined);
+    await keptBills().deleteOne({ _id: bill._id });
+  }
+}
+
+/** The kept bills a claim points at, in the order given. 400 when one is not this person's or is gone. */
+export async function keptBillsFor(userId: string, refs: string[]): Promise<KeptBill[]> {
+  if (!refs.length) return [];
+  const found = await keptBills().find({ _id: { $in: refs }, userId }).toArray();
+  const byRef = new Map(found.map((b) => [b._id, b]));
+  return refs.map((ref) => {
+    const bill = byRef.get(ref);
+    if (!bill) throw new ReimbursementError(400, 'A bill is no longer kept: add it again');
+    return bill;
+  });
+}
+
+/** Takes the kept bills for a claim, so no other claim can use them. */
+export async function takeKeptBills(userId: string, bills: KeptBill[]): Promise<void> {
+  if (!bills.length) return;
+  const result = await keptBills().deleteMany({ _id: { $in: bills.map((b) => b._id) }, userId });
+  if (result.deletedCount !== bills.length) {
+    await giveBackKeptBills(bills);
+    throw new ReimbursementError(409, 'These bills were already claimed');
+  }
+}
+
+/** Puts kept bills back when their claim could not be saved. */
+export async function giveBackKeptBills(bills: KeptBill[]): Promise<void> {
+  if (!bills.length) return;
+  await keptBills().insertMany(bills, { ordered: false }).catch(() => undefined);
+}
 
 const SMALL_MODEL = process.env.SUWI_SMALL_MODEL || SUWI_MODEL;
 
@@ -82,6 +163,11 @@ function parse(text: string, types: string[]): Omit<ReadBill, 'name'> | null {
   } catch { return null; }
 }
 
+/** "Other", "Others", "Misc", "Miscellaneous", "General" (with or without "expenses"): types a bill is never filled in as. */
+export function isCatchAllType(name: string): boolean {
+  return /^(others?|misc\.?|miscellaneous|general|any other)(\s+(expenses?|claims?))?$/i.test(name.trim());
+}
+
 /** Today in India, as the date a bill can be at most. */
 const todayIst = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
@@ -110,10 +196,20 @@ export async function readBillsForClaim(userId: string, files: BillFile[]): Prom
   if (!billAutofillDeps.configured()) throw new ReimbursementError(503, 'Bills cannot be read right now');
   const settings = await settingsFor(org);
   if (!settings.enabled || (await spentThisMonthUsd(org)) >= settings.monthlyBudgetUsd) throw new ReimbursementError(503, 'Bills cannot be read right now');
-  const types = (await listClaimableReimbursementTypes(userId)).map((t) => t.name).filter(Boolean);
+  // A catch-all type (Other, Misc…) is never filled in: the person picks the type themselves (user, 20 Dec).
+  const types = (await listClaimableReimbursementTypes(userId)).map((t) => t.name).filter((name) => name && !isCatchAllType(name));
   const typesKey = types.join('|');
+  void dropUnclaimedBills().catch(() => undefined);
 
   const bills = await Promise.all(files.map(async (file): Promise<ReadBill> => {
+    const [read, ref] = await Promise.all([readOne(org, userId, file, types, typesKey), keepBill(userId, org, file)]);
+    return { ...read, ref };
+  }));
+  return { bills, ...combineBills(bills) };
+}
+
+async function readOne(org: string, userId: string, file: BillFile, types: string[], typesKey: string): Promise<ReadBill> {
+  {
     const hash = createHash('sha256').update(file.bytes).digest('hex');
     const claimId = `draft:${hash}`;
     const kept = await reads().findOne({ org, claimId });
@@ -141,6 +237,5 @@ export async function readBillsForClaim(userId: string, files: BillFile[]): Prom
       console.warn('[bill-autofill] read failed', (error as Error).message);
     }
     return { ...read, name: file.originalName };
-  }));
-  return { bills, ...combineBills(bills) };
+  }
 }

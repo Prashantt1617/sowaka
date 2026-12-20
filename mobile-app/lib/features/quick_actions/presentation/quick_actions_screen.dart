@@ -3440,6 +3440,12 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
                     ),
                 ]
               : const [],
+          receiptRefs: _claimForm.billAutofill
+              ? [
+                  for (final file in _reimbursementReceipts)
+                    _billReads[file]?.ref,
+                ]
+              : const [],
         ),
       );
       if (!mounted || !sent) return;
