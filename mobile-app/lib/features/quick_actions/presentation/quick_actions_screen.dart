@@ -8117,6 +8117,9 @@ class _ReceiptsField extends StatelessWidget {
             crossAxisCount: 4,
             mainAxisSpacing: 8,
             crossAxisSpacing: 8,
+            // No padding of its own, or it takes the phone's notch and home
+            // bar insets and leaves a gap above and below the thumbnails.
+            padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             children: [
