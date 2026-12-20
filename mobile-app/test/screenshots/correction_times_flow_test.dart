@@ -134,22 +134,21 @@ void main() {
       return recorder.endRecording().toImage(image.width, image.height);
     }
 
-    // 1. The day type picked: the time fields appear, the punch-in the day has in grey.
-    await tester.tap(find.text('Full Day'));
+    // 1. The sheet as it opens: the times first, the punch-in the day has in grey.
     await shot();
 
-    // 2. Punch out tapped: the phone's clock, typed as 2:45 AM.
+    // 2. Punch out tapped: the phone's clock, typed as 3:45 AM.
     await tester.tap(find.text('—'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Switch to text input mode'));
     await tester.pumpAndSettle();
     final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
-    await tester.enterText(fields.at(0), '2');
+    await tester.enterText(fields.at(0), '3');
     await tester.enterText(fields.at(1), '45');
     await tester.tap(find.text('AM'));
     await shot();
 
-    // 3. Back on the sheet with 2:45 AM (the next morning), a note, ready to send.
+    // 3. Back on the sheet with 3:45 AM (the next morning): 8 h 25 min picks Full Day.
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'Worked late on the month-end close');
@@ -168,7 +167,7 @@ void main() {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
       canvas.drawRect(Rect.fromLTWH(0, 0, width, height), Paint()..color = const Color(0xFFF4F5F7));
-      const captions = ['1  Pick the day type', '2  Punch out on the clock', '3  Send for approval'];
+      const captions = ['1  Enter the times', '2  Punch out on the clock', '3  Full Day picked, send'];
       for (final (i, image) in frames.indexed) {
         final x = (gap + i * (_w + gap)) * _dpr;
         final text = TextPainter(

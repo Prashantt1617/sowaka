@@ -3059,7 +3059,9 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
         final row = _billRows[file];
         if (row == null) continue;
         row.vendor ??= read.vendor;
-        if (row.date == null && read.date != null && !read.date!.isAfter(today)) {
+        if (row.date == null &&
+            read.date != null &&
+            !read.date!.isAfter(today)) {
           row.date = read.date;
         }
         final amount = read.amount;
@@ -3090,7 +3092,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
     final was = _billFilled;
 
     String? category = was.category;
-    if (_reimbursementCategory == null || _reimbursementCategory == was.category) {
+    if (_reimbursementCategory == null ||
+        _reimbursementCategory == was.category) {
       category = null;
       for (final type in _reimbursementTypes) {
         if (type.name == read.category) category = type.name;
@@ -3106,7 +3109,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       amount = amounts.isEmpty
           ? ''
           : _amountText(amounts.fold(0.0, (sum, a) => sum + a));
-      if (_reimbursementAmount.text != amount) _reimbursementAmount.text = amount;
+      if (_reimbursementAmount.text != amount)
+        _reimbursementAmount.text = amount;
     }
 
     // The claim is dated by its oldest bill; the Date field shows the span.
@@ -3334,7 +3338,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
         fileName: _reimbursementReceipts.isEmpty
             ? null
             : _reimbursementReceipts.first.name,
-        onPicked: (file) => _onReceiptsChanged(file == null ? const [] : [file]),
+        onPicked: (file) =>
+            _onReceiptsChanged(file == null ? const [] : [file]),
         smallPhotos: _claimForm.billAutofill,
       ),
     ],
@@ -6113,13 +6118,14 @@ Widget correctionSheetForTest({
   required AttendanceDayView dayView,
   required ShiftPolicy shift,
   bool takesTimes = true,
+  Future<bool> Function(String, String, DateTime?, DateTime?)? onSubmit,
 }) => _CorrectionSheet(
   day: day,
   dayView: dayView,
   shift: shift,
   leaveBlockedReason: null,
   takesTimes: takesTimes,
-  onSubmit: (_, _, _, _) async => true,
+  onSubmit: onSubmit ?? (_, _, _, _) async => true,
 );
 
 class _CorrectionSheet extends StatefulWidget {
@@ -6163,8 +6169,27 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
   TimeOfDay? _inTime;
   TimeOfDay? _outTime;
 
-  bool get _asksTimes =>
-      widget.takesTimes && _dayType != null && _dayType != 'leave';
+  /// The times are asked from the start, not only once a day type is picked.
+  bool get _asksTimes => widget.takesTimes && _dayType != 'leave';
+
+  /// The person picked the day type themselves; until then the times pick it.
+  var _dayPicked = false;
+
+  /// Full day or half day by the hours worked (the shift's own hours), while
+  /// the person hasn't picked one; nothing when the hours reach neither.
+  void _dayTypeFromTimes() {
+    if (_dayPicked) return;
+    final inAt = _punchIn ?? widget.dayView.record?.punchIn;
+    final outAt = _punchOut ?? widget.dayView.record?.punchOut;
+    if (inAt == null || outAt == null || !outAt.isAfter(inAt)) return;
+    final worked = outAt.difference(inAt);
+    final allowed = {for (final option in _options) option.value};
+    _dayType = worked >= widget.shift.minFullDay && allowed.contains('full_day')
+        ? 'full_day'
+        : worked >= widget.shift.minHalfDay && allowed.contains('half_day')
+        ? 'half_day'
+        : null;
+  }
 
   DateTime? get _punchIn => _inTime == null
       ? null
@@ -6209,7 +6234,10 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
               : TimeOfDay.now()),
     );
     if (picked == null || !mounted) return;
-    setState(() => punchIn ? _inTime = picked : _outTime = picked);
+    setState(() {
+      punchIn ? _inTime = picked : _outTime = picked;
+      _dayTypeFromTimes();
+    });
   }
 
   /// What this day may be corrected to, as HR configured it.
@@ -6273,6 +6301,38 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
               style: const TextStyle(color: Color(0xFF6A6A6A), fontSize: 14),
             ),
             const SizedBox(height: 20),
+            if (_asksTimes) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: _CorrectionTimeField(
+                      label: 'Punch in',
+                      value: _inTime,
+                      recorded: record?.punchIn,
+                      onTap: () => _pickTime(true),
+                      onClear: () => setState(() {
+                        _inTime = null;
+                        _dayTypeFromTimes();
+                      }),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _CorrectionTimeField(
+                      label: 'Punch out',
+                      value: _outTime,
+                      recorded: record?.punchOut,
+                      onTap: () => _pickTime(false),
+                      onClear: () => setState(() {
+                        _outTime = null;
+                        _dayTypeFromTimes();
+                      }),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+            ],
             const Text(
               'What should this day be?',
               style: TextStyle(
@@ -6315,39 +6375,16 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
                           );
                           return;
                         }
-                        setState(() => _dayType = option.value);
+                        setState(() {
+                          _dayType = option.value;
+                          _dayPicked = true;
+                        });
                       },
                     ),
                   ],
                 ],
               ),
             ),
-            if (_asksTimes) ...[
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: _CorrectionTimeField(
-                      label: 'Punch in',
-                      value: _inTime,
-                      recorded: record?.punchIn,
-                      onTap: () => _pickTime(true),
-                      onClear: () => setState(() => _inTime = null),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _CorrectionTimeField(
-                      label: 'Punch out',
-                      value: _outTime,
-                      recorded: record?.punchOut,
-                      onTap: () => _pickTime(false),
-                      onClear: () => setState(() => _outTime = null),
-                    ),
-                  ),
-                ],
-              ),
-            ],
             const SizedBox(height: 16),
             const Row(
               children: [
