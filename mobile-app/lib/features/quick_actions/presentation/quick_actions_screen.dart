@@ -3156,21 +3156,6 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
             ],
             const SizedBox(height: 16),
             _LeaveFieldLabel('Date'),
-            if (_pickedReimbursementType != null) ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  _pickedReimbursementType!.backdateDays == 0
-                      ? 'Can only be claimed for today.'
-                      : 'Can be claimed up to ${_pickedReimbursementType!.backdateDays} days back.',
-                  style: const TextStyle(
-                    color: Color(0xFF717171),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
             _LeaveDropdownField(
               value: _reimbursementDate == null
                   ? 'Select date'
