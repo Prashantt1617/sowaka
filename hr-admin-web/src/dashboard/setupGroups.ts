@@ -45,6 +45,8 @@ export const SETUP_GROUPS: SetupGroup[] = [
     { view: 'kpi', label: 'KPI parameters' },
     { view: 'kpitemplates', label: 'KPI templates' },
     { view: 'cycle', label: 'Review cycle' },
+    // Only where the company has features.appraisals (canOpen hides it elsewhere).
+    { view: 'appraisalmonths', label: 'Appraisal months' },
   ] },
   { key: 'reimbursements', title: 'Reimbursements', icon: 'reimbursementtypes', items: [
     { view: 'reimbursementtypes', label: 'Reimbursement types' },

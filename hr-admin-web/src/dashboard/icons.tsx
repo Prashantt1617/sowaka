@@ -257,6 +257,18 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M3 9h18M9 9v11" />
     </svg>
   ),
+  appraisals: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M4 19h16M7 15l3-3 3 2 5-6" />
+      <path d="M15 8h3v3" />
+    </svg>
+  ),
+  appraisalmonths: (
+    <svg {...base(18, 'currentColor')}>
+      <rect x="3.5" y="5" width="17" height="15" rx="2" />
+      <path d="M3.5 9.5h17M8 3v4M16 3v4M8 13.5h2M14 13.5h2" />
+    </svg>
+  ),
   perftemplates: (
     <svg {...base(18, 'currentColor')}>
       <rect x="3" y="4" width="18" height="16" rx="2" />
