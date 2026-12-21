@@ -264,7 +264,8 @@ export function PreboardingProfile() {
   const mobile = answers('contact').mobile || candidate.phone || '';
   const joining = basic?.tj ?? candidate.tj ?? '';
   const canEditBasic = seesDocuments && Boolean(basic);
-  const canGrant = user?.canEditEmployees === true && Boolean(basic) && !basic?.appAccess;
+  // Once they have an account (Generate app access, or Mark joined), the button is gone.
+  const canGrant = user?.canEditEmployees === true && Boolean(basic) && !basic?.appAccess && !taxUserId;
   const saveBasic = async (body: PreboardingBasicInput) => {
     setData(await savePreboardingBasic(data.journeyId, body));
     setEditing(null);
@@ -320,7 +321,9 @@ export function PreboardingProfile() {
                   {canEditBasic && <button type="button" onClick={() => setEditing('basic')} className="pd-sec-act"><PdEdit /> Edit</button>}
                   {basic.appAccess
                     ? <span className="pd-subnote" style={{ fontSize: 12.5 }}>App access created on {showDate(dayOf(basic.appAccess.createdAt))}</span>
-                    : canGrant && <button type="button" className="pd-btn sm primary" onClick={() => setGranting(true)}>Generate app access</button>}
+                    : taxUserId
+                      ? <span className="pd-subnote" style={{ fontSize: 12.5 }}>Has app access</span>
+                      : canGrant && <button type="button" className="pd-btn sm primary" onClick={() => setGranting(true)}>Generate app access</button>}
                 </span>
               )}>
                 {editing === 'basic'
