@@ -1,8 +1,11 @@
 import 'dart:async';
 import '../../manage/presentation/team_faces_layout.dart';
+import '../../profile_details/profile_details_api.dart'
+    show ProfileDetails, ProfileDetailsApi;
+import '../../profile_details/profile_details_view.dart'
+    show ProfileDetailsSection;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-
 
 import '../../shared/image_crop_sheet.dart';
 import '../../shared/image_source_sheet.dart';
@@ -129,10 +132,12 @@ class _ManagerScreenState extends State<ManagerScreen> {
   late final QuickActionsController _quickActionsController;
   final _connectComposerController = ConnectComposerController();
   bool _profileOpen = false;
+
   /// The tab one's own profile opens on, and a count of openings so a profile
   /// opened afresh (from the feed, say, while it was open) starts on it again.
   ProfileTab? _profileOpenOn = ProfileTab.workDetail;
   int _profileOpenings = 0;
+
   /// Whether the punch screen has already been offered this session, so
   /// closing it does not bring it straight back on the next rebuild.
   bool _punchPrompted = false;
@@ -181,18 +186,18 @@ class _ManagerScreenState extends State<ManagerScreen> {
     // already out of date: read it now rather than on the next poll. Only a
     // request's notification names its type; a post's or a support reply's
     // reads nothing.
-    _receivedSubscription = AppNotificationService.instance.received.listen(
-      (data) {
-        NotificationBadge.arrived();
-        final type = '${data['type'] ?? ''}';
-        if (type.isNotEmpty) _bloc.refreshRequestsNow(type);
-        // A resignation, HR accepting, a handover: the screens about leaving
-        // read again, so what the push says is already there when it is opened.
-        if (OffboardingStore.isOffboardingPush(data)) {
-          unawaited(OffboardingStore.of(_session).refresh());
-        }
-      },
-    );
+    _receivedSubscription = AppNotificationService.instance.received.listen((
+      data,
+    ) {
+      NotificationBadge.arrived();
+      final type = '${data['type'] ?? ''}';
+      if (type.isNotEmpty) _bloc.refreshRequestsNow(type);
+      // A resignation, HR accepting, a handover: the screens about leaving
+      // read again, so what the push says is already there when it is opened.
+      if (OffboardingStore.isOffboardingPush(data)) {
+        unawaited(OffboardingStore.of(_session).refresh());
+      }
+    });
     // The Team and Action tabs stay built; coming back to one reads what may
     // have moved on since (a report resigning, HR accepting).
     _tabWatch = _bloc.stream.map((state) => state.tab).distinct().listen((tab) {
@@ -209,7 +214,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
       onResume: () {
         _bloc.setInBackground(false);
         unawaited(NotificationBadge.refresh(_session));
-        unawaited(LifecycleMeStore.instance.refresh(HttpOnboardingApi(session: _session)));
+        unawaited(
+          LifecycleMeStore.instance.refresh(
+            HttpOnboardingApi(session: _session),
+          ),
+        );
         // Back to the front: what HR or the manager did meanwhile shows.
         final offboarding = OffboardingStore.of(_session);
         if (offboarding.loaded) unawaited(offboarding.refresh());
@@ -236,7 +245,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
     // The lifecycle's onboarding screens open over the shell from anywhere;
     // what `/lifecycle/me` says decides whether they show at all.
     registerOnboardingShell(_onboardingShell);
-    unawaited(LifecycleMeStore.instance.refresh(HttpOnboardingApi(session: widget.session)));
+    unawaited(
+      LifecycleMeStore.instance.refresh(
+        HttpOnboardingApi(session: widget.session),
+      ),
+    );
     // The Sowaka tour walks these tabs (from onboarding's tile and Profile ›
     // Help).
     AppTour.register(_tourHost);
@@ -271,7 +284,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
 
   @override
   void dispose() {
-    if (identical(_profileFeed, _connectComposerController)) _profileFeed = null;
+    if (identical(_profileFeed, _connectComposerController))
+      _profileFeed = null;
     unregisterPersonProfileOpener(_openTeamMember);
     unregisterSupportTicketOpener(_raiseSupportTicket);
     unregisterSupportDeskOpener(_openSupportDeskHome);
@@ -396,7 +410,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
       return ManagerTab.quick;
     }
     // A company that opens on Actions (features.homeActions, CDE): back returns there too.
-    if (_session.user.homeActionsFirst && visibleTabs(_session.user.enabledTabs).contains(ManagerTab.quick)) {
+    if (_session.user.homeActionsFirst &&
+        visibleTabs(_session.user.enabledTabs).contains(ManagerTab.quick)) {
       return ManagerTab.quick;
     }
     return ManagerTab.connect;
@@ -503,7 +518,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
       },
       registerFace: (context) async {
         await Navigator.of(context).push<FaceCheckOutcome>(
-          MaterialPageRoute(builder: (_) => FaceSetupScreen(api: _bloc.api, onboarding: true)),
+          MaterialPageRoute(
+            builder: (_) => FaceSetupScreen(api: _bloc.api, onboarding: true),
+          ),
         );
         return FaceCheckOutcome.enrolledThisRun;
       },
@@ -539,7 +556,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
     // A policy (the payroll policy and salary structure, the shift policy):
     // that policy itself (24 Nov, HR: "review shift details should open the
     // shift policy").
-    if (screen == 'payroll_policy') return _openPolicyOver(navigator, 'payroll');
+    if (screen == 'payroll_policy')
+      return _openPolicyOver(navigator, 'payroll');
     if (screen == 'shift') return _openPolicyOver(navigator, 'shift');
     // Your profile: the Work detail tab.
     if (screen == 'profile') {
@@ -556,26 +574,26 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 backgroundColor: const Color(0xFFF7F7F9),
                 body: OfflineAware(
                   child: _ProfileScreen(
-                key: const ValueKey('onboarding-profile'),
-                openOn: ProfileTab.workDetail,
-                session: _session,
-                dashboard: dashboard,
-                bloc: _bloc,
-                onBack: () => Navigator.of(route).maybePop(),
-                onLogout: _logout,
-                onOpenComposer: () {
-                  toTabs();
-                  _openConnectComposer();
-                },
-                onNotifications: () => _openNotifications(route),
-                onProfilePhotoUpdated: _updateProfilePhoto,
-                onOpenDocuments: () {
-                  toTabs();
-                  _bloc.add(const ChangeManagerTab(ManagerTab.quick));
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) _quickActionsController.openPayroll();
-                  });
-                },
+                    key: const ValueKey('onboarding-profile'),
+                    openOn: ProfileTab.workDetail,
+                    session: _session,
+                    dashboard: dashboard,
+                    bloc: _bloc,
+                    onBack: () => Navigator.of(route).maybePop(),
+                    onLogout: _logout,
+                    onOpenComposer: () {
+                      toTabs();
+                      _openConnectComposer();
+                    },
+                    onNotifications: () => _openNotifications(route),
+                    onProfilePhotoUpdated: _updateProfilePhoto,
+                    onOpenDocuments: () {
+                      toTabs();
+                      _bloc.add(const ChangeManagerTab(ManagerTab.quick));
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _quickActionsController.openPayroll();
+                      });
+                    },
                   ),
                 ),
               );
@@ -651,7 +669,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
       // says so and retries.
       list = await api.policiesFromCache().catchError((Object _) => null);
     }
-    final policy = list?.where((p) => p.title.toLowerCase().contains(topic)).firstOrNull;
+    final policy = list
+        ?.where((p) => p.title.toLowerCase().contains(topic))
+        .firstOrNull;
     if (!mounted) return;
     await navigator.push<void>(
       MaterialPageRoute(
@@ -691,7 +711,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
       if (context.mounted) {
         showAppToast(
           context,
-          error is ManagerApiException ? error.message : 'Could not update your photo. Try again.',
+          error is ManagerApiException
+              ? error.message
+              : 'Could not update your photo. Try again.',
         );
       }
       return null;
@@ -712,7 +734,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
     if (openOnboardingDestination(context, data)) return;
     // Offboarding's (a resignation, HR accepting, the handover, the exit
     // interview): the tab or page it is about, once the store has read it.
-    if (openOffboardingDestination(data, OffboardingStore.of(_session), _offboardingRoutes)) {
+    if (openOffboardingDestination(
+      data,
+      OffboardingStore.of(_session),
+      _offboardingRoutes,
+    )) {
       return;
     }
     switch (destination) {
@@ -744,7 +770,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
         // department too, over Team › New joiners.
         final aboutJoiner = '${data['journeyId'] ?? ''}'.isNotEmpty;
         _bloc.add(const ChangeManagerTab(ManagerTab.manage));
-        if (aboutJoiner) _bloc.add(const ShowTeamSection(TeamSection.newJoiners));
+        if (aboutJoiner)
+          _bloc.add(const ShowTeamSection(TeamSection.newJoiners));
         if (_teamMember(employeeUserId) != null || aboutJoiner) {
           _openTeamMember(employeeUserId, ProfileEntry.elsewhere);
         }
@@ -817,7 +844,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
       if (!mounted) return;
       _bloc.add(const ChangeManagerTab(ManagerTab.manage));
       if (_teamMember(userId) != null) {
-        _openTeamMember(userId, ProfileEntry.elsewhere, on: ProfileTab.resignation);
+        _openTeamMember(
+          userId,
+          ProfileEntry.elsewhere,
+          on: ProfileTab.resignation,
+        );
       }
     },
   );
@@ -843,12 +874,17 @@ class _ManagerScreenState extends State<ManagerScreen> {
   }
 
   /// "Ask HR" anywhere in the app: the Support Desk, straight on a new ticket.
-  void _raiseSupportTicket({String? about}) => _openSupportTicket('', raise: true, about: about);
+  void _raiseSupportTicket({String? about}) =>
+      _openSupportTicket('', raise: true, about: about);
 
   /// Profile › Help's Support Desk card: the desk itself, as from Actions.
   void _openSupportDeskHome() => _openSupportTicket('');
 
-  void _openSupportTicket(String ticketId, {bool raise = false, String? about}) {
+  void _openSupportTicket(
+    String ticketId, {
+    bool raise = false,
+    String? about,
+  }) {
     final dashboard = _bloc.state.dashboard;
     if (!mounted) return;
     openSupportDesk(
@@ -909,9 +945,10 @@ class _ManagerScreenState extends State<ManagerScreen> {
     if (userId.isEmpty) return null;
     final dashboard = _bloc.state.dashboard;
     if (dashboard == null) return null;
-    return [...dashboard.team, ...dashboard.recognitionCandidates]
-        .where((member) => member.userId == userId)
-        .firstOrNull;
+    return [
+      ...dashboard.team,
+      ...dashboard.recognitionCandidates,
+    ].where((member) => member.userId == userId).firstOrNull;
   }
 
   /// Opens someone's profile by userId, over whatever is on screen: one's own
@@ -968,9 +1005,10 @@ class _ManagerScreenState extends State<ManagerScreen> {
     // revokes. Bounded, and never in the way: offline, the phone still
     // signs out.
     final token = _session.token;
-    await AppNotificationService.instance
-        .detachSession()
-        .timeout(const Duration(seconds: 4), onTimeout: () {});
+    await AppNotificationService.instance.detachSession().timeout(
+      const Duration(seconds: 4),
+      onTimeout: () {},
+    );
     await AuthApiService()
         .logout(token)
         .timeout(const Duration(seconds: 4))
@@ -981,7 +1019,10 @@ class _ManagerScreenState extends State<ManagerScreen> {
     // What the web pages kept on the phone (the Games home, Odd One Out's
     // local storage, keyed by name rather than by person): cleared, so the
     // next account does not inherit it. Bounded, like the rest.
-    await clearGamesWebData().timeout(const Duration(seconds: 3), onTimeout: () {});
+    await clearGamesWebData().timeout(
+      const Duration(seconds: 3),
+      onTimeout: () {},
+    );
     forgetPolicies();
     LifecycleMeStore.instance.clear();
     await AuthSessionStore().clear();
@@ -1057,7 +1098,10 @@ class _ManagerScreenState extends State<ManagerScreen> {
         final dashboard = state.dashboard!;
         // Never on the device's copy: whether today has a punch is the
         // server's to say.
-        if (!state.fromCache && !_punchPrompted && !_punchPromptUsed && _shouldOfferPunch(dashboard)) {
+        if (!state.fromCache &&
+            !_punchPrompted &&
+            !_punchPromptUsed &&
+            _shouldOfferPunch(dashboard)) {
           _punchPrompted = true;
           unawaited(const StartupPrefs().markPunchPromptShown());
           WidgetsBinding.instance.addPostFrameCallback(
@@ -1096,19 +1140,21 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                 // while it shows; the screen's own context would
                                 // put that inset back under the banner.
                                 child: Builder(
-                                  builder: (context) => MediaQuery.removePadding(
-                                    context: context,
-                                    removeBottom: true,
-                                    child: _TabContent(
-                                      session: _session,
-                                      state: state,
-                                      bloc: _bloc,
-                                      quickActionsController: _quickActionsController,
-                                      connectComposerController:
-                                          _connectComposerController,
-                                      onOpenProfile: _openProfile,
-                                    ),
-                                  ),
+                                  builder: (context) =>
+                                      MediaQuery.removePadding(
+                                        context: context,
+                                        removeBottom: true,
+                                        child: _TabContent(
+                                          session: _session,
+                                          state: state,
+                                          bloc: _bloc,
+                                          quickActionsController:
+                                              _quickActionsController,
+                                          connectComposerController:
+                                              _connectComposerController,
+                                          onOpenProfile: _openProfile,
+                                        ),
+                                      ),
                                 ),
                               ),
                               if (!keyboardOpen)
@@ -1124,7 +1170,10 @@ class _ManagerScreenState extends State<ManagerScreen> {
                           // Their own tree, over every tab, when the garden is on.
                           if (!keyboardOpen)
                             Positioned.fill(
-                              child: FloatingTree(session: _session, refreshKey: state.tab),
+                              child: FloatingTree(
+                                session: _session,
+                                refreshKey: state.tab,
+                              ),
                             ),
                         ],
                       ),
@@ -1233,7 +1282,8 @@ class _ActionsPageOverState extends State<_ActionsPageOver> {
                           controller: _controller,
                           entry: widget.entry,
                           onExit: () => Navigator.of(this.context).pop(),
-                          onNotifications: () => widget.onNotifications(this.context),
+                          onNotifications: () =>
+                              widget.onNotifications(this.context),
                           onOpenComposer: widget.onOpenComposer,
                           profileAction: _ProfileAvatarAction(
                             initial: dashboard.managerInitial,
@@ -1249,7 +1299,9 @@ class _ActionsPageOverState extends State<_ActionsPageOver> {
                     _BottomTabs(
                       state: state,
                       bloc: bloc,
-                      onBeforeChange: () => Navigator.of(this.context).popUntil((route) => route.isFirst),
+                      onBeforeChange: () => Navigator.of(
+                        this.context,
+                      ).popUntil((route) => route.isFirst),
                     ),
                 ],
               ),

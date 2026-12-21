@@ -1,3 +1,4 @@
+import type { EmployeeDetails } from '../models/employeeDetails.model';
 import { webcrypto } from 'node:crypto';
 
 // MongoDB's SCRAM auth relies on the Web Crypto global, which Node < 20 does not
@@ -46,6 +47,7 @@ import { SalaryTemplate } from '../models/salaryTemplate.model';
 import { PaidDaysTemplate } from '../models/paidDaysTemplate.model';
 import { OvertimeTemplate } from '../models/overtimeTemplate.model';
 import { PayrollRun, Payslip } from '../models/payrollRun.model';
+import type { PayrollRunChange, PayrollRunReview } from '../models/payrollRunCheck.model';
 import { ExitSettlement } from '../models/exitSettlement.model';
 import { PayrollPeriodSetting } from '../models/payrollPeriod.model';
 import { EmployeePaymentDetails } from '../models/employeePayment.model';
@@ -401,6 +403,16 @@ export function payrollRuns(): Collection<PayrollRun> {
   return getDb().collection<PayrollRun>('payroll_runs');
 }
 
+/** Figures HR changed by hand on a draft run, with the reason (features.payrollChecks). */
+export function payrollRunChanges(): Collection<PayrollRunChange> {
+  return getDb().collection<PayrollRunChange>('payroll_run_changes');
+}
+
+/** Check rows HR accepted on a run, with the reason (features.payrollChecks). */
+export function payrollRunReviews(): Collection<PayrollRunReview> {
+  return getDb().collection<PayrollRunReview>('payroll_run_reviews');
+}
+
 export function payrollPeriods(): Collection<PayrollPeriodSetting> {
   return getDb().collection<PayrollPeriodSetting>('payroll_periods');
 }
@@ -451,6 +463,8 @@ export function offers(): Collection<Offer> { return tracked('offers', getDb().c
 export function candidateAccounts(): Collection<CandidateAccount> { return getDb().collection<CandidateAccount>('lifecycle_candidate_accounts'); }
 export function candidateDocuments(): Collection<CandidateDocument> { return getDb().collection<CandidateDocument>('lifecycle_candidate_documents'); }
 export function lifecycleFiles(): Collection<LifecycleFile> { return getDb().collection<LifecycleFile>('lifecycle_files'); }
+/** Documents and details on each employee's profile (services/employeeDetails.service.ts); _id is `${org}:${userId}`. */
+export function employeeDetails(): Collection<EmployeeDetails> { return getDb().collection<EmployeeDetails>('employee_details'); }
 export function letterTemplates(): Collection<LetterTemplate> { return getDb().collection<LetterTemplate>('lifecycle_letter_templates'); }
 export function letters(): Collection<Letter> { return getDb().collection<Letter>('lifecycle_letters'); }
 export function dateChangeRequests(): Collection<DateChangeRequest> { return getDb().collection<DateChangeRequest>('lifecycle_date_requests'); }
@@ -570,6 +584,9 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await database.collection('paid_days_templates').createIndex({ org: 1, code: 1 }, { unique: true });
   await database.collection('overtime_templates').createIndex({ org: 1, code: 1 }, { unique: true });
   await database.collection('setup_items').createIndex({ org: 1, key: 1 }, { unique: true });
+  // Payroll run checks: a run's manual changes and reviewed rows, read whenever the run's checks are.
+  await database.collection('payroll_run_changes').createIndex({ org: 1, runId: 1, at: 1 });
+  await database.collection('payroll_run_reviews').createIndex({ org: 1, runId: 1, checkId: 1, key: 1 }, { unique: true });
   // One national statutory row per financial year.
   await database.collection('payroll_statutory_configs').createIndex({ fy: 1 }, { unique: true });
   // The app's Payroll screens: one split per person per starting month, one proof per declared item.
@@ -867,6 +884,7 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await getDb().collection('lifecycle_candidate_accounts').createIndex({ email: 1 }, { unique: true });
   await getDb().collection('lifecycle_candidate_accounts').createIndex({ journeyId: 1 }, { unique: true });
   await getDb().collection('lifecycle_candidate_documents').createIndex({ journeyId: 1 });
+  await getDb().collection('employee_details').createIndex({ org: 1, 'documents.fileIds': 1 });
   await getDb().collection('lifecycle_letters').createIndex({ org: 1, journeyId: 1 });
   await getDb().collection('lifecycle_resignations').createIndex({ org: 1, userId: 1, status: 1 });
   await getDb().collection('lifecycle_survey_responses').createIndex({ org: 1, kind: 1, createdAt: -1 });

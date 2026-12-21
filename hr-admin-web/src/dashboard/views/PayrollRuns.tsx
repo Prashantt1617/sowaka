@@ -16,10 +16,13 @@ import {
   recomputeRun,
   rupeesToPaise,
   submitRun,
+  markRunExported,
 } from '../../services/payroll';
-import type { PayHeadDTO, PayrollRunDTO, PayslipDTO, RunStatus } from '../../services/payroll';
+import type { PayHeadDTO, PayrollRunDTO, PayslipDTO, RunChangeDTO, RunOverrides, RunStatus } from '../../services/payroll';
+import { useAuth } from '../auth/AuthContext';
+import { ChangesTab, ChecksTab, ReasonDialog, SheetState, SubmitSummary, undoOverrides, useRunChecks } from './PayrollRunChecks';
 
-import { Card, EmptyRow, ListPending, SkeletonPage, Spinner, SummaryCard } from '../ui';
+import { Card, EmptyRow, ListPending, SkeletonPage, Spinner, StatusTabs, SummaryCard } from '../ui';
 import type { LoadState } from '../ui';
 import { downloadPayslipPdf } from '../payslip';
 import { downloadTdsSheetPdf } from '../tdsSheet';
@@ -208,6 +211,7 @@ export function PayrollRuns() {
   );
 }
 
+const RUN_TABS: ('checks' | 'payslips' | 'changes')[] = ['checks', 'payslips', 'changes'];
 type Detail = { run: PayrollRunDTO; payslips: PayslipDTO[]; company: { name: string; address: string } };
 type Edit = { paidDays?: string; tax?: string; overtime?: string; amounts?: Record<string, string>; hrLop?: string };
 
@@ -236,6 +240,14 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
       .catch(() => setOneTime([]));
   }, []);
   const [edits, setEdits] = useState<Record<string, Edit>>({});
+  // Payroll run checks (features.payrollChecks): the Checks and Manual changes tabs, a reason for every
+  // hand change, and a summary before Submit.
+  const checksOn = useAuth().user?.features?.payrollChecks === true;
+  const [tab, setTab] = useState<'checks' | 'payslips' | 'changes'>(checksOn && isDraft ? 'checks' : 'payslips');
+  const { checks, setChecks, loading: checking, reload: reloadChecks } = useRunChecks(run.id, checksOn, detail);
+  const [askWhy, setAskWhy] = useState<{ overrides: RunOverrides; people: number } | null>(null);
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const undo = (c: RunChangeDTO) => void send(undoOverrides(c), 'Undo');
   const [open, setOpen] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   useEffect(() => setEdits({}), [detail]);
@@ -278,9 +290,16 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
     }
     if (reset?.what === 'lop') lopDays[reset.userId] = null;
     if (reset?.what === 'tax') incomeTaxPaise[reset.userId] = null;
+    const overrides = { lopDays, incomeTaxPaise, overtimePaise, componentAmounts, hrLopDays };
+    // Payroll run checks: a change to a typed figure is saved with a reason.
+    const typed = new Set(Object.values(overrides).flatMap((m) => Object.keys(m)));
+    if (checksOn && typed.size > 0) return setAskWhy({ overrides, people: typed.size });
+    await send(overrides);
+  };
+  const send = async (overrides: RunOverrides, reason?: string) => {
     setSaving(true);
     try {
-      await recomputeRun(run.id, { lopDays, incomeTaxPaise, overtimePaise, componentAmounts, hrLopDays });
+      await recomputeRun(run.id, { ...overrides, ...(reason ? { reason } : {}) });
       flash('Payslips recalculated');
       await onReload();
     } catch (e) {
@@ -301,6 +320,7 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
     setExporting(true);
     try {
       await exportStatutory(choice, await getSalaryRegister(run.period, true));
+      if (checksOn) await markRunExported(run.id).then(() => reloadChecks()).catch(() => undefined);
     } catch (e) {
       flash(e instanceof ApiError ? e.message : 'Could not export', 'error');
     } finally {
@@ -360,9 +380,10 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
           </>
         )}
         {run.status !== 'paid' && run.status !== 'rejected' && (
-          <button onClick={() => void onAct(() => submitRun(run.id), 'Run submitted: payslips are out')} disabled={busy || dirty || saving} title={dirty ? 'Save your changes first' : 'Final: payslips go to employees and the month is locked'} className="lk-btn-p" style={{ ...approveBtn, opacity: busy || dirty ? 0.55 : 1 }}>Submit</button>
+          <button onClick={() => (checksOn && checks ? setConfirmSubmit(true) : void onAct(() => submitRun(run.id), 'Run submitted: payslips are out'))} disabled={busy || dirty || saving} title={dirty ? 'Save your changes first' : 'Final: payslips go to employees and the month is locked'} className="lk-btn-p" style={{ ...approveBtn, opacity: busy || dirty ? 0.55 : 1 }}>Submit</button>
         )}
         <button onClick={() => setExportAsk(true)} disabled={exporting} className="lk-btn" style={ghostBtn}>{exporting ? 'Exporting…' : 'Export (Excel)'}</button>
+        {checksOn && <SheetState checks={checks} />}
         {exportAsk && <ExportChoice period={run.period} onPick={(c) => void exportRun(c)} onClose={() => setExportAsk(false)} />}
         <button onClick={() => setBankFileOpen(true)} className="lk-btn" style={ghostBtn}>Bank file</button>
         {bankFileOpen && <BankFileDialog runId={run.id} period={run.period} onClose={() => setBankFileOpen(false)} />}
@@ -374,7 +395,21 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
         </span>
       </div>
 
-      <Card style={L.cardPad}>
+      {checksOn && (
+        <div style={{ marginBottom: 16 }}>
+          <StatusTabs options={RUN_TABS} active={tab} onSelect={setTab}
+            labels={{ checks: 'Checks', payslips: 'Payslips', changes: 'Manual changes' }}
+            counts={{ checks: checks ? checks.counts.review + checks.counts.fix : undefined, payslips: payslips.length, changes: checks?.changes.length }} />
+        </div>
+      )}
+      {checksOn && tab === 'checks' && <ChecksTab runId={run.id} checks={checks} loading={checking} isDraft={isDraft} onChecks={setChecks} onReload={reloadChecks} />}
+      {checksOn && tab === 'changes' && <ChangesTab changes={checks?.changes ?? []} isDraft={isDraft && !saving} onUndo={undo} />}
+      {askWhy && <ReasonDialog people={askWhy.people} onCancel={() => setAskWhy(null)} onSave={(reason) => { const o = askWhy.overrides; setAskWhy(null); void send(o, reason); }} />}
+      {confirmSubmit && checks && (
+        <SubmitSummary checks={checks} busy={busy} onClose={() => setConfirmSubmit(false)}
+          onSubmit={() => { setConfirmSubmit(false); void onAct(() => submitRun(run.id), 'Run submitted: payslips are out'); }} />
+      )}
+      {(!checksOn || tab === 'payslips') && <Card style={L.cardPad}>
         <table className="lk-t" style={tableStyle}>
           <thead>
             <tr>
@@ -478,7 +513,7 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
             })}
           </tbody>
         </table>
-      </Card>
+      </Card>}
       {explain && <LossOfPayExplainer userId={explain.userId} payslip={explain} window={{ from: run.periodFrom, to: run.periodTo }} onClose={() => onExplain(null)} />}
       {lopFor && (
         <LopCalendar

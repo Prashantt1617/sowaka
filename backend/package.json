@@ -133,6 +133,7 @@
     "form16:switch": "node dist/scripts/form16-switch.js",
     "erp:check": "MONGODB_DB=erp_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/erp-check.ts",
     "claim-projects:check": "MONGODB_DB=claim_projects_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= OPENAI_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY= tsx src/scripts/claim-projects-check.ts",
+    "profile-details:check": "MONGODB_DB=profile_details_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= PAYROLL_FIELD_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= tsx src/scripts/profile-details-check.ts",
     "bill-autofill:check": "MONGODB_DB=bill_autofill_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= OPENAI_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY= DEEPSEEK_API_KEY= tsx src/scripts/bill-autofill-check.ts",
     "claim-projects:live": "MONGODB_DB=claim_projects_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= CLAIM_PROJECTS_LIVE=1 tsx src/scripts/claim-projects-check.ts",
     "applicants:check": "MONGODB_DB=applicants_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/applicants-check.ts",
@@ -141,6 +142,7 @@
     "payroll:late-by-check": "MONGODB_DB=payroll_late_by_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/payroll-late-by-check.ts",
     "payroll:overtime-check": "MONGODB_DB=payroll_overtime_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/payroll-overtime-check.ts",
     "time-office:check": "PUNCH_LOG_DELTA_MS=0 MONGODB_DB=time_office_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/time-office-check.ts",
+    "payroll:run-checks-check": "MONGODB_DB=payroll_run_checks_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/payroll-run-checks-check.ts",
     "payroll:dashboard-check": "MONGODB_DB=payroll_dashboard_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/payroll-dashboard-check.ts",
     "api:only": "tsx src/scripts/api-only.ts",
     "lifecycle:adopt-design": "tsx src/scripts/lifecycle-adopt-design.ts"

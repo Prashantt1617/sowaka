@@ -1,5 +1,6 @@
 import type { CompanyFaceIdSettings } from './face.model';
 import type { EmployeePayrollSettings } from './employeePayroll.model';
+import type { PayrollCheckRules } from './payrollRunCheck.model';
 
 /**
  * Pay Schedule (PRD §5.1 / ORG-3). The payroll run derives actual working days
@@ -165,6 +166,8 @@ export interface Company {
   };
   /** Features only some companies have; see CompanyFeatures. Absent is all off. */
   features?: CompanyFeatures;
+  /** The limits payroll run checks use (features.payrollChecks), set on the dashboard; absent: "not set up". */
+  payrollCheckRules?: PayrollCheckRules;
   /**
    * Applied candidates (features.appliedCandidates): the apply link's first label
    * (`<slug>.getsowaka.com/apply`; the company's id when absent) and the roles its form offers.
@@ -258,6 +261,12 @@ export interface CompanyFeatures {
    */
   billAutofill?: boolean;
   /**
+   * Documents and details on every employee's profile (21 Dec 2026): the app shows them under
+   * My Profile › Work detail with a pending count; HR approves or asks again on the employee's
+   * profile (services/employeeDetails.service.ts). Off: neither shows.
+   */
+  employeeDetails?: boolean;
+  /**
    * Attendance corrections may carry the punch-in and punch-out times the person worked
    * (18 Dec 2026, Maxima's ask), beside the day type. Approved, the times are written to
    * the day. Off: the app shows no time fields and the server refuses times with a day type.
@@ -276,6 +285,13 @@ export interface CompanyFeatures {
    * Off: no ERP section and its routes answer 403.
    */
   erp?: boolean;
+  /**
+   * Payroll run checks (21 Dec 2026): a draft run is checked before it is submitted (people,
+   * changes since last month, attendance, pay amounts, statutory set-up), every figure changed by
+   * hand is kept with its reason, and Submit is refused while a check is "to fix"
+   * (services/payrollRunChecks.service.ts). Off: none of it, and its routes answer 403.
+   */
+  payrollChecks?: boolean;
   /**
    * With Secret Santa: HR may add people from a sheet (name, work email, phone), each
    * becoming an account. For a company that came for Secret Santa alone; a company

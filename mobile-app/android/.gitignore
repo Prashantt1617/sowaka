@@ -12,3 +12,7 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Signing files live only in the main checkout; worktrees link to them. Never track them.
+/keystore
+key.properties

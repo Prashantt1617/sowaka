@@ -38,7 +38,8 @@ const person = (userId: string, extra: Partial<User> = {}): User => ({
 /** A type as the dashboard sends it. */
 const type = (key: string, name: string, extra: Record<string, unknown> = {}) => ({
   key, name, perMonth: 1, resetOn: 'calendar_year', carryForwardDays: 0, encashment: 'none', encashLimitDays: 0,
-  advanceDays: 30, allowBackdated: true, backdatedDays: 120, ...extra,
+  // The most allowed (a year): the check's dates are fixed in Aug–Oct 2026 and stay appliable until Aug 2027.
+  advanceDays: 30, allowBackdated: true, backdatedDays: 365, ...extra,
 });
 
 (async () => {
@@ -184,6 +185,23 @@ const type = (key: string, name: string, extra: Record<string, unknown> = {}) =>
     && lineOf(allSlip)?.days === 2.5, lwpSlip.inputs.attendanceDeductions);
   ok('the control: absence covered, nothing unpaid', plainSlip.inputs.lopDays === 0 && !lineOf(plainSlip)
     && plainSlip.inputs.attendanceDeductions?.find((l) => l.trigger === 'absent')?.days === 1, plainSlip.inputs);
+
+  console.log('a paid half day, worked the other half');
+  // Convrse, 10 Dec 2026: the calendar showed a paid half-day leave as a whole day off, its punches hidden.
+  const paidHalf = await applyForLeave('plain', { type: 'casual', startDate: '2026-10-06', endDate: '2026-10-06', halfDay: true, reason: 'Errand' });
+  await decideLeave('mgr', paidHalf.id, { decision: 'approved' });
+  await attendanceRecords().insertOne({
+    userId: 'plain', employeeId: 'E3', workDate: '2026-10-06',
+    punchIn: new Date('2026-10-06T14:00:00+05:30'), punchOut: new Date('2026-10-06T18:30:00+05:30'),
+    source: 'manual', sourceKey: 'manual|E3|2026-10-06', importedAt: now, updatedAt: now,
+  });
+  const oct = await employeeCalendar('hr', 'plain', '2026-10');
+  const halfOn = oct.days.find((d) => d.date === '2026-10-06');
+  ok('a paid half day is half-day leave, with the worked half\'s punches', halfOn?.status === 'on_leave' && halfOn.label === 'casual' && halfOn.halfDay === true
+    && halfOn.punchIn === new Date('2026-10-06T14:00:00+05:30').toISOString() && halfOn.punchOut === new Date('2026-10-06T18:30:00+05:30').toISOString(), halfOn);
+  ok('a paid full day is not half, and has no punches', on('10')?.status === 'on_leave' && !on('10')?.halfDay && on('10')?.punchIn === null, on('10'));
+  const octReport = await attendanceReport('hr', { from: '2026-10-06', to: '2026-10-06' });
+  ok('the report still grades it on leave (payroll unchanged)', octReport.days.find((d) => d[0] === 'plain')?.[2] === 'on_leave' && octReport.halfDayLeave.includes('plain|2026-10-06'));
 
   await db.dropDatabase();
   console.log(`\n${failed ? `${failed} failed, ` : 'all '}${passed} passed`);

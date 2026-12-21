@@ -11,7 +11,17 @@ import {
   recallRun,
   recomputeRun,
   submitRun,
+  requireAdminOrg,
 } from '../services/payrollRun.service';
+import {
+  clearReview,
+  getRunChecks,
+  listRunChanges,
+  payrollChecksOn,
+  recordRunExport,
+  reviewCheckRow,
+  setCheckRules,
+} from '../services/payrollRunChecks.service';
 
 export async function listRunsHandler(req: Request, res: Response, next: NextFunction) {
   try {
@@ -49,7 +59,14 @@ export async function createRunHandler(req: Request, res: Response, next: NextFu
 export async function recomputeRunHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const body = (req.body ?? {}) as Record<string, unknown>;
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
+    // Payroll run checks: a typed figure changed from the dashboard comes with a reason.
+    const typed = ['lopDays', 'overtimePaise', 'incomeTaxPaise', 'componentAmounts', 'hrLopDays'].some((k) => body[k] && typeof body[k] === 'object' && Object.keys(body[k] as object).length > 0);
+    if (typed && !reason && (await payrollChecksOn(await requireAdminOrg(requireUserId(req))))) {
+      throw new PayrollRunError(400, 'Say why you changed it');
+    }
     const run = await recomputeRun(requireUserId(req), String(req.params.runId ?? ''), {
+      reason: reason || undefined,
       lopDays: body.lopDays as Record<string, number | null> | undefined,
       overtimePaise: body.overtimePaise as Record<string, number | null> | undefined,
       incomeTaxPaise: body.incomeTaxPaise as Record<string, number | null> | undefined,
@@ -127,3 +144,19 @@ export async function tdsWorksheetHandler(req: Request, res: Response, next: Nex
     next(error);
   }
 }
+
+// Payroll run checks (features.payrollChecks; 403 elsewhere).
+const handle = (work: (userId: string, req: Request) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.status(200).json({ success: true, result: await work(requireUserId(req), req) });
+  } catch (error) {
+    next(error);
+  }
+};
+const runIdOf = (req: Request) => String(req.params.runId ?? '');
+export const runChecksHandler = handle((u, req) => getRunChecks(u, runIdOf(req)));
+export const runChangesHandler = handle((u, req) => listRunChanges(u, runIdOf(req)));
+export const reviewCheckHandler = handle((u, req) => reviewCheckRow(u, runIdOf(req), (req.body ?? {}) as Record<string, unknown>));
+export const clearReviewHandler = handle((u, req) => clearReview(u, runIdOf(req), (req.body ?? {}) as Record<string, unknown>));
+export const runExportedHandler = handle((u, req) => recordRunExport(u, runIdOf(req)));
+export const checkRulesHandler = handle((u, req) => setCheckRules(u, (req.body ?? {}) as Record<string, unknown>));

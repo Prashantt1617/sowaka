@@ -59,6 +59,12 @@ import {
   recallRunHandler,
   recomputeRunHandler,
   submitRunHandler,
+  checkRulesHandler,
+  clearReviewHandler,
+  reviewCheckHandler,
+  runChangesHandler,
+  runChecksHandler,
+  runExportedHandler,
 } from '../controllers/payrollRun.controller';
 import { getOrgSetupHandler, updateOrgSetupHandler } from '../controllers/orgSetup.controller';
 import { assignTemplatePeopleHandler, peopleWithoutSalaryHandler } from '../controllers/salaryTemplatePeople.controller';
@@ -159,6 +165,14 @@ payrollRouter.post('/runs/:runId/submit', submitRunHandler);
 payrollRouter.post('/runs/:runId/decision', decideRunHandler);
 payrollRouter.post('/runs/:runId/recall', recallRunHandler);
 payrollRouter.post('/runs/:runId/mark-paid', markRunPaidHandler);
+// Payroll run checks (features.payrollChecks; 403 elsewhere): the checks, the manual changes,
+// a row accepted with a reason, the sheet downloaded, and the company's limits.
+payrollRouter.get('/runs/:runId/checks', runChecksHandler);
+payrollRouter.get('/runs/:runId/changes', runChangesHandler);
+payrollRouter.post('/runs/:runId/checks/review', reviewCheckHandler);
+payrollRouter.post('/runs/:runId/checks/unreview', clearReviewHandler);
+payrollRouter.post('/runs/:runId/exported', runExportedHandler);
+payrollRouter.put('/check-rules', checkRulesHandler);
 // Payroll reports and the payroll dashboard (finished runs; ?includeDrafts=true previews the rest).
 payrollRouter.get('/reports/dashboard', payrollDashboardHandler);
 payrollRouter.get('/reports/payroll-summary', payrollSummaryHandler);

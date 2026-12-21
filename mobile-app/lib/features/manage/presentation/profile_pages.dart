@@ -827,6 +827,7 @@ class _ProfileScrollFrame extends StatelessWidget {
     required this.hero,
     required this.tabs,
     this.counts = const [],
+    this.alerts = const [],
     required this.selected,
     required this.onChanged,
     required this.children,
@@ -842,6 +843,9 @@ class _ProfileScrollFrame extends StatelessWidget {
   /// A count to wear beside each tab's label, in the tabs' order; null (or
   /// missing) for none.
   final List<int?> counts;
+
+  /// Which counts are things waiting on the person (red, not blue).
+  final List<bool> alerts;
   final int selected;
   final ValueChanged<int> onChanged;
   final List<Widget> children;
@@ -888,6 +892,7 @@ class _ProfileScrollFrame extends StatelessWidget {
                 child: _ProfileTabs(
                   labels: tabs,
                   counts: counts,
+                  alerts: alerts,
                   selected: selected,
                   onChanged: onChanged,
                 ),
@@ -1235,11 +1240,28 @@ class _ProfileScreenState extends State<_ProfileScreen> {
     if (mounted) setState(() {});
   }
 
+  /// Documents and details under Work detail (features.employeeDetails);
+  /// off until the server says the company has it.
+  late final ProfileDetailsApi _detailsApi = ProfileDetailsApi.forSession(
+    widget.session,
+  );
+  ProfileDetails _details = ProfileDetails.off;
+
+  Future<void> _loadDetails() async {
+    try {
+      final next = await _detailsApi.fetch();
+      if (mounted) setState(() => _details = next);
+    } catch (_) {
+      // Left as it was; the section shows again on the next open.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _offboarding.addListener(_offboardingChanged);
     unawaited(_offboarding.revalidate());
+    unawaited(_loadDetails());
     final session = widget.session;
     final enabled = session.user.enabledTabs;
     // A company whose app is Help alone has no tabs to show them in.
@@ -1565,6 +1587,12 @@ class _ProfileScreenState extends State<_ProfileScreen> {
             label: 'Date of birth',
             value: _formatDate(user.birthday),
           ),
+        if (_details.enabled)
+          ProfileDetailsSection(
+            api: _detailsApi,
+            details: _details,
+            onChanged: (next) => setState(() => _details = next),
+          ),
         // R0: the only way to resign, at the bottom of one's own details.
         ResignEntryRow(
           store: _offboarding,
@@ -1657,7 +1685,14 @@ class _ProfileScreenState extends State<_ProfileScreen> {
                     ],
                     counts: [
                       for (final tab in tabs)
-                        tab == ProfileTab.posts ? posts?.total : null,
+                        tab == ProfileTab.posts
+                            ? posts?.total
+                            : tab == ProfileTab.workDetail
+                            ? _details.pending
+                            : null,
+                    ],
+                    alerts: [
+                      for (final tab in tabs) tab == ProfileTab.workDetail,
                     ],
                     selected: selected,
                     onChanged: (index) => setState(() => _tab = tabs[index]),
@@ -3492,6 +3527,7 @@ class _ProfileTabs extends StatelessWidget {
   const _ProfileTabs({
     required this.labels,
     this.counts = const [],
+    this.alerts = const [],
     required this.selected,
     required this.onChanged,
   });
@@ -3500,6 +3536,9 @@ class _ProfileTabs extends StatelessWidget {
 
   /// A count beside a label ("Post 12"), by index; null or missing for none.
   final List<int?> counts;
+
+  /// Which counts are red (waiting on the person), by index.
+  final List<bool> alerts;
   final int selected;
   final ValueChanged<int> onChanged;
 
@@ -3543,7 +3582,10 @@ class _ProfileTabs extends StatelessWidget {
                 children: [
                   label,
                   const SizedBox(width: 4),
-                  _TabCountBadge(count),
+                  _TabCountBadge(
+                    count,
+                    alert: index < alerts.length && alerts[index],
+                  ),
                 ],
               ),
       ),
@@ -3593,16 +3635,19 @@ class _ProfileTabs extends StatelessWidget {
 /// How many there are, beside a tab's label: the blue pill on "Post 12"
 /// (node 3965:56224). Round at one digit, as at two.
 class _TabCountBadge extends StatelessWidget {
-  const _TabCountBadge(this.count);
+  const _TabCountBadge(this.count, {this.alert = false});
 
   final int count;
+
+  /// Red: things waiting on the person, as Work detail's pending documents.
+  final bool alert;
 
   @override
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minWidth: 20),
     padding: const EdgeInsets.all(4),
     decoration: BoxDecoration(
-      color: const Color(0xFF0571A6),
+      color: alert ? const Color(0xFFD92D20) : const Color(0xFF0571A6),
       borderRadius: BorderRadius.circular(999),
     ),
     child: Text(

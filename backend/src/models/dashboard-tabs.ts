@@ -87,6 +87,7 @@ const RULES: Rule[] = [
   { path: /^\/admin\/(exits|exit-settings)/, read: ['employees'], write: ['employees'] },
   { path: /^\/admin\/employees\/[^/]+\/payslips/, read: ['salarydetails', 'payruns'] },
   { path: /^\/admin\/employees\/[^/]+\/calendar/, read: ['employees', 'attendancereport'], write: ['employees'] },
+  { path: /^\/admin\/employees\/[^/]+\/details/, read: ['employees'], write: ['employees'] },
   { path: /^\/admin\/employees/, write: ['employees'] },
   { path: /^\/admin\/reporting/, write: ['employees', 'orgchart'] },
   // Time office › Leave balances goes with Leave requests (or Employees, whose profile shows one balance);

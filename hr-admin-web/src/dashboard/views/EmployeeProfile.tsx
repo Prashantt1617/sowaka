@@ -37,6 +37,7 @@ import { canOpen, isTeamScope, SALARY_DETAILS } from '../access';
 import { getEmployeePayslips, getEpfBalance, getPaymentDetails, inr as inrPaise, saveEpfBalance, savePaymentDetails, type EpfBalanceDTO, type PaymentDetailsDTO, type PaymentDetailsInput, type PayrollRunDTO, type PayslipDTO } from '../../services/payroll';
 import { EmployeeSalary } from './EmployeeSalary';
 import { EmployeeActivity } from './EmployeeActivity';
+import { EmployeeDetailsPanel } from './EmployeeDetailsPanel';
 import { isSelfOrBelow } from './selfOrBelow';
 import { IncomeTaxCard } from './IncomeTaxCard';
 import { LossOfPayExplainer } from '../LossOfPayExplainer';
@@ -267,6 +268,9 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, focus, backLa
   const seesExit = !isTeamScope(user) && user?.dashboardAdmin === true && user?.features?.exits === true && user.id !== emp.id;
   // Edit details: for someone given the right, on themselves and anyone below them.
   const [editingDetails, setEditingDetails] = useState(false);
+  // Documents and details (features.employeeDetails) list the onboarding uploads themselves.
+  const [detailsOn, setDetailsOn] = useState(false);
+  const seesDetails = !isTeamScope(user);
   // HR (a dashboard admin with the right) edits anyone; others their own reporting line.
   const canEditDetails = user?.canEditEmployees === true && (user.dashboardAdmin === true || isSelfOrBelow(s.emps, user.id, emp));
   // This month, fetched once: it names the shift in the header and seeds the
@@ -354,10 +358,11 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, focus, backLa
                 <ShiftPicker emp={emp} todayShift={currentMonth?.shift} onChanged={() => getEmployeeCalendar(emp.id, thisMonth()).then(setCurrentMonth).catch(() => undefined)} />
               </Section></div>
             )}
+            {seesDetails && <EmployeeDetailsPanel userId={emp.id} firstName={emp.name.split(' ')[0] || emp.name} onEnabled={setDetailsOn} />}
             {/* Only when something is filed or uploaded; an empty box said nothing useful. */}
-            {emp.documents.length > 0 && (
-            <Section title="Documents" icon={<PdFile />}>
-              <EmployeeDocuments documents={emp.documents} />
+            {(detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents).length > 0 && (
+            <Section title={detailsOn ? 'Filed by HR' : 'Documents'} icon={<PdFile />}>
+              <EmployeeDocuments documents={detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents} />
             </Section>
             )}
             <div data-focus="bank"><PaymentDetails userId={emp.id} /></div>
@@ -764,6 +769,8 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
 
   // Monday-first grid, the way the app lays the month out.
   const lead = shown ? (new Date(`${shown.month}-01T00:00:00Z`).getUTCDay() + 6) % 7 : 0;
+  // Today in India, as the server grades days.
+  const istToday = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const worked = shown ? shown.totals.present + shown.totals.half_day + shown.totals.missed_punch + shown.totals.absent + shown.totals.on_leave + (shown.totals.unpaid_leave ?? 0) : 0;
 
   return (
@@ -823,10 +830,15 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
                   : day.label ?? (day.punchIn ? `${clockOf(day.punchIn)} – ${clockOf(day.punchOut)}` : '');
             const prev = day.hr ? CAL_TONE[day.hr.previousStatus] : null;
             const ring = highlight?.(day) ?? null;
+            // A half-day leave: the hours worked in the other half, under the leave.
+            const halfLeave = day.status === 'on_leave' && day.halfDay === true;
+            const halfHours = halfLeave && (day.punchIn || day.punchOut) ? `${clockOf(day.punchIn)} – ${clockOf(day.punchOut)}` : '';
+            // A past half-day leave with no punch at all: the other half was not worked (the day is still paid; HR can mark it).
+            const halfUnworked = halfLeave && !halfHours && day.date < istToday;
             return (
               <div
                 key={day.date}
-                title={`${day.date}${day.status === 'before_joining' ? ' · before joining' : ''}${detail ? ` · ${detail}` : ''}${day.hr ? ` · marked by ${day.hr.setByName ?? 'HR'}, was ${prev?.label}` : ''}${dayEditable(day) ? ' · click to mark' : ''}`}
+                title={`${day.date}${day.status === 'before_joining' ? ' · before joining' : ''}${detail ? ` · ${detail}` : ''}${halfLeave ? ' · half day' : ''}${halfHours ? ` · worked ${halfHours}` : ''}${halfUnworked ? ' · no punch for the other half' : ''}${day.hr ? ` · marked by ${day.hr.setByName ?? 'HR'}, was ${prev?.label}` : ''}${dayEditable(day) ? ' · click to mark' : ''}`}
                 onClick={dayEditable(day) ? () => setEditing(day) : undefined}
                 className={blankDay(day.status) ? 'pd-cd future' : 'pd-cd'}
                 style={{ background: blankDay(day.status) ? undefined : tone.bg, color: blankDay(day.status) ? undefined : tone.fg, borderColor: day.status === 'week_off' ? 'var(--line)' : undefined, cursor: dayEditable(day) ? 'pointer' : 'default', boxShadow: ring ? 'inset 0 0 0 2px var(--bad)' : day.hr ? 'inset 0 0 0 2px var(--accent)' : undefined }}
@@ -840,8 +852,10 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
                 {day.hr && prev && (
                   <div style={{ fontSize: 11, fontWeight: 400, color: prev.fg, textDecoration: 'line-through', opacity: .75 }}>{prev.label}</div>
                 )}
-                {!blankDay(day.status) && <div style={{ fontSize: 11, fontWeight: 400 }}>{day.hr ? '→ ' : ''}{tone.label}</div>}
+                {!blankDay(day.status) && <div style={{ fontSize: 11, fontWeight: 400 }}>{day.hr ? '→ ' : ''}{tone.label}{halfLeave ? ' · ½ day' : ''}</div>}
                 {detail && !(day.hr && detail === tone.label) && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{detail}</div>}
+                {halfHours && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{halfHours}</div>}
+                {halfUnworked && <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--bad)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Other half: no punch</div>}
               </div>
             );
           })}

@@ -357,7 +357,7 @@ async function setAmounts(p: SuwiProposal, amounts: { userId: string; code: stri
   const before = new Map((await slipsOf(run)).map((s) => [s.userId, s.netPayablePaise]));
   const componentAmounts: Record<string, Record<string, number | null>> = {};
   for (const a of amounts) (componentAmounts[a.userId] ??= {})[a.code] = a.paise;
-  const after = await recomputeRun(p.userId, run._id.toHexString(), { componentAmounts });
+  const after = await recomputeRun(p.userId, run._id.toHexString(), { componentAmounts, reason: 'Confirmed on a Suwi card' });
   const slips = await slipsOf(run);
   const names = nameOf(slips);
   const nets = [...new Set(amounts.map((a) => a.userId))].map((u) => {
