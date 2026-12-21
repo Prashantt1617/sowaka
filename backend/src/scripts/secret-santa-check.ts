@@ -264,6 +264,11 @@ async function main() {
     check('someone at another company cannot be removed', (await hr('POST', '/people/x1/remove')).status === 404 && (await users().findOne({ userId: 'x1' }))?.secretSantaRemoved === undefined);
     const again3 = await hr('POST', '/people', { rows: [{ name: 'Back Again', email: 'u3@sowaka.local' }] });
     check('in a sheet again: added back', again3.body.results?.[0]?.outcome === 'already' && again3.body.results?.[0]?.message === 'Added back' && rowIn(await hr('GET', '').then((r) => r.body), 'u3')?.state === 'none');
+    // Convrse, 21 Dec 2026: a hidden support login saw the poster, and Count me in was refused.
+    await users().updateOne({ userId: 'u3' }, { $set: { hiddenFromDirectory: true } });
+    check('a hidden support login: no poster, no Secret Santa on the page, cannot join', (await home('u3')).body.santa === null && (await page('GET', 'state', 'u3')).body.event === null && (await page('POST', 'join', 'u3')).status === 403);
+    await users().updateOne({ userId: 'u3' }, { $unset: { hiddenFromDirectory: '' } });
+    check('shown again once it is not hidden', (await home('u3')).body.santa?.phase === 'join');
 
     // ------------------------------------------------------------ groups
     console.log('\ngroups');

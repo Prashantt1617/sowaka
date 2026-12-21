@@ -103,9 +103,15 @@ const peopleOf = (org: string) => users().find<Person>({ org, ...PEOPLE_FILTER }
 /** Everyone at the company, those HR removed included. */
 const staffOf = (org: string) => users().find<Person>({ org, ...STAFF_FILTER }, { projection: PERSON_FIELDS }).toArray();
 
-/** HR took this person out of Secret Santa. */
+/**
+ * HR took this person out of Secret Santa, or the account is a hidden support login
+ * (`hiddenFromDirectory`), which is never drawn: either way they see no poster and no Secret Santa.
+ */
 const removedFromSanta = async (org: string, userId: string) =>
-  !!(await users().findOne({ userId, org, secretSantaRemoved: true }, { projection: { _id: 0, userId: 1 } }));
+  !!(await users().findOne(
+    { userId, org, $or: [{ secretSantaRemoved: true }, { hiddenFromDirectory: true }] },
+    { projection: { _id: 0, userId: 1 } },
+  ));
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name.trim();
 
@@ -212,7 +218,7 @@ export interface SantaViewer {
 export async function stateFor(viewer: SantaViewer, now = new Date()) {
   const org = await requireOn(viewer.org);
   const event = await eventFor(org, now);
-  // Someone HR removed sees no Secret Santa, as if there were none.
+  // Someone HR removed, or a hidden support login, sees no Secret Santa, as if there were none.
   if (!event || (await removedFromSanta(org, viewer.userId))) return { now: now.toISOString(), event: null };
   const [member, crowd] = await Promise.all([
     santaMembers().findOne({ eventId: event.id, userId: viewer.userId }, { projection: { _id: 0 } }),
