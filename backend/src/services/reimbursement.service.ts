@@ -188,7 +188,8 @@ export async function createReimbursementClaim(
 }
 
 /**
- * Bills sent together, one claim per type (features.billAutofill). Each claim is
+ * Bills sent together (features.billAutofill): one claim per week, project and
+ * type, the app grouping them by the week of each bill's date. Each claim is
  * checked like any other, cut to its type's cap rather than refused, and they
  * share a batch id. Nothing is made unless every claim passes; if saving one
  * fails, the ones already saved are removed.
@@ -196,7 +197,10 @@ export async function createReimbursementClaim(
 export async function createReimbursementBatch(
   userId: string,
   input: {
-    /** JSON: [{category, amount, bills: [{date, amount, vendor}], receiptRefs: [ref | null]}]. */
+    /**
+     * JSON: [{category, amount, project?, bills: [{date, amount, vendor}], receiptRefs: [ref | null]}].
+     * A claim's own project wins over the upload's.
+     */
     claims: string;
     project?: string;
     note?: string;
@@ -210,14 +214,29 @@ export async function createReimbursementBatch(
   try { parsed = JSON.parse(input.claims); } catch { throw new ReimbursementError(400, 'Claims are invalid'); }
   if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > 20) throw new ReimbursementError(400, 'Claims are invalid');
   const parts = parsed.map((c) => {
-    const claim = (c ?? {}) as { category?: unknown; amount?: unknown; bills?: unknown; receiptRefs?: unknown };
+    const claim = (c ?? {}) as { category?: unknown; amount?: unknown; project?: unknown; bills?: unknown; receiptRefs?: unknown };
     const refs = Array.isArray(claim.receiptRefs) ? claim.receiptRefs : [];
     if (!refs.length) throw new ReimbursementError(400, 'Each claim needs its bills');
-    return { category: String(claim.category ?? ''), amount: claim.amount, bills: JSON.stringify(claim.bills ?? []), receiptRefs: JSON.stringify(refs), fileCount: refs.filter((r) => r === null).length };
+    const own = typeof claim.project === 'string' ? claim.project.replace(/\s+/g, ' ').trim() : '';
+    const dates = (Array.isArray(claim.bills) ? claim.bills : [])
+      .map((b) => (b as { date?: unknown } | null)?.date)
+      .filter((d): d is string => typeof d === 'string')
+      .sort();
+    return {
+      category: String(claim.category ?? ''),
+      amount: claim.amount,
+      project: own || input.project,
+      week: dates[0] ? weekOf(dates[0]) : '',
+      bills: JSON.stringify(claim.bills ?? []),
+      receiptRefs: JSON.stringify(refs),
+      fileCount: refs.filter((r) => r === null).length,
+    };
   });
   const totalBills = parts.reduce((n, p) => n + JSON.parse(p.receiptRefs).length, 0);
   if (totalBills > MAX_BATCH_BILLS) throw new ReimbursementError(400, `Up to ${MAX_BATCH_BILLS} bills can be sent together`);
-  if (new Set(parts.map((p) => p.category.trim().toLowerCase())).size !== parts.length) throw new ReimbursementError(400, 'Each type can appear once');
+  // A type once per week and project.
+  const keys = parts.map((p) => `${p.category.trim().toLowerCase()}|${(p.project ?? '').trim().toLowerCase()}|${p.week}`);
+  if (new Set(keys).size !== parts.length) throw new ReimbursementError(400, 'Each type can appear once a week for each project');
   if (parts.reduce((n, p) => n + p.fileCount, 0) !== input.receipts.length) throw new ReimbursementError(400, 'Receipts and bills do not match');
   let next = 0;
   const inputs = parts.map((p) => ({
@@ -225,7 +244,7 @@ export async function createReimbursementBatch(
     amount: p.amount,
     category: p.category,
     receipts: input.receipts.slice(next, (next += p.fileCount)),
-    project: input.project,
+    project: p.project,
     note: input.note,
     bills: p.bills,
     receiptRefs: p.receiptRefs,
@@ -246,6 +265,14 @@ export async function createReimbursementBatch(
     throw error;
   }
   return { batchId, claims: made };
+}
+
+/** The Monday (YYYY-MM-DD) of the week a bill's date (YYYY-MM-DD) is in. */
+function weekOf(date: string): string {
+  const d = new Date(`${date.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return '';
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
 }
 
 export async function getMyReimbursementClaims(userId: string) {

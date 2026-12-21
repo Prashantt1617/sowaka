@@ -32,11 +32,16 @@ class ProfileDetailsSection extends StatefulWidget {
     required this.api,
     required this.details,
     required this.onChanged,
+    this.initiallyExpanded = false,
   });
 
   final ProfileDetailsApi api;
   final ProfileDetails details;
   final ValueChanged<ProfileDetails> onChanged;
+
+  /// Closed by default: the header and its pending count show, the items
+  /// open under it on a tap of the chevron.
+  final bool initiallyExpanded;
 
   @override
   State<ProfileDetailsSection> createState() => _ProfileDetailsSectionState();
@@ -44,6 +49,7 @@ class ProfileDetailsSection extends StatefulWidget {
 
 class _ProfileDetailsSectionState extends State<ProfileDetailsSection> {
   String? _uploading;
+  late bool _expanded = widget.initiallyExpanded;
 
   Future<void> _upload(DetailsDocument doc) async {
     final picked = await pickAttachment(context);
@@ -135,84 +141,112 @@ class _ProfileDetailsSectionState extends State<ProfileDetailsSection> {
         const SizedBox(height: 12),
         Container(height: 1, color: _line),
         const SizedBox(height: 20),
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Documents and details',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: _ink,
-                ),
-              ),
-            ),
-            if (d.pending > 0)
-              Container(
-                key: const ValueKey('details-pending'),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: _red,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '${d.pending} pending',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+        InkWell(
+          key: const ValueKey('details-toggle'),
+          onTap: () => setState(() => _expanded = !_expanded),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Documents and details',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: _ink,
+                    ),
                   ),
                 ),
-              ),
-          ],
+                if (d.pending > 0)
+                  Container(
+                    key: const ValueKey('details-pending'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _red,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${d.pending} pending',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 6),
+                AnimatedRotation(
+                  turns: _expanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 24,
+                    color: _ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        const SizedBox(height: 12),
-        for (final w in asked) ...[w, const SizedBox(height: 12)],
-        if (todo.isNotEmpty) ...[
-          _Card(children: todo),
+        if (_expanded) ...[
+          const SizedBox(height: 8),
+          if (d.pending > 0)
+            const Text(
+              'Your HR team has asked for these documents and details. '
+              'Please submit them.',
+              key: ValueKey('details-ask'),
+              style: TextStyle(fontSize: 13.5, height: 1.4, color: _ink),
+            ),
           const SizedBox(height: 12),
-        ],
-        if (sentSections.isNotEmpty || sentDocs.isNotEmpty) ...[
-          const _Eyebrow('WITH HR'),
-          _Card(
-            children: [
-              for (final x in sentDocs)
-                _Line(
-                  key: ValueKey('details-doc-${x.key}'),
-                  title: x.label,
-                  sub: x.files.map((f) => f.name).join(', '),
-                  pill: x.status,
-                ),
-              for (final s in sentSections)
-                _Line(
-                  key: ValueKey('details-section-${s.key}'),
-                  title: s.title,
-                  sub: s.summary,
-                  pill: s.status,
-                  onTap: () => unawaited(_open(s)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (optional.isNotEmpty) ...[
-          const _Eyebrow('IF YOU HAVE THEM'),
-          _Card(
-            children: [
-              for (final x in optional)
-                _Line(
-                  key: ValueKey('details-doc-${x.key}'),
-                  title: x.label,
-                  action: _uploading == x.key ? 'Sending…' : 'Upload',
-                  onAction: _uploading == null
-                      ? () => unawaited(_upload(x))
-                      : null,
-                ),
-            ],
-          ),
+          for (final w in asked) ...[w, const SizedBox(height: 12)],
+          if (todo.isNotEmpty) ...[
+            _Card(children: todo),
+            const SizedBox(height: 12),
+          ],
+          if (sentSections.isNotEmpty || sentDocs.isNotEmpty) ...[
+            const _Eyebrow('WITH HR'),
+            _Card(
+              children: [
+                for (final x in sentDocs)
+                  _Line(
+                    key: ValueKey('details-doc-${x.key}'),
+                    title: x.label,
+                    sub: x.files.map((f) => f.name).join(', '),
+                    pill: x.status,
+                  ),
+                for (final s in sentSections)
+                  _Line(
+                    key: ValueKey('details-section-${s.key}'),
+                    title: s.title,
+                    sub: s.summary,
+                    pill: s.status,
+                    onTap: () => unawaited(_open(s)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (optional.isNotEmpty) ...[
+            const _Eyebrow('IF YOU HAVE THEM'),
+            _Card(
+              children: [
+                for (final x in optional)
+                  _Line(
+                    key: ValueKey('details-doc-${x.key}'),
+                    title: x.label,
+                    action: _uploading == x.key ? 'Sending…' : 'Upload',
+                    onAction: _uploading == null
+                        ? () => unawaited(_upload(x))
+                        : null,
+                  ),
+              ],
+            ),
+          ],
         ],
       ],
     );

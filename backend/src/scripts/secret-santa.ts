@@ -21,6 +21,9 @@
  *   node --env-file=.env --import tsx src/scripts/secret-santa.ts fixed-code acme on     (or: off)
  *   # Sowaka Test's demo: N of its people joined with wishlists (kept by Reset demo), and the switch.
  *   node --env-file=.env --import tsx src/scripts/secret-santa.ts demo-seed sowaka --count 10 [--dry]
+ *   # After the draw: those not drawn may join until <time>, then are drawn among themselves
+ *   # (fewer than 3: each goes in after someone who has not unwrapped). Drawn people keep their names.
+ *   node --env-file=.env --import tsx src/scripts/secret-santa.ts late-join aasaan --until 2026-12-21T21:00:00+05:30
  *   # Every company made that way (the record to end their access from):
  *   node --env-file=.env --import tsx src/scripts/secret-santa.ts companies
  *
@@ -91,6 +94,27 @@ async function main() {
     }
     const done = await companies().updateOne({ id: org }, on ? { $set: { fixedSignInCode: true } } : { $unset: { fixedSignInCode: '' } });
     console.log(done.matchedCount ? `123456 is ${on ? 'ACCEPTED' : 'no longer accepted'} for every account at ${org} (within a minute).` : `No company "${org}"`);
+    return;
+  }
+  if (command === 'late-join') {
+    const at = flags.indexOf('--until');
+    const until = at >= 0 ? new Date(flags[at + 1]) : null;
+    if (!org || !until || Number.isNaN(until.getTime()) || until.getTime() <= Date.now()) {
+      console.error('Usage: secret-santa.ts late-join <org> --until <ISO time, later than now>');
+      process.exitCode = 1;
+      return;
+    }
+    const event = await santaEvents().findOne({ org, active: true }, { projection: { _id: 0, id: 1, status: 1 } });
+    if (!event || event.status !== 'drawn') {
+      console.error(`${org}: no event with names drawn (${event ? event.status : 'none'})`);
+      process.exitCode = 1;
+      return;
+    }
+    await santaEvents().updateOne(
+      { id: event.id },
+      { $set: { lateUntil: until, updatedAt: new Date() }, $unset: { lateDrawnAt: '', lateDrawStartedAt: '' } },
+    );
+    console.log(`${org}: those not drawn may join until ${until.toISOString()}; event ${event.id}`);
     return;
   }
   if (command === 'company') {
