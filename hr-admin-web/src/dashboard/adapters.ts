@@ -25,7 +25,7 @@ export function fmtDay(input: string): string {
 }
 
 /** "28 Nov – 20 Dec" when a claim's bills are from different days. */
-function billSpan(receipts?: { date?: string }[]): string | undefined {
+export function billSpan(receipts?: { date?: string }[]): string | undefined {
   const days = (receipts ?? []).map((r) => r.date).filter((d): d is string => Boolean(d)).sort();
   if (days.length === 0) return undefined;
   const first = fmtDay(days[0]);
@@ -321,6 +321,8 @@ export function adaptReimb(dto: ClaimDTO, managerName: string): Reimb {
     projectId: dto.projectId,
     projectName: dto.projectName,
     projectBy: dto.projectBy,
+    batchId: dto.batchId,
+    billsTotal: dto.billsTotal,
   };
 }
 

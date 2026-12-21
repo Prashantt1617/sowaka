@@ -998,8 +998,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
         _reimbursementCapError == null &&
         _reimbursementDescription.text.trim().isNotEmpty &&
         _reimbursementReceipts.isNotEmpty &&
-        _billRowsComplete &&
-        _billWindowError == null;
+        _billRowsComplete;
   }
 
   /// Actions › Policies (new-joiner canvas, "Policies · from Actions"): the
@@ -1254,7 +1253,10 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
             onSetUpItem: widget.onPayrollSetUp ?? openJoinerPayrollDetail,
           ),
         ),
-        _QuickPage.applyReimbursement => _applyReimbursementForm(),
+        _QuickPage.applyReimbursement =>
+          _claimForm.billAutofill
+              ? _billsClaimForm()
+              : _applyReimbursementForm(),
         _QuickPage.policies => _policies(),
         _QuickPage.policy => _policyDetail(),
         _QuickPage.placements => PlacementsScreen(
@@ -3022,6 +3024,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       _billsReading.clear();
       _syncBillRows(bills);
       _billFilled = _noBillFill;
+      _openSections.clear();
       _page = _QuickPage.applyReimbursement;
     });
     widget.controller._navigationChanged();
@@ -3045,79 +3048,68 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
     _applyBillReads();
   }
 
+  /// Reads the bills five at a time, three requests at once, so up to 50 are
+  /// read quickly and each row fills in as its bill is read.
   Future<void> _readBills(List<PickedAttachment> files) async {
     setState(() => _billsReading.addAll(files));
-    try {
-      final reads = await widget.bloc.api.readClaimBills([
-        for (final file in files) (name: file.name, bytes: file.bytes),
-      ]);
-      final today = _dateOnly(DateTime.now());
-      for (final (index, file) in files.indexed) {
-        if (index >= reads.length) continue;
-        final read = reads[index];
-        _billReads[file] = read;
-        final row = _billRows[file];
-        if (row == null) continue;
-        row.vendor ??= read.vendor;
-        if (row.date == null &&
-            read.date != null &&
-            !read.date!.isAfter(today)) {
-          row.date = read.date;
-        }
-        final amount = read.amount;
-        if (row.amount.text.trim().isEmpty && amount != null) {
-          row.amount.text = _amountText(amount);
+    final chunks = [
+      for (var i = 0; i < files.length; i += 5)
+        files.sublist(i, i + 5 > files.length ? files.length : i + 5),
+    ];
+    var next = 0;
+    Future<void> worker() async {
+      while (next < chunks.length) {
+        final chunk = chunks[next++];
+        try {
+          final reads = await widget.bloc.api.readClaimBills([
+            for (final file in chunk) (name: file.name, bytes: file.bytes),
+          ]);
+          _takeBillReads(chunk, reads);
+        } catch (_) {
+          // Not read (offline, switched off, Suwi's budget used): the person
+          // fills these rows in.
+        } finally {
+          if (mounted) setState(() => _billsReading.removeAll(chunk));
         }
       }
-    } catch (_) {
-      // Not read (offline, switched off, Suwi's budget used): the person
-      // fills the form in as before.
-    } finally {
-      if (mounted) setState(() => _billsReading.removeAll(files));
     }
+
+    await Future.wait([worker(), worker(), worker()]);
     if (mounted && _page == _QuickPage.applyReimbursement) _applyBillReads();
   }
 
-  /// Puts what the bills say in every field the person hasn't changed.
-  void _applyBillReads() {
+  void _takeBillReads(List<PickedAttachment> files, List<ClaimBillRead> reads) {
     final today = _dateOnly(DateTime.now());
-    final read = combineClaimBills([
-      for (final file in _reimbursementReceipts)
-        if (_billReads[file] != null) _billReads[file]!,
-    ], today);
+    for (final (index, file) in files.indexed) {
+      if (index >= reads.length) continue;
+      final read = reads[index];
+      _billReads[file] = read;
+      final row = _billRows[file];
+      if (row == null) continue;
+      row.vendor ??= read.vendor;
+      if (row.date == null && read.date != null && !read.date!.isAfter(today)) {
+        row.date = read.date;
+      }
+      if (!row.typeByPerson) {
+        row.type = null;
+        for (final type in _reimbursementTypes) {
+          if (type.name == read.category) row.type = type.name;
+        }
+      }
+      final amount = read.amount;
+      if (row.amount.text.trim().isEmpty && amount != null) {
+        row.amount.text = _amountText(amount);
+      }
+    }
+  }
+
+  /// The description follows the bills' shops until the person changes it.
+  void _applyBillReads() {
     final rows = [
       for (final file in _reimbursementReceipts)
         if (_billRows[file] != null) _billRows[file]!,
     ];
     final was = _billFilled;
-
-    String? category = was.category;
-    if (_reimbursementCategory == null ||
-        _reimbursementCategory == was.category) {
-      category = null;
-      for (final type in _reimbursementTypes) {
-        if (type.name == read.category) category = type.name;
-      }
-      _reimbursementCategory = category;
-    }
-
-    var amount = was.amount;
-    final amountNow = _reimbursementAmount.text.trim();
-    if (amountNow.isEmpty || amountNow == was.amount) {
-      // The total of the bill rows, as the person has them now.
-      final amounts = [for (final row in rows) ?row.value];
-      amount = amounts.isEmpty
-          ? ''
-          : _amountText(amounts.fold(0.0, (sum, a) => sum + a));
-      if (_reimbursementAmount.text != amount)
-        _reimbursementAmount.text = amount;
-    }
-
-    // The claim is dated by its oldest bill; the Date field shows the span.
-    final dates = [for (final row in rows) ?row.date]..sort();
-    final date = dates.isEmpty ? null : dates.first;
-    _reimbursementDate = date;
-
     var description = was.description;
     final descriptionNow = _reimbursementDescription.text.trim();
     if (descriptionNow.isEmpty || descriptionNow == was.description) {
@@ -3129,17 +3121,17 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
           vendors.add(vendor);
         }
       }
-      description = vendors.join(', ');
+      description = vendors.take(8).join(', ');
+      if (vendors.length > 8) description += ' +${vendors.length - 8} more';
       if (_reimbursementDescription.text != description) {
         _reimbursementDescription.text = description;
       }
     }
-
     setState(
       () => _billFilled = (
-        category: category,
-        amount: amount,
-        date: date,
+        category: null,
+        amount: '',
+        date: null,
         description: description,
       ),
     );
@@ -3178,28 +3170,56 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   static String _amountText(double amount) =>
       amount.toStringAsFixed(amount == amount.roundToDouble() ? 0 : 2);
 
-  /// "28 Nov – 20 Dec" across the bills, or the one day they share.
-  String? get _billDateSpan {
-    final dates = [
-      for (final file in _reimbursementReceipts) ?_billRows[file]?.date,
-    ]..sort();
-    if (dates.isEmpty) return null;
-    return dates.first == dates.last
-        ? _short(dates.first)
-        : '${_short(dates.first)} – ${_short(dates.last)}';
+  /// "28 Nov – 20 Dec" across these dates, or the one day they share.
+  String? _spanOf(Iterable<DateTime?> dates) {
+    final sorted = [for (final d in dates) ?d]..sort();
+    if (sorted.isEmpty) return null;
+    return sorted.first == sorted.last
+        ? _short(sorted.first)
+        : '${_short(sorted.first)} – ${_short(sorted.last)}';
   }
 
-  /// Set when the oldest bill is older than the chosen type reaches back.
-  String? get _billWindowError {
-    final type = _pickedReimbursementType;
-    final date = _reimbursementDate;
-    if (!_claimForm.billAutofill || type == null || date == null) return null;
-    if (!date.isBefore(type.earliestClaimableFrom(_dateOnly(DateTime.now())))) {
-      return null;
+  /// The bills by claim type, in the company's order; the bills with no type
+  /// last.
+  List<_BillSection> get _billSections {
+    final byType = <String?, List<(int, PickedAttachment, _BillRow)>>{};
+    for (final (index, file) in _reimbursementReceipts.indexed) {
+      final row = _billRows[file];
+      // A bill still being read joins its type once it is read.
+      if (row == null || _billsReading.contains(file)) continue;
+      final known = _reimbursementTypes.any((t) => t.name == row.type);
+      byType.putIfAbsent(known ? row.type : null, () => []).add((
+        index,
+        file,
+        row,
+      ));
     }
-    return type.backdateDays == 0
-        ? '${type.name} can only be claimed for today.'
-        : '${type.name} can be claimed up to ${type.backdateDays} days back.';
+    final today = _dateOnly(DateTime.now());
+    return [
+      for (final type in _reimbursementTypes)
+        if (byType[type.name] case final bills?)
+          _BillSection.of(type, bills, today),
+      if (byType[null] case final bills?) _BillSection.of(null, bills, today),
+    ];
+  }
+
+  /// Every bill has its type, date and amount, each type's bills are within
+  /// how far back it reaches, nothing is being read, and there's a
+  /// description.
+  bool get _billsComplete {
+    if (_reimbursementReceipts.isEmpty || _billsReading.isNotEmpty) {
+      return false;
+    }
+    final sections = _billSections;
+    return sections.every(
+          (section) =>
+              section.type != null &&
+              section.windowError == null &&
+              section.bills.every(
+                (bill) => bill.$3.date != null && bill.$3.value != null,
+              ),
+        ) &&
+        _reimbursementDescription.text.trim().isNotEmpty;
   }
 
   /// Every bill row has its date and amount.
@@ -3209,6 +3229,233 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
         final row = _billRows[file];
         return row != null && row.date != null && row.value != null;
       });
+
+  /// A bill's own sheet: the type it goes under, its shop name, or remove it.
+  Future<void> _openBillSheet(PickedAttachment file, _BillRow row) async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => _BillSheet(
+        title: [
+          row.vendor ?? 'This bill',
+          if (row.value != null) '₹${_amountText(row.value!)}',
+          if (row.date != null) _short(row.date!),
+        ].join(' · '),
+        types: _reimbursementTypes,
+        selected: row.type,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    if (picked == _BillSheet.remove) {
+      _onReceiptsChanged([
+        for (final other in _reimbursementReceipts)
+          if (!identical(other, file)) other,
+      ]);
+      return;
+    }
+    if (picked == _BillSheet.rename) {
+      final name = await _askShopName(row.vendor ?? '');
+      if (name == null || !mounted) return;
+      setState(() => row.vendor = name.isEmpty ? null : name);
+      _applyBillReads();
+      return;
+    }
+    setState(() {
+      row.type = picked;
+      row.typeByPerson = true;
+    });
+  }
+
+  Future<String?> _askShopName(String current) => showDialog<String>(
+    context: context,
+    builder: (_) => _ShopNameDialog(current: current),
+  );
+
+  /// More bills, up to the most one upload takes.
+  Future<void> _addMoreBills() async {
+    final room = _claimForm.maxReceipts - _reimbursementReceipts.length;
+    if (room <= 0) return;
+    final picked = await pickAttachments(
+      context,
+      limit: room,
+      photoSide: billPhotoSide,
+      photoQuality: billPhotoQuality,
+    );
+    if (picked.isEmpty || !mounted) return;
+    _onReceiptsChanged([..._reimbursementReceipts, ...picked]);
+  }
+
+  /// Types whose bills are all shown (the rest show their first four).
+  final Set<String> _openSections = {};
+
+  /// The claim form where bills are read (features.billAutofill): the bills
+  /// by type, each type with its total, cap and dates, one claim per type.
+  Widget _billsClaimForm() {
+    final sections = _billSections;
+    final typed = sections.where((section) => section.type != null).toList();
+    final untyped = sections.where((section) => section.type == null);
+    final needType = untyped.fold(0, (n, section) => n + section.bills.length);
+    final total = typed.fold(0.0, (sum, section) => sum + section.claimed);
+    final reading = _billsReading.length;
+    final count = _reimbursementReceipts.length;
+    final label = reading > 0
+        ? 'Reading bills…'
+        : needType > 0
+        ? 'Pick a type for $needType bill${needType == 1 ? '' : 's'}'
+        : typed.length > 1
+        ? 'Apply · ${typed.length} claims'
+        : 'Apply Reimbursement';
+    return _HubScaffold(
+      key: const ValueKey('apply-reimbursement'),
+      title: 'Reimbursement',
+      onBack: _back,
+      profileAction: widget.profileAction,
+      onNotifications: widget.onNotifications,
+      onQuickCreate: _showQuickCreateComingSoon,
+      footer: _FormSubmitBar(
+        label: label,
+        enabled: _billsComplete && !_submitting,
+        busy: _submitting,
+        onTap: _submitBills,
+      ),
+      backgroundColor: const Color(0xFFF7F7F9),
+      children: [
+        _FormCard(
+          children: [
+            _BillsSummary(
+              key: const ValueKey('bills-summary'),
+              count: count,
+              span: _spanOf([
+                for (final file in _reimbursementReceipts)
+                  _billRows[file]?.date,
+              ]),
+              total: total,
+              claims: typed.length,
+              needType: needType,
+              reading: reading,
+              canAdd: count < _claimForm.maxReceipts,
+              most: _claimForm.maxReceipts,
+              onAdd: _addMoreBills,
+            ),
+          ],
+        ),
+        for (final section in sections)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: _BillSectionCard(
+              key: ValueKey('bill-section-${section.type?.name ?? 'none'}'),
+              section: section,
+              money: _money,
+              open: _openSections.contains(section.type?.name ?? ''),
+              onOpen: () =>
+                  setState(() => _openSections.add(section.type?.name ?? '')),
+              rowFor: (bill) => _BillRowTile(
+                key: ValueKey('bill-row-${bill.$1}'),
+                number: bill.$1 + 1,
+                row: bill.$3,
+                reading: _billsReading.contains(bill.$2),
+                dateLabel: bill.$3.date == null ? null : _short(bill.$3.date!),
+                onPickDate: () => _pickBillDate(bill.$3),
+                onTapName: () => _openBillSheet(bill.$2, bill.$3),
+                needsType: section.type == null,
+              ),
+            ),
+          ),
+        const SizedBox(height: 10),
+        _FormCard(
+          children: [
+            if (_claimForm.projects) ...[
+              const _OptionalFieldLabel('Project name'),
+              _FormTextField(
+                key: const ValueKey('reimbursement-project'),
+                controller: _reimbursementProject,
+                hintText: 'e.g. Mumbai client demo',
+              ),
+              const SizedBox(height: 16),
+            ],
+            _LeaveFieldLabel('Description'),
+            _FormTextArea(
+              controller: _reimbursementDescription,
+              height: 65.6,
+              hintText: 'Brief description...',
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _submitBills() async {
+    if (_submitting || !_billsComplete) return;
+    setState(() => _submitting = true);
+    try {
+      final sections = _billSections.where((s) => s.type != null).toList();
+      final project = _claimForm.projects
+          ? _reimbursementProject.text.trim()
+          : '';
+      final sent = await widget.bloc.add(
+        SubmitReimbursementBatch(
+          parts: [
+            for (final section in sections)
+              ClaimBatchPart(
+                category: section.type!.name,
+                amount: double.parse(section.total.toStringAsFixed(2)),
+                bills: [
+                  for (final bill in section.bills)
+                    (
+                      date: bill.$3.date,
+                      amount: bill.$3.value,
+                      vendor: bill.$3.vendor,
+                    ),
+                ],
+                receipts: [
+                  for (final bill in section.bills)
+                    (name: bill.$2.name, bytes: bill.$2.bytes),
+                ],
+                refs: [
+                  for (final bill in section.bills) _billReads[bill.$2]?.ref,
+                ],
+              ),
+          ],
+          project: project,
+          note: _reimbursementDescription.text.trim(),
+        ),
+      );
+      if (!mounted || !sent) return;
+      final count = _reimbursementReceipts.length;
+      final all = _spanOf([
+        for (final file in _reimbursementReceipts) _billRows[file]?.date,
+      ]);
+      final total = sections.fold(0.0, (sum, s) => sum + s.claimed);
+      _showSubmitted(
+        RequestSummary(
+          screenTitle: 'Reimbursement',
+          successTitle: 'Sent for approval',
+          successBody:
+              '$count bill${count == 1 ? '' : 's'}${all == null ? '' : ' · $all'} · ${_money(total)}',
+          rows: [
+            if (project.isNotEmpty) SummaryRow('Project', project),
+            for (final section in sections)
+              SummaryRow(
+                '${section.type!.name} · ${section.bills.length} bill${section.bills.length == 1 ? '' : 's'}',
+                [
+                  _money(section.claimed),
+                  if (section.over) 'capped from ${_money(section.total)}',
+                  ?section.span,
+                ].join(' · '),
+              ),
+          ],
+          reason: _reimbursementDescription.text.trim(),
+        ),
+        _QuickPage.reimbursements,
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
 
   Widget _applyReimbursementForm() {
     return _HubScaffold(
@@ -3229,11 +3476,6 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       children: [
         _FormCard(
           children: [
-            if (_claimForm.billAutofill) ...[
-              ..._reimbursementReceiptsBlock(),
-              if (_billsReading.isNotEmpty) const _ReadingBillsRow(),
-              const SizedBox(height: 16),
-            ],
             _LeaveFieldLabel('Expense Category'),
             _LeaveDropdownField(
               value: _reimbursementCategory ?? 'Select category',
@@ -3273,33 +3515,13 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
             ],
             const SizedBox(height: 16),
             _LeaveFieldLabel('Date'),
-            if (_claimForm.billAutofill) ...[
-              // Each bill has its own date, in its row; this is their span.
-              _LeaveDropdownField(
-                key: const ValueKey('bill-date-span'),
-                value: _billDateSpan ?? 'From the bills',
-                filled: _billDateSpan != null,
-                onTap: () {},
-              ),
-              if (_billWindowError != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _billWindowError!,
-                  style: const TextStyle(
-                    color: Color(0xFFC4382E),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ] else
-              _LeaveDropdownField(
-                value: _reimbursementDate == null
-                    ? 'Select date'
-                    : _short(_reimbursementDate!),
-                filled: _reimbursementDate != null,
-                onTap: _pickReimbursementDate,
-              ),
+            _LeaveDropdownField(
+              value: _reimbursementDate == null
+                  ? 'Select date'
+                  : _short(_reimbursementDate!),
+              filled: _reimbursementDate != null,
+              onTap: _pickReimbursementDate,
+            ),
             const SizedBox(height: 16),
             _LeaveFieldLabel('Description'),
             _FormTextArea(
@@ -3307,10 +3529,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
               height: 65.6,
               hintText: 'Brief description...',
             ),
-            if (!_claimForm.billAutofill) ...[
-              const SizedBox(height: 16),
-              ..._reimbursementReceiptsBlock(),
-            ],
+            const SizedBox(height: 16),
+            ..._reimbursementReceiptsBlock(),
           ],
         ),
       ],
@@ -8363,6 +8583,12 @@ class _BillRow {
   final VoidCallback _onChanged;
   DateTime? date;
   String? vendor;
+
+  /// The claim type it goes under: read from the bill, or picked by the person.
+  String? type;
+
+  /// The person picked the type; a later read never changes it.
+  var typeByPerson = false;
   final amount = TextEditingController();
 
   /// The amount typed or read, when it is a real one.
@@ -8386,6 +8612,8 @@ class _BillRowTile extends StatelessWidget {
     required this.reading,
     required this.dateLabel,
     required this.onPickDate,
+    this.onTapName,
+    this.needsType = false,
   });
 
   final int number;
@@ -8394,10 +8622,17 @@ class _BillRowTile extends StatelessWidget {
   final String? dateLabel;
   final VoidCallback onPickDate;
 
+  /// Opens the bill's own sheet: its type, shop name, or remove it.
+  final VoidCallback? onTapName;
+
+  /// Read with no type (or as Other): the person picks one.
+  final bool needsType;
+
   @override
   Widget build(BuildContext context) {
     const line = Color(0xFFE5E7EB);
-    final missing = !reading && (dateLabel == null || row.value == null);
+    final missing =
+        !reading && (dateLabel == null || row.value == null || needsType);
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
@@ -8408,16 +8643,49 @@ class _BillRowTile extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              reading ? 'Reading…' : (row.vendor ?? 'Bill $number'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: reading
-                    ? const Color(0xFF9CA3AF)
-                    : const Color(0xFF111827),
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+            child: InkWell(
+              key: ValueKey('bill-name-$number'),
+              onTap: reading ? null : onTapName,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    reading ? 'Reading…' : (row.vendor ?? 'Bill $number'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: reading
+                          ? const Color(0xFF9CA3AF)
+                          : const Color(0xFF111827),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (needsType && !reading)
+                    const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            'Pick type',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Color(0xFFB42318),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_drop_down,
+                          size: 18,
+                          color: Color(0xFFB42318),
+                        ),
+                      ],
+                    ),
+                ],
               ),
             ),
           ),
@@ -8491,32 +8759,436 @@ class _BillRowTile extends StatelessWidget {
   }
 }
 
-/// Shown under the bills while the server reads them.
-class _ReadingBillsRow extends StatelessWidget {
-  const _ReadingBillsRow();
+/// One claim type's bills on the bills form: their total, what is claimed
+/// (cut to the type's cap), their dates, and whether the oldest is too old.
+class _BillSection {
+  _BillSection._(
+    this.type,
+    this.bills,
+    this.total,
+    this.span,
+    this.windowError,
+  );
+
+  factory _BillSection.of(
+    ReimbursementType? type,
+    List<(int, PickedAttachment, _BillRow)> bills,
+    DateTime today,
+  ) {
+    // Oldest first; a bill with no date yet at the end.
+    bills = [...bills]
+      ..sort((a, b) {
+        final x = a.$3.date, y = b.$3.date;
+        if (x == null || y == null) {
+          return x == y ? a.$1 - b.$1 : (x == null ? 1 : -1);
+        }
+        final byDate = x.compareTo(y);
+        return byDate != 0 ? byDate : a.$1 - b.$1;
+      });
+    final total = bills.fold(0.0, (sum, bill) => sum + (bill.$3.value ?? 0));
+    final dates = [for (final bill in bills) ?bill.$3.date]..sort();
+    final span = dates.isEmpty
+        ? null
+        : dates.first == dates.last
+        ? _short(dates.first)
+        : '${_short(dates.first)} – ${_short(dates.last)}';
+    String? windowError;
+    if (type != null &&
+        dates.isNotEmpty &&
+        dates.first.isBefore(type.earliestClaimableFrom(today))) {
+      windowError = type.backdateDays == 0
+          ? '${type.name} can only be claimed for today'
+          : '${type.name} can be claimed up to ${type.backdateDays} days back';
+    }
+    return _BillSection._(type, bills, total, span, windowError);
+  }
+
+  /// Null: the bills read with no type, for the person to place.
+  final ReimbursementType? type;
+  final List<(int, PickedAttachment, _BillRow)> bills;
+  final double total;
+  final String? span;
+  final String? windowError;
+
+  bool get over => type != null && type!.maxLimit > 0 && total > type!.maxLimit;
+
+  /// What this type's claim is for: the total, or the cap when over it.
+  double get claimed => over ? type!.maxLimit : total;
+}
+
+/// The top of the bills form: how many bills, their dates, the total.
+class _BillsSummary extends StatelessWidget {
+  const _BillsSummary({
+    super.key,
+    required this.count,
+    required this.span,
+    required this.total,
+    required this.claims,
+    required this.needType,
+    required this.reading,
+    required this.canAdd,
+    required this.most,
+    required this.onAdd,
+  });
+
+  final int count;
+  final String? span;
+  final double total;
+  final int claims;
+  final int needType;
+  final int reading;
+  final bool canAdd;
+  final int most;
+  final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      key: ValueKey('reading-bills'),
-      padding: EdgeInsets.only(top: 10),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2),
+    const grey = Color(0xFF9CA3AF);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          [
+            '$count bill${count == 1 ? '' : 's'}',
+            ?span,
+          ].join(' · ').toUpperCase(),
+          style: const TextStyle(
+            color: grey,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: .4,
           ),
-          SizedBox(width: 8),
-          Text(
-            'Reading your bills…',
-            style: TextStyle(
-              color: Color(0xFF717171),
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+        ),
+        const SizedBox(height: 4),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Text(
+                reading > 0
+                    ? 'Reading ${count - reading} of $count bills…'
+                    : _money(total),
+                key: const ValueKey('bills-total'),
+                style: TextStyle(
+                  color: const Color(0xFF111827),
+                  fontSize: reading > 0 ? 18 : 24,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            if (reading == 0)
+              Text(
+                [
+                  '$claims claim${claims == 1 ? '' : 's'}',
+                  if (needType > 0)
+                    '$needType bill${needType == 1 ? '' : 's'} need${needType == 1 ? 's' : ''} a type',
+                ].join('\n'),
+                textAlign: TextAlign.right,
+                style: const TextStyle(
+                  color: Color(0xFF6B7280),
+                  fontSize: 12.5,
+                ),
+              ),
+          ],
+        ),
+        if (reading > 0) ...[
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              key: const ValueKey('bills-progress'),
+              value: count == 0 ? null : (count - reading) / count,
+              minHeight: 7,
+              color: const Color(0xFF0571A6),
+              backgroundColor: const Color(0xFFE5E7EB),
             ),
           ),
         ],
+        const SizedBox(height: 10),
+        InkWell(
+          key: const ValueKey('bills-add'),
+          onTap: canAdd ? onAdd : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              '+ Add more bills · $count of $most',
+              style: TextStyle(
+                color: canAdd ? const Color(0xFF0571A6) : grey,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One claim type on the bills form: its total, cap and dates, then its
+/// bills (the first four, the rest behind "more").
+class _BillSectionCard extends StatelessWidget {
+  const _BillSectionCard({
+    super.key,
+    required this.section,
+    required this.money,
+    required this.open,
+    required this.onOpen,
+    required this.rowFor,
+  });
+
+  final _BillSection section;
+  final String Function(double amount) money;
+  final bool open;
+  final VoidCallback onOpen;
+  final Widget Function((int, PickedAttachment, _BillRow) bill) rowFor;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = section.type;
+    final needs = type == null;
+    final count = section.bills.length;
+    final shown = open || count <= 5 ? section.bills : section.bills.take(4);
+    const red = Color(0xFFB42318);
+    const green = Color(0xFF067647);
+    final String? capLine = type == null
+        ? null
+        : section.over
+        ? '${money(section.total)} · ${money(section.total - type.maxLimit)} over the ${money(type.maxLimit)} cap'
+        : type.maxLimit > 0
+        ? 'within the ${money(type.maxLimit)} cap'
+        : null;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: needs ? const Color(0xFFF2B8B5) : const Color(0xFFEDEEF0),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${needs ? 'Needs a type' : type.name} · $count bill${count == 1 ? '' : 's'}',
+                      style: TextStyle(
+                        color: needs ? red : const Color(0xFF111827),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (section.span != null)
+                      Text(
+                        section.span!,
+                        style: const TextStyle(
+                          color: Color(0xFF6B7280),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    money(section.claimed),
+                    key: ValueKey('bill-section-total-${type?.name ?? 'none'}'),
+                    style: const TextStyle(
+                      color: Color(0xFF111827),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (capLine != null)
+                    Text(
+                      capLine,
+                      style: TextStyle(
+                        color: section.over ? red : green,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          if (section.windowError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                section.windowError!,
+                style: const TextStyle(
+                  color: red,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          for (final bill in shown) rowFor(bill),
+          if (shown.length < count)
+            InkWell(
+              key: ValueKey('bill-section-more-${type?.name ?? 'none'}'),
+              onTap: onOpen,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  '+ ${count - shown.length} more bills',
+                  style: const TextStyle(
+                    color: Color(0xFF0571A6),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The shop's name on a bill, to correct what was read.
+class _ShopNameDialog extends StatefulWidget {
+  const _ShopNameDialog({required this.current});
+
+  final String current;
+
+  @override
+  State<_ShopNameDialog> createState() => _ShopNameDialogState();
+}
+
+class _ShopNameDialogState extends State<_ShopNameDialog> {
+  late final _name = TextEditingController(text: widget.current);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Shop name'),
+    content: TextField(
+      key: const ValueKey('bill-shop-name'),
+      controller: _name,
+      autofocus: true,
+      maxLength: 80,
+      textCapitalization: TextCapitalization.words,
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context, _name.text.trim()),
+        child: const Text('Save'),
+      ),
+    ],
+  );
+}
+
+/// A bill's sheet: the type it goes under, its shop name, or remove it.
+class _BillSheet extends StatelessWidget {
+  const _BillSheet({
+    required this.title,
+    required this.types,
+    required this.selected,
+  });
+
+  static const rename = '\u0000rename';
+  static const remove = '\u0000remove';
+
+  final String title;
+  final List<ReimbursementType> types;
+  final String? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget option(
+      String value,
+      String label, {
+      String? trailing,
+      Color? color,
+    }) => InkWell(
+      key: ValueKey('bill-sheet-$label'),
+      onTap: () => Navigator.pop(context, value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 4),
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Color(0xFFF3F4F6))),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: color ?? const Color(0xFF111827),
+                  fontSize: 15,
+                  fontWeight: value == selected
+                      ? FontWeight.w800
+                      : FontWeight.w500,
+                ),
+              ),
+            ),
+            if (value == selected)
+              const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: Icon(Icons.check, size: 18, color: Color(0xFF0571A6)),
+              ),
+            if (trailing != null)
+              Text(
+                trailing,
+                style: const TextStyle(
+                  color: Color(0xFF9CA3AF),
+                  fontSize: 12.5,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const _SheetHandle(),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(
+                color: Color(0xFF111827),
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final type in types)
+              option(
+                type.name,
+                type.name,
+                trailing: type.maxLimit > 0
+                    ? 'cap ${_money(type.maxLimit)}'
+                    : 'no cap',
+              ),
+            option(rename, 'Edit shop name', color: const Color(0xFF0571A6)),
+            option(remove, 'Remove this bill', color: const Color(0xFFB42318)),
+          ],
+        ),
       ),
     );
   }

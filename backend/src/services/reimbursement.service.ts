@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { activeManagerId } from './approver';
 import { env } from '../config/env';
@@ -21,6 +22,18 @@ import { requireOrg } from './shift.service';
 
 /** Files one claim may carry where features.claimProjects is on; elsewhere one, as before. */
 export const MAX_CLAIM_RECEIPTS = 10;
+/** Bills one upload may carry where bills are read (features.billAutofill), across its claims. */
+export const MAX_BATCH_BILLS = 50;
+
+/** How a claim is made when it is one of a batch (createReimbursementBatch). */
+interface ClaimOptions {
+  /** Shared by the claims sent together. */
+  batchId?: string;
+  /** Over the type's cap: the claim is cut to the cap (bills' total kept) instead of refused. */
+  capToLimit?: boolean;
+  /** Check everything and stop before anything is stored. */
+  dryRun?: boolean;
+}
 
 type ReceiptFile = { originalName: string; contentType: string; size: number; bytes: Buffer };
 
@@ -49,7 +62,8 @@ export async function createReimbursementClaim(
      */
     receiptRefs?: string;
   },
-) {
+  options: ClaimOptions = {},
+): Promise<Awaited<ReturnType<typeof toView>> | null> {
   const employee = await requireEmployeeWithManager(userId);
   const projectsOn = await claimProjectsOn(employee.org);
   const files = input.receipts ?? [];
@@ -65,8 +79,9 @@ export async function createReimbursementClaim(
   const order: ({ file: ReceiptFile } | { kept: KeptBill })[] = slots
     ? slots.map((r) => (r === null ? { file: files[nextFile++] } : { kept: kept[nextKept++] }))
     : files.map((file) => ({ file }));
-  if (order.length > (projectsOn ? MAX_CLAIM_RECEIPTS : 1)) {
-    throw new ReimbursementError(400, projectsOn ? `A claim can carry up to ${MAX_CLAIM_RECEIPTS} receipts` : 'Attach one receipt');
+  const maxReceipts = options.batchId ? MAX_BATCH_BILLS : projectsOn ? MAX_CLAIM_RECEIPTS : 1;
+  if (order.length > maxReceipts) {
+    throw new ReimbursementError(400, maxReceipts > 1 ? `A claim can carry up to ${maxReceipts} receipts` : 'Attach one receipt');
   }
   const projectInput = projectsOn ? input.project?.replace(/\s+/g, ' ').trim() || undefined : undefined;
   if (projectInput && projectInput.length > 120) throw new ReimbursementError(400, 'Project name is too long');
@@ -77,7 +92,7 @@ export async function createReimbursementClaim(
   if (expenseDate > startOfUtcDay(new Date()) || (billDates.length && parseDateOnly(billDates.at(-1)!) > startOfUtcDay(new Date()))) {
     throw new ReimbursementError(400, 'Expense date cannot be in the future');
   }
-  const amount = Number(input.amount);
+  let amount = Number(input.amount);
   if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) {
     throw new ReimbursementError(400, 'Amount must be greater than zero');
   }
@@ -102,6 +117,11 @@ export async function createReimbursementClaim(
         : `${type.name} can be claimed up to ${type.backdateDays} days back`,
     );
   }
+  let billsTotal: number | undefined;
+  if (type.maxLimit > 0 && amount > type.maxLimit && options.capToLimit) {
+    billsTotal = Math.round(amount * 100) / 100;
+    amount = type.maxLimit;
+  }
   if (type.maxLimit > 0 && amount > type.maxLimit) {
     throw new ReimbursementError(
       400,
@@ -115,6 +135,7 @@ export async function createReimbursementClaim(
   if (names.some((n) => n.length > 255) || (receiptName && receiptName.length > 255))
     throw new ReimbursementError(400, 'Receipt name is too long');
   if (note && note.length > 500) throw new ReimbursementError(400, 'Note is too long');
+  if (options.dryRun) return null;
 
   // Kept bills are taken for this claim; the files sent go up together. If anything
   // fails, the files just stored are removed and the kept bills given back.
@@ -149,6 +170,8 @@ export async function createReimbursementClaim(
     receiptSize: uploadedReceipt?.size,
     ...(stored.length > 1 || bills ? { receipts: stored } : {}),
     ...(projectInput ? { projectInput } : {}),
+    ...(options.batchId ? { batchId: options.batchId } : {}),
+    ...(billsTotal !== undefined ? { billsTotal } : {}),
     note,
     status: 'pending',
     createdAt: now,
@@ -162,6 +185,67 @@ export async function createReimbursementClaim(
     await undo();
     throw error;
   }
+}
+
+/**
+ * Bills sent together, one claim per type (features.billAutofill). Each claim is
+ * checked like any other, cut to its type's cap rather than refused, and they
+ * share a batch id. Nothing is made unless every claim passes; if saving one
+ * fails, the ones already saved are removed.
+ */
+export async function createReimbursementBatch(
+  userId: string,
+  input: {
+    /** JSON: [{category, amount, bills: [{date, amount, vendor}], receiptRefs: [ref | null]}]. */
+    claims: string;
+    project?: string;
+    note?: string;
+    /** The files for the null slots, across the claims in order. */
+    receipts: ReceiptFile[];
+  },
+) {
+  const employee = await requireEmployeeWithManager(userId);
+  if (!(await billAutofillOn(employee.org))) throw new ReimbursementError(403, 'Sending bills together is not switched on for this company');
+  let parsed: unknown;
+  try { parsed = JSON.parse(input.claims); } catch { throw new ReimbursementError(400, 'Claims are invalid'); }
+  if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > 20) throw new ReimbursementError(400, 'Claims are invalid');
+  const parts = parsed.map((c) => {
+    const claim = (c ?? {}) as { category?: unknown; amount?: unknown; bills?: unknown; receiptRefs?: unknown };
+    const refs = Array.isArray(claim.receiptRefs) ? claim.receiptRefs : [];
+    if (!refs.length) throw new ReimbursementError(400, 'Each claim needs its bills');
+    return { category: String(claim.category ?? ''), amount: claim.amount, bills: JSON.stringify(claim.bills ?? []), receiptRefs: JSON.stringify(refs), fileCount: refs.filter((r) => r === null).length };
+  });
+  const totalBills = parts.reduce((n, p) => n + JSON.parse(p.receiptRefs).length, 0);
+  if (totalBills > MAX_BATCH_BILLS) throw new ReimbursementError(400, `Up to ${MAX_BATCH_BILLS} bills can be sent together`);
+  if (new Set(parts.map((p) => p.category.trim().toLowerCase())).size !== parts.length) throw new ReimbursementError(400, 'Each type can appear once');
+  if (parts.reduce((n, p) => n + p.fileCount, 0) !== input.receipts.length) throw new ReimbursementError(400, 'Receipts and bills do not match');
+  let next = 0;
+  const inputs = parts.map((p) => ({
+    expenseDate: new Date().toISOString().slice(0, 10),
+    amount: p.amount,
+    category: p.category,
+    receipts: input.receipts.slice(next, (next += p.fileCount)),
+    project: input.project,
+    note: input.note,
+    bills: p.bills,
+    receiptRefs: p.receiptRefs,
+  }));
+  const batchId = randomUUID();
+  // Every claim checked first, so one bad type stops the lot before anything is stored.
+  for (const claim of inputs) await createReimbursementClaim(userId, claim, { batchId, capToLimit: true, dryRun: true });
+  const made: NonNullable<Awaited<ReturnType<typeof createReimbursementClaim>>>[] = [];
+  try {
+    for (const claim of inputs) {
+      const view = await createReimbursementClaim(userId, claim, { batchId, capToLimit: true });
+      if (view) made.push(view);
+    }
+  } catch (error) {
+    const saved = await reimbursementClaims().find({ batchId }).toArray();
+    await reimbursementClaims().deleteMany({ batchId });
+    await Promise.all(saved.flatMap((c) => receiptsOf(c).map((r) => deleteReimbursementReceipt(r.objectKey).catch(() => undefined))));
+    throw error;
+  }
+  return { batchId, claims: made };
 }
 
 export async function getMyReimbursementClaims(userId: string) {
@@ -333,7 +417,7 @@ export async function getReceiptDownloadUrl(
 export function parseReceiptRefs(raw: string): (string | null)[] {
   let value: unknown;
   try { value = JSON.parse(raw); } catch { throw new ReimbursementError(400, 'Receipts are invalid'); }
-  if (!Array.isArray(value) || value.length > MAX_CLAIM_RECEIPTS) throw new ReimbursementError(400, 'Receipts are invalid');
+  if (!Array.isArray(value) || value.length > MAX_BATCH_BILLS) throw new ReimbursementError(400, 'Receipts are invalid');
   const refs = value.map((r) => {
     if (r === null) return null;
     if (typeof r === 'string' && /^[0-9a-f-]{36}$/i.test(r)) return r;
@@ -404,6 +488,8 @@ export async function toView(claim: ReimbursementClaim & { _id: ObjectId }, empl
     receipts,
     // The project as typed (what the employee sees), and, for HR, the project it is grouped under.
     project: claim.projectInput,
+    batchId: claim.batchId,
+    billsTotal: claim.billsTotal,
     ...(projectNames
       ? { projectId, projectName: projectId ? projectNames.get(projectId) : undefined, projectBy: claim.projectBy }
       : {}),

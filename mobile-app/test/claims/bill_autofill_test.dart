@@ -1,6 +1,7 @@
 // Bills fill the claim form (features.billAutofill): Apply opens the bill
-// picker first, the bills are read on the server, and the form opens filled.
-// A field the person changed is never written over.
+// picker first, the bills are read on the server, and the form shows them by
+// claim type, each type with its total (cut to its cap), its dates and its
+// bills. Apply sends one claim per type.
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -81,6 +82,7 @@ class _Server {
   int reads = 0;
   bool fail = false;
   bool autofill = true;
+  double foodCap = 0;
 
   /// The bills the person will pick, in order: the picker renames photos, so
   /// the stub answers by order, not by name.
@@ -105,6 +107,14 @@ class _Server {
                 : _reads[queue.removeAt(0)] ?? <String, Object?>{},
         ],
       });
+    }
+    if (request.url.path.endsWith('/reimbursements/batch')) {
+      sent = latin1.decode(request.bodyBytes);
+      return _json({
+        'success': true,
+        'batchId': 'b1',
+        'claims': <dynamic>[],
+      }, 201);
     }
     if (request.method == 'POST' &&
         request.url.path.endsWith('/reimbursements')) {
@@ -148,10 +158,10 @@ class _Server {
       'claims': <dynamic>[],
       'types': [
         {'id': 't1', 'name': 'Travel', 'backdateDays': 30},
-        {'id': 't2', 'name': 'Food', 'backdateDays': 30},
+        {'id': 't2', 'name': 'Food', 'backdateDays': 30, 'maxLimit': foodCap},
       ],
       'claimProjects': true,
-      'maxReceipts': 10,
+      'maxReceipts': 50,
       'billAutofill': autofill,
       'records': <dynamic>[],
       'balance': <String, dynamic>{},
@@ -240,104 +250,152 @@ void main() {
       .controller!
       .text;
 
-  testWidgets('Apply opens the bills first; the form opens filled', (
+  String sectionTotal(WidgetTester tester, String type) => tester
+      .widget<Text>(find.byKey(ValueKey('bill-section-total-$type')))
+      .data!;
+
+  String applyLabel(WidgetTester tester) {
+    final bar = find.byKey(const ValueKey('apply-reimbursement'));
+    for (final label in [
+      'Apply Reimbursement',
+      'Apply · 2 claims',
+      'Apply · 3 claims',
+      'Pick a type for 1 bill',
+      'Reading bills…',
+    ]) {
+      if (find.descendant(of: bar, matching: find.text(label)).evaluate().isNotEmpty) {
+        return label;
+      }
+    }
+    return '';
+  }
+
+  testWidgets('Apply opens the bills first; they show by type', (
     tester,
   ) async {
-    gallery(['IMG_0.jpg', 'IMG_1.jpg']);
+    gallery(['IMG_0.jpg', 'IMG_1.jpg', 'IMG_2.jpg']);
     final server = await openList(tester);
 
     await tapOn(tester, find.text('Apply').first);
     // The picker, before any form.
     expect(find.text('Choose from gallery'), findsOneWidget);
-    expect(find.text('Select category'), findsNothing);
     await tapOn(tester, find.text('Choose from gallery'));
 
     expect(server.reads, 1);
-    expect(find.text('2 ADDED'), findsOneWidget);
-    // More money on Travel (₹1,200) than Food (₹340.50).
-    expect(find.text('Travel'), findsOneWidget);
-    expect(fieldText(tester, 'Enter amount'), '1540.50');
-    // Each bill its own row; the Date field shows their span.
+    expect(find.text('Travel · 2 bills'), findsOneWidget);
+    expect(find.text('Food · 1 bill'), findsOneWidget);
+    expect(sectionTotal(tester, 'Travel'), '₹3,200');
+    expect(sectionTotal(tester, 'Food'), '₹341');
+    // Each type its own dates.
+    expect(find.text('${_short(_day(2))} – ${_short(_day(1))}'), findsOneWidget);
+    expect(find.text(_short(_day(1))), findsWidgets);
+    // Each bill its shop, date and amount.
     expect(find.text('Uber'), findsOneWidget);
-    expect(find.text("Haldiram's"), findsOneWidget);
-    expect(find.text(_short(_day(2))), findsOneWidget);
-    expect(find.text(_short(_day(1))), findsOneWidget);
-    expect(
-      find.text('${_short(_day(2))} – ${_short(_day(1))}'),
-      findsOneWidget,
-    );
+    expect(find.text('Hotel Sea View'), findsOneWidget);
     expect(rowAmount(tester, 1), '1200');
     expect(rowAmount(tester, 2), '340.50');
-    expect(fieldText(tester, 'Brief description...'), "Uber, Haldiram's");
-    // The project is theirs to type.
-    expect(fieldText(tester, 'e.g. Mumbai client demo'), '');
-    expect(find.byKey(const ValueKey('reading-bills')), findsNothing);
+    expect(
+      fieldText(tester, 'Brief description...'),
+      "Uber, Haldiram's, Hotel Sea View",
+    );
+    expect(applyLabel(tester), 'Apply · 2 claims');
   });
 
-  testWidgets('a row changed moves the total; Apply sends every row', (
+  testWidgets('over its cap: the type claims the cap and says by how much', (
     tester,
   ) async {
     gallery(['IMG_0.jpg', 'IMG_1.jpg']);
+    await openList(tester, stubbed: _Server()..foodCap = 300);
+    await tapOn(tester, find.text('Apply').first);
+    await tapOn(tester, find.text('Choose from gallery'));
+    expect(sectionTotal(tester, 'Food'), '₹300');
+    expect(find.text('₹341 · ₹41 over the ₹300 cap'), findsOneWidget);
+    expect(find.text('within the ₹300 cap'), findsNothing);
+  });
+
+  testWidgets('a bill with no type is placed from its sheet; Apply sends a '
+      'claim per type, kept bills as refs', (tester) async {
+    gallery(['IMG_0.jpg', 'IMG_3.jpg']);
     final server = await openList(tester);
     await tapOn(tester, find.text('Apply').first);
     await tapOn(tester, find.text('Choose from gallery'));
 
-    await tester.enterText(find.byKey(const ValueKey('bill-amount-2')), '300');
-    await settle(tester);
-    expect(fieldText(tester, 'Enter amount'), '1500');
+    expect(find.text('Needs a type · 1 bill'), findsOneWidget);
+    expect(applyLabel(tester), 'Pick a type for 1 bill');
+    await tapOn(tester, find.byKey(const ValueKey('bill-name-2')));
+    await tapOn(tester, find.byKey(const ValueKey('bill-sheet-Food')));
+    expect(find.text('Needs a type · 1 bill'), findsNothing);
+    expect(find.text('Food · 1 bill'), findsOneWidget);
 
-    await tapOn(tester, find.text('Apply Reimbursement').last);
+    await tapOn(tester, find.text('Apply · 2 claims'));
     final sent = server.sent ?? '';
-    expect(sent, contains('"date":"${_iso(_day(2))}","amount":1200.0,"vendor":"Uber"'));
-    expect(sent, contains('"date":"${_iso(_day(1))}","amount":300.0,"vendor":"Haldiram\'s"'));
-    // Dated by the oldest bill.
-    expect(sent, contains(_iso(_day(2))));
-    // The bill the server kept goes as its ref; only the other one goes up again.
-    expect(
-      sent,
-      contains('["11111111-1111-4111-8111-111111111111",null]'),
-    );
+    expect(sent, contains('"category":"travel","amount":1200.0'));
+    expect(sent, contains('"category":"food","amount":450.0'));
+    expect(sent, contains('"receiptRefs":["11111111-1111-4111-8111-111111111111"]'));
+    expect(sent, contains('"receiptRefs":[null]'));
+    // Only the bill the server didn't keep goes up again.
     expect('filename='.allMatches(sent).length, 1);
+    expect(find.text('Sent for approval'), findsOneWidget);
   });
 
-  testWidgets('a bill with no type read: the person picks the type', (
+  testWidgets('a row changed moves its type total; shop renamed; bill removed', (
     tester,
   ) async {
-    gallery(['IMG_3.jpg']);
+    gallery(['IMG_0.jpg', 'IMG_1.jpg', 'IMG_2.jpg']);
     await openList(tester);
     await tapOn(tester, find.text('Apply').first);
     await tapOn(tester, find.text('Choose from gallery'));
-    expect(find.text('Stationery Mart'), findsWidgets);
-    expect(fieldText(tester, 'Enter amount'), '450');
-    expect(find.text('Select category'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('bill-amount-1')), '1500');
+    await settle(tester);
+    expect(sectionTotal(tester, 'Travel'), '₹3,500');
+
+    await tapOn(tester, find.byKey(const ValueKey('bill-name-1')));
+    await tapOn(tester, find.byKey(const ValueKey('bill-sheet-Edit shop name')));
+    await tester.enterText(find.byKey(const ValueKey('bill-shop-name')), 'Uber Go');
+    await tapOn(tester, find.text('Save'));
+    expect(find.text('Uber Go'), findsOneWidget);
+
+    await tapOn(tester, find.byKey(const ValueKey('bill-name-3')));
+    await tapOn(tester, find.byKey(const ValueKey('bill-sheet-Remove this bill')));
+    expect(find.text('Travel · 1 bill'), findsOneWidget);
+    expect(find.text('Hotel Sea View'), findsNothing);
   });
 
-  testWidgets('a bill that was not read needs its date and amount', (
-    tester,
-  ) async {
-    gallery(['IMG_0.jpg', 'unknown.jpg']);
+  testWidgets('many bills are read five at a time', (tester) async {
+    gallery([for (var i = 0; i < 12; i++) 'BILL_$i.jpg']);
     final server = await openList(tester);
     await tapOn(tester, find.text('Apply').first);
     await tapOn(tester, find.text('Choose from gallery'));
-    expect(find.text('Bill 2'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('bill-date-2')),
-        matching: find.text('Date'),
-      ),
-      findsOneWidget,
-    );
-
-    await tapOn(tester, find.text('Apply Reimbursement').last);
-    expect(server.sent, isNull);
-
-    await tapOn(tester, find.byKey(const ValueKey('bill-date-2')));
-    await tapOn(tester, find.text('OK'));
-    await tester.enterText(find.byKey(const ValueKey('bill-amount-2')), '99');
     await settle(tester);
-    expect(fieldText(tester, 'Enter amount'), '1299');
-    await tapOn(tester, find.text('Apply Reimbursement').last);
-    expect(server.sent, isNotNull);
+    expect(server.reads, 3);
+    expect(find.textContaining('12 BILLS'), findsOneWidget);
+    expect(find.text('Needs a type · 12 bills'), findsOneWidget);
+    // The first four, the rest behind "more".
+    expect(find.text('+ 8 more bills'), findsOneWidget);
+  });
+
+  testWidgets('bills that cannot be read: each is filled in by hand', (
+    tester,
+  ) async {
+    gallery(['IMG_0.jpg']);
+    await openList(tester, stubbed: _Server()..fail = true);
+    await tapOn(tester, find.text('Apply').first);
+    await tapOn(tester, find.text('Choose from gallery'));
+    expect(find.text('Bill 1'), findsOneWidget);
+    expect(applyLabel(tester), 'Pick a type for 1 bill');
+    await tapOn(tester, find.byKey(const ValueKey('bill-name-1')));
+    await tapOn(tester, find.byKey(const ValueKey('bill-sheet-Travel')));
+    await tapOn(tester, find.byKey(const ValueKey('bill-date-1')));
+    await tapOn(tester, find.text('OK'));
+    await tester.enterText(find.byKey(const ValueKey('bill-amount-1')), '99');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Brief description...'),
+      'Cab',
+    );
+    await settle(tester);
+    expect(sectionTotal(tester, 'Travel'), '₹99');
+    expect(applyLabel(tester), 'Apply Reimbursement');
   });
 
   testWidgets('backing out of the picker stays on the list', (tester) async {
@@ -345,50 +403,9 @@ void main() {
     final server = await openList(tester);
     await tapOn(tester, find.text('Apply').first);
     await tapOn(tester, find.text('Choose from gallery'));
-    expect(find.text('Select category'), findsNothing);
+    expect(find.byKey(const ValueKey('bills-summary')), findsNothing);
     expect(find.text('Choose from gallery'), findsNothing);
     expect(server.reads, 0);
-  });
-
-  testWidgets('an amount the person typed stays; a bill added still counts '
-      'where they left the form alone', (tester) async {
-    gallery(['IMG_0.jpg']);
-    final server = await openList(tester);
-    await tapOn(tester, find.text('Apply').first);
-    await tapOn(tester, find.text('Choose from gallery'));
-    expect(fieldText(tester, 'Enter amount'), '1200');
-
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Enter amount'),
-      '1100',
-    );
-    gallery(['IMG_2.jpg']);
-    await tapOn(
-      tester,
-      find.byKey(const ValueKey('reimbursement-receipts-add')),
-    );
-    await tapOn(tester, find.text('Choose from gallery'));
-
-    expect(server.reads, 2);
-    expect(find.text('2 ADDED'), findsOneWidget);
-    expect(fieldText(tester, 'Enter amount'), '1100');
-    expect(
-      fieldText(tester, 'Brief description...'),
-      'Uber, Hotel Sea View',
-    );
-  });
-
-  testWidgets('bills that cannot be read: the form is filled by hand', (
-    tester,
-  ) async {
-    gallery(['IMG_0.jpg']);
-    final server = await openList(tester, stubbed: _Server()..fail = true);
-    await tapOn(tester, find.text('Apply').first);
-    await tapOn(tester, find.text('Choose from gallery'));
-    expect(server.reads, 1);
-    expect(find.text('1 ADDED'), findsOneWidget);
-    expect(find.text('Select category'), findsOneWidget);
-    expect(fieldText(tester, 'Enter amount'), '');
   });
 
   testWidgets('switched off: Apply opens the form as before', (tester) async {

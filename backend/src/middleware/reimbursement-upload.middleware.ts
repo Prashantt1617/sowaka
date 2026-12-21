@@ -12,6 +12,12 @@ const receiptUpload = multer({
   { name: 'receipts', maxCount: 10 },
 ]);
 
+// Bills sent together (features.billAutofill): up to 50 across the claims.
+const batchUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 50 },
+}).fields([{ name: 'receipts', maxCount: 50 }]);
+
 /** The files sent with a claim, whichever field they came in. */
 export function receiptFiles(request: Request): Express.Multer.File[] {
   const files = request.files as Record<string, Express.Multer.File[]> | undefined;
@@ -23,7 +29,21 @@ export function uploadReimbursementReceipt(
   response: Response,
   next: NextFunction,
 ) {
-  receiptUpload(request, response, (error) => {
+  receiveReceipts(receiptUpload, 10, request, response, next);
+}
+
+export function uploadClaimBatch(request: Request, response: Response, next: NextFunction) {
+  receiveReceipts(batchUpload, 50, request, response, next);
+}
+
+function receiveReceipts(
+  upload: (req: Request, res: Response, cb: (error?: unknown) => void) => void,
+  most: number,
+  request: Request,
+  response: Response,
+  next: NextFunction,
+) {
+  upload(request, response, (error) => {
     if (!error) {
       for (const file of receiptFiles(request)) {
         const contentType = detectContentType(file.buffer);
@@ -41,7 +61,7 @@ export function uploadReimbursementReceipt(
       return;
     }
     if (error instanceof multer.MulterError && (error.code === 'LIMIT_FILE_COUNT' || error.code === 'LIMIT_UNEXPECTED_FILE')) {
-      next(new ReimbursementError(400, 'A claim can carry up to 10 receipts'));
+      next(new ReimbursementError(400, `A claim can carry up to ${most} receipts`));
       return;
     }
     next(

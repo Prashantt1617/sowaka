@@ -1,6 +1,6 @@
 import { billAutofillOn } from '../services/bill-autofill.service';
 import { claimProjectsOn } from '../services/claim-projects.service';
-import { MAX_CLAIM_RECEIPTS } from '../services/reimbursement.service';
+import { MAX_BATCH_BILLS, MAX_CLAIM_RECEIPTS } from '../services/reimbursement.service';
 import { requireOrg } from '../services/shift.service';
 import type { NextFunction, Request, Response } from 'express';
 import {
@@ -32,7 +32,7 @@ export async function listClaimableReimbursementTypesHandler(req: Request, res: 
     ]);
     // The claim form reads its shape here (fetched each time it opens, unlike sign-in's
     // features): a typed project and several receipts where features.claimProjects is on.
-    res.json({ success: true, types, claimProjects: projectsOn, maxReceipts: projectsOn ? MAX_CLAIM_RECEIPTS : 1, billAutofill: autofillOn });
+    res.json({ success: true, types, claimProjects: projectsOn, maxReceipts: autofillOn ? MAX_BATCH_BILLS : projectsOn ? MAX_CLAIM_RECEIPTS : 1, billAutofill: autofillOn });
   } catch (error) { next(error); }
 }
 

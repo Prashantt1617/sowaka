@@ -356,6 +356,22 @@ class SubmitOvertimeApplication extends ManagerEvent {
   final String note;
 }
 
+/// Bills sent together, one claim per type (features.billAutofill).
+class SubmitReimbursementBatch extends ManagerEvent {
+  const SubmitReimbursementBatch({
+    required this.parts,
+    this.project = '',
+    required this.note,
+    this.onDone,
+  });
+  final List<ClaimBatchPart> parts;
+  final String project;
+  final String note;
+
+  /// Given the claims made, for the "sent" screen.
+  final void Function(List<ReimbursementClaim> claims)? onDone;
+}
+
 class SubmitReimbursementApplication extends ManagerEvent {
   const SubmitReimbursementApplication({
     required this.expenseDate,
@@ -1108,6 +1124,26 @@ class ManagerBloc {
               ),
             ),
           );
+        case SubmitReimbursementBatch(
+          :final parts,
+          :final project,
+          :final note,
+          :final onDone,
+        ):
+          final claims = await _service.submitReimbursementBatch(
+            parts: parts,
+            project: project,
+            note: note,
+          );
+          final data = _state.dashboard;
+          _emit(
+            _state.copyWith(
+              dashboard: data?.copyWith(
+                myReimbursements: [...claims, ...data.myReimbursements],
+              ),
+            ),
+          );
+          onDone?.call(claims);
         case ClearManagerMessage():
           _emit(_state.copyWith(clearMessage: true));
       }
