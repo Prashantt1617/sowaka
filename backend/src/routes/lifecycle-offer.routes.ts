@@ -1,3 +1,4 @@
+import { isEmployeeDocumentFile } from '../services/employeeDetails.service';
 import { requireTeamScope } from '../middleware/team-scope.middleware';
 /**
  * Dashboard › Employee lifecycle: offers, documents, letters (CONTRACT
@@ -159,7 +160,8 @@ r.get('/files/:id', ...guard([...FILE_TABS, 'employees']), handle(async (req, re
   // People › Employees alone (HR on an employee's profile) opens candidates' documents only, nothing else stored here.
   const user = userOf(req);
   if (!hasAllDashboardTabs(user) && !(user.dashboardTabs ?? []).some((t) => FILE_TABS.includes(t))
-    && !(await candidateDocuments().findOne({ org: hr.org, fileIds: file.id }, { projection: { _id: 1 } }))) {
+    && !(await candidateDocuments().findOne({ org: hr.org, fileIds: file.id }, { projection: { _id: 1 } }))
+    && !(await isEmployeeDocumentFile(hr.org, file.id))) {
     throw new LifecycleOfferError(403, "You don't have access to this file");
   }
   // An offer or appointment letter PDF states the CTC.

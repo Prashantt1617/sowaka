@@ -261,6 +261,12 @@ export interface CompanyFeatures {
    */
   billAutofill?: boolean;
   /**
+   * Documents and details on every employee's profile (21 Dec 2026): the app shows them under
+   * My Profile › Work detail with a pending count; HR approves or asks again on the employee's
+   * profile (services/employeeDetails.service.ts). Off: neither shows.
+   */
+  employeeDetails?: boolean;
+  /**
    * Attendance corrections may carry the punch-in and punch-out times the person worked
    * (18 Dec 2026, Maxima's ask), beside the day type. Approved, the times are written to
    * the day. Off: the app shows no time fields and the server refuses times with a day type.

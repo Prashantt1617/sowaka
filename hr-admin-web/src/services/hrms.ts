@@ -1491,3 +1491,30 @@ export const makeDefaultOvertimeTemplate = (code: string) =>
 /** Puts these people on the template, whatever their location's template is. */
 export const assignOvertimeTemplate = (code: string, userIds: string[]) =>
   api<{ moved: number; templates: OvertimeTemplateDTO[] }>(`/admin/overtime-templates/${encodeURIComponent(code)}/people`, { method: 'PUT', body: { userIds } });
+
+// ─── Documents and details on an employee's profile (features.employeeDetails) ───
+
+export type DetailsStatus = 'todo' | 'in_review' | 'approved' | 'sent_back';
+export type DetailsSectionKey = 'personal' | 'contact' | 'emergency' | 'education' | 'ids' | 'bank';
+type Address = { line: string; city: string; state: string; pin: string };
+export interface EmployeeDetailsDTO {
+  enabled: boolean;
+  pending?: number;
+  sections?: Array<{ key: DetailsSectionKey; title: string; status: DetailsStatus; editable: boolean; summary?: string; hrNote?: string; sentAt?: string; reviewedAt?: string; reviewedByName?: string }>;
+  documents?: Array<{ key: string; label: string; required: boolean; status: DetailsStatus; files: Array<{ id: string; name: string; contentType: string; size: number }>; hrNote?: string; uploadedAt?: string; reviewedAt?: string; reviewedByName?: string }>;
+  values?: {
+    personal?: { fullName: string; preferredName?: string; dob: string; gender: string; maritalStatus?: string; nationality?: string; bloodGroup?: string };
+    contact?: { mobile: string; current: Address; permanentSame: boolean; permanent?: Address };
+    education?: { qualification: string; institution: string; year: string };
+    experience?: { firstJob: boolean; jobs: Array<{ company: string; role: string; from: string; to?: string }> };
+    ids?: { aadhaarLast4?: string; panLast4?: string };
+    emergencyContact?: { name: string; relation: string; phone: string };
+    bank?: { holderName: string; bankName: string; ifsc: string; accountLast4: string; firstJob: boolean; uanLast4?: string; nominees: Array<{ name: string; relation: string; share: number }> };
+  };
+}
+export const getEmployeeProfileDetails = (userId: string) =>
+  api<{ details: EmployeeDetailsDTO }>(`/admin/employees/${encodeURIComponent(userId)}/details`).then((r) => r.details);
+export const reviewEmployeeDetailsSection = (userId: string, key: DetailsSectionKey, decision: 'approve' | 'send_back', note?: string) =>
+  api<{ details: EmployeeDetailsDTO }>(`/admin/employees/${encodeURIComponent(userId)}/details/sections/${key}/review`, { method: 'POST', body: { decision, ...(note ? { note } : {}) } }).then((r) => r.details);
+export const reviewEmployeeDetailsDocument = (userId: string, key: string, decision: 'approve' | 'send_back', note?: string) =>
+  api<{ details: EmployeeDetailsDTO }>(`/admin/employees/${encodeURIComponent(userId)}/details/documents/${encodeURIComponent(key)}/review`, { method: 'POST', body: { decision, ...(note ? { note } : {}) } }).then((r) => r.details);

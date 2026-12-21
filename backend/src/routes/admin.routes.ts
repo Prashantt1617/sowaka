@@ -1,3 +1,4 @@
+import { employeeDetailsForHrHandler, reviewEmployeeDocumentHandler, reviewEmployeeSectionHandler } from '../controllers/employee-details.controller';
 import { Router } from 'express';
 import {
   assignOvertimeTemplateHandler, createOvertimeTemplateHandler, deleteOvertimeTemplateHandler, listOvertimeTemplatePeopleHandler,
@@ -151,6 +152,10 @@ adminRouter.delete('/overtime-templates/:code', deleteOvertimeTemplateHandler);
 adminRouter.post('/overtime-templates/:code/default', makeDefaultOvertimeTemplateHandler);
 adminRouter.put('/overtime-templates/:code/people', assignOvertimeTemplateHandler);
 // Profile details, by someone given the right (User.canEditEmployeeDetails): their own and their reports'.
+// Documents and details on the employee's profile (features.employeeDetails).
+adminRouter.get('/employees/:userId/details', employeeDetailsForHrHandler);
+adminRouter.post('/employees/:userId/details/sections/:key/review', reviewEmployeeSectionHandler);
+adminRouter.post('/employees/:userId/details/documents/:key/review', reviewEmployeeDocumentHandler);
 adminRouter.patch('/employees/:userId', updateEmployeeDetails);
 // Exits: record (or change) one, withdraw it before it takes effect, end access at once; the company's list.
 adminRouter.get('/exits', listExitsHandler);
