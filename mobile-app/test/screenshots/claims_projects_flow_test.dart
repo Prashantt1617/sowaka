@@ -29,6 +29,7 @@ import 'package:mobile_app/features/quick_actions/presentation/quick_actions_scr
 import 'package:mobile_app/features/shared/attachment_picker.dart';
 import 'package:mobile_app/features/shared/image_source_sheet.dart';
 import 'package:mobile_app/features/shared/org_branding.dart';
+import 'package:mobile_app/features/shared/photo_viewer.dart';
 import 'package:mobile_app/main.dart' show sowakaTheme;
 
 const _out = String.fromEnvironment('SCREENS_OUT');
@@ -104,15 +105,21 @@ MockClient _server({bool autofill = false, Completer<void>? gate}) {
   var next = 0;
   return MockClient((request) async {
   if (request.url.path.endsWith('/reimbursements/read-bills')) {
-    final count = RegExp('filename="').allMatches(latin1.decode(request.bodyBytes)).length;
+    final body = latin1.decode(request.bodyBytes);
+    final count = RegExp('filename="').allMatches(body).length;
+    // Each bill photo carries its number ("BILL#7") in its bytes, so a read
+    // answers for its own photo whatever order the requests arrive in.
+    final numbers = [for (final m in RegExp(r'BILL#(\d+)#').allMatches(body)) int.parse(m.group(1)!)];
     final from = next;
     next += count;
     if (from > 0) await gate?.future;
+    final picked = numbers.length == count ? numbers : [for (var i = from; i < from + count; i++) i];
     return _json({
       'success': true,
       'bills': [
-        for (final (amount, back, shop, type) in _bills.skip(from).take(count))
-          {'amount': amount, 'date': _iso(_today.subtract(Duration(days: back))).substring(0, 10), 'vendor': shop, 'category': type, 'ref': null},
+        for (final i in picked)
+          if (i < _bills.length)
+            {'amount': _bills[i].$1, 'date': _iso(_today.subtract(Duration(days: _bills[i].$2))).substring(0, 10), 'vendor': _bills[i].$3, 'category': _bills[i].$4, 'ref': null},
       ],
     });
   }
@@ -184,6 +191,32 @@ MockClient _server({bool autofill = false, Completer<void>? gate}) {
 });
 }
 
+/// Frames side by side, a caption over each, as one PNG.
+Future<void> _strip(String path, List<ui.Image> list, List<String> captions) async {
+  const gap = 40.0, top = 90.0;
+  final width = (list.length * _w + (list.length + 1) * gap) * _dpr;
+  final height = (_h + top + gap) * _dpr;
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  canvas.drawRect(Rect.fromLTWH(0, 0, width, height), Paint()..color = const Color(0xFFF4F5F7));
+  for (final (i, image) in list.indexed) {
+    final x = (gap + i * (_w + gap)) * _dpr;
+    final text = TextPainter(
+      text: TextSpan(text: captions[i], style: const TextStyle(fontFamily: 'Sora', fontSize: 20 * _dpr, fontWeight: FontWeight.w700, color: Color(0xFF111827))),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: _w * _dpr);
+    text.paint(canvas, Offset(x, 30 * _dpr));
+    final dst = Rect.fromLTWH(x, top * _dpr, _w * _dpr, _h * _dpr);
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndRadius(dst, const Radius.circular(28 * _dpr)));
+    canvas.drawImage(image, dst.topLeft, Paint());
+    canvas.restore();
+  }
+  final image = await recorder.endRecording().toImage(width.round(), height.round());
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  File(path).writeAsBytesSync(bytes!.buffer.asUint8List());
+}
+
 /// A receipt-looking JPEG: paper, a header bar and printed lines.
 Uint8List _receipt(int shade) {
   final image = img.Image(width: 240, height: 320);
@@ -193,6 +226,34 @@ Uint8List _receipt(int shade) {
     img.fillRect(image, x1: 20, y1: y, x2: y % 44 == 0 ? 200 : 150, y2: y + 8, color: img.ColorRgb8(190, 190, 196));
   }
   return Uint8List.fromList(img.encodeJpg(image));
+}
+
+/// A printed bill for [_bills] entry [i]: the shop, the date, items and the total.
+Uint8List _billPhoto(int i) {
+  final (amount, back, shop, _) = _bills[i];
+  final day = _today.subtract(Duration(days: back));
+  final image = img.Image(width: 480, height: 720);
+  img.fill(image, color: img.ColorRgb8(250, 248, 242));
+  final ink = img.ColorRgb8(40, 40, 48);
+  final grey = img.ColorRgb8(120, 120, 128);
+  img.drawString(image, shop.toUpperCase(), font: img.arial24, x: 30, y: 40, color: ink);
+  img.drawString(image, 'GSTIN 27AAXXX1234X1Z5', font: img.arial14, x: 30, y: 80, color: grey);
+  img.drawString(image, 'Date: ${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}/${day.year}', font: img.arial14, x: 30, y: 104, color: grey);
+  img.fillRect(image, x1: 30, y1: 136, x2: 450, y2: 138, color: grey);
+  final items = [(amount * .55).round(), (amount * .3).round()];
+  for (final (j, v) in items.indexed) {
+    img.drawString(image, 'Item ${j + 1}', font: img.arial14, x: 30, y: 160 + j * 30, color: ink);
+    img.drawString(image, 'Rs $v.00', font: img.arial14, x: 360, y: 160 + j * 30, color: ink);
+  }
+  final tax = amount - items[0] - items[1];
+  img.drawString(image, 'GST', font: img.arial14, x: 30, y: 230, color: grey);
+  img.drawString(image, 'Rs $tax.00', font: img.arial14, x: 360, y: 230, color: grey);
+  img.fillRect(image, x1: 30, y1: 270, x2: 450, y2: 272, color: grey);
+  img.drawString(image, 'TOTAL', font: img.arial24, x: 30, y: 292, color: ink);
+  img.drawString(image, 'Rs $amount.00', font: img.arial24, x: 300, y: 292, color: ink);
+  img.drawString(image, 'Thank you! Visit again', font: img.arial14, x: 150, y: 640, color: grey);
+  // The number rides after the image, where a viewer never reads it.
+  return Uint8List.fromList([...img.encodeJpg(image, quality: 90), ...latin1.encode('BILL#$i#')]);
 }
 
 void main() {
@@ -328,7 +389,7 @@ void main() {
     });
   });
 
-  testWidgets('bills first: the bills by type', skip: _skip != null, (tester) async {
+  testWidgets('bills first: the bills by week', skip: _skip != null, (tester) async {
     tester.view.physicalSize = const Size(_w * _dpr, _h * _dpr);
     tester.view.devicePixelRatio = _dpr;
     final inset = FakeViewPadding(top: 59 * _dpr, bottom: 34 * _dpr);
@@ -338,7 +399,7 @@ void main() {
     OrgBranding.current.value = OrgBranding.of('halcyon');
     addTearDown(() => OrgBranding.current.value = OrgBranding.sowaka);
     debugPickPhotos = () async => [
-      for (var i = 0; i < _bills.length; i++) XFile.fromData(_receipt(40 + i * 15), name: 'IMG_$i.jpg'),
+      for (var i = 0; i < _bills.length; i++) XFile.fromData(_billPhoto(i), name: 'IMG_$i.jpg'),
     ];
     final gate = Completer<void>();
     final bloc = ManagerBloc(
@@ -400,38 +461,158 @@ void main() {
 
     await settle();
     await tapOn(find.text('Reimbursement').first);
-    // 1. Apply: the bills come first (up to 50).
+    final captions = <String>[];
+    Future<void> frame(String caption) async {
+      captions.add(caption);
+      await shot();
+    }
+
+    // 1. Apply: the bills page, how to take them and the Upload button.
     await tapOn(find.text('Apply').first);
-    await shot();
-    // 2. Picked: each row fills in as its bill is read.
+    await frame('1  Apply: the bills page');
+    // 2. Upload: the three ways to pick.
+    await tapOn(find.byKey(const ValueKey('bills-upload')));
+    await frame('2  Upload: camera, gallery, files');
+    // 3. Picked: read as they go.
     await tapOn(find.text('Choose from gallery'));
-    await shot();
-    // 3. Read: the bills by type, each with its total, cap and dates.
+    await frame('3  Reading the bills');
     gate.complete();
     await settle();
     await settle();
-    await shot();
-    // 4. Further down: the other types, and the bill read as Other.
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -640));
-    await shot();
-    // 5. Its sheet: the person picks the type.
-    await tapOn(find.text('Stationery Mart'));
-    await shot();
-    await tapOn(find.byKey(const ValueKey('bill-sheet-Other')));
-    // 6. The project typed, ready to apply as one claim per type.
-    await tester.enterText(find.byKey(const ValueKey('reimbursement-project')), 'Mumbai client demo');
+    // 4. Read: a table for each week of the bills' dates.
+    await frame('4  Bills by week, as a table');
+    // 5. Add project on the week of 30 Nov: its name and its bills.
+    final week2 = _today.subtract(Duration(days: _today.weekday - 1 + 21));
+    final day2 = DateTime(week2.year, week2.month, week2.day);
+    await tapOn(find.byKey(ValueKey('week-add-project-${day2.toIso8601String()}')));
+    await tester.enterText(find.byKey(const ValueKey('project-name')), 'Mumbai client demo');
+    final sheet = find.byType(BottomSheet);
+    for (final shop in ['CityRide Cabs', 'SkyHop Airways', 'QuickAuto']) {
+      await tapOn(find.descendant(of: sheet, matching: find.text(shop)).first);
+    }
     FocusManager.instance.primaryFocus?.unfocus();
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
-    await shot();
-    // 7. Sent.
-    await tapOn(find.text('Apply · 4 claims'));
-    await shot();
+    await frame('5  Add project: name it, pick its bills');
+    await tapOn(find.byKey(const ValueKey('project-save')));
+    await tester.ensureVisible(find.byKey(const ValueKey('week-project-Mumbai client demo')));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 160));
+    await frame('6  The week with its project');
+    // 7. A bill tapped: the photo, whole.
+    final skyRow = find.ancestor(
+      of: find.text('SkyHop Airways'),
+      matching: find.byWidgetPredicate((w) => w.key is ValueKey && '${(w.key as ValueKey).value}'.startsWith('bill-row-')),
+    );
+    final n = '${(tester.widget(skyRow.first).key as ValueKey).value}'.substring('bill-row-'.length);
+    await tester.tap(find.byKey(ValueKey('bill-thumb-$n')));
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final photo = tester.widget<Image>(find.descendant(of: find.byType(PhotoViewer), matching: find.byType(Image)));
+    await tester.runAsync(() => precacheImage(photo.image, tester.element(find.byType(PhotoViewer))));
+    await tester.pump();
+    await frame('7  Tap a bill to see it');
+    await tester.tap(find.byTooltip('Close'));
+    await settle();
+    // 8. A later week, with the bill read as Other.
+    await tester.scrollUntilVisible(find.text('Stationery Mart'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+    await frame('8  Next week: one needs a type');
+    // 9. Its sheet.
+    await tapOn(find.text('Stationery Mart'));
+    await frame('9  Pick its type');
+    await tapOn(find.byKey(const ValueKey('bill-sheet-Other')));
+    // 10. Ready.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
+    await frame('10  A claim per week, project, type');
+    // 11. Sent.
+    final apply = find.textContaining('Apply ·');
+    await tapOn(apply);
+    await frame('11  Sent');
 
     await tester.runAsync(() async {
       for (final (i, f) in frames.indexed) {
         final b = await f.toByteData(format: ui.ImageByteFormat.png);
-        File('$_out/bills-${i + 1}.png').writeAsBytesSync(b!.buffer.asUint8List());
+        File('$_out/bills-${(i + 1).toString().padLeft(2, '0')}.png').writeAsBytesSync(b!.buffer.asUint8List());
       }
+      await _strip('$_out/reimbursement-1-upload.png', frames.sublist(0, 4), captions.sublist(0, 4));
+      await _strip('$_out/reimbursement-2-projects.png', frames.sublist(4, 7), captions.sublist(4, 7));
+      await _strip('$_out/reimbursement-3-send.png', frames.sublist(7), captions.sublist(7));
     });
+  });
+  testWidgets('calendar: Apply Leave, and Back returns to the calendar', skip: _skip != null, (tester) async {
+    tester.view.physicalSize = const Size(_w * _dpr, _h * _dpr);
+    tester.view.devicePixelRatio = _dpr;
+    final inset = FakeViewPadding(top: 59 * _dpr, bottom: 34 * _dpr);
+    tester.view.padding = inset;
+    tester.view.viewPadding = inset;
+    addTearDown(tester.view.reset);
+    OrgBranding.current.value = OrgBranding.of('halcyon');
+    addTearDown(() => OrgBranding.current.value = OrgBranding.sowaka);
+    final bloc = ManagerBloc(
+      session: _session,
+      service: ManagerApiService(session: _session, baseUrl: 'https://example.test', client: _server()),
+    );
+    await tester.runAsync(() => bloc.add(const LoadManagerDashboard()));
+    final controller = QuickActionsController();
+    addTearDown(() async {
+      bloc.dispose();
+      controller.dispose();
+    });
+    await tester.pumpWidget(RepaintBoundary(
+      key: _key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: sowakaTheme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: QuickActionsScreen(
+            bloc: bloc,
+            dashboard: bloc.state.dashboard!,
+            controller: controller,
+            profileAction: const CircleAvatar(radius: 15, backgroundColor: Color(0xFFE0E7FF), child: Text('A', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
+            onNotifications: () {},
+            onOpenComposer: () {},
+          ),
+        ),
+      ),
+    ));
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    final frames = <ui.Image>[];
+    final captions = <String>[];
+    Future<void> frame(String caption) async {
+      await settle();
+      captions.add(caption);
+      await tester.runAsync(() async {
+        final boundary = _key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        frames.add(await boundary.toImage(pixelRatio: _dpr));
+      });
+    }
+
+    await settle();
+    controller.openCalendar();
+    await settle();
+    // A day ahead this month (or next month's first days, late in a month).
+    final ahead = _today.add(const Duration(days: 3));
+    if (ahead.month != _today.month) {
+      await tester.tap(find.byIcon(Icons.chevron_right).first);
+      await settle();
+    }
+    await tester.tap(find.text('${ahead.day}').last);
+    await frame('1  Calendar: a day, Apply Leave');
+    await tester.tap(find.text('Apply Leave').last);
+    await frame('2  The leave form');
+    controller.handleBack();
+    await frame('3  Back: the calendar again');
+
+    await tester.runAsync(() => _strip('$_out/leave-from-calendar.png', frames, captions));
   });
 }

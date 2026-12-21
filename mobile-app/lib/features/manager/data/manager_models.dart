@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 /// The tabs the app can show. The order is the IndexedStack's order in the
 /// shell, so new tabs go on the end; which of them a person sees, and in what
 /// order, comes from [visibleTabs].
@@ -1340,7 +1341,11 @@ class ClaimBatchPart {
     required this.bills,
     required this.receipts,
     required this.refs,
+    this.project = '',
   });
+
+  /// The project these bills are under on their week; empty for none.
+  final String project;
 
   /// The type's name, as the company writes it.
   final String category;
@@ -1405,7 +1410,9 @@ combineClaimBills(Iterable<ClaimBillRead> bills, DateTime today) {
   for (final bill in bills) {
     if (bill.amount != null) total = (total ?? 0) + bill.amount!;
     final day = bill.date;
-    if (day != null && !day.isAfter(today) && (date == null || day.isAfter(date))) {
+    if (day != null &&
+        !day.isAfter(today) &&
+        (date == null || day.isAfter(date))) {
       date = day;
     }
     if (bill.category != null) {
@@ -1420,7 +1427,8 @@ combineClaimBills(Iterable<ClaimBillRead> bills, DateTime today) {
   }
   String? category;
   for (final entry in byType.entries) {
-    if (category == null || entry.value > byType[category]!) category = entry.key;
+    if (category == null || entry.value > byType[category]!)
+      category = entry.key;
   }
   return (
     total: total == null ? null : (total * 100).roundToDouble() / 100,

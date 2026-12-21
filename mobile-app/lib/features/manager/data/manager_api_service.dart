@@ -940,6 +940,8 @@ class ManagerApiService {
                 {
                   'category': part.category.toLowerCase(),
                   'amount': part.amount,
+                  if (part.project.trim().isNotEmpty)
+                    'project': part.project.trim(),
                   'bills': [
                     for (final bill in part.bills)
                       {

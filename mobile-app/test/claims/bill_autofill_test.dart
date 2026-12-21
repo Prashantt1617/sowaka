@@ -1,7 +1,8 @@
-// Bills fill the claim form (features.billAutofill): Apply opens the bill
-// picker first, the bills are read on the server, and the form shows them by
-// claim type, each type with its total (cut to its cap), its dates and its
-// bills. Apply sends one claim per type.
+// Bills fill the claim form (features.billAutofill): Apply opens the bills
+// page (how to take them, and Upload), the bills are read on the server, and
+// the form shows them by week of the bill's date. A week can carry projects,
+// each with the week's bills under it. Apply sends one claim per week, project
+// and type, each cut to its type's cap.
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -17,6 +18,7 @@ import 'package:mobile_app/features/manager/data/manager_models.dart';
 import 'package:mobile_app/features/quick_actions/presentation/quick_actions_screen.dart';
 import 'package:mobile_app/features/shared/attachment_picker.dart';
 import 'package:mobile_app/features/shared/image_source_sheet.dart';
+import 'package:mobile_app/features/shared/photo_viewer.dart';
 
 final _session = AuthSession(
   token: 'token',
@@ -42,6 +44,22 @@ DateTime _day(int back) {
   return DateTime(now.year, now.month, now.day).subtract(Duration(days: back));
 }
 
+/// Monday of last week.
+DateTime get _lastMonday {
+  final today = _day(0);
+  return today.subtract(Duration(days: today.weekday - 1 + 7));
+}
+
+/// A day of last week: 0 Monday … 6 Sunday.
+DateTime _lastWeek(int day) => _lastMonday.add(Duration(days: day));
+
+String _weekOf(DateTime monday) {
+  final end = monday.add(const Duration(days: 6));
+  return monday.month == end.month
+      ? '${monday.day} – ${_short(end)}'
+      : '${_short(monday)} – ${_short(end)}';
+}
+
 String _short(DateTime d) =>
     '${d.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.month - 1]}';
 
@@ -52,29 +70,36 @@ String _iso(DateTime d) =>
 final _reads = <String, Map<String, Object?>>{
   'IMG_0.jpg': {
     'amount': 1200,
-    'date': _iso(_day(2)),
+    'date': _iso(_lastWeek(0)),
     'vendor': 'Uber',
     'category': 'Travel',
     'ref': '11111111-1111-4111-8111-111111111111',
   },
   'IMG_1.jpg': {
     'amount': 340.5,
-    'date': _iso(_day(1)),
+    'date': _iso(_lastWeek(1)),
     'vendor': "Haldiram's",
     'category': 'Food',
   },
   'IMG_2.jpg': {
     'amount': 2000,
-    'date': _iso(_day(1)),
+    'date': _iso(_lastWeek(1)),
     'vendor': 'Hotel Sea View',
     'category': 'Travel',
   },
   // A bill of a catch-all type: the server reads it with no type.
   'IMG_3.jpg': {
     'amount': 450,
-    'date': _iso(_day(1)),
+    'date': _iso(_lastWeek(2)),
     'vendor': 'Stationery Mart',
     'category': null,
+  },
+  // The week before last.
+  'IMG_4.jpg': {
+    'amount': 800,
+    'date': _iso(_lastWeek(-4)),
+    'vendor': 'Indigo',
+    'category': 'Travel',
   },
 };
 
@@ -250,9 +275,12 @@ void main() {
       .controller!
       .text;
 
-  String sectionTotal(WidgetTester tester, String type) => tester
-      .widget<Text>(find.byKey(ValueKey('bill-section-total-$type')))
-      .data!;
+  /// Apply, then the bills page's Upload, then the gallery.
+  Future<void> upload(WidgetTester tester) async {
+    await tapOn(tester, find.text('Apply').first);
+    await tapOn(tester, find.byKey(const ValueKey('bills-upload')));
+    await tapOn(tester, find.text('Choose from gallery'));
+  }
 
   String applyLabel(WidgetTester tester) {
     final bar = find.byKey(const ValueKey('apply-reimbursement'));
@@ -270,28 +298,31 @@ void main() {
     return '';
   }
 
-  testWidgets('Apply opens the bills first; they show by type', (
+  testWidgets('Apply opens the bills page; Upload picks; bills show by week', (
     tester,
   ) async {
     gallery(['IMG_0.jpg', 'IMG_1.jpg', 'IMG_2.jpg']);
     final server = await openList(tester);
 
     await tapOn(tester, find.text('Apply').first);
-    // The picker, before any form.
+    // The bills page, before any picker.
+    expect(find.text('Upload your bills'), findsOneWidget);
+    expect(find.text('Take a clear photo of each bill'), findsOneWidget);
+    expect(find.text('Choose from gallery'), findsNothing);
+    await tapOn(tester, find.byKey(const ValueKey('bills-upload')));
     expect(find.text('Choose from gallery'), findsOneWidget);
     await tapOn(tester, find.text('Choose from gallery'));
 
     expect(server.reads, 1);
-    expect(find.text('Travel · 2 bills'), findsOneWidget);
-    expect(find.text('Food · 1 bill'), findsOneWidget);
-    expect(sectionTotal(tester, 'Travel'), '₹3,200');
-    expect(sectionTotal(tester, 'Food'), '₹341');
-    // Each type its own dates.
-    expect(find.text('${_short(_day(2))} – ${_short(_day(1))}'), findsOneWidget);
-    expect(find.text(_short(_day(1))), findsWidgets);
-    // Each bill its shop, date and amount.
+    expect(find.text(_weekOf(_lastMonday)), findsOneWidget);
+    expect(find.text('₹3,541'), findsWidgets);
+    expect(find.text('3 bills'), findsOneWidget);
+    // Each bill its picture, shop, type, date and amount.
+    expect(find.byKey(const ValueKey('bill-thumb-0')), findsOneWidget);
     expect(find.text('Uber'), findsOneWidget);
     expect(find.text('Hotel Sea View'), findsOneWidget);
+    expect(find.text('Travel'), findsNWidgets(2));
+    expect(find.text('Food'), findsOneWidget);
     expect(rowAmount(tester, 1), '1200');
     expect(rowAmount(tester, 2), '340.50');
     expect(
@@ -301,31 +332,109 @@ void main() {
     expect(applyLabel(tester), 'Apply · 2 claims');
   });
 
-  testWidgets('over its cap: the type claims the cap and says by how much', (
+  testWidgets('a bill opens whole from its picture', (tester) async {
+    gallery(['IMG_0.jpg']);
+    await openList(tester);
+    await upload(tester);
+    await tapOn(tester, find.byKey(const ValueKey('bill-thumb-0')));
+    expect(find.byType(PhotoViewer), findsOneWidget);
+  });
+
+  testWidgets('bills of two weeks: a card each, oldest first', (tester) async {
+    gallery(['IMG_0.jpg', 'IMG_4.jpg']);
+    await openList(tester);
+    await upload(tester);
+    final older = _lastMonday.subtract(const Duration(days: 7));
+    expect(find.text(_weekOf(older)), findsOneWidget);
+    expect(find.text(_weekOf(_lastMonday)), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text(_weekOf(older))).dy,
+      lessThan(tester.getTopLeft(find.text(_weekOf(_lastMonday))).dy),
+    );
+    expect(applyLabel(tester), 'Apply · 2 claims');
+  });
+
+  testWidgets('a project on a week takes the bills picked; a claim each', (
+    tester,
+  ) async {
+    gallery(['IMG_0.jpg', 'IMG_1.jpg', 'IMG_2.jpg']);
+    final server = await openList(tester);
+    await upload(tester);
+
+    await tapOn(
+      tester,
+      find.byKey(ValueKey('week-add-project-${_lastMonday.toIso8601String()}')),
+    );
+    expect(find.text('Add project'), findsWidgets);
+    await tester.enterText(
+      find.byKey(const ValueKey('project-name')),
+      'Mumbai demo',
+    );
+    await tapOn(tester, find.byKey(const ValueKey('project-bill-0')));
+    await tapOn(tester, find.byKey(const ValueKey('project-bill-2')));
+    await tapOn(tester, find.byKey(const ValueKey('project-save')));
+
+    expect(find.byKey(const ValueKey('week-project-Mumbai demo')), findsOneWidget);
+    expect(find.text('Travel · Mumbai demo'), findsNWidgets(2));
+    // Travel under the project, Food without one.
+    expect(applyLabel(tester), 'Apply · 2 claims');
+
+    // Hotel Sea View taken out again: a third claim, Travel with no project.
+    await tapOn(tester, find.byKey(const ValueKey('week-project-Mumbai demo')));
+    await tapOn(tester, find.byKey(const ValueKey('project-bill-2')));
+    await tapOn(tester, find.byKey(const ValueKey('project-save')));
+    expect(applyLabel(tester), 'Apply · 3 claims');
+
+    await tapOn(tester, find.text('Apply · 3 claims'));
+    final sent = server.sent ?? '';
+    expect(
+      sent,
+      contains('"category":"travel","amount":1200.0,"project":"Mumbai demo"'),
+    );
+    expect(sent, contains('"category":"travel","amount":2000.0,"bills"'));
+    expect(sent, contains('"category":"food","amount":340.5,"bills"'));
+    expect(find.text('Sent for approval'), findsOneWidget);
+  });
+
+  testWidgets('a project removed puts its bills back', (tester) async {
+    gallery(['IMG_0.jpg', 'IMG_2.jpg']);
+    await openList(tester);
+    await upload(tester);
+    await tapOn(
+      tester,
+      find.byKey(ValueKey('week-add-project-${_lastMonday.toIso8601String()}')),
+    );
+    await tester.enterText(find.byKey(const ValueKey('project-name')), 'Pune');
+    await tapOn(tester, find.byKey(const ValueKey('project-bill-0')));
+    await tapOn(tester, find.byKey(const ValueKey('project-save')));
+    expect(applyLabel(tester), 'Apply · 2 claims');
+    await tapOn(tester, find.byKey(const ValueKey('week-project-Pune')));
+    await tapOn(tester, find.byKey(const ValueKey('project-remove')));
+    expect(find.byKey(const ValueKey('week-project-Pune')), findsNothing);
+    expect(applyLabel(tester), 'Apply Reimbursement');
+  });
+
+  testWidgets('over its cap: the claim is cut to the cap and says so', (
     tester,
   ) async {
     gallery(['IMG_0.jpg', 'IMG_1.jpg']);
     await openList(tester, stubbed: _Server()..foodCap = 300);
-    await tapOn(tester, find.text('Apply').first);
-    await tapOn(tester, find.text('Choose from gallery'));
-    expect(sectionTotal(tester, 'Food'), '₹300');
-    expect(find.text('₹341 · ₹41 over the ₹300 cap'), findsOneWidget);
-    expect(find.text('within the ₹300 cap'), findsNothing);
+    await upload(tester);
+    expect(find.text('Food: ₹341, cut to the ₹300 cap'), findsOneWidget);
+    expect(find.text('₹1,500'), findsOneWidget);
   });
 
   testWidgets('a bill with no type is placed from its sheet; Apply sends a '
       'claim per type, kept bills as refs', (tester) async {
     gallery(['IMG_0.jpg', 'IMG_3.jpg']);
     final server = await openList(tester);
-    await tapOn(tester, find.text('Apply').first);
-    await tapOn(tester, find.text('Choose from gallery'));
+    await upload(tester);
 
-    expect(find.text('Needs a type · 1 bill'), findsOneWidget);
+    expect(find.text('Pick type'), findsOneWidget);
     expect(applyLabel(tester), 'Pick a type for 1 bill');
     await tapOn(tester, find.byKey(const ValueKey('bill-name-2')));
     await tapOn(tester, find.byKey(const ValueKey('bill-sheet-Food')));
-    expect(find.text('Needs a type · 1 bill'), findsNothing);
-    expect(find.text('Food · 1 bill'), findsOneWidget);
+    expect(find.text('Pick type'), findsNothing);
 
     await tapOn(tester, find.text('Apply · 2 claims'));
     final sent = server.sent ?? '';
@@ -338,17 +447,16 @@ void main() {
     expect(find.text('Sent for approval'), findsOneWidget);
   });
 
-  testWidgets('a row changed moves its type total; shop renamed; bill removed', (
+  testWidgets('a row changed moves the week total; shop renamed; bill removed', (
     tester,
   ) async {
     gallery(['IMG_0.jpg', 'IMG_1.jpg', 'IMG_2.jpg']);
     await openList(tester);
-    await tapOn(tester, find.text('Apply').first);
-    await tapOn(tester, find.text('Choose from gallery'));
+    await upload(tester);
 
     await tester.enterText(find.byKey(const ValueKey('bill-amount-1')), '1500');
     await settle(tester);
-    expect(sectionTotal(tester, 'Travel'), '₹3,500');
+    expect(find.text('₹3,841'), findsWidgets);
 
     await tapOn(tester, find.byKey(const ValueKey('bill-name-1')));
     await tapOn(tester, find.byKey(const ValueKey('bill-sheet-Edit shop name')));
@@ -358,19 +466,18 @@ void main() {
 
     await tapOn(tester, find.byKey(const ValueKey('bill-name-3')));
     await tapOn(tester, find.byKey(const ValueKey('bill-sheet-Remove this bill')));
-    expect(find.text('Travel · 1 bill'), findsOneWidget);
+    expect(find.text('2 bills'), findsOneWidget);
     expect(find.text('Hotel Sea View'), findsNothing);
   });
 
   testWidgets('many bills are read five at a time', (tester) async {
     gallery([for (var i = 0; i < 12; i++) 'BILL_$i.jpg']);
     final server = await openList(tester);
-    await tapOn(tester, find.text('Apply').first);
-    await tapOn(tester, find.text('Choose from gallery'));
+    await upload(tester);
     await settle(tester);
     expect(server.reads, 3);
     expect(find.textContaining('12 BILLS'), findsOneWidget);
-    expect(find.text('Needs a type · 12 bills'), findsOneWidget);
+    expect(find.text('NO DATE YET'), findsOneWidget);
     // The first four, the rest behind "more".
     expect(find.text('+ 8 more bills'), findsOneWidget);
   });
@@ -380,8 +487,7 @@ void main() {
   ) async {
     gallery(['IMG_0.jpg']);
     await openList(tester, stubbed: _Server()..fail = true);
-    await tapOn(tester, find.text('Apply').first);
-    await tapOn(tester, find.text('Choose from gallery'));
+    await upload(tester);
     expect(find.text('Bill 1'), findsOneWidget);
     expect(applyLabel(tester), 'Pick a type for 1 bill');
     await tapOn(tester, find.byKey(const ValueKey('bill-name-1')));
@@ -394,17 +500,18 @@ void main() {
       'Cab',
     );
     await settle(tester);
-    expect(sectionTotal(tester, 'Travel'), '₹99');
+    expect(find.text('₹99'), findsWidgets);
     expect(applyLabel(tester), 'Apply Reimbursement');
   });
 
-  testWidgets('backing out of the picker stays on the list', (tester) async {
+  testWidgets('backing out of the picker stays on the bills page', (
+    tester,
+  ) async {
     debugPickPhotos = () async => [];
     final server = await openList(tester);
-    await tapOn(tester, find.text('Apply').first);
-    await tapOn(tester, find.text('Choose from gallery'));
+    await upload(tester);
     expect(find.byKey(const ValueKey('bills-summary')), findsNothing);
-    expect(find.text('Choose from gallery'), findsNothing);
+    expect(find.text('Upload your bills'), findsOneWidget);
     expect(server.reads, 0);
   });
 
@@ -412,7 +519,7 @@ void main() {
     final server = await openList(tester, stubbed: _Server()..autofill = false);
     await tapOn(tester, find.text('Apply').first);
     expect(find.text('Select category'), findsOneWidget);
-    expect(find.text('Choose from gallery'), findsNothing);
+    expect(find.text('Upload your bills'), findsNothing);
     expect(server.reads, 0);
   });
 
