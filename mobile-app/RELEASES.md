@@ -20,7 +20,8 @@ sale, change its word to `live`.
 
 | version | build | commit | branch | status | notes |
 |---|---|---|---|---|---|
-| 1.4.6 | 113 | 038c6e96 | release-1.4.6-113 | built | 112 + main a4f4cdf3: approved details read as Work detail rows, approved files in a Documentation tab (#597, app only); IPA ~/Downloads/Sowaka-1.4.6-113.ipa; NO AAB: upload keystore lost |
+| 1.4.6 | 114 | 7639faa7 | release-1.4.6-114 | built | 113 + main 7b0aa465: bills page before upload, bills by week as a table with per-week projects, bill photo opens on tap, leave from calendar returns to calendar, profile details behind a chevron (#599; backend + dashboard deployed); IPA ~/Downloads/Sowaka-1.4.6-114.ipa; NO AAB: upload keystore lost |
+| 1.4.6 | 113 | 038c6e96 | release-1.4.6-113 | superseded | 112 + main a4f4cdf3: approved details read as Work detail rows, approved files in a Documentation tab (#597, app only); IPA ~/Downloads/Sowaka-1.4.6-113.ipa; NO AAB: upload keystore lost |
 | 1.4.6 | 112 | b6013fc5 | release-1.4.6-112 | superseded | 111 + main 21be7de0: Upload / Fill in buttons in the app's font (#594); documents and details need backend df36a849+ (features.employeeDetails, ON for halcyon); IPA ~/Downloads/Sowaka-1.4.6-112.ipa; NO AAB: upload keystore lost |
 | 1.4.6 | 111 | 353c5ac3 | release-1.4.6-111 | superseded | 110 + employee-details 8d683e01: documents and details under My Profile › Work detail (#593; needs that backend, features.employeeDetails); IPA ~/Downloads/Sowaka-1.4.6-111.ipa; NO AAB: upload keystore lost |
 | 1.4.6 | 110 | 6978acf5 | release-1.4.6-110 | superseded | 109 + main dff84ae3: up to 50 bills, grouped by type, each claim capped by its type, sent together (#588; needs backend dff84ae3+); IPA ~/Downloads/Sowaka-1.4.6-110.ipa; NO AAB: upload keystore lost (see PR #589) |
