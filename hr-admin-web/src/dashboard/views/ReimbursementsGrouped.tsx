@@ -10,7 +10,7 @@ import { useStore } from '../store';
 import { STAT } from '../theme';
 import type { ReqStatus } from '../theme';
 import type { Reimb } from '../seed';
-import { fmtDay, inDateRange } from '../adapters';
+import { billSpan, fmtDay, inDateRange } from '../adapters';
 import { downloadCsv } from '../export';
 import { Card, DateRange, EmptyRow, ListPending, LoadingFigure, PageActions, Pill, SearchInput, SelectBox, StatusTabs, SummaryCard, Th } from '../ui';
 import { PersonAvatar } from '../PersonAvatar';
@@ -293,13 +293,22 @@ function Stat({ label, value, color }: { label: string; value: ReactNode; color?
 function TypeTiles({ rows, columns = 4 }: { rows: Reimb[]; columns?: number }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))`, gap: 10 }}>
-      {totalsByType(rows).map(([type, v]) => (
-        <div key={type} style={{ border: '1px solid var(--line)', borderRadius: 14, padding: '10px 12px' }}>
-          <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{type}</div>
-          <div style={{ fontSize: 16, fontWeight: 500, marginTop: 2, ...num }}>{rupees(v.amount)}</div>
-          <div style={{ fontSize: 11, color: 'var(--ink-3)' }}>{v.count} claim{v.count === 1 ? '' : 's'}</div>
-        </div>
-      ))}
+      {totalsByType(rows).map(([type, v]) => {
+        const ofType = rows.filter((r) => r.type === type);
+        const span = billSpan(ofType.flatMap((r): { date?: string }[] => (r.receipts?.some((f) => f.date) ? r.receipts! : [{ date: r.refISO?.slice(0, 10) }])));
+        const bills = ofType.reduce((n, r) => n + Math.max(1, r.receipts?.length ?? 0), 0);
+        const cut = ofType.reduce((n, r) => n + (r.billsTotal ?? r.amountN), 0);
+        return (
+          <div key={type} style={{ border: '1px solid var(--line)', borderRadius: 14, padding: '10px 12px' }}>
+            <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{type}</div>
+            <div style={{ fontSize: 16, fontWeight: 500, marginTop: 2, ...num }}>{rupees(v.amount)}</div>
+            <div style={{ fontSize: 11, color: 'var(--ink-3)' }}>
+              {v.count} claim{v.count === 1 ? '' : 's'} · {bills} bill{bills === 1 ? '' : 's'}{span ? ` · ${span}` : ''}
+            </div>
+            {cut > v.amount + 0.5 && <div style={{ fontSize: 11, color: 'var(--bad)' }}>capped from {rupees(cut)}</div>}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -315,17 +324,32 @@ function ClaimList({ rows, showPerson, projects, onProjectsChanged, footerLeft, 
   const [viewer, setViewer] = useState<{ claim: Reimb; index: number } | null>(null);
   const [moving, setMoving] = useState<Reimb | null>(null);
   const [bulk, setBulk] = useState<'approved' | 'declined' | null>(null);
+  /** "Approve all" on one batch card: just that batch's pending claims. */
+  const [only, setOnly] = useState<Reimb[] | null>(null);
+  const [movingBatch, setMovingBatch] = useState<Reimb[] | null>(null);
   const [busy, setBusy] = useState(false);
   const count = (st: ReqStatus) => rows.filter((r) => r.status === st).length;
   const shown = rows.filter((r) => tab === 'all' || r.status === tab).sort((a, b) => Number(b.status === 'Pending') - Number(a.status === 'Pending') || b.ord - a.ord);
-  const pending = rows.filter((r) => r.status === 'Pending' && r.submitterId !== s.currentUserId);
+  const pendingAll = rows.filter((r) => r.status === 'Pending' && r.submitterId !== s.currentUserId);
+  const pending = only ?? pendingAll;
   const runBulk = async () => {
     if (!bulk) return;
     setBusy(true);
     await s.rbDecideMany(pending.map((r) => r.id), bulk);
     setBusy(false);
     setBulk(null);
+    setOnly(null);
   };
+  // Claims sent together (one per type) show as one card, where the first of them is.
+  const cards: Reimb[][] = [];
+  const batchAt = new Map<string, Reimb[]>();
+  for (const r of shown) {
+    const group = r.batchId ? batchAt.get(r.batchId) : undefined;
+    if (group) { group.push(r); continue; }
+    const fresh = [r];
+    if (r.batchId) batchAt.set(r.batchId, fresh);
+    cards.push(fresh);
+  }
   return (
     <>
       <div style={{ padding: '0 24px 18px', flex: 1 }}>
@@ -334,8 +358,13 @@ function ClaimList({ rows, showPerson, projects, onProjectsChanged, footerLeft, 
           <StatusTabs<ReqStatus | 'all'> options={['all', 'Pending', 'Approved', 'Declined']} active={tab} onSelect={setTab}
             counts={{ all: rows.length, Pending: count('Pending'), Approved: count('Approved'), Declined: count('Declined') }} />
         </div>
-        {shown.map((r) => (
-          <ClaimCard key={r.id} r={r} showPerson={showPerson} onOpen={(index) => setViewer({ claim: r, index })} onMove={() => setMoving(r)} />
+        {cards.map((group) => group.length > 1 ? (
+          <BatchCard key={group[0].batchId} rows={group} showPerson={showPerson}
+            onOpen={(claim, index) => setViewer({ claim, index })}
+            onMove={() => setMovingBatch(group)}
+            onApproveAll={(ids) => { setOnly(group.filter((r) => ids.includes(r.id))); setBulk('approved'); }} />
+        ) : (
+          <ClaimCard key={group[0].id} r={group[0]} showPerson={showPerson} onOpen={(index) => setViewer({ claim: group[0], index })} onMove={() => setMoving(group[0])} />
         ))}
         {shown.length === 0 && <EmptyRow text="No claims here." />}
       </div>
@@ -343,18 +372,19 @@ function ClaimList({ rows, showPerson, projects, onProjectsChanged, footerLeft, 
         <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{footerLeft}</div>
         <div style={{ display: 'flex', gap: 8 }}>
           {footerExtra}
-          {pending.length > 0 && (
+          {pendingAll.length > 0 && (
             <>
-              <button className={btnClass('no')} style={btn('no', 'sm')} onClick={() => setBulk('declined')}>Decline all pending</button>
-              <button className={btnClass('ok')} style={btn('ok', 'sm')} onClick={() => setBulk('approved')}><IconCheck /> Approve all {pending.length} pending</button>
+              <button className={btnClass('no')} style={btn('no', 'sm')} onClick={() => { setOnly(null); setBulk('declined'); }}>Decline all pending</button>
+              <button className={btnClass('ok')} style={btn('ok', 'sm')} onClick={() => { setOnly(null); setBulk('approved'); }}><IconCheck /> Approve all {pendingAll.length} pending</button>
             </>
           )}
         </div>
       </div>
       {viewer && <ReceiptViewer claim={viewer.claim} start={viewer.index} onClose={() => setViewer(null)} />}
       {moving && <MoveDialog claim={moving} projects={projects} onClose={() => setMoving(null)} onDone={onProjectsChanged} />}
+      {movingBatch && <MoveDialog claim={movingBatch[0]} also={movingBatch.slice(1)} projects={projects} onClose={() => setMovingBatch(null)} onDone={onProjectsChanged} />}
       {bulk && (
-        <Dialog title={bulk === 'approved' ? `Approve ${pending.length} pending claim${pending.length === 1 ? '' : 's'}?` : `Decline ${pending.length} pending claim${pending.length === 1 ? '' : 's'}?`} onClose={() => !busy && setBulk(null)}>
+        <Dialog title={bulk === 'approved' ? `Approve ${pending.length} pending claim${pending.length === 1 ? '' : 's'}?` : `Decline ${pending.length} pending claim${pending.length === 1 ? '' : 's'}?`} onClose={() => { if (!busy) { setBulk(null); setOnly(null); } }}>
           <div style={{ fontSize: 13.5, color: 'var(--ink-2)', lineHeight: 1.55 }}>
             {rupees(sum(pending))} across {pending.length} claim{pending.length === 1 ? '' : 's'}, each decided as an admin override.
             {rows.some((r) => r.status === 'Pending' && r.submitterId === s.currentUserId) && ' Your own claims are left out.'}
@@ -384,6 +414,7 @@ function ClaimCard({ r, showPerson, onOpen, onMove }: { r: Reimb; showPerson: bo
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 18, fontWeight: 500, ...num }}>{r.amount}</span>
           <span style={chip}>{r.type}</span>
+          {r.billsTotal != null && <span style={{ ...chip, color: 'var(--bad)', background: 'var(--bad-bg)' }}>capped from {rupees(r.billsTotal)}</span>}
           {!showPerson && r.projectName && <span style={{ ...chip, background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}>◆ {r.projectName}</span>}
           {files.length > 1 && <span style={chip}>{files.length} receipts</span>}
         </div>
@@ -423,6 +454,98 @@ function ClaimCard({ r, showPerson, onOpen, onMove }: { r: Reimb; showPerson: bo
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Claims sent together from one set of bills, one per type (features.billAutofill):
+ * one card, a line per type with its total, cap, dates and bills.
+ */
+function BatchCard({ rows, showPerson, onOpen, onMove, onApproveAll }: {
+  rows: Reimb[]; showPerson: boolean;
+  onOpen: (claim: Reimb, index: number) => void; onMove: () => void; onApproveAll: (ids: string[]) => void;
+}) {
+  const s = useStore();
+  const first = rows[0];
+  const bills = rows.reduce((n, r) => n + Math.max(1, r.receipts?.length ?? 0), 0);
+  const span = billSpan(rows.flatMap((r) => r.receipts ?? []));
+  const pendingIds = rows.filter((r) => r.status === 'Pending' && r.submitterId !== s.currentUserId).map((r) => r.id);
+  return (
+    <div style={{ border: '1px solid var(--line)', borderRadius: 16, marginBottom: 10, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '10px 14px', background: 'var(--surface-2)', borderBottom: '1px solid var(--line)' }}>
+        {showPerson && (
+          <>
+            <PersonAvatar name={first.name} userId={first.submitterId} size={26} font={10} />
+            <span style={{ fontSize: 13, fontWeight: 500 }}>{first.name}</span>
+          </>
+        )}
+        <span style={{ fontSize: 17, fontWeight: 500, ...num }}>{rupees(sum(rows))}</span>
+        {!showPerson && first.projectName && <span style={{ ...chip, background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}>◆ {first.projectName}</span>}
+        <span style={chip}>{bills} bills</span>
+        {span && <span style={chip}>{span}</span>}
+        <button style={linkBtn} onClick={onMove}>{first.projectName ? 'Move' : 'Add to a project'}</button>
+        <span style={{ flex: 1 }} />
+        <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>Applied {first.applyDate}</span>
+      </div>
+      {rows.map((r) => (
+        <div key={r.id} style={{ display: 'grid', gridTemplateColumns: '130px minmax(0,1fr) 150px auto', gap: 14, padding: '10px 14px', borderTop: r === first ? 0 : '1px solid var(--line)', alignItems: 'start' }}>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 600 }}>{r.type}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 3 }}>
+              {Math.max(1, r.receipts?.length ?? 0)} bill{(r.receipts?.length ?? 1) === 1 ? '' : 's'}<br />{billSpan(r.receipts) ?? r.billDate}
+            </div>
+          </div>
+          <BatchBills claim={r} onOpen={(i) => onOpen(r, i)} />
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: 16, fontWeight: 500, ...num }}>{r.amount}</div>
+            {r.billsTotal != null && <div style={{ fontSize: 11, color: 'var(--bad)', marginTop: 3 }}>bills {rupees(r.billsTotal)} · cut to the cap</div>}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
+            <Pill label={r.byAdmin && r.status !== 'Pending' ? `${r.status} · by admin` : r.status} tone={STAT[r.status]} />
+            {r.status === 'Pending' && (
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button onClick={() => s.rbAsk(r.id, 'decline')} className={btnClass('no')} style={btn('no', 'sm')}><IconX /> Decline</button>
+                <button onClick={() => s.rbAsk(r.id, 'approve')} className={btnClass('ok')} style={btn('ok', 'sm')}><IconCheck /> Approve</button>
+              </div>
+            )}
+          </div>
+        </div>
+      ))}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 14px', borderTop: '1px solid var(--line)', background: 'var(--surface-2)' }}>
+        <span style={{ fontSize: 12, color: 'var(--ink-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {first.eRemark ? `“${first.eRemark}”` : ''}{first.manager ? `${first.eRemark ? ' · ' : ''}Manager ${first.manager}` : ''}
+        </span>
+        {pendingIds.length > 1 && (
+          <button className={btnClass('ok')} style={btn('ok', 'sm')} onClick={() => onApproveAll(pendingIds)}>
+            <IconCheck /> Approve all {pendingIds.length} · {rupees(sum(rows.filter((r) => pendingIds.includes(r.id))))}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A type's bills on a batch card: the first few, the rest behind "more". */
+function BatchBills({ claim, onOpen }: { claim: Reimb; onOpen: (index: number) => void }) {
+  const [all, setAll] = useState(false);
+  const files = claim.receipts ?? [];
+  if (!files.length) return <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>No receipt</div>;
+  const shownFiles = all ? files : files.slice(0, 3);
+  return (
+    <div style={{ border: '1px solid var(--line)', borderRadius: 10, overflow: 'hidden' }}>
+      {shownFiles.map((f, i) => (
+        <button key={i} onClick={() => onOpen(i)} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: 10, alignItems: 'center', width: '100%', padding: '5px 9px', border: 0, borderTop: i ? '1px solid var(--line)' : 0, background: 'transparent', color: 'var(--ink)', font: 'inherit', fontSize: 12, textAlign: 'left', cursor: 'pointer' }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.vendor || f.name}</span>
+          <span style={{ color: 'var(--ink-3)' }}>{f.date ? fmtDay(f.date) : '—'}</span>
+          <span style={{ ...num, minWidth: 64, textAlign: 'right' }}>{f.amount != null ? '₹' + f.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—'}</span>
+        </button>
+      ))}
+      {files.length > 3 && (
+        <button onClick={() => setAll(!all)} style={{ ...linkBtn, textDecoration: 'none', display: 'block', width: '100%', textAlign: 'left', padding: '5px 9px', borderTop: '1px solid var(--line)' }}>
+          {all ? 'Show fewer' : `+ ${files.length - 3} more · ${files.slice(3).map((f) => f.vendor || f.name).slice(0, 3).join(', ')}`}
+        </button>
+      )}
     </div>
   );
 }
@@ -670,7 +793,12 @@ function MergeDialog({ from, projects, onMerged, onClose }: { from: ClaimProject
   );
 }
 
-function MoveDialog({ claim, projects, onDone, onClose }: { claim: Reimb; projects: ClaimProjectDTO[]; onDone: () => void; onClose: () => void }) {
+function MoveDialog({ claim, also = [], projects, onDone, onClose }: {
+  claim: Reimb;
+  /** The other claims sent with it (one per type): they move along. */
+  also?: Reimb[];
+  projects: ClaimProjectDTO[]; onDone: () => void; onClose: () => void;
+}) {
   const s = useStore();
   const [choice, setChoice] = useState(claim.projectId ?? (projects[0]?.id ?? '__new'));
   const [name, setName] = useState(claim.project ?? '');
@@ -682,6 +810,10 @@ function MoveDialog({ claim, projects, onDone, onClose }: { claim: Reimb; projec
       const to = choice === '__none' ? { none: true as const } : choice === '__new' ? { name: name.trim() } : { projectId: choice };
       const project = await moveClaimProject(claim.id, to);
       s.rbPatch(claim.id, { projectId: project?.id, projectName: project?.name, projectBy: 'hr' });
+      for (const other of also) {
+        await moveClaimProject(other.id, project ? { projectId: project.id } : { none: true });
+        s.rbPatch(other.id, { projectId: project?.id, projectName: project?.name, projectBy: 'hr' });
+      }
       onDone();
       s.flash(project ? `Moved to ${project.name}` : 'Taken out of its project');
       onClose();
@@ -692,9 +824,9 @@ function MoveDialog({ claim, projects, onDone, onClose }: { claim: Reimb; projec
     }
   };
   return (
-    <Dialog title="Move this claim" onClose={() => !busy && onClose()}>
+    <Dialog title={also.length ? `Move these ${also.length + 1} claims` : 'Move this claim'} onClose={() => !busy && onClose()}>
       <div style={{ fontSize: 13, color: 'var(--ink-2)', marginBottom: 12, lineHeight: 1.5 }}>
-        {claim.name}’s {claim.type.toLowerCase()} claim of {claim.amount}{claim.project ? <>, typed as “{claim.project}”. Later claims typed the same way follow it.</> : '.'}
+        {also.length ? <>{claim.name}’s {[claim, ...also].map((c) => c.type.toLowerCase()).join(', ')} claims, sent together</> : <>{claim.name}’s {claim.type.toLowerCase()} claim of {claim.amount}</>}{claim.project ? <>, typed as “{claim.project}”. Later claims typed the same way follow it.</> : '.'}
       </div>
       <label style={fieldLabel}>Project</label>
       <SelectBox value={choice} onChange={setChoice}>

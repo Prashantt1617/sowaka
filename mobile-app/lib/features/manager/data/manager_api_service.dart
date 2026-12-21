@@ -920,6 +920,70 @@ class ManagerApiService {
     return ReimbursementClaim.fromJson(json['claim'] as Map<String, dynamic>);
   }
 
+  /// Bills sent together, one claim per type (features.billAutofill). Kept
+  /// bills go as refs; the rest go up as files. Returns the claims made.
+  Future<List<ReimbursementClaim>> submitReimbursementBatch({
+    required List<ClaimBatchPart> parts,
+    String project = '',
+    required String note,
+    bool useRefs = true,
+  }) async {
+    final request =
+        http.MultipartRequest(
+            'POST',
+            Uri.parse('$_baseUrl/reimbursements/batch'),
+          )
+          ..headers['Authorization'] = 'Bearer ${session.token}'
+          ..fields.addAll({
+            'claims': jsonEncode([
+              for (final part in parts)
+                {
+                  'category': part.category.toLowerCase(),
+                  'amount': part.amount,
+                  'bills': [
+                    for (final bill in part.bills)
+                      {
+                        if (bill.date != null) 'date': _dateOnly(bill.date!),
+                        if (bill.amount != null) 'amount': bill.amount,
+                        if (bill.vendor != null) 'vendor': bill.vendor,
+                      },
+                  ],
+                  'receiptRefs': [
+                    for (final ref in part.refs) useRefs ? ref : null,
+                  ],
+                },
+            ]),
+            'note': note,
+            if (project.trim().isNotEmpty) 'project': project.trim(),
+          })
+          ..files.addAll([
+            for (final part in parts)
+              for (final (index, receipt) in part.receipts.indexed)
+                if (!useRefs || part.refs[index] == null)
+                  http.MultipartFile.fromBytes(
+                    'receipts',
+                    receipt.bytes,
+                    filename: receipt.name,
+                  ),
+          ]);
+    try {
+      final json = await _send(request);
+      return [
+        for (final value in json['claims'] as List<dynamic>? ?? const [])
+          ReimbursementClaim.fromJson(value as Map<String, dynamic>),
+      ];
+    } catch (error) {
+      // A kept bill expired (the form was left open a day): send the files.
+      if (!useRefs || !error.toString().contains('no longer kept')) rethrow;
+      return submitReimbursementBatch(
+        parts: parts,
+        project: project,
+        note: note,
+        useRefs: false,
+      );
+    }
+  }
+
   /// What they said they are into, from onboarding. The whole list is sent,
   /// so removing one is the same call as adding one.
   Future<void> updateInterests(List<String> interests) async {

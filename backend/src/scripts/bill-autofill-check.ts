@@ -231,6 +231,44 @@ function form(...tags: string[]) {
     await new Promise((r) => setTimeout(r, 300));
     ok('a bill kept over a day and never claimed is removed (file and record)', removed.includes('kept/old') && (await getDb().collection('claim_bill_uploads').countDocuments({ _id: '11111111-1111-4111-8111-111111111111' } as never)) === 0, removed);
 
+    console.log('Bills sent together: one claim per type');
+    await reimbursementTypes().updateOne({ org: ORG, name: 'Food' }, { $set: { maxLimit: 500 } });
+    const batch = (claims: unknown, who = 'riya', files: string[] = []) => {
+      const f = form(...files);
+      f.set('claims', JSON.stringify(claims)); f.set('project', 'Mumbai client demo'); f.set('note', 'Client visit');
+      return call('POST', '/reimbursements/batch', { as: who, form: f });
+    };
+    a = await call('POST', '/reimbursements/read-bills', { as: 'riya', form: form('cab', 'food', 'selfie') });
+    const br: string[] = a.body.bills?.map((b: { ref: string }) => b.ref) ?? [];
+    const twoTypes = [
+      { category: 'Travel', amount: 1200, bills: [{ date: ago(2), amount: 1200, vendor: 'Uber' }], receiptRefs: [br[0]] },
+      { category: 'Food', amount: 840, bills: [{ date: ago(1), amount: 340, vendor: "Haldiram's" }, { date: ago(4), amount: 500, vendor: 'Chaayos' }], receiptRefs: [br[1], br[2]] },
+    ];
+    a = await batch(twoTypes, 'plainemp');
+    ok('switched off: 403', a.status === 403, a);
+    a = await batch([twoTypes[0], { ...twoTypes[0], receiptRefs: [br[1]] }]);
+    ok('the same type twice: refused', a.status === 400 && /once/.test(JSON.stringify(a.body)), a);
+    a = await batch([{ category: 'Travel', amount: 1, bills: [], receiptRefs: Array(51).fill(null) }]);
+    ok('51 bills: refused', a.status === 400 && /Up to 50/.test(JSON.stringify(a.body)), a);
+    const countBefore = await reimbursementClaims().countDocuments();
+    a = await batch([twoTypes[0], { ...twoTypes[1], bills: [{ date: ago(40), amount: 340 }, { date: ago(4), amount: 500 }] }]);
+    ok('one type too far back: nothing is made, the bills stay kept', a.status === 400 && /30 days back/.test(JSON.stringify(a.body)) && (await reimbursementClaims().countDocuments()) === countBefore && (await getDb().collection('claim_bill_uploads').countDocuments({ _id: { $in: br } } as never)) === 3, a);
+    a = await batch(twoTypes);
+    ok('two types: 201, two claims', a.status === 201 && a.body.claims?.length === 2, a);
+    const made2 = await reimbursementClaims().find({ batchId: a.body.batchId }).sort({ category: 1 }).toArray();
+    ok('they share a batch id and the project', made2.length === 2 && made2.every((c) => c.projectInput === 'Mumbai client demo' && c.note === 'Client visit'), made2);
+    const food = made2.find((c) => c.category === 'food');
+    ok('over the Food cap (500): cut to the cap, the bills\' total kept', food?.amount === 500 && food?.billsTotal === 840, food);
+    ok('each claim is dated by its own oldest bill', food?.expenseDate.toISOString().slice(0, 10) === ago(4) && made2.find((c) => c.category === 'travel')?.expenseDate.toISOString().slice(0, 10) === ago(2), made2.map((c) => c.expenseDate));
+    ok('each claim holds its own bills', food?.receipts?.length === 2 && made2.find((c) => c.category === 'travel')?.receipts?.length === 1);
+    a = await call('GET', '/reimbursements/mine', { as: 'riya' });
+    const mineFood = (a.body.claims ?? []).find((x: { id: string }) => x.id === food?._id.toHexString());
+    ok('the app sees the batch id and the bills\' total', mineFood?.batchId === made2[0].batchId && mineFood?.billsTotal === 840, mineFood);
+    a = await call('GET', '/reimbursements/types', { as: 'riya' });
+    ok('the form is told up to 50 bills', a.body.maxReceipts === 50, a.body.maxReceipts);
+    a = await call('POST', '/reimbursements', { as: 'riya', form: (() => { const f = form(); f.set('expenseDate', ago(1)); f.set('amount', '900'); f.set('category', 'Food'); f.set('note', 'x'); return f; })() });
+    ok('a single claim over the cap is still refused', a.status === 400 && /capped/.test(JSON.stringify(a.body)), a);
+
     console.log('combineBills');
     const c = combineBills([
       { name: 'a', amount: 100, date: '2026-12-01', vendor: 'A', category: 'Food', confidence: 1 },
