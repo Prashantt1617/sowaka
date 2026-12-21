@@ -111,19 +111,16 @@ class _BillWeek {
 /// The page Apply opens on where bills are read: what makes a good bill
 /// photo, and the button that picks them.
 class _BillsIntro extends StatelessWidget {
-  const _BillsIntro({required this.most, required this.onUpload});
+  const _BillsIntro({required this.onUpload});
 
-  final int most;
   final VoidCallback onUpload;
 
   @override
   Widget build(BuildContext context) {
     const ink = Color(0xFF111827);
-    const grey = Color(0xFF6B7280);
-    Widget step(int n, String title, String body) => Padding(
+    Widget step(int n, String text) => Padding(
       padding: const EdgeInsets.only(top: 14),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: 26,
@@ -144,27 +141,14 @@ class _BillsIntro extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: ink,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  body,
-                  style: const TextStyle(
-                    color: grey,
-                    fontSize: 13,
-                    height: 1.4,
-                  ),
-                ),
-              ],
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: ink,
+                fontSize: 14.5,
+                height: 1.35,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -208,36 +192,11 @@ class _BillsIntro extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 6),
-              const Text(
-                'Before you start',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: grey, fontSize: 13.5),
-              ),
               const SizedBox(height: 4),
-              step(
-                1,
-                'One bill in each photo',
-                'Lay it flat in good light. Shop name, date and total should '
-                    'be easy to read.',
-              ),
-              step(
-                2,
-                'Up to $most bills at once',
-                'Take photos, pick them from your gallery, or choose PDFs.',
-              ),
-              step(
-                3,
-                'Check what we read',
-                'Each bill\'s shop, date, amount and type fill in by '
-                    'themselves. Tap any of them to correct it.',
-              ),
-              step(
-                4,
-                'Bills go by week',
-                'Bills are grouped by the week on the bill. Add a project to '
-                    'a week and pick the bills that belong to it.',
-              ),
+              step(1, 'Take a clear photo of each bill'),
+              step(2, 'Make sure the date and amount can be read'),
+              step(3, 'We fill in the details, you check them'),
+              step(4, 'Bills are sorted by week. Add a project to any week'),
             ],
           ),
         ),

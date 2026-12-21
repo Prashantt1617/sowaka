@@ -3427,12 +3427,7 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
         onNotifications: widget.onNotifications,
         onQuickCreate: _showQuickCreateComingSoon,
         backgroundColor: const Color(0xFFF7F7F9),
-        children: [
-          _BillsIntro(
-            most: _claimForm.maxReceipts,
-            onUpload: _uploadFirstBills,
-          ),
-        ],
+        children: [_BillsIntro(onUpload: _uploadFirstBills)],
       );
     }
     final weeks = _billWeeks;

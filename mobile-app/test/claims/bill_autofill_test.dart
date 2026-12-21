@@ -307,7 +307,7 @@ void main() {
     await tapOn(tester, find.text('Apply').first);
     // The bills page, before any picker.
     expect(find.text('Upload your bills'), findsOneWidget);
-    expect(find.text('One bill in each photo'), findsOneWidget);
+    expect(find.text('Take a clear photo of each bill'), findsOneWidget);
     expect(find.text('Choose from gallery'), findsNothing);
     await tapOn(tester, find.byKey(const ValueKey('bills-upload')));
     expect(find.text('Choose from gallery'), findsOneWidget);
