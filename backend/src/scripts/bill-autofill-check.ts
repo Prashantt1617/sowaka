@@ -264,6 +264,16 @@ function form(...tags: string[]) {
     a = await call('GET', '/reimbursements/mine', { as: 'riya' });
     const mineFood = (a.body.claims ?? []).find((x: { id: string }) => x.id === food?._id.toHexString());
     ok('the app sees the batch id and the bills\' total', mineFood?.batchId === made2[0].batchId && mineFood?.billsTotal === 840, mineFood);
+    console.log('Bills by week: a project on each claim');
+    a = await call('POST', '/reimbursements/read-bills', { as: 'riya', form: form('cab', 'cab', 'cab', 'cab') });
+    const wr: string[] = a.body.bills?.map((b: { ref: string }) => b.ref) ?? [];
+    const travel = (ref: string, date: string, project?: string) => ({ category: 'Travel', amount: 300, ...(project ? { project } : {}), bills: [{ date, amount: 300, vendor: 'Uber' }], receiptRefs: [ref] });
+    a = await batch([travel(wr[0], ago(2), 'Pune visit'), travel(wr[1], ago(2), 'pune  VISIT')]);
+    ok('one type twice in one week under the same project: refused', a.status === 400 && /once a week/.test(JSON.stringify(a.body)), a);
+    a = await batch([travel(wr[0], ago(2), 'Pune visit'), travel(wr[1], ago(2)), travel(wr[2], ago(9), 'Pune visit'), travel(wr[3], ago(9), 'Goa offsite')]);
+    ok('Travel four times (two weeks, three projects): 201, four claims', a.status === 201 && a.body.claims?.length === 4, a);
+    const weekly = await reimbursementClaims().find({ batchId: a.body.batchId }).sort({ expenseDate: -1, projectInput: 1 }).toArray();
+    ok('each claim keeps its own project; one with none takes the upload\'s', JSON.stringify(weekly.map((c) => [c.expenseDate.toISOString().slice(0, 10), c.projectInput])) === JSON.stringify([[ago(2), 'Mumbai client demo'], [ago(2), 'Pune visit'], [ago(9), 'Goa offsite'], [ago(9), 'Pune visit']]), weekly.map((c) => [c.expenseDate, c.projectInput]));
     a = await call('GET', '/reimbursements/types', { as: 'riya' });
     ok('the form is told up to 50 bills', a.body.maxReceipts === 50, a.body.maxReceipts);
     a = await call('POST', '/reimbursements', { as: 'riya', form: (() => { const f = form(); f.set('expenseDate', ago(1)); f.set('amount', '900'); f.set('category', 'Food'); f.set('note', 'x'); return f; })() });

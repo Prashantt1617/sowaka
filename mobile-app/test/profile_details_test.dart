@@ -107,6 +107,10 @@ void main() {
       ),
     );
     expect(find.text('2 pending'), findsOneWidget);
+    // Closed until the chevron is tapped.
+    expect(find.text('To upload'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('details-toggle')));
+    await tester.pumpAndSettle();
     expect(find.text('To upload'), findsOneWidget);
     expect(find.text('To fill'), findsOneWidget);
     // Approved ones are not in this list: they read as Work detail rows.
@@ -189,6 +193,8 @@ void main() {
       ),
     );
     expect(find.text('1 pending'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('details-toggle')));
+    await tester.pumpAndSettle();
     expect(find.text('Upload again'), findsOneWidget);
     expect(find.text('“Photo is blurred”'), findsOneWidget);
     expect(find.text('In review'), findsOneWidget);

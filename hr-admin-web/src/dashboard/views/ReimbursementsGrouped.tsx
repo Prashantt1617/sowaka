@@ -361,7 +361,7 @@ function ClaimList({ rows, showPerson, projects, onProjectsChanged, footerLeft, 
         {cards.map((group) => group.length > 1 ? (
           <BatchCard key={group[0].batchId} rows={group} showPerson={showPerson}
             onOpen={(claim, index) => setViewer({ claim, index })}
-            onMove={() => setMovingBatch(group)}
+            onMove={(claims) => setMovingBatch(claims)}
             onApproveAll={(ids) => { setOnly(group.filter((r) => ids.includes(r.id))); setBulk('approved'); }} />
         ) : (
           <ClaimCard key={group[0].id} r={group[0]} showPerson={showPerson} onOpen={(index) => setViewer({ claim: group[0], index })} onMove={() => setMoving(group[0])} />
@@ -458,19 +458,46 @@ function ClaimCard({ r, showPerson, onOpen, onMove }: { r: Reimb; showPerson: bo
   );
 }
 
+/** The Monday (YYYY-MM-DD) of the week a date (YYYY-MM-DD or ISO) is in. */
+function weekStart(date: string): string {
+  const [y, m, d] = date.slice(0, 10).split('-').map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d));
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  return day.toISOString().slice(0, 10);
+}
+
+/** "15 – 21 Dec", or "29 Dec – 4 Jan" across two months. */
+function weekLabel(monday: string): string {
+  const [y, m, d] = monday.split('-').map(Number);
+  const end = new Date(Date.UTC(y, m - 1, d + 6)).toISOString().slice(0, 10);
+  const [a, b] = [fmtDay(monday), fmtDay(end)];
+  return a.split(' ')[1] === b.split(' ')[1] ? `${a.split(' ')[0]} – ${b}` : `${a} – ${b}`;
+}
+
+const billGrid = 'minmax(0,1fr) 84px 120px 210px';
+const money = (n?: number) => (n != null ? '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—');
+
 /**
- * Claims sent together from one set of bills, one per type (features.billAutofill):
- * one card, a line per type with its total, cap, dates and bills.
+ * Claims sent together from one set of bills (features.billAutofill): one card,
+ * the bills by week of their date. Each week is a table: a line per claim (its
+ * type, project, amount and decision) with that claim's bills under it.
  */
 function BatchCard({ rows, showPerson, onOpen, onMove, onApproveAll }: {
   rows: Reimb[]; showPerson: boolean;
-  onOpen: (claim: Reimb, index: number) => void; onMove: () => void; onApproveAll: (ids: string[]) => void;
+  onOpen: (claim: Reimb, index: number) => void; onMove: (claims: Reimb[]) => void; onApproveAll: (ids: string[]) => void;
 }) {
   const s = useStore();
   const first = rows[0];
   const bills = rows.reduce((n, r) => n + Math.max(1, r.receipts?.length ?? 0), 0);
   const span = billSpan(rows.flatMap((r) => r.receipts ?? []));
   const pendingIds = rows.filter((r) => r.status === 'Pending' && r.submitterId !== s.currentUserId).map((r) => r.id);
+  const byWeek = new Map<string, Reimb[]>();
+  for (const r of rows) {
+    const key = weekStart(r.refISO);
+    byWeek.set(key, [...(byWeek.get(key) ?? []), r]);
+  }
+  const weeks = [...byWeek.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const projectOf = (r: Reimb) => r.projectName ?? r.project ?? '';
   return (
     <div style={{ border: '1px solid var(--line)', borderRadius: 16, marginBottom: 10, overflow: 'hidden' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '10px 14px', background: 'var(--surface-2)', borderBottom: '1px solid var(--line)' }}>
@@ -481,37 +508,76 @@ function BatchCard({ rows, showPerson, onOpen, onMove, onApproveAll }: {
           </>
         )}
         <span style={{ fontSize: 17, fontWeight: 500, ...num }}>{rupees(sum(rows))}</span>
-        {!showPerson && first.projectName && <span style={{ ...chip, background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}>◆ {first.projectName}</span>}
         <span style={chip}>{bills} bills</span>
         {span && <span style={chip}>{span}</span>}
-        <button style={linkBtn} onClick={onMove}>{first.projectName ? 'Move' : 'Add to a project'}</button>
+        <span style={chip}>{weeks.length} week{weeks.length === 1 ? '' : 's'}</span>
         <span style={{ flex: 1 }} />
         <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>Applied {first.applyDate}</span>
       </div>
-      {rows.map((r) => (
-        <div key={r.id} style={{ display: 'grid', gridTemplateColumns: '130px minmax(0,1fr) 150px auto', gap: 14, padding: '10px 14px', borderTop: r === first ? 0 : '1px solid var(--line)', alignItems: 'start' }}>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>{r.type}</div>
-            <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 3 }}>
-              {Math.max(1, r.receipts?.length ?? 0)} bill{(r.receipts?.length ?? 1) === 1 ? '' : 's'}<br />{billSpan(r.receipts) ?? r.billDate}
+      {weeks.map(([monday, claims], w) => {
+        const weekBills = claims.reduce((n, r) => n + Math.max(1, r.receipts?.length ?? 0), 0);
+        const sorted = [...claims].sort((a, b) => projectOf(a).localeCompare(projectOf(b)) || a.type.localeCompare(b.type));
+        return (
+          <div key={monday} style={{ borderTop: w ? '1px solid var(--line)' : 0 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '12px 14px 8px' }}>
+              <span style={{ ...eyebrow, margin: 0 }}>WEEK</span>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>{weekLabel(monday)}</span>
+              <span style={{ flex: 1 }} />
+              <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{weekBills} bill{weekBills === 1 ? '' : 's'}</span>
+              <span style={{ fontSize: 14, fontWeight: 600, ...num }}>{rupees(sum(claims))}</span>
+            </div>
+            <div style={{ margin: '0 14px 12px', border: '1px solid var(--line)', borderRadius: 10, overflow: 'hidden' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: billGrid, gap: 10, padding: '7px 10px', background: 'var(--surface-2)', fontSize: 11, fontWeight: 600, letterSpacing: '.04em', color: 'var(--ink-3)' }}>
+                <span>BILL</span><span>DATE</span><span style={{ textAlign: 'right' }}>AMOUNT</span><span style={{ textAlign: 'right' }}>DECISION</span>
+              </div>
+              {sorted.map((r) => {
+                const project = projectOf(r);
+                return (
+                  <div key={r.id}>
+                    <div style={{ display: 'grid', gridTemplateColumns: billGrid, gap: 10, alignItems: 'center', padding: '8px 10px', borderTop: '1px solid var(--line)', background: 'var(--accent-soft)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+                        <span style={{ fontSize: 13.5, fontWeight: 600 }}>{r.type}</span>
+                        {project
+                          ? <span style={{ ...chip, background: 'var(--surface)', color: 'var(--accent-ink)' }}>◆ {project}</span>
+                          : <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>No project</span>}
+                        <button style={linkBtn} onClick={() => onMove([r])}>{project ? 'Move' : 'Add to a project'}</button>
+                      </div>
+                      <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{(r.receipts?.length ?? 0) || 1} bill{(r.receipts?.length ?? 1) === 1 ? '' : 's'}</span>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: 14, fontWeight: 600, ...num }}>{r.amount}</div>
+                        {r.billsTotal != null && <div style={{ fontSize: 11, color: 'var(--bad)' }}>bills {rupees(r.billsTotal)} · cut to the cap</div>}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                        {r.status === 'Pending' ? (
+                          <>
+                            <button onClick={() => s.rbAsk(r.id, 'decline')} className={btnClass('no')} style={btn('no', 'sm')}><IconX /> Decline</button>
+                            <button onClick={() => s.rbAsk(r.id, 'approve')} className={btnClass('ok')} style={btn('ok', 'sm')}><IconCheck /> Approve</button>
+                          </>
+                        ) : <Pill label={r.byAdmin ? `${r.status} · by admin` : r.status} tone={STAT[r.status]} />}
+                      </div>
+                    </div>
+                    {(r.receipts ?? []).map((f, i) => (
+                      <button key={i} onClick={() => onOpen(r, i)} title="Open the bill" style={{ display: 'grid', gridTemplateColumns: billGrid, gap: 10, alignItems: 'center', width: '100%', padding: '6px 10px 6px 22px', border: 0, borderTop: '1px solid var(--line)', background: 'transparent', color: 'var(--ink)', font: 'inherit', fontSize: 12.5, textAlign: 'left', cursor: 'pointer' }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                          <span style={{ ...thumbBase, width: 26, height: 26, borderRadius: 6, flex: 'none', background: f.pdf ? 'var(--bad-bg)' : 'var(--surface-2)' }}>
+                            {f.pdf || !f.url
+                              ? <span style={{ fontSize: 8, fontWeight: 700, color: f.pdf ? 'var(--bad)' : 'var(--ink-3)' }}>{f.pdf ? 'PDF' : '—'}</span>
+                              : <img src={f.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                          </span>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.vendor || f.name}</span>
+                        </span>
+                        <span style={{ color: 'var(--ink-2)' }}>{f.date ? fmtDay(f.date) : '—'}</span>
+                        <span style={{ ...num, textAlign: 'right' }}>{money(f.amount)}</span>
+                        <span />
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
           </div>
-          <BatchBills claim={r} onOpen={(i) => onOpen(r, i)} />
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: 16, fontWeight: 500, ...num }}>{r.amount}</div>
-            {r.billsTotal != null && <div style={{ fontSize: 11, color: 'var(--bad)', marginTop: 3 }}>bills {rupees(r.billsTotal)} · cut to the cap</div>}
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
-            <Pill label={r.byAdmin && r.status !== 'Pending' ? `${r.status} · by admin` : r.status} tone={STAT[r.status]} />
-            {r.status === 'Pending' && (
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button onClick={() => s.rbAsk(r.id, 'decline')} className={btnClass('no')} style={btn('no', 'sm')}><IconX /> Decline</button>
-                <button onClick={() => s.rbAsk(r.id, 'approve')} className={btnClass('ok')} style={btn('ok', 'sm')}><IconCheck /> Approve</button>
-              </div>
-            )}
-          </div>
-        </div>
-      ))}
+        );
+      })}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 14px', borderTop: '1px solid var(--line)', background: 'var(--surface-2)' }}>
         <span style={{ fontSize: 12, color: 'var(--ink-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {first.eRemark ? `“${first.eRemark}”` : ''}{first.manager ? `${first.eRemark ? ' · ' : ''}Manager ${first.manager}` : ''}
@@ -522,30 +588,6 @@ function BatchCard({ rows, showPerson, onOpen, onMove, onApproveAll }: {
           </button>
         )}
       </div>
-    </div>
-  );
-}
-
-/** A type's bills on a batch card: the first few, the rest behind "more". */
-function BatchBills({ claim, onOpen }: { claim: Reimb; onOpen: (index: number) => void }) {
-  const [all, setAll] = useState(false);
-  const files = claim.receipts ?? [];
-  if (!files.length) return <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>No receipt</div>;
-  const shownFiles = all ? files : files.slice(0, 3);
-  return (
-    <div style={{ border: '1px solid var(--line)', borderRadius: 10, overflow: 'hidden' }}>
-      {shownFiles.map((f, i) => (
-        <button key={i} onClick={() => onOpen(i)} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: 10, alignItems: 'center', width: '100%', padding: '5px 9px', border: 0, borderTop: i ? '1px solid var(--line)' : 0, background: 'transparent', color: 'var(--ink)', font: 'inherit', fontSize: 12, textAlign: 'left', cursor: 'pointer' }}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.vendor || f.name}</span>
-          <span style={{ color: 'var(--ink-3)' }}>{f.date ? fmtDay(f.date) : '—'}</span>
-          <span style={{ ...num, minWidth: 64, textAlign: 'right' }}>{f.amount != null ? '₹' + f.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—'}</span>
-        </button>
-      ))}
-      {files.length > 3 && (
-        <button onClick={() => setAll(!all)} style={{ ...linkBtn, textDecoration: 'none', display: 'block', width: '100%', textAlign: 'left', padding: '5px 9px', borderTop: '1px solid var(--line)' }}>
-          {all ? 'Show fewer' : `+ ${files.length - 3} more · ${files.slice(3).map((f) => f.vendor || f.name).slice(0, 3).join(', ')}`}
-        </button>
-      )}
     </div>
   );
 }

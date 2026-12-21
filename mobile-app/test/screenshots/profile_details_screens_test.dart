@@ -26,6 +26,7 @@ import 'package:mobile_app/features/manager/presentation/manager_screen.dart';
 import 'package:mobile_app/features/profile_details/profile_details_api.dart';
 import 'package:mobile_app/features/shared/image_source_sheet.dart';
 import 'package:mobile_app/features/shared/photo_viewer.dart';
+import 'package:mobile_app/features/shared/org_branding.dart';
 import 'package:mobile_app/main.dart' show sowakaTheme;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -407,6 +408,8 @@ void main() {
     addTearDown(tester.view.reset);
     (FakeLifecycle()..enabled = false).install();
     debugHasNativeGallery = true;
+    OrgBranding.current.value = OrgBranding.of('halcyon');
+    addTearDown(() => OrgBranding.current.value = OrgBranding.sowaka);
 
     final card = (await tester.runAsync(_cardPhoto))!;
     var mode = 'start';
@@ -516,27 +519,44 @@ void main() {
     await shell();
     await shot('1  Work detail, 5 pending');
     await tester.ensureVisible(find.byKey(const ValueKey('profile-details')));
-    await shot('2  Pending first');
+    await tester.drag(
+      find.byKey(const ValueKey('details-toggle')),
+      const Offset(0, -120),
+    );
+    await shot('2  Closed: count and chevron');
+    await tester.tap(find.byKey(const ValueKey('details-toggle')));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('details-toggle')),
+      const Offset(0, -260),
+    );
+    await shot('3  Opened: HR\'s request, pending first');
     await tester.ensureVisible(find.text('IF YOU HAVE THEM'));
     await tester.drag(find.text('IF YOU HAVE THEM'), const Offset(0, -200));
-    await shot('3  With HR, and if you have them');
+    await shot('4  With HR, and if you have them');
     mode = 'asked';
     await shell();
     await tester.ensureVisible(find.text('Nationality'));
-    await shot('4  Approved ones join Work detail');
+    await shot('5  Approved ones join Work detail');
+    await tester.ensureVisible(find.byKey(const ValueKey('details-toggle')));
+    await tester.tap(find.byKey(const ValueKey('details-toggle')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Upload again'));
+    await tester.drag(find.text('Upload again'), const Offset(0, -120));
+    await shot('6  Asked again, opened');
 
     // ── Complete ──
     mode = 'complete';
     await shell();
-    await shot('5  Complete: no count');
+    await shot('7  Complete: no count');
     await tester.ensureVisible(find.text('Gender'));
     await tester.drag(find.text('Gender'), const Offset(0, -150));
-    await shot('6  Their details, as Work detail');
+    await shot('8  Their details, as Work detail');
     final docsTab = find.text('Documentation');
     await tester.ensureVisible(docsTab);
     await tester.pumpAndSettle();
     await tester.tap(docsTab);
-    await shot('7  Documentation tab');
+    await shot('9  Documentation tab');
     await tester.tap(find.text('PAN card'));
     for (var i = 0; i < 6; i++) {
       await tester.runAsync(
@@ -555,7 +575,7 @@ void main() {
           precacheImage(photo.image, tester.element(find.byType(PhotoViewer))),
     );
     await tester.pump();
-    await shot('8  A tap opens it');
+    await shot('10  A tap opens it');
     await tester.tap(find.byTooltip('Close'));
 
     // The whole Work detail tab, top to bottom.
@@ -611,11 +631,12 @@ void main() {
         File('$_out/$name').writeAsBytesSync(bytes!.buffer.asUint8List());
       }
 
-      await write('documents-and-details-1-pending.png', frames.sublist(0, 4));
-      await write('documents-and-details-2-complete.png', frames.sublist(4));
+      await write('profile-1-pending.png', frames.sublist(0, 4));
+      await write('profile-2-asked-again.png', frames.sublist(4, 6));
+      await write('profile-3-complete.png', frames.sublist(6));
       final b = await tall.toByteData(format: ui.ImageByteFormat.png);
       File(
-        '$_out/documents-and-details-complete-profile.png',
+        '$_out/profile-4-whole-work-detail.png',
       ).writeAsBytesSync(b!.buffer.asUint8List());
     });
     await tester.pump(const Duration(minutes: 5));
