@@ -97,6 +97,7 @@ const EDITS = [
   ['who is in: the count', /38 colleagues are in/g, '{{crowdText}}', 2],
 
   ['wishlist: when it locks', 'Thursday, 17 December, 4:00 PM', '{{closesLong}}'],
+  ['wishlist: the gift day under the timer', 'Secret Santa day: <b style="font-weight: 700">Wed, 23 Dec</b>', 'Secret Santa day: <b style="font-weight: 700">{{giftDayText}}</b>'],
   ['wishlist: the prototype\'s "end the timer" button is not part of the app',
     /<button onClick="\{\{goClosed\}\}"[^>]*>Prototype only: end the timer<\/button>\n/, ''],
 
