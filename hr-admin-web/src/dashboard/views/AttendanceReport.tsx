@@ -111,7 +111,7 @@ function dayOf(row: ReportRow, person: ReportPersonDTO, halfLeave: boolean): Day
   }
   if (row.status === 'on_leave') {
     return halfLeave
-      ? { ...base, code: 'HD', label: 'Half day', leave: 0.5 }
+      ? { ...base, code: 'HD', label: `Half day · ${leaveLabel(row.leaveType)}`, leave: 0.5 }
       : { ...base, code: 'LV', label: leaveLabel(row.leaveType), leave: 1 };
   }
   // HR's own mark has no punches behind it.
