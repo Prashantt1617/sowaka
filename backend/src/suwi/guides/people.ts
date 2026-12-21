@@ -21,5 +21,5 @@ export const people: FeatureGuide = {
     { ask: 'move a team to a new manager', do: 'one prepare_bulk_assign call for the reporting manager, picked by their current manager.' },
     { ask: 'a detail of a person no tool shows', do: 'person_details first; if it is not there, dashboard_api GET /admin/employees with find = their name.' },
   ],
-  apiNotes: { 'GET /admin/employees': 'everyone in the company with their work details', 'GET /admin/accesses': 'who has dashboard access and to which pages', 'GET /admin/company/profile': 'the company\'s names, filing address and contact emails' },
+  apiNotes: { 'GET /admin/employees': 'everyone in the company with their work details', 'GET /admin/accesses': 'who has dashboard access and to which pages', 'GET /admin/company/profile': 'the company\'s names, filing address and contact emails', 'GET /admin/employees/:userId/details': 'one person\'s documents and details (address, emergency contact, education, ID numbers, bank and PF, uploads) with what is pending or waiting for HR; only when features.employeeDetails is on' },
 };

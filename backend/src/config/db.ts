@@ -1,3 +1,4 @@
+import type { EmployeeDetails } from '../models/employeeDetails.model';
 import { webcrypto } from 'node:crypto';
 
 // MongoDB's SCRAM auth relies on the Web Crypto global, which Node < 20 does not
@@ -462,6 +463,8 @@ export function offers(): Collection<Offer> { return tracked('offers', getDb().c
 export function candidateAccounts(): Collection<CandidateAccount> { return getDb().collection<CandidateAccount>('lifecycle_candidate_accounts'); }
 export function candidateDocuments(): Collection<CandidateDocument> { return getDb().collection<CandidateDocument>('lifecycle_candidate_documents'); }
 export function lifecycleFiles(): Collection<LifecycleFile> { return getDb().collection<LifecycleFile>('lifecycle_files'); }
+/** Documents and details on each employee's profile (services/employeeDetails.service.ts); _id is `${org}:${userId}`. */
+export function employeeDetails(): Collection<EmployeeDetails> { return getDb().collection<EmployeeDetails>('employee_details'); }
 export function letterTemplates(): Collection<LetterTemplate> { return getDb().collection<LetterTemplate>('lifecycle_letter_templates'); }
 export function letters(): Collection<Letter> { return getDb().collection<Letter>('lifecycle_letters'); }
 export function dateChangeRequests(): Collection<DateChangeRequest> { return getDb().collection<DateChangeRequest>('lifecycle_date_requests'); }
@@ -881,6 +884,7 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await getDb().collection('lifecycle_candidate_accounts').createIndex({ email: 1 }, { unique: true });
   await getDb().collection('lifecycle_candidate_accounts').createIndex({ journeyId: 1 }, { unique: true });
   await getDb().collection('lifecycle_candidate_documents').createIndex({ journeyId: 1 });
+  await getDb().collection('employee_details').createIndex({ org: 1, 'documents.fileIds': 1 });
   await getDb().collection('lifecycle_letters').createIndex({ org: 1, journeyId: 1 });
   await getDb().collection('lifecycle_resignations').createIndex({ org: 1, userId: 1, status: 1 });
   await getDb().collection('lifecycle_survey_responses').createIndex({ org: 1, kind: 1, createdAt: -1 });

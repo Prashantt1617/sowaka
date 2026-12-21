@@ -47,6 +47,7 @@ import { lifecycleOfferRouter } from './lifecycle-offer.routes';
 import { portalRouter } from './portal.routes';
 import { lifecycleAdminRouter } from './lifecycle-admin.routes';
 import { lifecycleAppRouter } from './lifecycle-app.routes';
+import { employeeDetailsRouter } from './employee-details.routes';
 import { suwiRouter } from '../suwi/routes';
 import { suwiPeopleRouter } from '../suwi/routes.people';
 import { suwiNoticesRouter } from '../suwi/routes.notices';
@@ -172,3 +173,5 @@ router.use('/portal', portalRouter);
 router.use('/lifecycle', lifecycleOffboardingRouter);
 // The app's onboarding (joiner and manager); offboarding adds its own routes beside these.
 router.use('/lifecycle', lifecycleAppRouter);
+// Documents and details on the employee's own profile (features.employeeDetails).
+router.use('/employee-details', employeeDetailsRouter);
