@@ -67,6 +67,9 @@ const PERFORMANCE: NavItem[] = [
   { key: 'perftemplates', label: 'Review templates', hidden: true },
   { key: 'kpibulk', label: 'Bulk Assign', hidden: true },
   { key: 'feedback', label: 'Performance Reviews' },
+  // Only where the company has features.appraisals (canOpen hides it elsewhere).
+  { key: 'appraisals', label: 'Appraisals' },
+  { key: 'appraisalmonths', label: 'Appraisal months', hidden: true },
   { key: 'cycle', label: 'Cycle', hidden: true },
 ];
 const SHIFTS: NavItem[] = [

@@ -33,7 +33,7 @@ export function isTeamScope(user: AuthUser | null | undefined): boolean {
 const TEAM_NEVER: AccessKey[] = [
   'setup', 'suwi', 'suwitimings', 'suwilessons', 'suwimemory', 'overview', 'cuptv', 'usersroles', 'employeeimport', 'setuptracker', 'exits', 'exitsettings',
   SALARY_DETAILS, 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'support',
-  'kpi', 'kpitemplates', 'perftemplates', 'cycle', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
+  'kpi', 'kpitemplates', 'perftemplates', 'cycle', 'appraisals', 'appraisalmonths', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
   // Hidden from managers too (24 Nov 2026, HR): People › Tasks and the whole Employee lifecycle.
   'peopletasks', 'onboarding', 'offboarding', 'exit_insights', 'preboarding', 'applicants',
 ];
@@ -70,6 +70,10 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   if (view === 'applicants') return user.features?.appliedCandidates === true && canOpen(user, 'onboarding');
   // Setup › Performance › Templates (the new review templates): a company feature, then whoever has KPI templates.
   if (view === 'perftemplates') return user.features?.performanceV2 === true && canOpen(user, 'kpitemplates');
+  // Appraisals: a company feature. A cycle shows everyone's CTC, so it needs pay access too, as the server decides it;
+  // its months go with Review cycle or KPI templates.
+  if (view === 'appraisals') return user.features?.appraisals === true && canOpen(user, 'feedback') && canSeePay(user);
+  if (view === 'appraisalmonths') return user.features?.appraisals === true && (canOpen(user, 'cycle') || canOpen(user, 'kpitemplates'));
   // How every push sounds and looks, for the whole company: an admin's, as the server decides it.
   // Hidden from every dashboard (17 Nov 2026): Sowaka sets each company's sounds and pictures directly.
   if (view === 'notificationlook') return false;

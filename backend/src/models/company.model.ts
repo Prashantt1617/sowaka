@@ -286,6 +286,12 @@ export interface CompanyFeatures {
    */
   erp?: boolean;
   /**
+   * Appraisals (21 Dec 2026, Sowaka Demo first): Setup › Performance › Appraisal months and
+   * Performance › Appraisals, running a cycle from budget to release (routes/appraisals.routes.ts).
+   * Off: neither page shows and the routes answer 403.
+   */
+  appraisals?: boolean;
+  /**
    * Payroll run checks (21 Dec 2026): a draft run is checked before it is submitted (people,
    * changes since last month, attendance, pay amounts, statutory set-up), every figure changed by
    * hand is kept with its reason, and Submit is refused while a check is "to fix"

@@ -132,6 +132,7 @@
     "payroll:fbp-tab-check": "MONGODB_DB=payroll_fbp_tab_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/payroll-fbp-tab-check.ts",
     "form16:switch": "node dist/scripts/form16-switch.js",
     "erp:check": "MONGODB_DB=erp_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/erp-check.ts",
+    "appraisals:check": "MONGODB_DB=appraisals_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/appraisals-check.ts",
     "claim-projects:check": "MONGODB_DB=claim_projects_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= OPENAI_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY= tsx src/scripts/claim-projects-check.ts",
     "profile-details:check": "MONGODB_DB=profile_details_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= PAYROLL_FIELD_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= tsx src/scripts/profile-details-check.ts",
     "bill-autofill:check": "MONGODB_DB=bill_autofill_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= OPENAI_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY= DEEPSEEK_API_KEY= tsx src/scripts/bill-autofill-check.ts",
