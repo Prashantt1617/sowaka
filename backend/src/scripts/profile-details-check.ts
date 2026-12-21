@@ -109,6 +109,13 @@ const doc = (a: Answer, key: string) => (a.body.documents ?? a.body.details?.doc
     ok('pending: 6 sections + 4 required documents = 10', a.body.pending === 10, a.body.pending);
     ok('prefilled from the record: name, date of birth, gender, mobile', a.body.prefill.fullName === 'Neha Kapoor' && a.body.prefill.dob === '1996-08-14' && a.body.prefill.gender === 'Female' && a.body.prefill.mobile === '+919811100412', a.body.prefill);
     ok('optional documents are not pending', doc(a, 'resume').required === false && doc(a, 'resume').status === 'todo');
+    ok("the payslip reads as the last company's, with the first-job choice", doc(a, 'last_payslip').label === "Last company's payslip" && doc(a, 'last_payslip').firstJobChoice === true && !doc(a, 'resume').firstJobChoice, doc(a, 'last_payslip'));
+    a = await call('POST', '/employee-details/documents/resume/first-job', { as: 'neha' });
+    ok('first job: only the payslip can be marked', a.status === 400, a);
+    a = await call('POST', '/employee-details/documents/last_payslip/first-job', { as: 'neha' });
+    ok('first job: the payslip leaves the list; pending unchanged', a.status === 200 && !a.body.documents.some((d: { key: string }) => d.key === 'last_payslip') && a.body.documents.length === 7 && a.body.pending === 10, a.body);
+    a = await call('GET', '/admin/employees/neha/details', { as: 'hr' });
+    ok('HR does not see it either', a.status === 200 && !a.body.documents?.some((d: { key: string }) => d.key === 'last_payslip'), a.status);
     const twice = await Promise.all([call('GET', '/employee-details', { as: 'paid' }), call('GET', '/employee-details', { as: 'paid' })]);
     ok('two first reads at once: one record', twice.every((x) => x.status === 200) && (await employeeDetails().countDocuments({ userId: 'paid' })) === 1);
 

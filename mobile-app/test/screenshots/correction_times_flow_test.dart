@@ -77,7 +77,7 @@ void main() {
       name: 'General',
       startTime: '11:00',
       endTime: '20:00',
-      correction: CorrectionRules(absentOutcomes: ['Full day', 'Leave'], backdateDays: 10),
+      correction: CorrectionRules(absentOutcomes: ['Full day', 'Half day', 'Leave'], backdateDays: 10),
     );
 
     await tester.pumpWidget(RepaintBoundary(
@@ -137,20 +137,25 @@ void main() {
     // 1. The sheet as it opens: the times first, the punch-in the day has in grey.
     await shot();
 
-    // 2. Punch out tapped: the phone's clock, typed as 3:45 AM.
-    await tester.tap(find.text('—'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Switch to text input mode'));
-    await tester.pumpAndSettle();
-    final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
-    await tester.enterText(fields.at(0), '3');
-    await tester.enterText(fields.at(1), '45');
-    await tester.tap(find.text('AM'));
+    Future<void> punchOut(Finder field, String hour, String minute) async {
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Switch to text input mode'));
+      await tester.pumpAndSettle();
+      final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
+      await tester.enterText(fields.at(0), hour);
+      await tester.enterText(fields.at(1), minute);
+      await tester.tap(find.text('AM'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+
+    // 2. Out at 1:00 AM: 5 h 40 min, under the shift's 8 h. Full Day can't be picked.
+    await punchOut(find.text('—'), '1', '00');
     await shot();
 
-    // 3. Back on the sheet with 3:45 AM (the next morning): 8 h 25 min picks Full Day.
-    await tester.tap(find.text('OK'));
-    await tester.pumpAndSettle();
+    // 3. Out at 3:45 AM instead: 8 h 25 min, Full Day picked.
+    await punchOut(find.textContaining('1:00').last, '3', '45');
     await tester.enterText(find.byType(TextField).last, 'Worked late on the month-end close');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     FocusManager.instance.primaryFocus?.unfocus();
@@ -167,7 +172,7 @@ void main() {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
       canvas.drawRect(Rect.fromLTWH(0, 0, width, height), Paint()..color = const Color(0xFFF4F5F7));
-      const captions = ['1  Enter the times', '2  Punch out on the clock', '3  Full Day picked, send'];
+      const captions = ['1  Enter the times', '2  Under full-day hours', '3  Full day reached'];
       for (final (i, image) in frames.indexed) {
         final x = (gap + i * (_w + gap)) * _dpr;
         final text = TextPainter(

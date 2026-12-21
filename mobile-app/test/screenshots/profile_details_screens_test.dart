@@ -70,9 +70,9 @@ Future<void> _fonts() async {
   }
 }
 
-Map<String, dynamic> _view({bool asked = false}) => {
+Map<String, dynamic> _view({bool asked = false, bool firstJob = false}) => {
   'enabled': true,
-  'pending': asked ? 3 : 5,
+  'pending': (asked ? 3 : 5) + (firstJob ? 0 : 1),
   'sections': [
     {
       'key': 'personal',
@@ -146,13 +146,15 @@ Map<String, dynamic> _view({bool asked = false}) => {
       'status': 'todo',
       'files': [],
     },
-    {
-      'key': 'payslips',
-      'label': 'Last 3 payslips',
-      'required': false,
-      'status': 'todo',
-      'files': [],
-    },
+    if (!firstJob)
+      {
+        'key': 'last_payslip',
+        'label': "Last company's payslip",
+        'required': true,
+        'status': 'todo',
+        'firstJobChoice': true,
+        'files': [],
+      },
   ],
   'values': {
     'personal': {
@@ -424,8 +426,10 @@ void main() {
             headers: {'content-type': 'image/png'},
           );
         }
+        if (req.url.path.endsWith('/first-job')) mode = 'firstjob';
         final body = switch (mode) {
           'asked' => _view(asked: true),
+          'firstjob' => _view(firstJob: true),
           'complete' => _complete(),
           _ => _view(),
         };
@@ -517,7 +521,7 @@ void main() {
 
     // ── While things are pending ──
     await shell();
-    await shot('1  Work detail, 5 pending');
+    await shot('1  Work detail, 6 pending');
     await tester.ensureVisible(find.byKey(const ValueKey('profile-details')));
     await tester.drag(
       find.byKey(const ValueKey('details-toggle')),
@@ -530,20 +534,67 @@ void main() {
       find.byKey(const ValueKey('details-toggle')),
       const Offset(0, -260),
     );
-    await shot('3  Opened: HR\'s request, pending first');
+    await shot('3  Opened: no status words');
     await tester.ensureVisible(find.text('IF YOU HAVE THEM'));
     await tester.drag(find.text('IF YOU HAVE THEM'), const Offset(0, -200));
     await shot('4  With HR, and if you have them');
+
+    // ── Last company's payslip ──
+    await tester.ensureVisible(find.text("Last company's payslip"));
+    await tester.tap(find.text("Last company's payslip"));
+    await tester.pumpAndSettle();
+    await shot("5  Payslip: first company or upload");
+    await tester.tap(find.byKey(const ValueKey('details-first-job')));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await shot('6  First company: off the list');
+    await tester.pump(const Duration(seconds: 5));
+
+    // ── Asked again: plain rows; HR's note on top once opened ──
     mode = 'asked';
     await shell();
-    await tester.ensureVisible(find.text('Nationality'));
-    await shot('5  Approved ones join Work detail');
     await tester.ensureVisible(find.byKey(const ValueKey('details-toggle')));
+    await tester.drag(
+      find.byKey(const ValueKey('details-toggle')),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('details-toggle')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Upload again'));
-    await tester.drag(find.text('Upload again'), const Offset(0, -120));
-    await shot('6  Asked again, opened');
+    await tester.ensureVisible(find.byKey(const ValueKey('details-doc-pan')));
+    await tester.pumpAndSettle();
+    // The list in the middle of the screen.
+    await tester.dragFrom(
+      const Offset(196, 600),
+      Offset(
+        0,
+        330 - tester.getTopLeft(find.byKey(const ValueKey('details-doc-pan'))).dy,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await shot('7  Asked again: with the others');
+    await tester.tap(find.byKey(const ValueKey('details-doc-pan')));
+    await tester.pumpAndSettle();
+    await shot("8  Opened: HR's note on top");
+    Navigator.of(
+      tester.element(find.byKey(const ValueKey('details-sheet-upload'))),
+    ).pop();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('details-section-ids')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('details-section-ids')),
+        matching: find.text('Fill in'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await shot("9  A section: HR's note on top");
 
     // ── Complete ──
     mode = 'complete';
@@ -632,11 +683,12 @@ void main() {
       }
 
       await write('profile-1-pending.png', frames.sublist(0, 4));
-      await write('profile-2-asked-again.png', frames.sublist(4, 6));
-      await write('profile-3-complete.png', frames.sublist(6));
+      await write('profile-2-last-payslip.png', frames.sublist(4, 6));
+      await write('profile-3-asked-again.png', frames.sublist(6, 9));
+      await write('profile-4-complete.png', frames.sublist(9));
       final b = await tall.toByteData(format: ui.ImageByteFormat.png);
       File(
-        '$_out/profile-4-whole-work-detail.png',
+        '$_out/profile-5-whole-work-detail.png',
       ).writeAsBytesSync(b!.buffer.asUint8List());
     });
     await tester.pump(const Duration(minutes: 5));

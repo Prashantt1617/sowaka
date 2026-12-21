@@ -523,11 +523,17 @@ void main() {
     await tapOn(find.byKey(const ValueKey('bill-sheet-Other')));
     // 10. Ready.
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
-    await frame('10  A claim per week, project, type');
-    // 11. Sent.
+    await frame('10  The note is theirs to write');
+    // 11. The note written: Apply.
+    await tester.enterText(find.byKey(const ValueKey('bills-note')), 'Mumbai client visit and office supplies');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle();
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
+    await frame('11  A note added: Apply');
+    // 12. Sent.
     final apply = find.textContaining('Apply ·');
     await tapOn(apply);
-    await frame('11  Sent');
+    await frame('12  Sent');
 
     await tester.runAsync(() async {
       for (final (i, f) in frames.indexed) {

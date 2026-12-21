@@ -78,6 +78,7 @@ class DetailsDocument {
     this.hrNote,
     this.uploadedAt,
     this.reviewedAt,
+    this.firstJobChoice = false,
   });
 
   factory DetailsDocument.fromJson(Map<String, dynamic> j) => DetailsDocument(
@@ -98,7 +99,12 @@ class DetailsDocument {
     uploadedAt: DateTime.tryParse('${j['uploadedAt'] ?? ''}')?.toLocal(),
     reviewedAt: DateTime.tryParse('${j['reviewedAt'] ?? ''}')?.toLocal(),
     hrNote: j['hrNote'] is String ? j['hrNote'] as String : null,
+    firstJobChoice: j['firstJobChoice'] == true,
   );
+
+  /// The last company's payslip: "This is my first company" takes it off the
+  /// list, for the person and for HR.
+  final bool firstJobChoice;
 
   final String key;
   final String label;
@@ -244,6 +250,20 @@ class ProfileDetailsApi {
       ),
     );
   }
+
+  /// "This is my first company": the document does not apply.
+  Future<ProfileDetails> markFirstJob(
+    String key,
+  ) async => ProfileDetails.fromJson(
+    await _read(
+      () => _client.post(
+        Uri.parse(
+          '$_baseUrl/employee-details/documents/${Uri.encodeComponent(key)}/first-job',
+        ),
+        headers: _auth,
+      ),
+    ),
+  );
 
   Future<ProfileDetails> removeFile(
     String key,
