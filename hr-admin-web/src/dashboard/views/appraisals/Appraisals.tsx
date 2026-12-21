@@ -488,7 +488,7 @@ function TeamPage({ C, t, run, onBack }: { C: CycleView; t: CycleTeamView; run: 
           <span>{t.status === 'sent_back' ? `Sent back to ${t.head.name}: “${t.sentBackNote}”.` : `${t.head.name} hasn’t sent a recommendation yet.`}{t.reminded ? ' Suwi has nudged them.' : ''}</span>
           <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {!t.reminded && <SuwiButton onClick={() => run(A.remindHeads(C.id, [t.team]), `Suwi is reminding ${t.head.name}`)}>Ask Suwi to nudge {head}</SuwiButton>}
-            <button type="button" onClick={() => run(A.fillForHead(C.id, t.team), `Filled in for ${t.head.name} from the team’s ${METHOD_NAME[t.method.method].toLowerCase()}`)} className={btnClass()} style={btn()}>Fill in for {head}</button>
+            <button type="button" onClick={() => run(A.fillForHead(C.id, t.team), t.method.method === 'manual' ? `Filled in for ${t.head.name} from the team’s budget and scores` : `Filled in for ${t.head.name} from the team’s ${METHOD_NAME[t.method.method].toLowerCase()}`)} className={btnClass()} style={btn()}>Fill in for {head}</button>
           </span>
         </div>
       )}

@@ -115,7 +115,12 @@ async function main() {
   ok('back to the head’s % clears the change', c.teams[0].people[0].edited === null);
   await refused('the waiting team can’t be approved', S.approveTeam(ORG, ID, 'Tech'), 409);
   c = await S.fillForHead(ORG, ID, 'Tech');
-  ok('HR fills in for a manual head with 0% each', c.teams[1].status === 'submitted' && c.teams[1].recsBy === 'hr' && c.teams[1].people.every((p) => p.rec === 0));
+  {
+    const f = c.teams[1];
+    ok('HR fills in for a manual head from the budget, within it', f.status === 'submitted' && f.recsBy === 'hr' && f.people.every((p) => (p.rec ?? 0) > 0 && (p.rec! * 2) % 1 === 0) && (f.recommendedPaise ?? 0) <= f.budgetPaise && (f.recommendedPaise ?? 0) > f.budgetPaise * 0.8, [f.recommendedPaise, f.budgetPaise, f.people.map((p) => p.rec)]);
+    const hi = [...f.people].sort((a, b) => b.score - a.score);
+    ok('a higher score gets at least as much', (hi[0].rec ?? 0) >= (hi[hi.length - 1].rec ?? 0));
+  }
   c = await S.sendBack(ORG, ID, 'Tech', 'Please type each increment');
   ok('sent back with a note', c.teams[1].status === 'sent_back' && c.teams[1].sentBackNote === 'Please type each increment');
   await S.fillForHead(ORG, ID, 'Tech');
