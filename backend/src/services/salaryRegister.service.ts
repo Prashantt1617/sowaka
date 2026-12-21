@@ -597,7 +597,7 @@ export async function runFromRegister(adminUserId: string, input: { period: stri
   const existing = await payrollRuns().findOne({ org, period: input.period, status: { $ne: 'rejected' } });
   if (existing && existing.status !== 'draft') throw new SalaryRegisterError(409, `${input.period}'s run is ${existing.status}; only a draft can be calculated again`);
   if (existing) {
-    await recomputeRun(adminUserId, existing._id.toHexString(), { lopDays: input.lopDays, incomeTaxPaise: input.incomeTaxPaise, people: Object.keys(input.lopDays) });
+    await recomputeRun(adminUserId, existing._id.toHexString(), { lopDays: input.lopDays, incomeTaxPaise: input.incomeTaxPaise, people: Object.keys(input.lopDays), reason: 'From the salary register' });
     return { made: false, payslips: await payslips().countDocuments({ org, runId: existing._id.toHexString() }) };
   }
   const r = await createRun(adminUserId, { period: input.period, lopDays: input.lopDays, incomeTaxPaise: input.incomeTaxPaise });

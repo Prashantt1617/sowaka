@@ -46,6 +46,7 @@ import { SalaryTemplate } from '../models/salaryTemplate.model';
 import { PaidDaysTemplate } from '../models/paidDaysTemplate.model';
 import { OvertimeTemplate } from '../models/overtimeTemplate.model';
 import { PayrollRun, Payslip } from '../models/payrollRun.model';
+import type { PayrollRunChange, PayrollRunReview } from '../models/payrollRunCheck.model';
 import { ExitSettlement } from '../models/exitSettlement.model';
 import { PayrollPeriodSetting } from '../models/payrollPeriod.model';
 import { EmployeePaymentDetails } from '../models/employeePayment.model';
@@ -401,6 +402,16 @@ export function payrollRuns(): Collection<PayrollRun> {
   return getDb().collection<PayrollRun>('payroll_runs');
 }
 
+/** Figures HR changed by hand on a draft run, with the reason (features.payrollChecks). */
+export function payrollRunChanges(): Collection<PayrollRunChange> {
+  return getDb().collection<PayrollRunChange>('payroll_run_changes');
+}
+
+/** Check rows HR accepted on a run, with the reason (features.payrollChecks). */
+export function payrollRunReviews(): Collection<PayrollRunReview> {
+  return getDb().collection<PayrollRunReview>('payroll_run_reviews');
+}
+
 export function payrollPeriods(): Collection<PayrollPeriodSetting> {
   return getDb().collection<PayrollPeriodSetting>('payroll_periods');
 }
@@ -570,6 +581,9 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await database.collection('paid_days_templates').createIndex({ org: 1, code: 1 }, { unique: true });
   await database.collection('overtime_templates').createIndex({ org: 1, code: 1 }, { unique: true });
   await database.collection('setup_items').createIndex({ org: 1, key: 1 }, { unique: true });
+  // Payroll run checks: a run's manual changes and reviewed rows, read whenever the run's checks are.
+  await database.collection('payroll_run_changes').createIndex({ org: 1, runId: 1, at: 1 });
+  await database.collection('payroll_run_reviews').createIndex({ org: 1, runId: 1, checkId: 1, key: 1 }, { unique: true });
   // One national statutory row per financial year.
   await database.collection('payroll_statutory_configs').createIndex({ fy: 1 }, { unique: true });
   // The app's Payroll screens: one split per person per starting month, one proof per declared item.

@@ -50,6 +50,9 @@ export interface PayrollRun {
   inputsVersion?: number;
   /** The version at which every payslip was last worked out (a save that changed only some people leaves it behind). */
   wholeVersion?: number;
+  /** The last time the run's sheet (Export) was downloaded, and the inputsVersion it was made at (features.payrollChecks). */
+  exportedAt?: Date;
+  exportedVersion?: number;
   createdAt: Date;
   updatedAt: Date;
 }
