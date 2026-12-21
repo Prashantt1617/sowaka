@@ -189,8 +189,26 @@ function Stepper({ C, current, shown, onPick }: { C: CycleView; current: number;
 
 const BUDGET_COLS = '1.6fr 0.8fr 1.4fr 1.3fr 0.8fr 1.3fr 1.5fr';
 
-function BudgetStep({ C, run, openMethod }: { C: CycleView; run: (p: Promise<CycleView>, done?: string) => void; openMethod: (team: string) => void }) {
+function BudgetStep({ C, run, openMethod }: { C: CycleView; run: (p: Promise<CycleView>, done?: string, after?: (c: CycleView) => void) => void; openMethod: (team: string) => void }) {
+  const { flash } = useStore();
   const edit = C.stage === 'budget';
+  /** Budgets before Suwi's last split, by team, shown as a change on the rows it moved. */
+  const [moved, setMoved] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!Object.keys(moved).length) return;
+    const id = window.setTimeout(() => setMoved({}), 8000);
+    return () => window.clearTimeout(id);
+  }, [moved]);
+  const suwiSplit = () => {
+    const before = Object.fromEntries(C.teams.map((t) => [t.team, t.budgetPaise]));
+    run(A.suggestSplit(C.id), undefined, (c) => {
+      const ch = c.teams.filter((t) => before[t.team] !== t.budgetPaise);
+      if (!ch.length) { setMoved({}); flash('Budgets already match Suwi’s split'); return; }
+      setMoved(Object.fromEntries(ch.map((t) => [t.team, before[t.team] ?? 0])));
+      const named = ch.slice(0, 2).map((t) => `${t.team} ${inr(before[t.team] ?? 0)} → ${inr(t.budgetPaise)}`).join(', ');
+      flash(`Suwi changed ${ch.length} team budget${ch.length === 1 ? '' : 's'}: ${named}${ch.length > 2 ? ` and ${ch.length - 2} more` : ''}`);
+    });
+  };
   const left = C.companyBudgetPaise - C.givenPaise;
   const people = C.teams.reduce((s, t) => s + t.people.length, 0), ctc = C.teams.reduce((s, t) => s + t.ctcPaise, 0);
   const share = C.companyBudgetPaise > 0 ? Math.min(100, (C.givenPaise / C.companyBudgetPaise) * 100) : 0;
@@ -210,7 +228,7 @@ function BudgetStep({ C, run, openMethod }: { C: CycleView; run: (p: Promise<Cyc
               : <span style={{ fontSize: 15, fontWeight: 600 }}>{inr(C.companyBudgetPaise)}</span>}
             <span style={{ fontSize: 13, color: INK2 }}>{inr(C.givenPaise)} given to teams · <span style={{ fontWeight: 600, color: left < 0 ? 'var(--bad)' : 'var(--ink)' }}>{left < 0 ? `${inr(-left)} over` : `${inr(left)} left`}</span></span>
           </div>
-          {edit && <SuwiButton onClick={() => run(A.suggestSplit(C.id), 'Suwi split the budget by each team’s pay and review scores')}>Ask Suwi to suggest a split</SuwiButton>}
+          {edit && <SuwiButton onClick={suwiSplit}>Ask Suwi to suggest a split</SuwiButton>}
         </div>
         <div style={L.barTrack}><div style={{ width: `${share}%`, height: '100%', background: left < 0 ? 'var(--bad)' : 'var(--accent)', borderRadius: 99 }} /></div>
         <div style={{ overflowX: 'auto' }}>
@@ -223,12 +241,14 @@ function BudgetStep({ C, run, openMethod }: { C: CycleView; run: (p: Promise<Cyc
               <div>Recommends</div>
             </div>
             {C.teams.map((t) => (
-              <div key={t.team} className="dc-row" style={TR(BUDGET_COLS)}>
+              <div key={t.team} className="dc-row" style={{ ...TR(BUDGET_COLS), ...(moved[t.team] != null ? { background: 'var(--accent-soft)', transition: 'background .3s' } : { transition: 'background .6s' }) }}>
                 <div style={cellName}>{t.team}</div>
                 <div>{t.people.length}</div>
                 <div style={{ fontVariantNumeric: 'tabular-nums' }}>{inr(t.ctcPaise)}</div>
                 <div>{edit ? <MoneyInput label={`${t.team} budget`} paise={t.budgetPaise} onCommit={(p) => run(A.saveBudget(C.id, { teams: [{ team: t.team, budgetPaise: p }] }))} /> : <span style={{ fontVariantNumeric: 'tabular-nums' }}>{inr(t.budgetPaise)}</span>}</div>
-                <div style={{ color: INK3 }}>{ofCtc(t.budgetPaise, t.ctcPaise)}</div>
+                <div style={{ color: INK3, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{ofCtc(t.budgetPaise, t.ctcPaise)}
+                  {moved[t.team] != null && <span style={{ fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: t.budgetPaise > moved[t.team] ? 'var(--ok)' : 'var(--bad)' }}>{t.budgetPaise > moved[t.team] ? '+' : '−'}{inr(Math.abs(t.budgetPaise - moved[t.team]))}</span>}
+                </div>
                 <div><button type="button" onClick={() => openMethod(t.team)} className={btnClass('ghost')} style={{ ...btn('ghost', 'sm'), paddingLeft: 0 }}>{METHOD_NAME[t.method.method]} ›</button></div>
                 <div style={{ color: INK2 }}>{t.head.name}</div>
               </div>
