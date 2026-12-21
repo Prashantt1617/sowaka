@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -6,8 +7,13 @@ import '../lifecycle/onboarding/joiner/joiner_details.dart';
 import '../lifecycle/onboarding/joiner/joiner_parts.dart' show JPage;
 import '../lifecycle/onboarding/presentation/onboarding_kit.dart'
     show OnbColors, OnbPrimaryButton, OnbText;
+import 'package:path_provider/path_provider.dart';
+import 'package:printing/printing.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import '../shared/app_toast.dart';
 import '../shared/attachment_picker.dart';
+import '../shared/photo_viewer.dart';
 import 'profile_details_api.dart';
 
 const _red = Color(0xFFD92D20);
@@ -76,13 +82,13 @@ class _ProfileDetailsSectionState extends State<ProfileDetailsSection> {
     final d = widget.details;
     final pendingSections = d.sections.where((s) => s.pending).toList();
     final pendingDocs = d.documents.where((x) => x.pending).toList();
-    final sentSections = d.sections.where((s) => !s.pending).toList();
+    // Approved ones leave this list: their answers read as Work detail rows
+    // and their files sit in the Documentation tab.
+    final sentSections = d.sections
+        .where((s) => s.status == DetailsStatus.inReview)
+        .toList();
     final sentDocs = d.documents
-        .where(
-          (x) =>
-              x.status == DetailsStatus.inReview ||
-              x.status == DetailsStatus.approved,
-        )
+        .where((x) => x.status == DetailsStatus.inReview)
         .toList();
     final optional = d.documents
         .where((x) => !x.required && x.status == DetailsStatus.todo)
@@ -170,7 +176,7 @@ class _ProfileDetailsSectionState extends State<ProfileDetailsSection> {
           const SizedBox(height: 12),
         ],
         if (sentSections.isNotEmpty || sentDocs.isNotEmpty) ...[
-          const _Eyebrow('SENT'),
+          const _Eyebrow('WITH HR'),
           _Card(
             children: [
               for (final x in sentDocs)
@@ -1034,5 +1040,266 @@ class _ProfileDetailsSectionScreenState
           ('PAN', i['panLast4'] is String ? '••••${i['panLast4']}' : null),
         ];
     }
+  }
+}
+
+// ─── What the profile shows once HR has approved it ─────────────────────────
+
+/// Whether "Documents and details" has anything left to show under Work
+/// detail: something to send, something with HR, or a document to give if
+/// they have it. Once everything is approved it goes, and the answers read
+/// as Work detail rows.
+bool profileDetailsHasOpenItems(ProfileDetails d) =>
+    d.enabled &&
+    (d.sections.any((s) => s.status != DetailsStatus.approved) ||
+        d.documents.any((x) => x.status != DetailsStatus.approved));
+
+/// One Work detail row from an approved answer.
+typedef ApprovedDetailRow = ({IconData icon, String label, String value});
+
+/// The approved answers as Work detail rows, in the order a profile reads:
+/// who they are, how to reach them, who to call, what they studied and where
+/// they worked, their IDs, then bank and PF. Secrets only as their last four.
+List<ApprovedDetailRow> approvedDetailRows(
+  ProfileDetails d, {
+  bool hasBirthday = false,
+}) {
+  bool ok(String key) =>
+      d.sections.any((s) => s.key == key && s.status == DetailsStatus.approved);
+  String? s(Map<String, dynamic> m, String k) =>
+      m[k] is String && (m[k] as String).trim().isNotEmpty
+      ? (m[k] as String).trim()
+      : null;
+  String? join(Iterable<String?> parts, [String by = ' · ']) {
+    final kept = parts.whereType<String>().where((x) => x.isNotEmpty).toList();
+    return kept.isEmpty ? null : kept.join(by);
+  }
+
+  String? address(Object? a) => a is Map
+      ? join(
+          [
+            a['line'],
+            a['city'],
+            a['state'],
+            a['pin'],
+          ].map((x) => x is String ? x : null),
+          ', ',
+        )
+      : null;
+  String? day(String? iso) {
+    final t = DateTime.tryParse(iso ?? '');
+    if (t == null) return iso;
+    const m = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${t.day} ${m[t.month - 1]} ${t.year}';
+  }
+
+  // '2016-07' → 'Jul 2016'.
+  String? month(String? ym) {
+    final m = RegExp(r'^(\d{4})-(\d{2})').firstMatch(ym ?? '');
+    final i = int.tryParse(m?.group(2) ?? '') ?? 0;
+    if (m == null || i < 1 || i > 12) return ym;
+    const names = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${names[i - 1]} ${m.group(1)}';
+  }
+
+  final rows = <ApprovedDetailRow>[];
+  void add(IconData icon, String label, String? value) {
+    if (value != null && value.isNotEmpty) {
+      rows.add((icon: icon, label: label, value: value));
+    }
+  }
+
+  if (ok('personal')) {
+    final p = d.value('personal');
+    if (!hasBirthday) {
+      add(Icons.cake_outlined, 'Date of birth', day(s(p, 'dob')));
+    }
+    add(Icons.person_outline_rounded, 'Gender', s(p, 'gender'));
+    add(Icons.favorite_border_rounded, 'Marital status', s(p, 'maritalStatus'));
+    add(Icons.flag_outlined, 'Nationality', s(p, 'nationality'));
+  }
+  if (ok('contact')) {
+    final c = d.value('contact');
+    add(Icons.phone_outlined, 'Mobile', s(c, 'mobile'));
+    add(Icons.home_outlined, 'Current address', address(c['current']));
+    add(
+      Icons.location_on_outlined,
+      'Permanent address',
+      c['permanentSame'] == true ? 'Same as current' : address(c['permanent']),
+    );
+  }
+  if (ok('emergency')) {
+    final e = d.value('emergencyContact');
+    add(
+      Icons.emergency_outlined,
+      'Emergency contact',
+      join([s(e, 'name'), s(e, 'relation'), s(e, 'phone')]),
+    );
+  }
+  if (ok('education')) {
+    final e = d.value('education');
+    add(
+      Icons.school_outlined,
+      'Education',
+      join([s(e, 'qualification'), s(e, 'institution'), s(e, 'year')]),
+    );
+    final x = d.value('experience');
+    final jobs = x['jobs'] is List
+        ? (x['jobs'] as List).whereType<Map>().toList()
+        : const <Map>[];
+    if (x['firstJob'] == true) {
+      add(Icons.work_outline_rounded, 'Experience', 'First job');
+    } else {
+      for (final j in jobs) {
+        final m = j.cast<String, dynamic>();
+        add(
+          Icons.work_outline_rounded,
+          'Previous company',
+          join([
+            join([s(m, 'role'), s(m, 'company')], ' at '),
+            join([month(s(m, 'from')), month(s(m, 'to'))], ' – '),
+          ]),
+        );
+      }
+    }
+  }
+  if (ok('ids')) {
+    final i = d.value('ids');
+    add(
+      Icons.badge_outlined,
+      'Aadhaar',
+      i['aadhaarLast4'] is String ? '•••• •••• ${i['aadhaarLast4']}' : null,
+    );
+    add(
+      Icons.credit_card_outlined,
+      'PAN',
+      i['panLast4'] is String ? '••••••${i['panLast4']}' : null,
+    );
+  }
+  if (ok('bank')) {
+    final b = d.value('bank');
+    add(
+      Icons.account_balance_outlined,
+      'Bank account',
+      join([
+        s(b, 'bankName'),
+        b['accountLast4'] is String ? '•••• ${b['accountLast4']}' : null,
+        s(b, 'ifsc'),
+      ]),
+    );
+    add(
+      Icons.savings_outlined,
+      'UAN',
+      b['firstJob'] == true
+          ? 'First job'
+          : (b['uanLast4'] is String ? '•••• ${b['uanLast4']}' : null),
+    );
+    final nominees = b['nominees'] is List
+        ? (b['nominees'] as List).whereType<Map>().toList()
+        : const <Map>[];
+    for (final n in nominees) {
+      final share = n['share'] is num
+          ? '${(n['share'] as num).round()}%'
+          : null;
+      add(
+        Icons.group_outlined,
+        'PF nominee',
+        join([
+          n['name'] is String ? n['name'] as String : null,
+          n['relation'] is String ? n['relation'] as String : null,
+          share,
+        ]),
+      );
+    }
+  }
+  return rows;
+}
+
+/// One approved file, for the Documentation tab.
+typedef ApprovedDocumentFile = ({
+  String title,
+  DateTime? date,
+  DetailsFile file,
+});
+
+/// Every file of every approved document, a document's several files
+/// numbered.
+List<ApprovedDocumentFile> approvedDocumentFiles(ProfileDetails d) => [
+  for (final x in d.documents.where((x) => x.status == DetailsStatus.approved))
+    for (final (i, f) in x.files.indexed)
+      (
+        title: x.files.length > 1 ? '${x.label} (${i + 1})' : x.label,
+        date: x.reviewedAt ?? x.uploadedAt,
+        file: f,
+      ),
+];
+
+/// '198 KB' or '1.4 MB'.
+String documentSize(int bytes) {
+  if (bytes <= 0) return '';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).ceil()} KB';
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+/// Opens one of one's own approved files: a photo full screen, a PDF in the
+/// phone's viewer (share sheet), anything else with the app that takes it.
+Future<void> openProfileDocument(
+  BuildContext context,
+  ProfileDetailsApi api,
+  ApprovedDocumentFile doc,
+) async {
+  try {
+    final got = await api.file(doc.file.id);
+    if (!context.mounted) return;
+    final type = got.contentType.isNotEmpty
+        ? got.contentType
+        : doc.file.contentType;
+    if (type.startsWith('image/')) {
+      await showPhotoViewer(
+        context,
+        image: MemoryImage(got.bytes),
+        label: doc.title,
+      );
+      return;
+    }
+    final name = doc.file.name.isNotEmpty ? doc.file.name : '${doc.title}.pdf';
+    if (type == 'application/pdf') {
+      await Printing.sharePdf(bytes: got.bytes, filename: name);
+      return;
+    }
+    final dir = await getTemporaryDirectory();
+    final path = '${dir.path}/${name.replaceAll(RegExp(r'[^\w.\- ]'), '_')}';
+    await File(path).writeAsBytes(got.bytes, flush: true);
+    if (!await launchUrl(Uri.file(path)) && context.mounted) {
+      showAppToast(context, 'Could not open this document.');
+    }
+  } catch (e) {
+    if (context.mounted) showAppToast(context, '$e');
   }
 }

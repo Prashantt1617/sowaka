@@ -99,6 +99,7 @@ List<ProfileTab> ownProfileTabs({
   required bool showsHelp,
   bool showsResignation = false,
   bool showsOnboarding = false,
+  bool showsDocuments = false,
 }) => [
   // Onboarding opens only from the Actions tab's Onboarding tile (Final
   // designs): the profile's Onboarding tab is not shown.
@@ -112,6 +113,9 @@ List<ProfileTab> ownProfileTabs({
   ProfileTab.rank,
   ProfileTab.posts,
   if (showsHelp) ProfileTab.counselor,
+  // One's own approved documents (features.employeeDetails); only they and
+  // HR see them.
+  if (showsDocuments) ProfileTab.documentation,
   ProfileTab.help,
   ProfileTab.settings,
 ];
@@ -594,7 +598,30 @@ class _TeamMemberProfilePageState extends State<_TeamMemberProfilePage> {
         if (posts != null) posts.tab(widget.bloc.service.session),
       ],
       ProfileTab.documentation => [
-        _DocumentationList(documents: member.documents),
+        _DocumentationList(
+          rows: [
+            for (final document in member.documents)
+              _DocumentationRow(
+                name: document.name,
+                parts: [
+                  if (document.uploadedAt case final uploaded?)
+                    _documentDate(uploaded),
+                  ?_nonEmpty(document.type),
+                ],
+                onTap: document.url.isEmpty
+                    ? null
+                    : (context) async {
+                        final opened = await openExternalLink(document.url);
+                        if (!opened && context.mounted) {
+                          showAppToast(
+                            context,
+                            'Could not open this document.',
+                          );
+                        }
+                      },
+              ),
+          ],
+        ),
       ],
       // Never on someone else's profile.
       ProfileTab.counselor => const <Widget>[],
@@ -1487,6 +1514,7 @@ class _ProfileScreenState extends State<_ProfileScreen> {
           showsHelp: helpHere,
           showsResignation: _offboarding.showsResignationTab,
           showsOnboarding: showsOnboarding,
+          showsDocuments: approvedDocumentFiles(_details).isNotEmpty,
         ))
           if (tab != ProfileTab.posts || posts != null) tab,
         // Onboarding leads while it runs: the usual opening (Work detail) gives
@@ -1587,7 +1615,13 @@ class _ProfileScreenState extends State<_ProfileScreen> {
             label: 'Date of birth',
             value: _formatDate(user.birthday),
           ),
-        if (_details.enabled)
+        // What HR approved reads as more of their details.
+        for (final row in approvedDetailRows(
+          _details,
+          hasBirthday: _nonEmpty(user.birthday) != null,
+        ))
+          _WorkDetailRow(icon: row.icon, label: row.label, value: row.value),
+        if (profileDetailsHasOpenItems(_details))
           ProfileDetailsSection(
             api: _detailsApi,
             details: _details,
@@ -1645,8 +1679,23 @@ class _ProfileScreenState extends State<_ProfileScreen> {
         const SizedBox(height: 12),
         const SupportDeskHelpCard(),
       ],
-      // One's own documents are not loaded with the workspace.
-      ProfileTab.documentation => const <Widget>[],
+      // One's own documents HR has approved; a tap opens one.
+      ProfileTab.documentation => [
+        _DocumentationList(
+          rows: [
+            for (final doc in approvedDocumentFiles(_details))
+              _DocumentationRow(
+                name: doc.title,
+                parts: [
+                  if (doc.date case final date?) _documentDate(date),
+                  documentSize(doc.file.size),
+                ],
+                onTap: (context) =>
+                    openProfileDocument(context, _detailsApi, doc),
+              ),
+          ],
+        ),
+      ],
       ProfileTab.settings => [
         ProfileSettingsTab(session: session, onLogOut: widget.onLogout),
       ],
@@ -2911,30 +2960,40 @@ class _PersonTeamChartState extends State<_PersonTeamChart> {
   }
 }
 
-/// The documents HR has filed for someone (node 3106:50795). A tap opens one.
-class _DocumentationList extends StatelessWidget {
-  const _DocumentationList({required this.documents});
+/// One line of the documents list: its name, then its date and the like.
+class _DocumentationRow {
+  const _DocumentationRow({
+    required this.name,
+    this.parts = const [],
+    this.onTap,
+  });
 
-  final List<EmployeeDocument> documents;
+  final String name;
+  final List<String> parts;
+  final Future<void> Function(BuildContext context)? onTap;
+}
+
+/// Documents (node 3106:50795): the ones HR filed for someone, or one's own
+/// approved ones. A tap opens one.
+class _DocumentationList extends StatelessWidget {
+  const _DocumentationList({required this.rows});
+
+  final List<_DocumentationRow> rows;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (index, document) in documents.indexed)
+        for (final (index, document) in rows.indexed)
           Padding(
             padding: EdgeInsets.only(top: index == 0 ? 0 : 20),
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
-              onTap: document.url.isEmpty
-                  ? null
-                  : () async {
-                      final opened = await openExternalLink(document.url);
-                      if (!opened && context.mounted) {
-                        showAppToast(context, 'Could not open this document.');
-                      }
-                    },
+              onTap: switch (document.onTap) {
+                final open? => () => open(context),
+                null => null,
+              },
               child: Row(
                 children: [
                   Container(
@@ -2968,11 +3027,10 @@ class _DocumentationList extends StatelessWidget {
                         ),
                         Row(
                           children: [
-                            for (final (index, part) in [
-                              if (document.uploadedAt case final uploaded?)
-                                _documentDate(uploaded),
-                              ?_nonEmpty(document.type),
-                            ].indexed) ...[
+                            for (final (index, part)
+                                in document.parts
+                                    .where((part) => part.isNotEmpty)
+                                    .indexed) ...[
                               if (index > 0) ...[
                                 const SizedBox(width: 8),
                                 // Drawn on a 24pt line from the top of the

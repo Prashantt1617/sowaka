@@ -56,9 +56,16 @@ class DetailsSection {
 }
 
 class DetailsFile {
-  const DetailsFile({required this.id, required this.name});
+  const DetailsFile({
+    required this.id,
+    required this.name,
+    this.contentType = '',
+    this.size = 0,
+  });
   final String id;
   final String name;
+  final String contentType;
+  final int size;
 }
 
 class DetailsDocument {
@@ -69,6 +76,8 @@ class DetailsDocument {
     required this.status,
     required this.files,
     this.hrNote,
+    this.uploadedAt,
+    this.reviewedAt,
   });
 
   factory DetailsDocument.fromJson(Map<String, dynamic> j) => DetailsDocument(
@@ -79,8 +88,15 @@ class DetailsDocument {
     files: [
       for (final f in (j['files'] is List ? j['files'] as List : const []))
         if (f is Map)
-          DetailsFile(id: '${f['id'] ?? ''}', name: '${f['name'] ?? ''}'),
+          DetailsFile(
+            id: '${f['id'] ?? ''}',
+            name: '${f['name'] ?? ''}',
+            contentType: '${f['contentType'] ?? ''}',
+            size: f['size'] is num ? (f['size'] as num).toInt() : 0,
+          ),
     ],
+    uploadedAt: DateTime.tryParse('${j['uploadedAt'] ?? ''}')?.toLocal(),
+    reviewedAt: DateTime.tryParse('${j['reviewedAt'] ?? ''}')?.toLocal(),
     hrNote: j['hrNote'] is String ? j['hrNote'] as String : null,
   );
 
@@ -90,6 +106,8 @@ class DetailsDocument {
   final DetailsStatus status;
   final List<DetailsFile> files;
   final String? hrNote;
+  final DateTime? uploadedAt;
+  final DateTime? reviewedAt;
 
   bool get pending =>
       status == DetailsStatus.sentBack ||
@@ -240,6 +258,35 @@ class ProfileDetailsApi {
       ),
     ),
   );
+
+  /// A file of one's own documents, to open.
+  Future<({Uint8List bytes, String contentType})> file(String fileId) async {
+    final http.Response response;
+    try {
+      response = await _client.get(
+        Uri.parse(
+          '$_baseUrl/employee-details/files/${Uri.encodeComponent(fileId)}',
+        ),
+        headers: _auth,
+      );
+    } catch (error) {
+      if (NetworkStatus.isNetworkError(error)) {
+        throw const ProfileDetailsException('No internet connection');
+      }
+      rethrow;
+    }
+    if (response.statusCode >= 400) {
+      throw ProfileDetailsException(
+        'Could not open this document.',
+        response.statusCode,
+      );
+    }
+    return (
+      bytes: response.bodyBytes,
+      contentType:
+          response.headers['content-type']?.split(';').first.trim() ?? '',
+    );
+  }
 
   Future<Map<String, dynamic>> _read(
     Future<http.Response> Function() call,
