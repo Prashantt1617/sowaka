@@ -27,6 +27,8 @@ export const payroll: FeatureGuide = {
   ],
   apiNotes: {
     'GET /admin/payroll/runs': 'the payroll runs with their status',
+    'GET /admin/payroll/runs/:runId/checks': 'where payroll run checks are on: the 21 checks of a run (passed, to review, to fix, not set up), its manual changes, and this month against the last',
+    'GET /admin/payroll/runs/:runId/changes': 'where payroll run checks are on: every figure changed by hand on the run, before and after, who and why',
     'GET /admin/payroll/salary-templates': 'every salary template with its components',
     'GET /admin/payroll/paid-days-templates': 'the paid days templates and their rules',
     'GET /admin/payroll/people-without-salary': 'people who have no salary set up yet',

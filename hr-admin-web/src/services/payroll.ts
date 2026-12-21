@@ -789,6 +789,8 @@ export type RunOverrides = {
   hrLopDays?: Record<string, number | null>;
   /** Work these people out again with nothing typed changed (their calendar days changed). */
   people?: string[];
+  /** Why the typed figures changed: required where payroll run checks are on (features.payrollChecks). */
+  reason?: string;
 };
 export const recomputeRun = (
   runId: string,
@@ -798,6 +800,67 @@ export const recomputeRun = (
     method: 'POST',
     body: overrides,
   }).then((r) => r.run);
+
+// ——— Payroll run checks (features.payrollChecks; backend services/payrollRunChecks.service.ts)
+
+export type CheckStatus = 'pass' | 'review' | 'fix' | 'not_set_up';
+export type CheckRowTone = 'ok' | 'review' | 'fix' | 'mute';
+export type CheckRowDTO = {
+  cells: string[];
+  key?: string;
+  tone: CheckRowTone;
+  note: string;
+  reviewable?: boolean;
+  reviewed?: { reason: string; byName: string; at: string };
+};
+export type CheckRuleKey = 'lopAboveDays' | 'netChangePercent';
+export type RunCheckDTO = {
+  id: string;
+  group: string;
+  name: string;
+  finding: string;
+  status: CheckStatus;
+  cols: string[];
+  rows: CheckRowDTO[];
+  info?: string;
+  rule?: { key: CheckRuleKey; label: string; value: number | null; unit: string };
+};
+export type RunChangeDTO = {
+  id: string;
+  userId: string;
+  employeeName: string;
+  field: 'lop_days' | 'overtime' | 'income_tax' | 'hr_lop_days' | 'component';
+  code?: string;
+  label: string;
+  before: number | null;
+  after: number | null;
+  unit: 'paise' | 'days';
+  netBeforePaise: number;
+  netAfterPaise: number;
+  reason: string;
+  byName: string;
+  at: string;
+};
+export type RunChecksDTO = {
+  ranAt: string;
+  groups: { id: string; title: string }[];
+  checks: RunCheckDTO[];
+  counts: { total: number; pass: number; review: number; fix: number; notSetUp: number };
+  changes: RunChangeDTO[];
+  sheet: { exportedAt: string; upToDate: boolean } | null;
+  compare: { period: string; employees: number; netPaise: number; previous: { period: string; employees: number; netPaise: number } | null };
+};
+
+export const getRunChecks = (runId: string) =>
+  api<{ result: RunChecksDTO }>(`/admin/payroll/runs/${runId}/checks`).then((r) => r.result);
+export const reviewRunCheck = (runId: string, checkId: string, key: string, reason: string) =>
+  api<{ result: RunChecksDTO }>(`/admin/payroll/runs/${runId}/checks/review`, { method: 'POST', body: { checkId, key, reason } }).then((r) => r.result);
+export const unreviewRunCheck = (runId: string, checkId: string, key: string) =>
+  api<{ result: RunChecksDTO }>(`/admin/payroll/runs/${runId}/checks/unreview`, { method: 'POST', body: { checkId, key } }).then((r) => r.result);
+export const markRunExported = (runId: string) =>
+  api<{ result: { exportedAt: string } }>(`/admin/payroll/runs/${runId}/exported`, { method: 'POST' }).then((r) => r.result);
+export const setPayrollCheckRules = (rules: Partial<Record<CheckRuleKey, number | null>>) =>
+  api<{ result: Partial<Record<CheckRuleKey, number>> }>('/admin/payroll/check-rules', { method: 'PUT', body: rules }).then((r) => r.result);
 
 export const submitRun = (runId: string) =>
   api<{ run: PayrollRunDTO }>(`/admin/payroll/runs/${runId}/submit`, { method: 'POST' }).then((r) => r.run);

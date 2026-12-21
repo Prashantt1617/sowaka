@@ -629,6 +629,8 @@ async function toAuthUser(
       secretSantaPeople: company?.features?.secretSanta === true && company?.features?.secretSantaPeople === true,
       // Sowaka ERP (the dashboard's ERP section): only where switched on.
       erp: company?.features?.erp === true,
+      // Payroll run checks (the Checks and Manual changes tabs of a pay run): only where switched on.
+      payrollChecks: company?.features?.payrollChecks === true,
     },
   };
 }

@@ -56,6 +56,8 @@ import {
 } from '../shared/payroll/salary-revisions';
 import type { MonthlyLine, SalaryState } from '../shared/payroll/salary-revisions';
 import type { SalaryStructure } from '../models/salaryStructure.model';
+import { assertNothingToFix, payrollChecksOn, recordRunChanges } from './payrollRunChecks.service';
+import type { SlipSnapshot } from './payrollRunChecks.service';
 
 export class PayrollRunError extends Error {
   constructor(
@@ -146,6 +148,8 @@ export async function recomputeRun(
     hrLopDays?: Record<string, number | null>;
     /** People to work out again with nothing typed changed (their calendar days were just changed). */
     people?: string[];
+    /** Why the typed figures changed (features.payrollChecks keeps it with each change). */
+    reason?: string;
   },
 ) {
   const org = await requireAdminOrg(adminUserId);
@@ -161,6 +165,10 @@ export async function recomputeRun(
     const range = await payrollPeriodRange(org, run.period);
     const runIdHex = run._id.toHexString();
     const entered = await enteredOf(org, runIdHex, input);
+    // Payroll run checks: what was typed before this save, to keep every figure it changes (with the reason).
+    const keepChanges = await payrollChecksOn(org);
+    const SNAP = { _id: 0, userId: 1, employeeName: 1, inputs: 1, deductions: 1, netPayablePaise: 1 } as const;
+    const before = keepChanges ? ((await payslips().find({ org, runId: runIdHex }, { projection: SNAP }).toArray()) as SlipSnapshot[]) : [];
     // Only the people this save is about are worked out again (a save took ~30 s when it redid every
     // payslip of a 237-person run for one changed figure); the rest catch up just after, unwaited.
     // A save about nobody in particular (Recalculate) redoes the whole run while HR waits.
@@ -177,6 +185,10 @@ export async function recomputeRun(
       });
     } else {
       await swapAll(org, runIdHex, await buildRunPayslips(adminUserId, org, runIdHex, run.period, range, entered));
+    }
+    if (keepChanges) {
+      const after = (await payslips().find({ org, runId: runIdHex }, { projection: SNAP }).toArray()) as SlipSnapshot[];
+      await recordRunChanges({ org, runId: runIdHex, period: run.period, byUserId: adminUserId, reason: input.reason?.trim() || 'No reason given', before, after });
     }
     // Every save moves the run's version on: a catch-up worked out from an older version is thrown away.
     const version = ((run as StoredRun).inputsVersion ?? 0) + 1;
@@ -1325,6 +1337,8 @@ async function submitLocked(adminUserId: string, org: string, runIdInput: string
     run = await patchTotals(run._id, org, runIdHex, range, { version, whole: true });
   }
   assertTransition(run.status, 'paid');
+  // Payroll run checks: not while a check is still "to fix".
+  await assertNothingToFix(org, run._id);
   // A claim on this run that was paid or changed since it was calculated would be paid twice.
   const stale = await staleClaims(org, run);
   if (stale > 0) {
@@ -1576,6 +1590,7 @@ function runView(run: StoredRun) {
     decidedByUserId: run.decidedByUserId,
     decidedAt: run.decidedAt?.toISOString(),
     paidAt: run.paidAt?.toISOString(),
+    inputsVersion: run.inputsVersion ?? 0,
     createdAt: run.createdAt.toISOString(),
     updatedAt: run.updatedAt.toISOString(),
   };
