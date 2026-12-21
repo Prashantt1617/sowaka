@@ -854,7 +854,7 @@ export interface CalendarDay {
   hr?: { previousStatus: CalendarDayStatus; previousLabel: string | null; note?: string; setByName?: string; setAt: string; leaveType?: string };
   /** A missed punch: what the shift says that gap counts as, which is what payroll pays it as. */
   countsAs?: DayMark;
-  /** Leave without pay for half the day: half a day of loss of pay, not a whole one. */
+  /** Leave for half the day (paid, or without pay: half a day of loss of pay, not a whole one). */
   halfDay?: true;
   punchIn: string | null;
   punchOut: string | null;
@@ -952,8 +952,10 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
     if (isWeekOffDay(day, onDay.weeklyOff)) { add(key, 'week_off', 'Week off'); continue; }
     const leave = approvedLeaves.find((l) => l.startDate <= day && l.endDate >= day);
     if (leave) {
-      if (leave.unpaid === true || isUnpaidLeaveType(onDay.leave?.types, leave.type)) add(key, 'unpaid_leave', leave.type, null, null, 0, 0, undefined, leave.halfDay === true);
-      else add(key, 'on_leave', leave.type);
+      const status = leave.unpaid === true || isUnpaidLeaveType(onDay.leave?.types, leave.type) ? 'unpaid_leave' : 'on_leave';
+      // A half-day leave: the other half's punches are shown with it (the day still grades as leave).
+      const punch = leave.halfDay === true ? punchByDate.get(key) : undefined;
+      add(key, status, leave.type, punch?.punchIn ? new Date(punch.punchIn) : null, punch?.punchOut ? new Date(punch.punchOut) : null, 0, 0, undefined, leave.halfDay === true);
       continue;
     }
     if (key > today) { add(key, 'upcoming'); continue; }

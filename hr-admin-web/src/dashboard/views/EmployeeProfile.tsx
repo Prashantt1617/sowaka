@@ -764,6 +764,8 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
 
   // Monday-first grid, the way the app lays the month out.
   const lead = shown ? (new Date(`${shown.month}-01T00:00:00Z`).getUTCDay() + 6) % 7 : 0;
+  // Today in India, as the server grades days.
+  const istToday = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const worked = shown ? shown.totals.present + shown.totals.half_day + shown.totals.missed_punch + shown.totals.absent + shown.totals.on_leave + (shown.totals.unpaid_leave ?? 0) : 0;
 
   return (
@@ -823,10 +825,15 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
                   : day.label ?? (day.punchIn ? `${clockOf(day.punchIn)} – ${clockOf(day.punchOut)}` : '');
             const prev = day.hr ? CAL_TONE[day.hr.previousStatus] : null;
             const ring = highlight?.(day) ?? null;
+            // A half-day leave: the hours worked in the other half, under the leave.
+            const halfLeave = day.status === 'on_leave' && day.halfDay === true;
+            const halfHours = halfLeave && (day.punchIn || day.punchOut) ? `${clockOf(day.punchIn)} – ${clockOf(day.punchOut)}` : '';
+            // A past half-day leave with no punch at all: the other half was not worked (the day is still paid; HR can mark it).
+            const halfUnworked = halfLeave && !halfHours && day.date < istToday;
             return (
               <div
                 key={day.date}
-                title={`${day.date}${day.status === 'before_joining' ? ' · before joining' : ''}${detail ? ` · ${detail}` : ''}${day.hr ? ` · marked by ${day.hr.setByName ?? 'HR'}, was ${prev?.label}` : ''}${dayEditable(day) ? ' · click to mark' : ''}`}
+                title={`${day.date}${day.status === 'before_joining' ? ' · before joining' : ''}${detail ? ` · ${detail}` : ''}${halfLeave ? ' · half day' : ''}${halfHours ? ` · worked ${halfHours}` : ''}${halfUnworked ? ' · no punch for the other half' : ''}${day.hr ? ` · marked by ${day.hr.setByName ?? 'HR'}, was ${prev?.label}` : ''}${dayEditable(day) ? ' · click to mark' : ''}`}
                 onClick={dayEditable(day) ? () => setEditing(day) : undefined}
                 className={blankDay(day.status) ? 'pd-cd future' : 'pd-cd'}
                 style={{ background: blankDay(day.status) ? undefined : tone.bg, color: blankDay(day.status) ? undefined : tone.fg, borderColor: day.status === 'week_off' ? 'var(--line)' : undefined, cursor: dayEditable(day) ? 'pointer' : 'default', boxShadow: ring ? 'inset 0 0 0 2px var(--bad)' : day.hr ? 'inset 0 0 0 2px var(--accent)' : undefined }}
@@ -840,8 +847,10 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
                 {day.hr && prev && (
                   <div style={{ fontSize: 11, fontWeight: 400, color: prev.fg, textDecoration: 'line-through', opacity: .75 }}>{prev.label}</div>
                 )}
-                {!blankDay(day.status) && <div style={{ fontSize: 11, fontWeight: 400 }}>{day.hr ? '→ ' : ''}{tone.label}</div>}
+                {!blankDay(day.status) && <div style={{ fontSize: 11, fontWeight: 400 }}>{day.hr ? '→ ' : ''}{tone.label}{halfLeave ? ' · ½ day' : ''}</div>}
                 {detail && !(day.hr && detail === tone.label) && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{detail}</div>}
+                {halfHours && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{halfHours}</div>}
+                {halfUnworked && <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--bad)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Other half: no punch</div>}
               </div>
             );
           })}

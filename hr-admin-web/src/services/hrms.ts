@@ -369,7 +369,7 @@ export type CalendarDayDTO = {
   punchOut: string | null;
   lateByMinutes: number;
   earlyByMinutes?: number;
-  /** Leave without pay for half the day: half a day of loss of pay. */
+  /** Leave for half the day (paid, or without pay: half a day of loss of pay). */
   halfDay?: true;
   /** Set when HR marked the day: what it would have been, and who changed it. */
   hr?: { previousStatus: CalendarDayStatus; previousLabel: string | null; note?: string; setByName?: string; setAt: string; leaveType?: string };
