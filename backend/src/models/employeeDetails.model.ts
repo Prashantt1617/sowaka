@@ -3,7 +3,8 @@ import type { CandidateProfile, EmergencyContact, PfNominee } from './lifecycle.
 /** Documents and details on an employee's profile (services/employeeDetails.service.ts). */
 export type EmployeeDetailsSection = 'personal' | 'contact' | 'emergency' | 'education' | 'ids' | 'bank';
 /** todo: not sent; in_review: with HR; approved: locked for the employee; sent_back: HR asked again (with a note). */
-export type DetailsStatus = 'todo' | 'in_review' | 'approved' | 'sent_back';
+/** not_needed: the person said it does not apply (the last company's payslip, on a first job); off the lists for them and HR. */
+export type DetailsStatus = 'todo' | 'in_review' | 'approved' | 'sent_back' | 'not_needed';
 
 export interface DetailsSectionState {
   status: DetailsStatus;

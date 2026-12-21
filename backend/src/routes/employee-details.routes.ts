@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import { requireAuth } from '../middleware/auth.middleware';
-import { EmployeeDetailsError, myDetails, myDocumentFile, removeMyDocumentFile, saveMySection, uploadMyDocument } from '../services/employeeDetails.service';
+import { EmployeeDetailsError, markFirstJob, myDetails, myDocumentFile, removeMyDocumentFile, saveMySection, uploadMyDocument } from '../services/employeeDetails.service';
 import { contentDisposition, LifecycleOfferError, MULTER_FILE_LIMIT, UTF8_FILE_NAMES } from '../services/lifecycle/files';
 
 /**
@@ -43,6 +43,7 @@ const withFile = (req: Request, res: Response, next: NextFunction) => oneFile(re
 employeeDetailsRouter.get('/', handle(async (req) => myDetails(me(req))));
 employeeDetailsRouter.put('/sections/:key', handle(async (req) => saveMySection(me(req), param(req, 'key'), (req.body ?? {}) as Record<string, unknown>)));
 employeeDetailsRouter.post('/documents/:key/files', withFile, handle(async (req) => uploadMyDocument(me(req), param(req, 'key'), req.file as never), 201));
+employeeDetailsRouter.post('/documents/:key/first-job', handle(async (req) => markFirstJob(me(req), param(req, 'key'))));
 employeeDetailsRouter.delete('/documents/:key/files/:fileId', handle(async (req) => removeMyDocumentFile(me(req), param(req, 'key'), param(req, 'fileId'))));
 employeeDetailsRouter.get('/files/:fileId', handle(async (req, res) => {
   const file = await myDocumentFile(me(req), param(req, 'fileId'));

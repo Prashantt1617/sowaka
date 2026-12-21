@@ -108,11 +108,20 @@ void main() {
     );
     expect(find.text('2 pending'), findsOneWidget);
     // Closed until the chevron is tapped.
-    expect(find.text('To upload'), findsNothing);
+    expect(find.text('PAN card'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('details-toggle')));
     await tester.pumpAndSettle();
-    expect(find.text('To upload'), findsOneWidget);
-    expect(find.text('To fill'), findsOneWidget);
+    expect(find.text('PAN card'), findsOneWidget);
+    expect(find.text('Personal details'), findsOneWidget);
+    // No status words on the rows.
+    for (final word in [
+      'To upload',
+      'To fill',
+      'Upload again',
+      'Fill in again',
+    ]) {
+      expect(find.text(word), findsNothing);
+    }
     // Approved ones are not in this list: they read as Work detail rows.
     expect(find.text('WITH HR'), findsNothing);
     expect(find.text('Bank and PF'), findsNothing);
@@ -195,9 +204,68 @@ void main() {
     expect(find.text('1 pending'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('details-toggle')));
     await tester.pumpAndSettle();
-    expect(find.text('Upload again'), findsOneWidget);
-    expect(find.text('“Photo is blurred”'), findsOneWidget);
+    // A plain row; HR's note is on top once it is opened.
+    expect(find.text('Upload again'), findsNothing);
+    expect(find.text('Photo is blurred'), findsNothing);
     expect(find.text('In review'), findsOneWidget);
+    await tester.tap(find.text('PAN card'));
+    await tester.pumpAndSettle();
+    expect(find.text('Note from HR'), findsOneWidget);
+    expect(find.text('Photo is blurred'), findsOneWidget);
+    expect(find.byKey(const ValueKey('details-sheet-upload')), findsOneWidget);
+    expect(find.byKey(const ValueKey('details-first-job')), findsNothing);
+  });
+
+  testWidgets("last company's payslip: first company takes it off the list", (
+    tester,
+  ) async {
+    final view = _view(pan: 'approved');
+    (view['documents'] as List).add({
+      'key': 'last_payslip',
+      'label': "Last company's payslip",
+      'required': true,
+      'status': 'todo',
+      'firstJobChoice': true,
+      'files': [],
+    });
+    view['pending'] = 2;
+    final after = _view(pan: 'approved')..['pending'] = 1;
+    String? posted;
+    final api = ProfileDetailsApi(
+      session: _session,
+      baseUrl: 'http://x',
+      client: MockClient((req) async {
+        posted = '${req.method} ${req.url.path}';
+        return http.Response.bytes(utf8.encode(jsonEncode(after)), 200);
+      }),
+    );
+    ProfileDetails? changed;
+    await tester.pumpWidget(
+      _host(
+        StatefulBuilder(
+          builder: (context, setState) => ProfileDetailsSection(
+            api: api,
+            details: changed ?? ProfileDetails.fromJson(view),
+            onChanged: (d) => setState(() => changed = d),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('details-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Last company's payslip"));
+    await tester.pumpAndSettle();
+    expect(find.text('This is my first company'), findsOneWidget);
+    expect(find.text('Upload payslip'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('details-first-job')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+    expect(posted, 'POST /employee-details/documents/last_payslip/first-job');
+    expect(find.text("Last company's payslip"), findsNothing);
+    expect(find.text('1 pending'), findsOneWidget);
   });
 
   testWidgets('a section form sends to HR and comes back with the new state', (

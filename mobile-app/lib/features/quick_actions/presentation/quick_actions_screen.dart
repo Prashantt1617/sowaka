@@ -837,18 +837,6 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
   /// read from the bill and the person's to change.
   final Map<PickedAttachment, _BillRow> _billRows = Map.identity();
 
-  /// The values the bills last put in the form. A field still holding that
-  /// value (or empty) keeps following the bills; one the person changed is
-  /// theirs and is never written over.
-  ({String? category, String amount, DateTime? date, String description})
-  _billFilled = _noBillFill;
-  static const _noBillFill = (
-    category: null,
-    amount: '',
-    date: null,
-    description: '',
-  );
-
   @override
   void initState() {
     super.initState();
@@ -3026,7 +3014,6 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
       _billReads.clear();
       _billsReading.clear();
       _syncBillRows(bills);
-      _billFilled = _noBillFill;
       _openSections.clear();
       _page = _QuickPage.applyReimbursement;
     });
@@ -3249,38 +3236,10 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
     }
   }
 
-  /// The description follows the bills' shops until the person changes it.
+  /// Bills read or changed: the form redraws. The note is the person's own
+  /// to write; nothing fills it.
   void _applyBillReads() {
-    final rows = [
-      for (final file in _reimbursementReceipts)
-        if (_billRows[file] != null) _billRows[file]!,
-    ];
-    final was = _billFilled;
-    var description = was.description;
-    final descriptionNow = _reimbursementDescription.text.trim();
-    if (descriptionNow.isEmpty || descriptionNow == was.description) {
-      final vendors = <String>[];
-      for (final row in rows) {
-        final vendor = row.vendor;
-        if (vendor != null &&
-            !vendors.any((v) => v.toLowerCase() == vendor.toLowerCase())) {
-          vendors.add(vendor);
-        }
-      }
-      description = vendors.take(8).join(', ');
-      if (vendors.length > 8) description += ' +${vendors.length - 8} more';
-      if (_reimbursementDescription.text != description) {
-        _reimbursementDescription.text = description;
-      }
-    }
-    setState(
-      () => _billFilled = (
-        category: null,
-        amount: '',
-        date: null,
-        description: description,
-      ),
-    );
+    if (mounted) setState(() {});
   }
 
   /// Rows for the bills now attached: a new one for each new bill, and the
@@ -3445,6 +3404,8 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
         ? 'Reading bills…'
         : needType > 0
         ? 'Pick a type for $needType bill${needType == 1 ? '' : 's'}'
+        : _reimbursementDescription.text.trim().isEmpty
+        ? 'Add a note to apply'
         : claims.length > 1
         ? 'Apply · ${claims.length} claims'
         : 'Apply Reimbursement';
@@ -3522,11 +3483,12 @@ class _QuickActionsScreenState extends State<QuickActionsScreen> {
         const SizedBox(height: 10),
         _FormCard(
           children: [
-            _LeaveFieldLabel('Description'),
+            _LeaveFieldLabel('Add a note'),
             _FormTextArea(
+              key: const ValueKey('bills-note'),
               controller: _reimbursementDescription,
               height: 65.6,
-              hintText: 'Brief description...',
+              hintText: 'What were these bills for?',
             ),
           ],
         ),
@@ -6538,6 +6500,15 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
   /// The person picked the day type themselves; until then the times pick it.
   var _dayPicked = false;
 
+  /// A full day picked before the times fell short is taken back.
+  void _dropBlockedFullDay() {
+    if (_dayType == 'full_day' && _fullDayBlocked != null) {
+      _dayType = null;
+      _dayPicked = false;
+      _dayTypeFromTimes();
+    }
+  }
+
   /// Full day or half day by the hours worked (the shift's own hours), while
   /// the person hasn't picked one; nothing when the hours reach neither.
   void _dayTypeFromTimes() {
@@ -6552,6 +6523,28 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
         : worked >= widget.shift.minHalfDay && allowed.contains('half_day')
         ? 'half_day'
         : null;
+  }
+
+  /// The hours the times add up to (picked, else recorded), or null until
+  /// both ends are known.
+  Duration? get _worked {
+    final inAt = _punchIn ?? widget.dayView.record?.punchIn;
+    final outAt = _punchOut ?? widget.dayView.record?.punchOut;
+    if (inAt == null || outAt == null || !outAt.isAfter(inAt)) return null;
+    return outAt.difference(inAt);
+  }
+
+  /// Full day can't be asked for when the times fall short of the shift's
+  /// full-day hours.
+  String? get _fullDayBlocked {
+    if (!_asksTimes) return null;
+    final worked = _worked;
+    if (worked == null || worked >= widget.shift.minFullDay) return null;
+    final need = widget.shift.minFullDayHours;
+    final hours = need == need.roundToDouble()
+        ? need.toInt().toString()
+        : need.toString();
+    return 'Your times are under $hours hours';
   }
 
   DateTime? get _punchIn => _inTime == null
@@ -6600,6 +6593,7 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
     setState(() {
       punchIn ? _inTime = picked : _outTime = picked;
       _dayTypeFromTimes();
+      _dropBlockedFullDay();
     });
   }
 
@@ -6676,6 +6670,7 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
                       onClear: () => setState(() {
                         _inTime = null;
                         _dayTypeFromTimes();
+                        _dropBlockedFullDay();
                       }),
                     ),
                   ),
@@ -6689,6 +6684,7 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
                       onClear: () => setState(() {
                         _outTime = null;
                         _dayTypeFromTimes();
+                        _dropBlockedFullDay();
                       }),
                     ),
                   ),
@@ -6727,9 +6723,11 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
                       // Leave spends a balance rather than recording work, so
                       // it hands over to the leave form instead of being
                       // submitted as a correction.
-                      disabledReason: option.value == 'leave'
-                          ? widget.leaveBlockedReason
-                          : null,
+                      disabledReason: switch (option.value) {
+                        'leave' => widget.leaveBlockedReason,
+                        'full_day' => _fullDayBlocked,
+                        _ => null,
+                      },
                       onTap: () {
                         if (option.value == 'leave') {
                           Navigator.pop(
@@ -8529,6 +8527,7 @@ class _FormCard extends StatelessWidget {
 
 class _FormTextArea extends StatelessWidget {
   const _FormTextArea({
+    super.key,
     required this.controller,
     this.height,
     this.hintText = 'Add a reason...',
@@ -9089,7 +9088,7 @@ class _BillsSummary extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Text(
-              '+ Add more bills · $count of $most',
+              '+ Add more bills',
               style: TextStyle(
                 color: canAdd ? const Color(0xFF0571A6) : grey,
                 fontSize: 13,
