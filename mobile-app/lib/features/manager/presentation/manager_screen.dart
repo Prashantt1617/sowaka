@@ -3,7 +3,13 @@ import '../../manage/presentation/team_faces_layout.dart';
 import '../../profile_details/profile_details_api.dart'
     show ProfileDetails, ProfileDetailsApi;
 import '../../profile_details/profile_details_view.dart'
-    show ProfileDetailsSection;
+    show
+        ProfileDetailsSection,
+        approvedDetailRows,
+        approvedDocumentFiles,
+        documentSize,
+        openProfileDocument,
+        profileDetailsHasOpenItems;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 

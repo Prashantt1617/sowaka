@@ -109,15 +109,61 @@ void main() {
     expect(find.text('2 pending'), findsOneWidget);
     expect(find.text('To upload'), findsOneWidget);
     expect(find.text('To fill'), findsOneWidget);
-    expect(find.text('SENT'), findsOneWidget);
-    expect(find.text('Approved'), findsOneWidget);
+    // Approved ones are not in this list: they read as Work detail rows.
+    expect(find.text('WITH HR'), findsNothing);
+    expect(find.text('Bank and PF'), findsNothing);
     expect(find.text('IF YOU HAVE THEM'), findsOneWidget);
     expect(find.text('Passport'), findsOneWidget);
-    // Order on screen: PAN (pending) above Bank (sent) above Passport (optional).
     final y = (String t) => tester.getTopLeft(find.text(t)).dy;
-    expect(y('PAN card'), lessThan(y('Bank and PF')));
-    expect(y('Bank and PF'), lessThan(y('Passport')));
+    expect(y('PAN card'), lessThan(y('Passport')));
   });
+
+  test(
+    'approved answers become Work detail rows; approved files the Documentation tab',
+    () {
+      final d = ProfileDetails.fromJson({
+        ..._view(personal: 'approved', pan: 'approved'),
+        'documents': [
+          {
+            'key': 'pan',
+            'label': 'PAN card',
+            'required': true,
+            'status': 'approved',
+            'reviewedAt': '2026-12-10T05:00:00.000Z',
+            'files': [
+              {
+                'id': 'f1',
+                'name': 'pan.jpg',
+                'contentType': 'image/jpeg',
+                'size': 202752,
+              },
+            ],
+          },
+          {
+            'key': 'passport',
+            'label': 'Passport',
+            'required': false,
+            'status': 'in_review',
+            'files': [],
+          },
+        ],
+      });
+      final rows = approvedDetailRows(d);
+      expect(rows.map((r) => r.label), containsAll(['Bank account']));
+      expect(
+        rows.firstWhere((r) => r.label == 'Bank account').value,
+        contains('•••• 1234'),
+      );
+      final files = approvedDocumentFiles(d);
+      expect(files.single.title, 'PAN card');
+      expect(documentSize(files.single.file.size), '198 KB');
+      expect(
+        profileDetailsHasOpenItems(d),
+        isTrue,
+        reason: 'the passport is still with HR',
+      );
+    },
+  );
 
   testWidgets('HR asking again shows their note and the upload button', (
     tester,
