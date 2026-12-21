@@ -37,6 +37,10 @@ const SECTION_TITLE: Record<EmployeeDetailsSection, string> = {
   education: 'Education and experience', ids: 'ID numbers', bank: 'Bank account and PF',
 };
 const MAX_FILES = 4;
+/** Documents a person on their first job can say do not apply. */
+const FIRST_JOB_DOCUMENTS = new Set(['last_payslip']);
+/** Labels the app and HR read for these keys, whatever the template calls them. */
+const DOCUMENT_LABEL: Record<string, string> = { last_payslip: "Last company's payslip" };
 const MAX_NOMINEES = 5;
 /** Files of this record are stored under this owner id (lifecycle_files.journeyId), so they can be told from a journey's. */
 const ownerOf = (userId: string) => `details-${userId}`;
@@ -179,8 +183,10 @@ async function viewOf(r: EmployeeDetails, forHr: boolean) {
         ...(s?.reviewedByName ? { reviewedByName: s.reviewedByName } : {}),
       };
     }),
-    documents: r.documents.map((d) => ({
-      key: d.key, label: d.label, required: d.required, status: d.status,
+    // A document that does not apply (first job) is on neither list.
+    documents: r.documents.filter((d) => d.status !== 'not_needed').map((d) => ({
+      key: d.key, label: DOCUMENT_LABEL[d.key] ?? d.label, required: d.required, status: d.status,
+      ...(FIRST_JOB_DOCUMENTS.has(d.key) ? { firstJobChoice: true } : {}),
       files: d.fileIds.map((id) => files.find((f) => f.id === id)).filter((f): f is NonNullable<typeof f> => Boolean(f)).map(fileMeta),
       ...(d.hrNote ? { hrNote: d.hrNote } : {}),
       ...(d.uploadedAt ? { uploadedAt: new Date(d.uploadedAt).toISOString() } : {}),
@@ -323,6 +329,21 @@ export async function uploadMyDocument(me: Me, key: string, file: { originalname
     throw new EmployeeDetailsError(409, 'HR has already approved this document');
   }
   await removeOwnFiles(me.userId, replacing);
+  return myDetails(me);
+}
+
+/** POST /me/details/documents/:key/first-job — "This is my first company": the document does not apply. */
+export async function markFirstJob(me: Me, key: string, now = new Date()) {
+  await requireOn(me.org);
+  if (!FIRST_JOB_DOCUMENTS.has(key)) throw bad('Only the last company\'s payslip can be marked this way');
+  const r = await ensureDetails(me.org, me.userId, now);
+  const doc = r.documents.find((d) => d.key === key);
+  if (!doc) throw new EmployeeDetailsError(404, 'Document not found');
+  if (doc.status === 'approved' || doc.status === 'in_review') throw new EmployeeDetailsError(409, 'This document is already with HR');
+  await employeeDetails().updateOne({ id: r.id, 'documents.key': key }, {
+    $set: { 'documents.$.status': 'not_needed', 'documents.$.reviewedAt': now, updatedAt: now },
+    $unset: { 'documents.$.hrNote': '' },
+  });
   return myDetails(me);
 }
 

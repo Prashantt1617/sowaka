@@ -99,40 +99,23 @@ class _ProfileDetailsSectionState extends State<ProfileDetailsSection> {
     final optional = d.documents
         .where((x) => !x.required && x.status == DetailsStatus.todo)
         .toList();
-    // Asked again by HR first.
-    final asked = [
-      ...pendingDocs
-          .where((x) => x.status == DetailsStatus.sentBack)
-          .map(_askedDoc),
-      ...pendingSections
-          .where((s) => s.status == DetailsStatus.sentBack)
-          .map(_askedSection),
-    ];
+    // One list, the ones HR asked for again first. No status words: what is
+    // asked for again shows HR's note when it is opened.
     final todo = [
-      ...pendingDocs
-          .where((x) => x.status == DetailsStatus.todo)
-          .map(
-            (x) => _Line(
-              key: ValueKey('details-doc-${x.key}'),
-              title: x.label,
-              status: 'To upload',
-              statusColor: _amber,
-              action: _uploading == x.key ? 'Sending…' : 'Upload',
-              onAction: _uploading == null ? () => unawaited(_upload(x)) : null,
-            ),
-          ),
-      ...pendingSections
-          .where((s) => s.status == DetailsStatus.todo)
-          .map(
-            (s) => _Line(
-              key: ValueKey('details-section-${s.key}'),
-              title: s.title,
-              status: 'To fill',
-              statusColor: _amber,
-              action: 'Fill in',
-              onAction: () => unawaited(_open(s)),
-            ),
-          ),
+      for (final x in pendingDocs.where(
+        (x) => x.status == DetailsStatus.sentBack,
+      ))
+        _docLine(x),
+      for (final sec in pendingSections.where(
+        (s) => s.status == DetailsStatus.sentBack,
+      ))
+        _sectionLine(sec),
+      for (final x in pendingDocs.where((x) => x.status == DetailsStatus.todo))
+        _docLine(x),
+      for (final sec in pendingSections.where(
+        (s) => s.status == DetailsStatus.todo,
+      ))
+        _sectionLine(sec),
     ];
     return Column(
       key: const ValueKey('profile-details'),
@@ -203,7 +186,6 @@ class _ProfileDetailsSectionState extends State<ProfileDetailsSection> {
               style: TextStyle(fontSize: 13.5, height: 1.4, color: _ink),
             ),
           const SizedBox(height: 12),
-          for (final w in asked) ...[w, const SizedBox(height: 12)],
           if (todo.isNotEmpty) ...[
             _Card(children: todo),
             const SizedBox(height: 12),
@@ -252,25 +234,169 @@ class _ProfileDetailsSectionState extends State<ProfileDetailsSection> {
     );
   }
 
-  Widget _askedDoc(DetailsDocument x) => _Asked(
-    key: ValueKey('details-asked-${x.key}'),
-    title: x.label,
-    status: 'Upload again',
-    note: x.hrNote,
-    action: _uploading == x.key ? 'Sending…' : 'Upload',
-    icon: Icons.upload_rounded,
-    onAction: _uploading == null ? () => unawaited(_upload(x)) : null,
-  );
+  Widget _docLine(DetailsDocument x) {
+    // Asked again, or the payslip with its first-job choice: a sheet first.
+    final sheet =
+        x.status == DetailsStatus.sentBack ||
+        (x.firstJobChoice && x.status == DetailsStatus.todo);
+    final go = _uploading == null
+        ? () => unawaited(sheet ? _openDocSheet(x) : _upload(x))
+        : null;
+    return _Line(
+      key: ValueKey('details-doc-${x.key}'),
+      title: x.label,
+      action: _uploading == x.key ? 'Sending…' : 'Upload',
+      onAction: go,
+      onTap: sheet ? go : null,
+    );
+  }
 
-  Widget _askedSection(DetailsSection s) => _Asked(
-    key: ValueKey('details-asked-${s.key}'),
+  Widget _sectionLine(DetailsSection s) => _Line(
+    key: ValueKey('details-section-${s.key}'),
     title: s.title,
-    status: 'Fill in again',
-    note: s.hrNote,
     action: 'Fill in',
-    icon: Icons.edit_outlined,
     onAction: () => unawaited(_open(s)),
   );
+
+  /// A document's sheet: HR's note when they asked for it again; for the
+  /// last company's payslip, "This is my first company" or upload.
+  Future<void> _openDocSheet(DetailsDocument x) async {
+    final pick = await showModalBottomSheet<_DocChoice>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _DocSheet(doc: x),
+    );
+    if (pick == null || !mounted) return;
+    if (pick == _DocChoice.upload) return _upload(x);
+    setState(() => _uploading = x.key);
+    try {
+      widget.onChanged(await widget.api.markFirstJob(x.key));
+      if (mounted) showAppToast(context, 'Noted: this is your first company');
+    } catch (e) {
+      if (mounted) showAppToast(context, '$e');
+    } finally {
+      if (mounted) setState(() => _uploading = null);
+    }
+  }
+}
+
+enum _DocChoice { upload, firstJob }
+
+class _DocSheet extends StatelessWidget {
+  const _DocSheet({required this.doc});
+
+  final DetailsDocument doc;
+
+  @override
+  Widget build(BuildContext context) {
+    final note = doc.status == DetailsStatus.sentBack ? doc.hrNote : null;
+    final firstJob = doc.firstJobChoice && doc.status == DetailsStatus.todo;
+    ButtonStyle style({required bool filled}) =>
+        (filled
+                ? FilledButton.styleFrom(
+                    backgroundColor: OnbColors.primary,
+                    minimumSize: const Size.fromHeight(48),
+                  )
+                : OutlinedButton.styleFrom(
+                    foregroundColor: OnbColors.primary,
+                    minimumSize: const Size.fromHeight(48),
+                    side: const BorderSide(color: Color(0xFFCDD0D7)),
+                  ))
+            .copyWith(
+              shape: WidgetStatePropertyAll(
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              textStyle: const WidgetStatePropertyAll(
+                TextStyle(
+                  fontFamily: 'Plus Jakarta Sans',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            );
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: _line,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              doc.label,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: _ink,
+              ),
+            ),
+            if (note != null && note.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF5F6F8),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Note from HR',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: _ink3,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      note,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        height: 1.4,
+                        color: _ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            if (firstJob) ...[
+              OutlinedButton(
+                key: const ValueKey('details-first-job'),
+                onPressed: () => Navigator.pop(context, _DocChoice.firstJob),
+                style: style(filled: false),
+                child: const Text('This is my first company'),
+              ),
+              const SizedBox(height: 10),
+            ],
+            FilledButton.icon(
+              key: const ValueKey('details-sheet-upload'),
+              onPressed: () => Navigator.pop(context, _DocChoice.upload),
+              icon: const Icon(Icons.upload_rounded, size: 18),
+              label: Text(firstJob ? 'Upload payslip' : 'Upload'),
+              style: style(filled: true),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _Eyebrow extends StatelessWidget {
@@ -319,8 +445,6 @@ class _Line extends StatelessWidget {
     super.key,
     required this.title,
     this.sub,
-    this.status,
-    this.statusColor,
     this.pill,
     this.action,
     this.onAction,
@@ -329,8 +453,6 @@ class _Line extends StatelessWidget {
 
   final String title;
   final String? sub;
-  final String? status;
-  final Color? statusColor;
   final DetailsStatus? pill;
   final String? action;
   final VoidCallback? onAction;
@@ -338,7 +460,7 @@ class _Line extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final under = status ?? sub;
+    final under = sub;
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -363,13 +485,7 @@ class _Line extends StatelessWidget {
                       under,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: status != null
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        color: statusColor ?? _ink3,
-                      ),
+                      style: const TextStyle(fontSize: 13, color: _ink3),
                     ),
                 ],
               ),
@@ -438,91 +554,6 @@ class _StatusPill extends StatelessWidget {
     );
   }
 }
-
-/// Something HR asked for again: their note, and the button to do it.
-class _Asked extends StatelessWidget {
-  const _Asked({
-    super.key,
-    required this.title,
-    required this.status,
-    required this.note,
-    required this.action,
-    required this.icon,
-    required this.onAction,
-  });
-
-  final String title;
-  final String status;
-  final String? note;
-  final String action;
-  final IconData icon;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: _red, width: 1.5),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            color: _ink,
-          ),
-        ),
-        Text(
-          status,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: _red,
-          ),
-        ),
-        if (note != null && note!.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: _redTint,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '“$note”',
-              style: const TextStyle(fontSize: 14, height: 1.4, color: _ink),
-            ),
-          ),
-        ],
-        const SizedBox(height: 10),
-        FilledButton.icon(
-          onPressed: onAction,
-          icon: Icon(icon, size: 18),
-          label: Text(action),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(44),
-            backgroundColor: OnbColors.primary,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            textStyle: const TextStyle(
-              fontFamily: 'Plus Jakarta Sans',
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-// ─── One section: the form, or its answers once HR approved them ────────────
 
 class ProfileDetailsSectionScreen extends StatefulWidget {
   const ProfileDetailsSectionScreen({

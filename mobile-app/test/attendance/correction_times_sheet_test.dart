@@ -128,11 +128,29 @@ void main() {
       tester,
       outcomes: const ['Full day', 'Half day', 'Leave'],
     )();
+    await tester.tap(find.text('Half Day'));
+    await tester.pumpAndSettle();
+    await punchOut(tester, '3', '45');
+    await submit(tester);
+    expect(read.first, 'half_day');
+  });
+
+  testWidgets("times under the shift's full day: Full Day can't be picked", (
+    tester,
+  ) async {
+    final read = await open(
+      tester,
+      outcomes: const ['Full day', 'Half day', 'Leave'],
+    )();
+    // Full Day picked first, then 7:20 PM to 1:00 AM: 5 h 40 min of 8 h.
     await tester.tap(find.text('Full Day'));
     await tester.pumpAndSettle();
     await punchOut(tester, '1', '00');
+    expect(find.text('Your times are under 8 hours'), findsOneWidget);
+    await tester.tap(find.text('Full Day'));
+    await tester.pumpAndSettle();
     await submit(tester);
-    expect(read.first, 'full_day');
+    expect(read.first, 'half_day', reason: 'the hours pick Half Day instead');
   });
 
   testWidgets('a company without times: no time fields', (tester) async {

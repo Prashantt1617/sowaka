@@ -275,11 +275,20 @@ void main() {
       .controller!
       .text;
 
-  /// Apply, then the bills page's Upload, then the gallery.
+  /// The person's own note, which nothing fills in for them.
+  Future<void> note(WidgetTester tester) async {
+    await tester.enterText(find.byKey(const ValueKey('bills-note')), 'Trip');
+    await settle(tester);
+  }
+
+  /// Apply, then the bills page's Upload, then the gallery; then a note.
   Future<void> upload(WidgetTester tester) async {
     await tapOn(tester, find.text('Apply').first);
     await tapOn(tester, find.byKey(const ValueKey('bills-upload')));
     await tapOn(tester, find.text('Choose from gallery'));
+    if (find.byKey(const ValueKey('bills-note')).evaluate().isNotEmpty) {
+      await note(tester);
+    }
   }
 
   String applyLabel(WidgetTester tester) {
@@ -289,9 +298,13 @@ void main() {
       'Apply · 2 claims',
       'Apply · 3 claims',
       'Pick a type for 1 bill',
+      'Add a note to apply',
       'Reading bills…',
     ]) {
-      if (find.descendant(of: bar, matching: find.text(label)).evaluate().isNotEmpty) {
+      if (find
+          .descendant(of: bar, matching: find.text(label))
+          .evaluate()
+          .isNotEmpty) {
         return label;
       }
     }
@@ -307,7 +320,12 @@ void main() {
     await tapOn(tester, find.text('Apply').first);
     // The bills page, before any picker.
     expect(find.text('Upload your bills'), findsOneWidget);
-    expect(find.text('Take a clear photo of each bill'), findsOneWidget);
+    expect(
+      find.text(
+        'Take a clear photo of each bill. You can upload up to 50 bills',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Choose from gallery'), findsNothing);
     await tapOn(tester, find.byKey(const ValueKey('bills-upload')));
     expect(find.text('Choose from gallery'), findsOneWidget);
@@ -325,10 +343,10 @@ void main() {
     expect(find.text('Food'), findsOneWidget);
     expect(rowAmount(tester, 1), '1200');
     expect(rowAmount(tester, 2), '340.50');
-    expect(
-      fieldText(tester, 'Brief description...'),
-      "Uber, Haldiram's, Hotel Sea View",
-    );
+    // The note is the person's own: nothing fills it.
+    expect(fieldText(tester, 'What were these bills for?'), '');
+    expect(applyLabel(tester), 'Add a note to apply');
+    await note(tester);
     expect(applyLabel(tester), 'Apply · 2 claims');
   });
 
@@ -374,7 +392,10 @@ void main() {
     await tapOn(tester, find.byKey(const ValueKey('project-bill-2')));
     await tapOn(tester, find.byKey(const ValueKey('project-save')));
 
-    expect(find.byKey(const ValueKey('week-project-Mumbai demo')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('week-project-Mumbai demo')),
+      findsOneWidget,
+    );
     expect(find.text('Travel · Mumbai demo'), findsNWidgets(2));
     // Travel under the project, Food without one.
     expect(applyLabel(tester), 'Apply · 2 claims');
@@ -440,35 +461,51 @@ void main() {
     final sent = server.sent ?? '';
     expect(sent, contains('"category":"travel","amount":1200.0'));
     expect(sent, contains('"category":"food","amount":450.0'));
-    expect(sent, contains('"receiptRefs":["11111111-1111-4111-8111-111111111111"]'));
+    expect(
+      sent,
+      contains('"receiptRefs":["11111111-1111-4111-8111-111111111111"]'),
+    );
     expect(sent, contains('"receiptRefs":[null]'));
     // Only the bill the server didn't keep goes up again.
     expect('filename='.allMatches(sent).length, 1);
     expect(find.text('Sent for approval'), findsOneWidget);
   });
 
-  testWidgets('a row changed moves the week total; shop renamed; bill removed', (
-    tester,
-  ) async {
-    gallery(['IMG_0.jpg', 'IMG_1.jpg', 'IMG_2.jpg']);
-    await openList(tester);
-    await upload(tester);
+  testWidgets(
+    'a row changed moves the week total; shop renamed; bill removed',
+    (tester) async {
+      gallery(['IMG_0.jpg', 'IMG_1.jpg', 'IMG_2.jpg']);
+      await openList(tester);
+      await upload(tester);
 
-    await tester.enterText(find.byKey(const ValueKey('bill-amount-1')), '1500');
-    await settle(tester);
-    expect(find.text('₹3,841'), findsWidgets);
+      await tester.enterText(
+        find.byKey(const ValueKey('bill-amount-1')),
+        '1500',
+      );
+      await settle(tester);
+      expect(find.text('₹3,841'), findsWidgets);
 
-    await tapOn(tester, find.byKey(const ValueKey('bill-name-1')));
-    await tapOn(tester, find.byKey(const ValueKey('bill-sheet-Edit shop name')));
-    await tester.enterText(find.byKey(const ValueKey('bill-shop-name')), 'Uber Go');
-    await tapOn(tester, find.text('Save'));
-    expect(find.text('Uber Go'), findsOneWidget);
+      await tapOn(tester, find.byKey(const ValueKey('bill-name-1')));
+      await tapOn(
+        tester,
+        find.byKey(const ValueKey('bill-sheet-Edit shop name')),
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('bill-shop-name')),
+        'Uber Go',
+      );
+      await tapOn(tester, find.text('Save'));
+      expect(find.text('Uber Go'), findsOneWidget);
 
-    await tapOn(tester, find.byKey(const ValueKey('bill-name-3')));
-    await tapOn(tester, find.byKey(const ValueKey('bill-sheet-Remove this bill')));
-    expect(find.text('2 bills'), findsOneWidget);
-    expect(find.text('Hotel Sea View'), findsNothing);
-  });
+      await tapOn(tester, find.byKey(const ValueKey('bill-name-3')));
+      await tapOn(
+        tester,
+        find.byKey(const ValueKey('bill-sheet-Remove this bill')),
+      );
+      expect(find.text('2 bills'), findsOneWidget);
+      expect(find.text('Hotel Sea View'), findsNothing);
+    },
+  );
 
   testWidgets('many bills are read five at a time', (tester) async {
     gallery([for (var i = 0; i < 12; i++) 'BILL_$i.jpg']);
@@ -496,7 +533,7 @@ void main() {
     await tapOn(tester, find.text('OK'));
     await tester.enterText(find.byKey(const ValueKey('bill-amount-1')), '99');
     await tester.enterText(
-      find.widgetWithText(TextField, 'Brief description...'),
+      find.widgetWithText(TextField, 'What were these bills for?'),
       'Cab',
     );
     await settle(tester);
@@ -523,17 +560,34 @@ void main() {
     expect(server.reads, 0);
   });
 
-  test('combineClaimBills: total, latest date not after today, type by money',
-      () {
-    final today = DateTime(2026, 12, 20);
-    final c = combineClaimBills([
-      ClaimBillRead(amount: 100, date: DateTime(2026, 12, 1), vendor: 'A', category: 'Food'),
-      ClaimBillRead(amount: 50, date: DateTime(2026, 12, 25), vendor: 'B', category: 'Travel'),
-      ClaimBillRead(amount: 60.255, date: DateTime(2026, 12, 2), vendor: 'a', category: 'Travel'),
-    ], today);
-    expect(c.total, 210.26);
-    expect(c.date, DateTime(2026, 12, 2));
-    expect(c.category, 'Travel');
-    expect(c.vendors, ['A', 'B']);
-  });
+  test(
+    'combineClaimBills: total, latest date not after today, type by money',
+    () {
+      final today = DateTime(2026, 12, 20);
+      final c = combineClaimBills([
+        ClaimBillRead(
+          amount: 100,
+          date: DateTime(2026, 12, 1),
+          vendor: 'A',
+          category: 'Food',
+        ),
+        ClaimBillRead(
+          amount: 50,
+          date: DateTime(2026, 12, 25),
+          vendor: 'B',
+          category: 'Travel',
+        ),
+        ClaimBillRead(
+          amount: 60.255,
+          date: DateTime(2026, 12, 2),
+          vendor: 'a',
+          category: 'Travel',
+        ),
+      ], today);
+      expect(c.total, 210.26);
+      expect(c.date, DateTime(2026, 12, 2));
+      expect(c.category, 'Travel');
+      expect(c.vendors, ['A', 'B']);
+    },
+  );
 }
