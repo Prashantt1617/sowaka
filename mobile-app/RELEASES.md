@@ -20,7 +20,8 @@ sale, change its word to `live`.
 
 | version | build | commit | branch | status | notes |
 |---|---|---|---|---|---|
-| 1.4.6 | 109 | a24a1045 | release-1.4.6-109 | built | 108 + main f4147620: correction times show from the start, hours pick Full/Half Day (#587, app only); IPA/AAB ~/Downloads/Sowaka-1.4.6-109.* |
+| 1.4.6 | 110 | 6978acf5 | release-1.4.6-110 | built | 109 + main dff84ae3: up to 50 bills, grouped by type, each claim capped by its type, sent together (#588; needs backend dff84ae3+); IPA ~/Downloads/Sowaka-1.4.6-110.ipa; NO AAB: upload keystore lost (see PR #589) |
+| 1.4.6 | 109 | a24a1045 | release-1.4.6-109 | superseded | 108 + main f4147620: correction times show from the start, hours pick Full/Half Day (#587, app only); IPA/AAB ~/Downloads/Sowaka-1.4.6-109.* |
 | 1.4.6 | 108 | fccbc5e1 | release-1.4.6-108 | superseded | 107 + main ad7020cb: bills upload once (kept at read, sent as refs), Other-type bills leave the type to the person (#586; refs need backend ad7020cb+); IPA/AAB ~/Downloads/Sowaka-1.4.6-108.* |
 | 1.4.6 | 107 | 9e7a7332 | release-1.4.6-107 | superseded | 106 + main 92285489: each bill its own row (date, shop, amount), date span, bill photos 1600 px q80 (#585; rows need backend 92285489+); IPA/AAB ~/Downloads/Sowaka-1.4.6-107.* |
 | 1.4.6 | 106 | 717c6111 | release-1.4.6-106 | superseded | 105 + main 34f2e463: bills first, the claim form fills itself (#583, features.billAutofill; needs backend 34f2e463+); no 'Recorded as' line on a correction, no claim-window line under Date; IPA/AAB ~/Downloads/Sowaka-1.4.6-106.* |
