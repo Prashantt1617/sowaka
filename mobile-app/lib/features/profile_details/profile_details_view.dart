@@ -351,6 +351,7 @@ class _Line extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   textStyle: const TextStyle(
+                    fontFamily: 'Plus Jakarta Sans',
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
@@ -470,6 +471,7 @@ class _Asked extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
             textStyle: const TextStyle(
+              fontFamily: 'Plus Jakarta Sans',
               fontSize: 15,
               fontWeight: FontWeight.w600,
             ),
