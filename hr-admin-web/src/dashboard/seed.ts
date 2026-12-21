@@ -220,6 +220,10 @@ export type Reimb = {
   projectId?: string;
   projectName?: string;
   projectBy?: 'match' | 'suwi' | 'new' | 'hr' | 'none';
+  /** Sent together with other claims (one per type) from one set of bills. */
+  batchId?: string;
+  /** The bills' own total when the claim was cut to its type's cap. */
+  billsTotal?: number;
 };
 
 export type Emp = {

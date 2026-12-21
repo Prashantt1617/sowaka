@@ -81,18 +81,43 @@ http.Response _json(Object body) => http.Response.bytes(
 final _today = DateTime.now();
 String _iso(DateTime d) => DateTime.utc(d.year, d.month, d.day).toIso8601String();
 
-/// [gate] holds the bill read open until the test lets it go (the "reading" frame).
-MockClient _server({bool autofill = false, Completer<void>? gate}) => MockClient((request) async {
+/// The 13 bills of the bills-first flow, in the order picked: (amount, days back, shop, type).
+const _bills = [
+  (340, 22, "Haldiram's", 'Meals'),
+  (1240, 19, 'CityRide Cabs', 'Travel'),
+  (280, 18, 'Chaayos', 'Meals'),
+  (4380, 17, 'SkyHop Airways', 'Travel'),
+  (640, 16, 'QuickAuto', 'Travel'),
+  (1850, 15, 'Barbeque Nation', 'Meals'),
+  (1800, 14, 'The Boardroom Lounge', 'client meet'),
+  (620, 11, 'Saravana Bhavan', 'Meals'),
+  (450, 10, 'Stationery Mart', null),
+  (410, 8, 'Starbucks', 'Meals'),
+  (2250, 6, 'Saffron Fine Dine', 'client meet'),
+  (600, 3, 'CityRide Cabs', 'Travel'),
+  (710, 2, 'Punjab Grill', 'Meals'),
+];
+
+/// [gate] holds every bill read after the first five open until the test lets
+/// it go (the "reading" frame).
+MockClient _server({bool autofill = false, Completer<void>? gate}) {
+  var next = 0;
+  return MockClient((request) async {
   if (request.url.path.endsWith('/reimbursements/read-bills')) {
-    await gate?.future;
+    final count = RegExp('filename="').allMatches(latin1.decode(request.bodyBytes)).length;
+    final from = next;
+    next += count;
+    if (from > 0) await gate?.future;
     return _json({
       'success': true,
       'bills': [
-        {'amount': 1240, 'date': _iso(_today.subtract(const Duration(days: 22))).substring(0, 10), 'vendor': 'Uber', 'category': 'Travel'},
-        {'amount': 340, 'date': _iso(_today.subtract(const Duration(days: 3))).substring(0, 10), 'vendor': "Haldiram's", 'category': 'Food'},
-        {'amount': 3280, 'date': _iso(_today.subtract(const Duration(days: 2))).substring(0, 10), 'vendor': 'Hotel Sea View', 'category': 'Travel'},
+        for (final (amount, back, shop, type) in _bills.skip(from).take(count))
+          {'amount': amount, 'date': _iso(_today.subtract(Duration(days: back))).substring(0, 10), 'vendor': shop, 'category': type, 'ref': null},
       ],
     });
+  }
+  if (request.url.path.endsWith('/reimbursements/batch')) {
+    return _json({'success': true, 'batchId': 'b1', 'claims': <dynamic>[]});
   }
   if (request.url.path.endsWith('/manager/workspace')) {
     return _json({
@@ -138,18 +163,26 @@ MockClient _server({bool autofill = false, Completer<void>? gate}) => MockClient
         'employee': {'name': 'Employee A'},
       },
     ],
-    'types': [
-      {'id': 't1', 'name': 'Travel', 'maxLimit': 10000, 'backdateDays': 30},
-      {'id': 't2', 'name': 'Food', 'maxLimit': 2000, 'backdateDays': 7},
-      {'id': 't3', 'name': 'Internet', 'maxLimit': 1500, 'backdateDays': 30},
-    ],
+    'types': autofill
+        ? [
+            {'id': 't1', 'name': 'Meals', 'maxLimit': 2000, 'backdateDays': 30},
+            {'id': 't2', 'name': 'Travel', 'maxLimit': 25000, 'backdateDays': 30},
+            {'id': 't3', 'name': 'client meet', 'maxLimit': 5000, 'backdateDays': 30},
+            {'id': 't4', 'name': 'Other', 'maxLimit': 0, 'backdateDays': 30},
+          ]
+        : [
+            {'id': 't1', 'name': 'Travel', 'maxLimit': 10000, 'backdateDays': 30},
+            {'id': 't2', 'name': 'Food', 'maxLimit': 2000, 'backdateDays': 7},
+            {'id': 't3', 'name': 'Internet', 'maxLimit': 1500, 'backdateDays': 30},
+          ],
     'claimProjects': true,
-    'maxReceipts': 10,
+    'maxReceipts': autofill ? 50 : 10,
     'billAutofill': autofill,
     'records': <dynamic>[],
     'balance': <String, dynamic>{},
   });
 });
+}
 
 /// A receipt-looking JPEG: paper, a header bar and printed lines.
 Uint8List _receipt(int shade) {
@@ -295,7 +328,7 @@ void main() {
     });
   });
 
-  testWidgets('bills first: the form fills itself', skip: _skip != null, (tester) async {
+  testWidgets('bills first: the bills by type', skip: _skip != null, (tester) async {
     tester.view.physicalSize = const Size(_w * _dpr, _h * _dpr);
     tester.view.devicePixelRatio = _dpr;
     final inset = FakeViewPadding(top: 59 * _dpr, bottom: 34 * _dpr);
@@ -305,9 +338,7 @@ void main() {
     OrgBranding.current.value = OrgBranding.of('halcyon');
     addTearDown(() => OrgBranding.current.value = OrgBranding.sowaka);
     debugPickPhotos = () async => [
-      XFile.fromData(_receipt(60), name: 'IMG_1.jpg'),
-      XFile.fromData(_receipt(200), name: 'IMG_2.jpg'),
-      XFile.fromData(_receipt(120), name: 'IMG_3.jpg'),
+      for (var i = 0; i < _bills.length; i++) XFile.fromData(_receipt(40 + i * 15), name: 'IMG_$i.jpg'),
     ];
     final gate = Completer<void>();
     final bloc = ManagerBloc(
@@ -369,21 +400,31 @@ void main() {
 
     await settle();
     await tapOn(find.text('Reimbursement').first);
-    // 1. Apply: the bills come first.
+    // 1. Apply: the bills come first (up to 50).
     await tapOn(find.text('Apply').first);
     await shot();
-    // 2. The bills picked: the form opens while they are read.
+    // 2. Picked: each row fills in as its bill is read.
     await tapOn(find.text('Choose from gallery'));
     await shot();
-    // 3. Read: total, latest date, type and shops filled; the project is theirs to type.
+    // 3. Read: the bills by type, each with its total, cap and dates.
     gate.complete();
     await settle();
+    await settle();
+    await shot();
+    // 4. Further down: the other types, and the bill read as Other.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -640));
+    await shot();
+    // 5. Its sheet: the person picks the type.
+    await tapOn(find.text('Stationery Mart'));
+    await shot();
+    await tapOn(find.byKey(const ValueKey('bill-sheet-Other')));
+    // 6. The project typed, ready to apply as one claim per type.
     await tester.enterText(find.byKey(const ValueKey('reimbursement-project')), 'Mumbai client demo');
     FocusManager.instance.primaryFocus?.unfocus();
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
     await shot();
-    // 4. Further down: the description from the shops, ready to apply.
-    await tester.ensureVisible(find.text('Apply Reimbursement'));
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
+    // 7. Sent.
+    await tapOn(find.text('Apply · 4 claims'));
     await shot();
 
     await tester.runAsync(() async {

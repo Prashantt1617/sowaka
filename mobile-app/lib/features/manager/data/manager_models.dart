@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 /// The tabs the app can show. The order is the IndexedStack's order in the
 /// shell, so new tabs go on the end; which of them a person sees, and in what
 /// order, comes from [visibleTabs].
@@ -1170,10 +1171,19 @@ class ReimbursementClaim {
     this.project = '',
     this.receipts = const [],
     this.bills = const [],
+    this.batchId,
+    this.billsTotal,
   });
 
   final String id;
   final String userId;
+
+  /// Shared by the claims sent together, one per type (features.billAutofill).
+  final String? batchId;
+
+  /// The bills' own total when it was over the type's cap and the claim was
+  /// cut to the cap.
+  final double? billsTotal;
 
   /// Each bill's date, shop and amount, in the order of [receipts]
   /// (features.billAutofill); empty on claims without bill rows.
@@ -1249,6 +1259,8 @@ class ReimbursementClaim {
           DateTime.now(),
       decidedByRole: json['decidedByRole'] as String? ?? '',
       project: json['project'] as String? ?? '',
+      batchId: json['batchId'] as String?,
+      billsTotal: (json['billsTotal'] as num?)?.toDouble(),
       receipts: [
         for (final value in json['receipts'] as List<dynamic>? ?? const [])
           if (value is Map<String, dynamic>)
@@ -1294,6 +1306,8 @@ class ReimbursementClaim {
       project: project,
       receipts: receipts,
       bills: bills,
+      batchId: batchId,
+      billsTotal: billsTotal,
     );
   }
 }
@@ -1316,6 +1330,28 @@ class ClaimFormSettings {
   /// Bills first (`features.billAutofill`): Apply opens the bill picker, and
   /// the form fills itself from what the server reads on them.
   final bool billAutofill;
+}
+
+/// One type's claim among bills sent together (features.billAutofill).
+class ClaimBatchPart {
+  const ClaimBatchPart({
+    required this.category,
+    required this.amount,
+    required this.bills,
+    required this.receipts,
+    required this.refs,
+  });
+
+  /// The type's name, as the company writes it.
+  final String category;
+
+  /// The bills' total (the server cuts it to the type's cap).
+  final double amount;
+  final List<({DateTime? date, double? amount, String? vendor})> bills;
+  final List<({String name, Uint8List bytes})> receipts;
+
+  /// The server's ref for each bill it kept when reading it, else null.
+  final List<String?> refs;
 }
 
 /// What the server read on one bill picked for a new claim. Any field it

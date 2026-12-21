@@ -128,6 +128,10 @@ export type ClaimDTO = {
   projectId?: string;
   projectName?: string;
   projectBy?: 'match' | 'suwi' | 'new' | 'hr' | 'none';
+  /** Claims sent together from one set of bills, one per type (features.billAutofill). */
+  batchId?: string;
+  /** The bills' own total, when over the type's cap and the claim was cut to the cap. */
+  billsTotal?: number;
   note?: string;
   managerNote?: string;
   status: 'pending' | 'approved' | 'declined' | 'paid';

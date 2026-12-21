@@ -44,6 +44,13 @@ export interface ReimbursementClaim {
   /** The project as the employee typed it (features.claimProjects). Never rewritten. */
   projectInput?: string;
   /**
+   * Claims sent together from one set of bills (features.billAutofill), one per
+   * claim type, share this id; the dashboard shows them as one card.
+   */
+  batchId?: string;
+  /** The bills' own total when it was over the type's cap and the claim was cut to the cap. */
+  billsTotal?: number;
+  /**
    * The project this claim is grouped under (`claim_projects`), set after the
    * claim is saved: by an earlier identical wording, by Suwi, or by HR moving it.
    * Absent: not grouped yet, or not a project (see projectBy).
