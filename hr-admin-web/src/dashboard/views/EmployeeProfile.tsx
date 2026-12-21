@@ -37,6 +37,7 @@ import { canOpen, isTeamScope, SALARY_DETAILS } from '../access';
 import { getEmployeePayslips, getEpfBalance, getPaymentDetails, inr as inrPaise, saveEpfBalance, savePaymentDetails, type EpfBalanceDTO, type PaymentDetailsDTO, type PaymentDetailsInput, type PayrollRunDTO, type PayslipDTO } from '../../services/payroll';
 import { EmployeeSalary } from './EmployeeSalary';
 import { EmployeeActivity } from './EmployeeActivity';
+import { EmployeeDetailsPanel } from './EmployeeDetailsPanel';
 import { isSelfOrBelow } from './selfOrBelow';
 import { IncomeTaxCard } from './IncomeTaxCard';
 import { LossOfPayExplainer } from '../LossOfPayExplainer';
@@ -267,6 +268,9 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, focus, backLa
   const seesExit = !isTeamScope(user) && user?.dashboardAdmin === true && user?.features?.exits === true && user.id !== emp.id;
   // Edit details: for someone given the right, on themselves and anyone below them.
   const [editingDetails, setEditingDetails] = useState(false);
+  // Documents and details (features.employeeDetails) list the onboarding uploads themselves.
+  const [detailsOn, setDetailsOn] = useState(false);
+  const seesDetails = !isTeamScope(user);
   // HR (a dashboard admin with the right) edits anyone; others their own reporting line.
   const canEditDetails = user?.canEditEmployees === true && (user.dashboardAdmin === true || isSelfOrBelow(s.emps, user.id, emp));
   // This month, fetched once: it names the shift in the header and seeds the
@@ -354,10 +358,11 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, focus, backLa
                 <ShiftPicker emp={emp} todayShift={currentMonth?.shift} onChanged={() => getEmployeeCalendar(emp.id, thisMonth()).then(setCurrentMonth).catch(() => undefined)} />
               </Section></div>
             )}
+            {seesDetails && <EmployeeDetailsPanel userId={emp.id} firstName={emp.name.split(' ')[0] || emp.name} onEnabled={setDetailsOn} />}
             {/* Only when something is filed or uploaded; an empty box said nothing useful. */}
-            {emp.documents.length > 0 && (
-            <Section title="Documents" icon={<PdFile />}>
-              <EmployeeDocuments documents={emp.documents} />
+            {(detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents).length > 0 && (
+            <Section title={detailsOn ? 'Filed by HR' : 'Documents'} icon={<PdFile />}>
+              <EmployeeDocuments documents={detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents} />
             </Section>
             )}
             <div data-focus="bank"><PaymentDetails userId={emp.id} /></div>
