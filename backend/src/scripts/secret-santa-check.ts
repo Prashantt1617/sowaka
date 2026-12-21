@@ -438,6 +438,50 @@ async function main() {
     check('so names can be drawn straight away', (await hr('POST', '/draw')).status === 200);
     await companies().updateOne({ id: ORG }, { $unset: { 'features.secretSantaDemo': '' } });
     forgetSantaSwitches();
+
+    // ------------------------------------------------------------ a late window after the draw
+    console.log('\na late window after the draw');
+    const ringOk = async (eventId: string) => {
+      const rows = await santaMembers().find({ eventId, state: 'in' }).toArray();
+      const givers = rows.map((m) => m.userId).sort().join();
+      const receivers = rows.map((m) => m.giftTo ?? '').sort().join();
+      return rows.every((m) => m.giftTo && m.giftTo !== m.userId) && givers === receivers;
+    };
+    const lateRound = async (late: string[], openFirst: string[]) => {
+      await hr('POST', '/end');
+      await hr('PUT', '/event', { budget: 500, closesAt, giftDay });
+      for (const who of ['u1', 'u2', 'u3']) await page('POST', 'join', who);
+      await hr('POST', '/draw');
+      for (const who of openFirst) await page('POST', 'opened', who);
+      const ev = (await santaEvents().findOne({ org: ORG, active: true }))!;
+      await santaEvents().updateOne({ id: ev.id }, { $set: { lateUntil: new Date(Date.now() + 3_600_000) } });
+      const before = new Map((await santaMembers().find({ eventId: ev.id }).toArray()).map((m) => [m.userId, m.giftTo]));
+      for (const who of late) await page('POST', 'join', who);
+      return { ev, before };
+    };
+    const { ev: lateEv, before: firstGifts } = await lateRound([], ['u1']);
+    const notDrawn = await page('GET', 'state', 'u4');
+    check('someone not drawn sees it open until the late window closes', notDrawn.body.event.status === 'open' && Date.parse(notDrawn.body.event.closesAt) > Date.now() && notDrawn.body.match === null);
+    check('their poster says join', (await home('u4')).body.santa?.phase === 'join');
+    check('they can join and save a wishlist', (await page('POST', 'join', 'u4')).status === 200 && (await page('POST', 'wishlist', 'u4', { picks: ['food'] })).status === 200);
+    const drawnView = await page('GET', 'state', 'u1');
+    check('someone drawn still sees their match, and their wishlist stays locked', drawnView.body.event.status === 'drawn' && !!drawnView.body.match && (await page('POST', 'wishlist', 'u1', { picks: ['food'] })).status === 409 && (await page('POST', 'leave', 'u2')).status === 409);
+    await page('POST', 'join', 'u5');
+    await page('POST', 'join', 'd1');
+    await santaEvents().updateOne({ id: lateEv.id }, { $set: { lateUntil: new Date(Date.now() - 1000) } });
+    const afterLate = await page('GET', 'state', 'u4');
+    const rows = await santaMembers().find({ eventId: lateEv.id, state: 'in' }).toArray();
+    const lateSet = new Set(['u4', 'u5', 'd1']);
+    check('when it closes the late joiners are drawn among themselves', afterLate.body.event.status === 'drawn' && !!afterLate.body.match && rows.filter((m) => lateSet.has(m.userId)).every((m) => lateSet.has(m.giftTo!)));
+    check('nobody drawn first changes, and everyone gives once and gets once', ['u1', 'u2', 'u3'].every((u) => rows.find((m) => m.userId === u)?.giftTo === firstGifts.get(u)) && (await ringOk(lateEv.id)));
+    check('after it nobody new can join', (await page('POST', 'join', 'd2')).status === 409 && (await page('GET', 'state', 'd2')).body.event.status === 'drawn');
+
+    const { ev: smallEv, before: smallGifts } = await lateRound(['u4'], ['u1', 'u2']);
+    await santaEvents().updateOne({ id: smallEv.id }, { $set: { lateUntil: new Date(Date.now() - 1000) } });
+    await page('GET', 'state', 'u4');
+    const small = await santaMembers().find({ eventId: smallEv.id, state: 'in' }).toArray();
+    const giftOf = (u: string) => small.find((m) => m.userId === u)?.giftTo;
+    check('one late joiner goes in after the one who has not unwrapped', giftOf('u3') === 'u4' && giftOf('u4') === smallGifts.get('u3') && giftOf('u1') === smallGifts.get('u1') && giftOf('u2') === smallGifts.get('u2') && (await ringOk(smallEv.id)));
   } finally {
     if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
     try {

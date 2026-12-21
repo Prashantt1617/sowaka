@@ -10,7 +10,7 @@
  * closes: there is no job to miss. The draw is claimed with one write, so two
  * readers arriving together draw once.
  */
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { Filter } from 'mongodb';
 import { companies, santaEvents, santaMembers, users } from '../config/db';
 import type { SantaEvent, SantaMember } from '../models/secret-santa.model';
@@ -129,8 +129,79 @@ export async function eventFor(org: string, now = new Date()): Promise<SantaEven
   if (!event) return null;
   const due = now.getTime() >= event.closesAt.getTime();
   const stale = event.status === 'drawing' && now.getTime() - (event.drawStartedAt?.getTime() ?? 0) > DRAW_STALE_MS;
+  if (lateDue(event, now)) return (await lateDraw(event, now)) ?? (await currentEvent(org));
   if (!due || (event.status !== 'open' && !stale)) return event;
   return (await draw(event, now)) ?? (await currentEvent(org));
+}
+
+/** A late window after the draw that has closed and whose joiners are not drawn yet. */
+const lateDue = (event: SantaEvent, now: Date) =>
+  event.status === 'drawn' &&
+  !!event.lateUntil &&
+  !event.lateDrawnAt &&
+  now.getTime() >= event.lateUntil.getTime() &&
+  (!event.lateDrawStartedAt || now.getTime() - event.lateDrawStartedAt.getTime() > DRAW_STALE_MS);
+
+/**
+ * The event as one person sees it. In a late window, someone who was not drawn sees it open
+ * until the late window closes; everyone drawn sees it as it is.
+ */
+function seenBy(event: SantaEvent, member: Pick<SantaMember, 'giftTo'> | null, now: Date): SantaEvent {
+  if (event.status !== 'drawn' || !event.lateUntil || event.lateDrawnAt || member?.giftTo) return event;
+  return { ...event, status: now.getTime() < event.lateUntil.getTime() ? 'open' : 'drawing', closesAt: event.lateUntil };
+}
+
+/**
+ * Draws those who joined in the late window: among themselves when there are enough, else
+ * each goes in after someone who has not unwrapped their name, so no name anyone has seen changes.
+ */
+async function lateDraw(event: SantaEvent, now: Date): Promise<SantaEvent | null> {
+  const claimed = await santaEvents().findOneAndUpdate(
+    {
+      id: event.id,
+      active: true,
+      status: 'drawn',
+      lateDrawnAt: { $exists: false },
+      $or: [{ lateDrawStartedAt: { $exists: false } }, { lateDrawStartedAt: { $lt: new Date(now.getTime() - DRAW_STALE_MS) } }],
+    },
+    { $set: { lateDrawStartedAt: now, updatedAt: now } },
+    { returnDocument: 'after', projection: { _id: 0 } },
+  );
+  if (!claimed) return null;
+  const [members, people] = await Promise.all([
+    santaMembers().find({ eventId: event.id, state: 'in' }, { projection: { _id: 0, userId: 1, giftTo: 1, openedAt: 1 } }).toArray(),
+    peopleOf(event.org),
+  ]);
+  const here = new Map(people.map((person) => [person.userId, person]));
+  const late = members.filter((member) => !member.giftTo && here.has(member.userId));
+  const pairs = new Map<string, string>();
+  if (late.length >= MIN_TO_DRAW) {
+    const drawn = drawNamesInGroups(late.map((member) => {
+      const person = here.get(member.userId);
+      return { userId: member.userId, team: person?.department?.trim() || undefined, group: person?.secretSantaGroup };
+    }));
+    for (const [giver, receiver] of drawn) pairs.set(giver, receiver);
+  } else if (late.length > 0) {
+    const unopened = members.filter((member) => member.giftTo && !member.openedAt && here.has(member.userId));
+    for (let i = unopened.length - 1; i > 0; i -= 1) {
+      const j = randomInt(i + 1);
+      [unopened[i], unopened[j]] = [unopened[j], unopened[i]];
+    }
+    late.forEach((member, i) => {
+      const giver = unopened[i];
+      if (!giver?.giftTo) return;
+      pairs.set(giver.userId, member.userId);
+      pairs.set(member.userId, giver.giftTo);
+    });
+  }
+  if (pairs.size) {
+    await santaMembers().bulkWrite(
+      [...pairs].map(([giver, receiver]) => ({ updateOne: { filter: { eventId: event.id, userId: giver }, update: { $set: { giftTo: receiver } } } })),
+    );
+  }
+  await santaEvents().updateOne({ id: event.id }, { $set: { lateDrawnAt: now, updatedAt: now }, $unset: { lateDrawStartedAt: '' } });
+  logger.info('Secret Santa: late joiners drawn', { org: event.org, eventId: event.id, late: late.length, placed: late.filter((m) => pairs.has(m.userId)).length });
+  return { ...claimed, lateDrawnAt: now };
 }
 
 /** Draws the names for an event whose wishlist has closed. Null when another reader holds the draw. */
@@ -218,7 +289,8 @@ export async function stateFor(viewer: SantaViewer, now = new Date()) {
     santaMembers().findOne({ eventId: event.id, userId: viewer.userId }, { projection: { _id: 0 } }),
     joinedOf(event, viewer.userId),
   ]);
-  const drawn = event.status === 'drawn';
+  const seen = seenBy(event, member, now);
+  const drawn = seen.status === 'drawn';
   let match: { name: string; firstName: string; team: string; photoUrl: string | null; wishes: { id: string; name: string; custom: boolean }[]; note: string } | null = null;
   if (drawn && member?.state === 'in' && member.giftTo) {
     const [person, theirs, photos] = await Promise.all([
@@ -242,11 +314,11 @@ export async function stateFor(viewer: SantaViewer, now = new Date()) {
     event: {
       budget: event.budget,
       startedAt: event.createdAt.toISOString(),
-      closesAt: event.closesAt.toISOString(),
+      closesAt: seen.closesAt.toISOString(),
       giftDay: event.giftDay,
       daysToGo: Math.max(0, daysBetween(indiaDay(now), event.giftDay)),
       // The page's own steps: open, names drawn, or closed with too few to draw.
-      status: drawn ? 'drawn' : isOpen(event, now) ? 'open' : event.status === 'short' ? 'short' : 'drawing',
+      status: drawn ? 'drawn' : isOpen(seen, now) ? 'open' : seen.status === 'short' ? 'short' : 'drawing',
     },
     gifts: giftsForBudget(event.budget).map(({ id, name }) => ({ id, name })),
     me: {
@@ -266,7 +338,8 @@ async function openEventFor(viewer: SantaViewer, now: Date): Promise<SantaEvent>
   const org = await requireOn(viewer.org);
   const event = await eventFor(org, now);
   if (!event) throw new SantaError(404, 'Secret Santa has not been set up yet');
-  if (!isOpen(event, now)) throw new SantaError(409, 'The wishlist has closed');
+  const member = await santaMembers().findOne({ eventId: event.id, userId: viewer.userId }, { projection: { _id: 0, giftTo: 1 } });
+  if (!isOpen(seenBy(event, member, now), now)) throw new SantaError(409, 'The wishlist has closed');
   const person = await users().findOne({ userId: viewer.userId, org, ...STAFF_FILTER }, { projection: { _id: 0, userId: 1, secretSantaRemoved: 1 } });
   if (!person) throw new SantaError(403, 'Secret Santa is for people at the company');
   if (person.secretSantaRemoved) throw new SantaError(403, 'You are not in this Secret Santa');
@@ -347,7 +420,7 @@ export async function posterFor(viewer: Pick<User, 'userId' | 'org'>, now = new 
     { eventId: event.id, userId: viewer.userId },
     { projection: { _id: 0, state: 1, giftTo: 1, openedAt: 1 } },
   );
-  const phase = posterPhase(event, member, now);
+  const phase = posterPhase(seenBy(event, member, now), member, now);
   if (!phase) return null;
   const crowd = phase === 'join' ? await joinedOf(event, viewer.userId) : { joined: 0, faces: [] };
   return { phase, opened: !!member?.openedAt, closesAt: event.closesAt.toISOString(), giftDay: event.giftDay, ...crowd };
@@ -511,7 +584,7 @@ export async function resetDemo(org: string, byUserId: string, now = new Date())
   ]);
   await santaEvents().updateOne(
     { id: event.id },
-    { $set: { status: 'open', closesAt, giftDay, updatedAt: now }, $unset: { drawnAt: '', drawStartedAt: '', invitedAt: '' } },
+    { $set: { status: 'open', closesAt, giftDay, updatedAt: now }, $unset: { drawnAt: '', drawStartedAt: '', invitedAt: '', lateUntil: '', lateDrawStartedAt: '', lateDrawnAt: '' } },
   );
   logger.info('Secret Santa: demo reset', { org, eventId: event.id, byUserId, cleared: cleared.deletedCount });
   return adminOverview(org, now);

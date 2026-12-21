@@ -28,6 +28,13 @@ export interface SantaEvent {
   status: SantaStatus;
   drawStartedAt?: Date;
   drawnAt?: Date;
+  /**
+   * After the draw, a late window: those not drawn may still join and fill a wishlist until
+   * then, and are drawn among themselves when it closes (set by the server script, late-join).
+   */
+  lateUntil?: Date;
+  lateDrawStartedAt?: Date;
+  lateDrawnAt?: Date;
   /** When each person was last emailed the invite, by userId. */
   invitedAt?: Record<string, Date>;
   createdBy: string;
