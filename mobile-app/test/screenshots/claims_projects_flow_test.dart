@@ -514,7 +514,7 @@ void main() {
     await tester.tap(find.byTooltip('Close'));
     await settle();
     // 8. A later week, with the bill read as Other.
-    await tester.ensureVisible(find.text('Stationery Mart'));
+    await tester.scrollUntilVisible(find.text('Stationery Mart'), 300, scrollable: find.byType(Scrollable).first);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
     await frame('8  Next week: one needs a type');
     // 9. Its sheet.
