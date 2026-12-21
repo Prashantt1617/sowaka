@@ -152,6 +152,23 @@ export function suggestSplit(companyBudgetPaise: number, teams: { team: string; 
   return out;
 }
 
+/**
+ * HR filling in for the head of a manual team: the team's budget as a % of its pay, leaning towards
+ * higher scores (0.8–1.2× the team's average), in half points, and never over the budget.
+ */
+export function manualFill(people: AppraisalPerson[], budgetPaise: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  const ctc = people.reduce((s, p) => s + p.ctcPaise, 0);
+  if (!people.length || ctc <= 0 || budgetPaise <= 0) { for (const p of people) out[p.userId] = 0; return out; }
+  const avg = people.reduce((s, p) => s + p.score, 0) / people.length;
+  const base = (budgetPaise / ctc) * 100;
+  const half = (x: number) => Math.floor(x * 2) / 2;
+  for (const p of people) out[p.userId] = half(base * (avg > 0 ? Math.max(0.8, Math.min(1.2, p.score / avg)) : 1));
+  const total = sumCost(people, out);
+  if (total > budgetPaise) for (const p of people) out[p.userId] = half(out[p.userId] * budgetPaise / total);
+  return out;
+}
+
 // ---------- months and dates
 
 export const MONTHS = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'] as const;

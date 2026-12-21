@@ -17,7 +17,7 @@
 import { getDb } from '../config/db';
 import {
   AppraisalMethod, AppraisalPerson, CycleStage, TeamMethod, TeamStatus, BELL_MIN_PEOPLE, MONTHS,
-  cycleDates, cycleLabel, defaultMethod, round1, suggestSplit, suggestion, sumCost,
+  cycleDates, cycleLabel, defaultMethod, manualFill, round1, suggestSplit, suggestion, sumCost,
 } from '../shared/appraisals';
 
 export class AppraisalError extends Error {
@@ -291,7 +291,7 @@ export async function fillForHead(org: string, id: string, team: string) {
   if (t.status !== 'waiting' && t.status !== 'sent_back') fail(409, 'This team’s recommendation is already in');
   const view = await readCycle(org, id);
   const v = view.teams.find((x) => x.team === team)!;
-  const recs = suggestion(t.method, v.people, t.budgetPaise);
+  const recs = t.method.method === 'manual' ? manualFill(v.people, t.budgetPaise) : suggestion(t.method, v.people, t.budgetPaise);
   for (const p of v.people) if (recs[p.userId] == null) recs[p.userId] = 0;
   const i = c.teams.indexOf(t);
   await cyclesCol().updateOne({ org, id }, { $set: { [`teams.${i}.recs`]: recs, [`teams.${i}.recsBy`]: 'hr', [`teams.${i}.status`]: 'submitted', [`teams.${i}.final`]: {}, [`teams.${i}.submittedAt`]: new Date(), updatedAt: new Date() } });
