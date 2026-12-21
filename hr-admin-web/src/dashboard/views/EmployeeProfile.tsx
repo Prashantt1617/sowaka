@@ -823,10 +823,13 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
                   : day.label ?? (day.punchIn ? `${clockOf(day.punchIn)} – ${clockOf(day.punchOut)}` : '');
             const prev = day.hr ? CAL_TONE[day.hr.previousStatus] : null;
             const ring = highlight?.(day) ?? null;
+            // A half-day leave: the hours worked in the other half, under the leave.
+            const halfLeave = day.status === 'on_leave' && day.halfDay === true;
+            const halfHours = halfLeave && day.punchIn ? `${clockOf(day.punchIn)} – ${clockOf(day.punchOut)}` : '';
             return (
               <div
                 key={day.date}
-                title={`${day.date}${day.status === 'before_joining' ? ' · before joining' : ''}${detail ? ` · ${detail}` : ''}${day.hr ? ` · marked by ${day.hr.setByName ?? 'HR'}, was ${prev?.label}` : ''}${dayEditable(day) ? ' · click to mark' : ''}`}
+                title={`${day.date}${day.status === 'before_joining' ? ' · before joining' : ''}${detail ? ` · ${detail}` : ''}${halfLeave ? ' · half day' : ''}${halfHours ? ` · worked ${halfHours}` : ''}${day.hr ? ` · marked by ${day.hr.setByName ?? 'HR'}, was ${prev?.label}` : ''}${dayEditable(day) ? ' · click to mark' : ''}`}
                 onClick={dayEditable(day) ? () => setEditing(day) : undefined}
                 className={blankDay(day.status) ? 'pd-cd future' : 'pd-cd'}
                 style={{ background: blankDay(day.status) ? undefined : tone.bg, color: blankDay(day.status) ? undefined : tone.fg, borderColor: day.status === 'week_off' ? 'var(--line)' : undefined, cursor: dayEditable(day) ? 'pointer' : 'default', boxShadow: ring ? 'inset 0 0 0 2px var(--bad)' : day.hr ? 'inset 0 0 0 2px var(--accent)' : undefined }}
@@ -840,8 +843,9 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
                 {day.hr && prev && (
                   <div style={{ fontSize: 11, fontWeight: 400, color: prev.fg, textDecoration: 'line-through', opacity: .75 }}>{prev.label}</div>
                 )}
-                {!blankDay(day.status) && <div style={{ fontSize: 11, fontWeight: 400 }}>{day.hr ? '→ ' : ''}{tone.label}</div>}
+                {!blankDay(day.status) && <div style={{ fontSize: 11, fontWeight: 400 }}>{day.hr ? '→ ' : ''}{tone.label}{halfLeave ? ' · ½ day' : ''}</div>}
                 {detail && !(day.hr && detail === tone.label) && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{detail}</div>}
+                {halfHours && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{halfHours}</div>}
               </div>
             );
           })}
