@@ -221,6 +221,10 @@ function ratingWord(score: number): string {
 
 
 // —— Component ——————————————————————————————————————————————————————————
+/** Sections a link can scroll a profile to. */
+export const PROFILE_FOCUS = ['details', 'shift', 'kpi', 'salary', 'bank'] as const;
+export type ProfileFocus = typeof PROFILE_FOCUS[number];
+
 export function EmployeeProfile({ emp, onBack, onOpen, initialTab, calendarMonth, focus, backLabel = '← Back to employees' }: {
   emp: Emp;
   onBack: () => void;
@@ -229,7 +233,7 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, calendarMonth
   initialTab?: ProfileTab;
   /** 'YYYY-MM': the calendar opens on this month and its days can be marked (a pay run's month). */
   calendarMonth?: string;
-  focus?: 'details' | 'shift' | 'kpi' | 'salary' | 'bank';
+  focus?: ProfileFocus;
   backLabel?: string;
 }) {
   const s = useStore();

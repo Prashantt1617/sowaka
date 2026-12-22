@@ -256,7 +256,7 @@ function useProvideStore() {
   // A review Suwi walked a manager through, for the review page to open filled in (Performance Reviews picks it up).
   const [reviewPrefill, setReviewPrefill] = useState<SuwiReviewPrefill | null>(null);
   // `month`: the calendar opens on it and its days can be marked (a payroll check's "Open calendar", for the run's month).
-  const [profileRequest, setProfileRequest] = useState<{ userId: string; tab?: string; month?: string } | null>(null);
+  const [profileRequest, setProfileRequest] = useState<{ userId: string; tab?: string; month?: string; focus?: string } | null>(null);
   // Whose profile is open right now, and on which tab: sent to Suwi with a question, so "change his shift" means them.
   const [suwiPerson, setSuwiPerson] = useState<{ userId: string; tab?: string } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -749,7 +749,7 @@ function useProvideStore() {
     } else if (view === 'employees') {
       setEmpSearch(f.q ?? '');
       setEmpTeam(f.dept ?? 'all');
-      if (f.profile) setProfileRequest({ userId: f.profile, tab: f.tab, month: f.month });
+      if (f.profile) setProfileRequest({ userId: f.profile, tab: f.tab, month: f.month, focus: f.focus });
     }
   }, [view, viewParam]); // eslint-disable-line react-hooks/exhaustive-deps
 

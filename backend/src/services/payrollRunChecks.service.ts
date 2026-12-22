@@ -14,7 +14,7 @@
 import { ObjectId } from 'mongodb';
 import {
   companies, employeePaymentDetails, exitSettlements, payHeads, payrollRunChanges, payrollRunReviews, payrollRuns,
-  payslips, salaryStructures, statutoryConfigs, tdsConfigs, users,
+  payslips, salaryStructures, statutoryConfigs, statutoryRules, tdsConfigs, users,
 } from '../config/db';
 import type { Payslip, PayrollRun } from '../models/payrollRun.model';
 import type { PayrollChangeField, PayrollCheckRules, PayrollRunChange } from '../models/payrollRunCheck.model';
@@ -297,7 +297,7 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
   const runHex = run._id.toHexString();
   const range = await payrollPeriodRange(org, run.period);
   const prev = await previousRun(org, run);
-  const [slips, prevSlips, people, structures, reviews, rules, heads, settings, config, tds] = await Promise.all([
+  const [slips, prevSlips, people, structures, reviews, rules, heads, settings, config, tds, ownStates] = await Promise.all([
     payslips().find({ org, runId: runHex }).toArray() as Promise<Slip[]>,
     prev ? payslips().find({ org, runId: prev.run._id.toHexString() }, { projection: { userId: 1, employeeName: 1, department: 1, designation: 1, annualCtcPaise: 1, netPayablePaise: 1, inputs: 1, held: 1 } }).toArray() as Promise<Slip[]> : Promise.resolve([] as Slip[]),
     users().find({ org }, { projection: { _id: 0, userId: 1, name: 1, employeeId: 1, department: 1, joiningDate: 1, endDate: 1, lifecycleStatus: 1, state: 1, location: 1, hiddenFromDirectory: 1 } }).toArray(),
@@ -308,6 +308,7 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
     statutorySettingsFor(org),
     statutoryConfigs().findOne({ fy: fyOf(run.period).fy }, { projection: { _id: 0 } }) as Promise<StatutoryConfig | null>,
     tdsConfigs().find({ fy: fyOf(run.period).fy }, { projection: { _id: 0, regime: 1, status: 1 } }).toArray(),
+    statutoryRules().find({ org }, { projection: { _id: 0, state: 1, pt: 1 } }).toArray(),
   ]);
   const onRun = new Map(slips.map((s) => [s.userId, s]));
   const before = new Map(prevSlips.map((s) => [s.userId, s]));
@@ -341,11 +342,14 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
 
   // ——— People in this pay run
   {
-    const ended = ymd(new Date()) > range.to;
-    checks.push(C('period', 'people', 'Pay period is over', ['Pay period', 'Ends', 'Result'],
-      [ended ? ok([`${day(range.from)} to ${day(range.to)}`, day(range.to)], 'Over') : at(rev([`${day(range.from)} to ${day(range.to)}`, day(range.to)], 'Not over: attendance can still change', 'period'), 'recalc')],
-      (s) => (s === 'pass' ? `Ended ${day(range.to)}` : `Ends ${day(range.to)}`),
-      { info: 'Attendance, leave and overtime can still change until the period ends. Recalculate after it, then submit.' }));
+    const today = ymd(new Date());
+    const ended = today > range.to;
+    const left = ended ? 0 : Math.round((Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) + 1;
+    const cells = [`${day(range.from)} to ${day(range.to)}`, day(range.to)];
+    checks.push(C('period', 'people', 'Whole pay period counted', ['Pay period', 'Ends', 'Result'],
+      [ended ? ok(cells, 'Ended: every day is in this run') : at(rev(cells, `${plural(left, 'day')} still to come: attendance on ${left === 1 ? 'it' : 'them'} can change pay. Recalculate after ${day(range.to)}`, 'period'), 'recalc')],
+      (s) => (ended ? `Ended ${day(range.to)}` : s === 'pass' ? `Paying before ${day(range.to)}: confirmed` : `${plural(left, 'day')} left, ends ${day(range.to)}`),
+      { info: 'A run made before its period ends counts the days still to come as worked. Once the period ends, Recalculate picks up any absences, leave or overtime on them and this check passes by itself. To pay early anyway, mark it correct.' }));
   }
   {
     const rows: CheckRow[] = [];
@@ -637,15 +641,21 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
       const st = u ? workStateOf(u as never)?.toLowerCase() : undefined;
       states.set(st ?? '', (states.get(st ?? '') ?? 0) + 1);
     }
+    // A company's own state rule wins over the national one, as in the payslip engine. A state that is set up
+    // (its welfare fund, say) with no professional tax in it is a state without professional tax: nothing to ask.
+    const own = new Map(ownStates.map((r) => [String(r.state).toLowerCase(), r]));
     const rows = [...states].map(([st, n]) => {
       if (!st) return rev(['No state recorded', String(n)], 'Professional tax cannot be worked out', 'pt:none');
-      const rule = config?.states.find((x) => x.state === st);
       const cells = [st.replace(/\b\w/g, (c) => c.toUpperCase()), String(n)];
-      return rule?.pt ? ok(cells, 'Rule set up') : rev(cells, 'No professional tax rule for this state', `pt:${st}`);
+      const mine = own.get(st), national = config?.states.find((x) => x.state === st);
+      const pt = mine?.pt ?? national?.pt;
+      if (pt?.slabs?.length) return ok(cells, mine?.pt ? 'Company rule set up' : 'Rule set up');
+      if (mine || national) return ok(cells, 'No professional tax in this state');
+      return rev(cells, 'State not set up: professional tax unknown', `pt:${st}`);
     });
     checks.push(C('pt', 'statutory', 'Professional tax by state', ['State', 'People', 'Result'], rows,
       (st) => (st === 'review' ? `${plural(open(rows, 'review'), 'state')} to look at` : `${plural(rows.length, 'state')} set up`),
-      { info: 'Some states have no professional tax: say so once with "It’s correct".' }));
+      { info: 'From Payroll › Statutory Components. A state set up there without professional tax pays none.' }));
   }
   // The statutory figures are fixed in one place, for every row of those checks.
   for (const c of checks) if (c.group === 'statutory') for (const r of c.rows) if (r.tone === 'review' || r.tone === 'fix') r.fix = 'statutory';

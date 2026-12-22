@@ -10,7 +10,7 @@
  */
 import {
   companies, connectDb, employeePaymentDetails, getDb, paidDaysTemplates, payHeads, payrollRunChanges, payrollRuns,
-  salaryStructures, salaryTemplates, statutoryConfigs, tdsConfigs, users,
+  salaryStructures, salaryTemplates, statutoryConfigs, statutoryRules, tdsConfigs, users,
 } from '../config/db';
 import type { User } from '../models/user.model';
 import { createRun, recomputeRun, submitRun } from '../services/payrollRun.service';
@@ -157,6 +157,21 @@ const bank = (userId: string, accountNumber: string | undefined, updatedAt = new
   ok('sheet now out of date', (await getRunChecks('hr', oct.id)).sheet?.upToDate === false);
   await recomputeRun('hr', oct.id, { people: ['bala'] });
   ok('recalculating one person records nothing', (await listRunChanges('hr', oct.id)).length === changes.length);
+
+  // ——— Professional tax by state: a state set up without it pays none; an unknown state is asked about
+  ok('period: October ended, nothing to ask', check('period').status === 'pass' && check('period').name === 'Whole pay period counted', check('period'));
+  await users().updateOne({ userId: 'bala' }, { $set: { state: 'Haryana' } });
+  await users().updateOne({ userId: 'chitra' }, { $set: { state: 'Goa' } });
+  view = await getRunChecks('hr', oct.id);
+  const ptRow = (st: string) => check('pt').rows.find((r) => r.cells[0] === st);
+  ok('pt: Haryana is set up with no professional tax, so it passes', ptRow('Haryana')?.tone === 'ok' && ptRow('Haryana')?.note === 'No professional tax in this state', check('pt').rows);
+  ok('pt: Goa is not set up, so it is asked about', ptRow('Goa')?.tone === 'review' && check('pt').status === 'review', check('pt').rows);
+  ok('pt: Karnataka has its slabs', ptRow('Karnataka')?.tone === 'ok');
+  await statutoryRules().insertOne({ org: ORG, state: 'goa', pt: { slabs: [] }, createdAt: new Date(), updatedAt: new Date() } as never);
+  view = await getRunChecks('hr', oct.id);
+  ok('pt: the company\'s own Goa rule (no professional tax) answers it', ptRow('Goa')?.tone === 'ok' && check('pt').status === 'pass', check('pt').rows);
+  await users().updateMany({ userId: { $in: ['bala', 'chitra'] } }, { $set: { state: 'Karnataka' } });
+  await statutoryRules().deleteMany({ org: ORG });
 
   // ——— Fix everything, then submit
   await salaryStructures().insertOne(structure('dev'));

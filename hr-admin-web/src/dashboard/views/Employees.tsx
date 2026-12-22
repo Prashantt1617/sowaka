@@ -4,7 +4,7 @@ import { ETYPE } from '../theme';
 import { Avatar, Loadable, Pill, SearchInput, SelectBox, SkeletonPage } from '../ui';
 import type { Emp } from '../seed';
 import { AddUserButton } from './AddUserButton';
-import { EmployeeProfile, type ProfileTab } from './EmployeeProfile';
+import { EmployeeProfile, PROFILE_FOCUS, type ProfileFocus, type ProfileTab } from './EmployeeProfile';
 import { Td, Th } from './kpiUi';
 import { canOpen } from '../access';
 import { useLifecycleOn } from '../lifecycleSwitch';
@@ -42,6 +42,7 @@ function EmployeesBody() {
   // Opened from elsewhere (Suwi's links): which person, and on which tab.
   const [initialTab, setInitialTab] = useState<ProfileTab | undefined>(undefined);
   const [calendarMonth, setCalendarMonth] = useState<string | undefined>(undefined);
+  const [focus, setFocus] = useState<ProfileFocus | undefined>(undefined);
   const req = s.profileRequest;
   useEffect(() => {
     if (!req) return;
@@ -52,6 +53,7 @@ function EmployeesBody() {
       const tabs: Record<string, ProfileTab> = { calendar: 'calendar', salary: 'salary', performance: 'performance', requests: 'requests', orgchart: 'orgchart', activity: 'activity', exit: 'exit' };
       setInitialTab(req.tab ? tabs[req.tab] : undefined);
       setCalendarMonth(req.month);
+      setFocus(req.focus && (PROFILE_FOCUS as readonly string[]).includes(req.focus) ? (req.focus as ProfileFocus) : undefined);
       setSelected(e);
     }
     s.clearProfileRequest();
@@ -60,7 +62,7 @@ function EmployeesBody() {
   // The live record, not the row as it was clicked: after an edit the store
   // reloads, and the profile has to show (and edit from) what was saved.
   const open = selected ? s.emps.find((x) => x.id === selected.id) ?? selected : null;
-  if (open) return <EmployeeProfile key={open.id} emp={open} initialTab={initialTab} calendarMonth={calendarMonth} onBack={() => { setSelected(null); setInitialTab(undefined); setCalendarMonth(undefined); }} onOpen={setSelected} />;
+  if (open) return <EmployeeProfile key={open.id} emp={open} initialTab={initialTab} calendarMonth={calendarMonth} focus={focus} onBack={() => { setSelected(null); setInitialTab(undefined); setCalendarMonth(undefined); setFocus(undefined); }} onOpen={setSelected} />;
 
   // Departments actually present in this org, rather than a fixed list that
   // may name teams the company does not have.
