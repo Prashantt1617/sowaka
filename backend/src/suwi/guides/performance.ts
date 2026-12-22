@@ -5,7 +5,7 @@ export const performance: FeatureGuide = {
   title: 'Performance and reviews',
   area: 'performance',
   covers: 'KPIs and KPI templates, review cycles, pending and finished reviews (people also say "feedback"), review scores and trends, writing a review, reminding managers, appraisals (increments, appraisal months, budgets by team)',
-  views: ['kpi', 'kpitemplates', 'cycle', 'feedback', 'kpibulk', 'appraisals', 'appraisalmonths', 'app:team_feedback', 'app:grow'],
+  views: ['kpi', 'kpitemplates', 'cycle', 'feedback', 'kpibulk', 'appraisals', 'appraisalmonths', 'app:team_feedback', 'app:grow', 'app:grow_received'],
   apis: [/^\/admin\/(kpi|feedback|perf2|appraisals)(\/|$)/, /^\/manager\/feedback/],
   tools: ['prepare_review_cycle'],
   how: [

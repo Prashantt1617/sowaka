@@ -21,9 +21,59 @@ class _GrowTab extends StatefulWidget {
 }
 
 class _GrowTabState extends State<_GrowTab> {
+  /// Grow › Received's data, from the server (features.feedback360).
+  late final ReceivedApi _receivedApi = ReceivedApi.forSession(
+    widget.bloc.session,
+  );
+
+  /// 0: Received, 1: Give (only for someone with a team to review).
+  int _section = 0;
+
   @override
   Widget build(BuildContext context) {
     final data = widget.state.dashboard!;
+
+    // Where the company has feedback from everyone around a person, Grow opens
+    // on Received; a manager's team reviews move to Give beside it.
+    if (widget.bloc.session.user.feedback360Enabled) {
+      final canGive = widget.state.canManage;
+      return Column(
+        key: const ValueKey('grow-received'),
+        children: [
+          AppHomeHeader(
+            profileAction: _ProfileAvatarAction(
+              initial: data.managerInitial,
+              photoUrl: data.managerPhotoUrl,
+              onTap: widget.onOpenProfile,
+              size: 30,
+            ),
+            onNotifications: widget.onNotifications,
+            onQuickCreate: widget.onOpenComposer,
+          ),
+          if (canGive)
+            _GrowSections(
+              labels: const ['Received', 'Give'],
+              selected: _section,
+              onSelect: (i) => setState(() => _section = i),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: canGive ? _section : 0,
+              children: [
+                ReceivedTab(api: _receivedApi),
+                if (canGive)
+                  _TeamFeedbackList(
+                    data: data,
+                    bloc: widget.bloc,
+                    onNotifications: widget.onNotifications,
+                    onOpenComposer: widget.onOpenComposer,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
 
     // An individual contributor can't give feedback, so Grow is simply their
     // own growth screen (node 1498:5847) — no team list, search or progress.
@@ -483,7 +533,10 @@ class _FeedbackGivenCardState extends State<_FeedbackGivenCard> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF0571A6), width: 1.114),
+                border: Border.all(
+                  color: const Color(0xFF0571A6),
+                  width: 1.114,
+                ),
               ),
               clipBehavior: Clip.antiAlias,
               child: FractionallySizedBox(
@@ -806,11 +859,14 @@ class _GrowthChartPainter extends CustomPainter {
       canvas.drawPath(
         area,
         Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x387B61FF), Color(0x037B61FF)],
-          ).createShader(Rect.fromLTRB(0, highest - 2.8, size.width, _areaBottom)),
+          ..shader =
+              const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x387B61FF), Color(0x037B61FF)],
+              ).createShader(
+                Rect.fromLTRB(0, highest - 2.8, size.width, _areaBottom),
+              ),
       );
       canvas.drawPath(
         path,
@@ -1039,4 +1095,69 @@ class _GrowthParamCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Received · Give under the Grow header (design: sw-tabs), the chosen one in
+/// brand blue with a bar under it.
+class _GrowSections extends StatelessWidget {
+  const _GrowSections({
+    required this.labels,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    color: Colors.white,
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Row(
+      children: [
+        for (var i = 0; i < labels.length; i++)
+          Expanded(
+            child: Semantics(
+              selected: i == selected,
+              button: true,
+              child: InkWell(
+                onTap: () => onSelect(i),
+                child: SizedBox(
+                  height: 44,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Text(
+                        labels[i],
+                        style: TextStyle(
+                          fontFamily: 'Sora',
+                          fontSize: 14,
+                          height: 20 / 14,
+                          fontWeight: FontWeight.w600,
+                          color: i == selected
+                              ? const Color(0xFF0571A6)
+                              : const Color(0xFF6B7080),
+                        ),
+                      ),
+                      Positioned(
+                        left: 12,
+                        right: 12,
+                        bottom: 0,
+                        height: 2,
+                        child: ColoredBox(
+                          color: i == selected
+                              ? const Color(0xFF0571A6)
+                              : Colors.transparent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }

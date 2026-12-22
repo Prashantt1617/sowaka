@@ -49,6 +49,7 @@ import { portalRouter } from './portal.routes';
 import { lifecycleAdminRouter } from './lifecycle-admin.routes';
 import { lifecycleAppRouter } from './lifecycle-app.routes';
 import { employeeDetailsRouter } from './employee-details.routes';
+import { growRouter } from './grow.routes';
 import { suwiRouter } from '../suwi/routes';
 import { suwiPeopleRouter } from '../suwi/routes.people';
 import { suwiNoticesRouter } from '../suwi/routes.notices';
@@ -178,3 +179,4 @@ router.use('/lifecycle', lifecycleOffboardingRouter);
 router.use('/lifecycle', lifecycleAppRouter);
 // Documents and details on the employee's own profile (features.employeeDetails).
 router.use('/employee-details', employeeDetailsRouter);
+router.use('/grow', growRouter);

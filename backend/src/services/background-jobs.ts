@@ -20,6 +20,7 @@ import { startGameChallengeSweeper, stopGameChallengeSweeper } from './game-chal
 import { startEngagementWarmup, stopEngagementWarmup } from './engagement-warmup.service';
 import { instanceId } from '../utils/instance';
 import { runSuwiLessonsNightly } from '../suwi/lessons';
+import { runFeedback360Summaries } from './feedback360/summaries.service';
 
 const MINUTE = 60_000;
 
@@ -34,6 +35,8 @@ const slotJobs: SlotJob[] = [
   { name: 'care-digest', ...istSlots(DAY, DIGEST_HOUR_IST * HOUR), graceMs: 30 * MINUTE, run: (at) => runJournalDigest(at) },
   // Suwi's learning loop: the last day's misses found, grouped, and drafted into lessons for HR to approve, 02:30 IST.
   { name: 'suwi-lessons', ...istSlots(DAY, 2.5 * HOUR), graceMs: 60 * MINUTE, run: (at) => runSuwiLessonsNightly(at) },
+  // Grow › Received: Suwi's summaries of each person's feedback, for months whose window has closed, 03:00 IST.
+  { name: 'feedback360-summaries', ...istSlots(DAY, 3 * HOUR), graceMs: 60 * MINUTE, run: (at) => runFeedback360Summaries(at) },
 ];
 
 /**

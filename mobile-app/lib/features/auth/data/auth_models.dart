@@ -29,6 +29,7 @@ class AuthUser {
     this.sowakaDefaultLogo = false,
     this.homeActionsFirst = false,
     this.correctionTimesEnabled = false,
+    this.feedback360Enabled = false,
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
@@ -76,6 +77,7 @@ class AuthUser {
       sowakaDefaultLogo: _feature(json, 'sowakaLogo'),
       homeActionsFirst: _feature(json, 'homeActions'),
       correctionTimesEnabled: _feature(json, 'correctionTimes'),
+      feedback360Enabled: _feature(json, 'feedback360'),
     );
   }
 
@@ -156,6 +158,11 @@ class AuthUser {
   /// missing: the day type alone, as before.
   final bool correctionTimesEnabled;
 
+  /// Grow › Received: feedback from the manager, team, stakeholders and
+  /// collaborators, where the company switched it on (`features.feedback360`).
+  /// False when missing: Grow as before.
+  final bool feedback360Enabled;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'email': email,
@@ -183,7 +190,7 @@ class AuthUser {
       'enrolled': faceIdEnrolled,
       'atPunch': faceIdAtPunch,
     },
-    'features': {'placements': placementsEnabled, 'payrollLock': payrollLockEnabled, 'sowakaLogo': sowakaDefaultLogo, 'homeActions': homeActionsFirst, 'correctionTimes': correctionTimesEnabled},
+    'features': {'placements': placementsEnabled, 'payrollLock': payrollLockEnabled, 'sowakaLogo': sowakaDefaultLogo, 'homeActions': homeActionsFirst, 'correctionTimes': correctionTimesEnabled, 'feedback360': feedback360Enabled},
   };
 
   AuthUser copyWith({String? profilePhotoUrl, List<String>? interests}) => AuthUser(
@@ -216,6 +223,7 @@ class AuthUser {
     sowakaDefaultLogo: sowakaDefaultLogo,
     homeActionsFirst: homeActionsFirst,
     correctionTimesEnabled: correctionTimesEnabled,
+    feedback360Enabled: feedback360Enabled,
   );
 }
 

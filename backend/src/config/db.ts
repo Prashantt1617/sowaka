@@ -1,3 +1,4 @@
+import type { Feedback360Reply, Feedback360Reviewers, Feedback360Settings, Feedback360Summary, Feedback360Window } from '../models/feedback360.model';
 import type { EmployeeDetails } from '../models/employeeDetails.model';
 import { webcrypto } from 'node:crypto';
 
@@ -199,6 +200,13 @@ export function holidays(): Collection<Holiday> {
 export function feedbackRecords(): Collection<FeedbackRecord> {
   return getDb().collection<FeedbackRecord>('feedback_records');
 }
+
+// ─── Feedback from everyone around a person (models/feedback360.model.ts) ───
+export function feedback360Settings(): Collection<Feedback360Settings> { return getDb().collection<Feedback360Settings>('feedback360_settings'); }
+export function feedback360Windows(): Collection<Feedback360Window> { return getDb().collection<Feedback360Window>('feedback360_windows'); }
+export function feedback360Reviewers(): Collection<Feedback360Reviewers> { return getDb().collection<Feedback360Reviewers>('feedback360_reviewers'); }
+export function feedback360Replies(): Collection<Feedback360Reply> { return getDb().collection<Feedback360Reply>('feedback360_replies'); }
+export function feedback360Summaries(): Collection<Feedback360Summary> { return getDb().collection<Feedback360Summary>('feedback360_summaries'); }
 
 export function recognitionNominations(): Collection<RecognitionNomination> {
   return getDb().collection<RecognitionNomination>('recognition_nominations');
@@ -582,6 +590,13 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await database.collection('attendance_mark_removals').createIndex({ org: 1, userId: 1, workDate: 1 }, { unique: true });
   await database.collection('attendance_mark_removals').createIndex({ userId: 1, workDate: 1 });
   await database.collection('paid_days_templates').createIndex({ org: 1, code: 1 }, { unique: true });
+  // Feedback from everyone around a person: Grow › Received reads one person's periods at a time.
+  await database.collection('feedback360_settings').createIndex({ org: 1 }, { unique: true });
+  await database.collection('feedback360_windows').createIndex({ org: 1, period: 1 }, { unique: true });
+  await database.collection('feedback360_reviewers').createIndex({ org: 1, subjectUserId: 1, period: 1, group: 1 }, { unique: true });
+  await database.collection('feedback360_replies').createIndex({ org: 1, subjectUserId: 1, period: 1 });
+  await database.collection('feedback360_replies').createIndex({ org: 1, period: 1, subjectUserId: 1, giverUserId: 1, group: 1 }, { unique: true });
+  await database.collection('feedback360_summaries').createIndex({ org: 1, subjectUserId: 1, period: 1, group: 1 }, { unique: true });
   await database.collection('overtime_templates').createIndex({ org: 1, code: 1 }, { unique: true });
   await database.collection('setup_items').createIndex({ org: 1, key: 1 }, { unique: true });
   // Payroll run checks: a run's manual changes and reviewed rows, read whenever the run's checks are.
