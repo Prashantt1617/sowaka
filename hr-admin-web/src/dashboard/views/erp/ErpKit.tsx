@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../../store';
+import { canOpen } from '../../access';
 import type { View } from '../../theme';
 import { Card, EmptyRow, ListPending, PageActions, Pill, StatusTabs, SummaryCard } from '../../ui';
 import type { LoadState } from '../../ui';
@@ -62,13 +63,15 @@ function useBoardLoad(): { board: ErpBoardAnswer | null; state: LoadState; reloa
 
 // ———————————————————————————————————————————— the page frame: board, panel and toast
 
-type Ctx = { b: ErpBoard; run: (act: string) => void; go: (module: string) => void };
+type Ctx = { b: ErpBoard; run: (act: string) => void; go: (module: string) => void; can: (view: string) => boolean };
 const ErpCtx = createContext<Ctx | null>(null);
 export const useErp = () => useContext(ErpCtx)!;
 
 /** Every ERP page sits in this: it loads the board, opens the panel an action asks for, and shows what changed. */
 export function ErpPage({ children, actions }: { children: (b: ErpBoard) => ReactNode; actions?: (b: ErpBoard) => ReactNode }) {
-  const { setView, openProfile } = useStore();
+  const { setView, openProfile, user } = useStore();
+  /** Whether this person may open a page (a company on Sowaka as its ERP sees only the ERP and People). */
+  const can = useCallback((v: string) => canOpen(user, v as View), [user]);
   const { board, state, reload } = useBoardLoad();
   const [panel, setPanel] = useState<string | null>(null);
   /** The order a panel was opened from: after a step on it, the order opens again. */
@@ -82,15 +85,20 @@ export function ErpPage({ children, actions }: { children: (b: ErpBoard) => Reac
   };
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
-  const go = useCallback((module: string) => { setPanel(null); setView(MODULE_VIEW[module] ?? 'erp'); }, [setView]);
+  // People opens who is in today (the Punch log), or People › Employees where that page is not shown.
+  const go = useCallback((module: string) => {
+    setPanel(null);
+    const v = MODULE_VIEW[module] ?? 'erp';
+    setView(can(v) ? v : module === 'people' && can('employees') ? 'employees' : 'erp');
+  }, [setView, can]);
   const run = useCallback((act: string) => {
     const [a, b] = [act.slice(0, act.indexOf(':') < 0 ? act.length : act.indexOf(':')), act.includes(':') ? act.slice(act.indexOf(':') + 1) : ''];
     if (a === 'nav') return go(b);
-    if (a === 'view') { setPanel(null); return setView(b as View); }
+    if (a === 'view') { if (!can(b)) return; setPanel(null); return setView(b as View); }
     if (a === 'person') { setPanel(null); return openProfile(b); }
     if (a === 'order') ret.current = b;
     setPanel(act);
-  }, [go, setView, openProfile]);
+  }, [go, setView, openProfile, can]);
 
   const submit = useCallback(async (action: string, body: Record<string, unknown>) => {
     const r = await erpAct(action, body);
@@ -106,7 +114,7 @@ export function ErpPage({ children, actions }: { children: (b: ErpBoard) => Reac
 
   if (!board) return <ListPending state={state} onRetry={() => void reload()} rows={6} />;
   if (!board.setUp) return <NotSetUp />;
-  const ctx: Ctx = { b: board, run, go };
+  const ctx: Ctx = { b: board, run, go, can };
   return (
     <ErpCtx.Provider value={ctx}>
       {actions && <PageActions>{actions(board)}</PageActions>}
@@ -155,10 +163,10 @@ export function ResetButton() {
 
 export type Tile = { label: string; value: ReactNode; act?: string; sub?: ReactNode };
 export function Tiles({ tiles }: { tiles: Tile[] }) {
-  const { run } = useErp();
+  const { run, can } = useErp();
   return (
     <div style={{ ...TILES, gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
-      {tiles.map((t) => <SummaryCard key={t.label} label={t.label} value={t.value} sub={t.sub} onClick={t.act ? () => run(t.act!) : undefined} />)}
+      {tiles.map((t) => <SummaryCard key={t.label} label={t.label} value={t.value} sub={t.sub} onClick={t.act && !(t.act.startsWith('view:') && !can(t.act.slice(5))) ? () => run(t.act!) : undefined} />)}
     </div>
   );
 }
@@ -233,8 +241,9 @@ export type Row = { act?: string; cells: ReactNode[] };
 export type Group = { name: string; cols: string[]; rows: Row[]; meta?: ReactNode; widths?: string };
 const openGroups = new Set<string>();
 
-function GroupBlock({ g, k, last }: { g: Group; k: string; last: boolean }) {
-  const { run } = useErp();
+function GroupBlock({ g: raw, k, last }: { g: Group; k: string; last: boolean }) {
+  const { run, can } = useErp();
+  const g = { ...raw, rows: raw.rows.map((r) => (r.act?.startsWith('view:') && !can(r.act.slice(5)) ? { ...r, act: undefined } : r)) };
   const [open, setOpen] = useState(openGroups.has(k));
   const toggle = () => { setOpen((x) => { if (x) openGroups.delete(k); else openGroups.add(k); return !x; }); };
   const grid = g.widths ?? `minmax(120px,1.2fr) ${g.cols.slice(1).map(() => 'minmax(90px,1fr)').join(' ')}`;
