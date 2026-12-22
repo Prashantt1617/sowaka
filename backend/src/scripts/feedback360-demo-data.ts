@@ -36,6 +36,14 @@ export const DEMO_QUESTIONS: Record<Exclude<Feedback360Group, 'manager'>, Feedba
   ],
 };
 
+/** Self-review: the same four areas a manager looks at. */
+export const DEMO_SELF_QUESTIONS: Feedback360Question[] = [
+  { id: 'self-quality', text: 'Quality of my work' },
+  { id: 'self-ownership', text: 'Owning my work end to end' },
+  { id: 'self-together', text: 'Working with others' },
+  { id: 'self-growth', text: 'Learning and growing' },
+];
+
 /** HR's settings as the design draws them: manager 35%, team 35%, stakeholders 30%, collaborators once 3 reply. */
 export function demoSettings(org: string, now: Date): Feedback360Settings {
   return {
@@ -48,6 +56,9 @@ export function demoSettings(org: string, now: Date): Feedback360Settings {
       { key: 'stakeholders', on: true, weight: 30, named: true, questions: DEMO_QUESTIONS.stakeholders },
       { key: 'collaborators', on: true, weight: 20, named: false, questions: DEMO_QUESTIONS.collaborators },
     ],
+    self: { on: true, questions: DEMO_SELF_QUESTIONS },
+    showAnonymousReplies: false,
+    voiceSeconds: 120,
   };
 }
 
