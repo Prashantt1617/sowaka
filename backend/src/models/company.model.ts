@@ -286,7 +286,7 @@ export interface CompanyFeatures {
    */
   erp?: boolean;
   /**
-   * With `erp` (22 Dec 2026, sowakaerp): the dashboard's sidebar shows only the ERP pages and People;
+   * With `erp` (22 Dec 2026, sowakaerp): the dashboard's sidebar shows only the ERP pages, People, Payroll and Claims;
    * every other section is hidden. The ERP's links to hidden pages are left out. Off: the sidebar as usual.
    */
   erpOnly?: boolean;

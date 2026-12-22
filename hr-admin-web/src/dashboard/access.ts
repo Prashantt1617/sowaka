@@ -15,8 +15,15 @@ export const PLACEMENT_VIEWS: AccessKey[] = ['placements', 'placementclients', '
 /** Sowaka ERP's pages; all of them go with its one tab, `erp`. */
 export const ERP_VIEWS: AccessKey[] = ['erp', 'erpsales', 'erpmfg', 'erpinventory', 'erppurchases', 'erpquality', 'erpmaint', 'erpaccounts'];
 
-/** Where the company has features.erpOnly: the only pages besides the ERP's (People, as it is, and a profile's salary tab). */
-export const ERP_ONLY_PEOPLE: AccessKey[] = ['employees', 'employeeimport', 'exits', 'peopletasks', 'orgchart', 'usersroles', 'departments', 'designations', 'preboarding', SALARY_DETAILS];
+/**
+ * Where the company has features.erpOnly: the only pages besides the ERP's. People as it is (and a profile's
+ * salary tab), Payroll with the pages it opens, and Claims (reimbursements).
+ */
+export const ERP_ONLY_PEOPLE: AccessKey[] = [
+  'employees', 'employeeimport', 'exits', 'peopletasks', 'orgchart', 'usersroles', 'departments', 'designations', 'preboarding', SALARY_DETAILS,
+  'payroll', 'payrolldash', 'payruns', 'payrollreports', 'payschedule', 'taxdetails', 'payheads', 'statutorycomponents', 'payrollconfig', 'templates', 'paiddays', 'payrollbulk',
+  'reimbursements', 'reimbursementtypes',
+];
 
 /** The employee lifecycle's pages. */
 export const LIFECYCLE_VIEWS: AccessKey[] = ['onboarding', 'offboarding', 'exit_insights', 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'preboarding'];
