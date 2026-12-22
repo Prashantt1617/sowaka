@@ -89,6 +89,8 @@ export type View =
   | 'erppurchases'
   | 'erpinventory'
   | 'erpmfg'
+  | 'erpquality'
+  | 'erpmaint'
   | 'erpaccounts'
   | 'suwi'
   | 'suwitimings'
@@ -259,12 +261,14 @@ export const TITLES: Record<View, [string, string]> = {
   placements: ['Placements', 'Placements · candidates put forward to clients, from shortlist to joining'],
   placementclients: ['Clients', 'Placements · the companies hiring'],
   placementcustomers: ['Candidates', 'Placements · the candidates being placed'],
-  erp: ['ERP home', 'ERP · sales, spend, stock and production at a glance'],
-  erpsales: ['Sales', 'ERP · quotes, orders, deliveries, invoices and payments'],
-  erppurchases: ['Purchases', 'ERP · requests, purchase orders, goods received, bills and payments'],
-  erpinventory: ['Inventory', 'ERP · items, stock by warehouse and every stock move'],
-  erpmfg: ['Manufacturing', 'ERP · work orders, bills of materials and quality checks'],
-  erpaccounts: ['Accounts', 'ERP · profit and loss, GST, journals and what is owed'],
+  erp: ['Home', 'ERP · every open order, step by step, and what needs someone today'],
+  erpsales: ['Sales', 'ERP · customer orders from booking to payment'],
+  erpmfg: ['Production', 'ERP · lines, crews, work orders and product recipes'],
+  erpinventory: ['Inventory', 'ERP · materials against what open orders need, and finished goods'],
+  erppurchases: ['Purchase', 'ERP · purchase orders and suppliers'],
+  erpquality: ['Quality', 'ERP · inspections and rejections'],
+  erpmaint: ['Maintenance', 'ERP · breakdowns, planned service and machines'],
+  erpaccounts: ['Finance', 'ERP · what customers owe, what we pay, and product margins'],
   suwi: ['Suwi', 'Your HR assistant · what it may do, and what it did'],
   suwitimings: ['Suwi response times', 'How long each question took, and where the time went'],
   suwilessons: ['Suwi lessons', 'What Suwi got wrong, and how it should answer next time: approve, edit or reject'],

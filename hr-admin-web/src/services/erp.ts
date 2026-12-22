@@ -1,96 +1,58 @@
-// Sowaka ERP (company feature `erp`): sales, purchases, inventory, manufacturing and accounts.
-// Every record is one ErpDoc told apart by `kind`; see backend routes/erp.routes.ts and services/erp.service.ts.
+// Sowaka ERP (company feature `erp`): a factory board that follows each customer order from material to
+// payment. Everything is worked out on the server (backend services/erp.service.ts board()); people,
+// attendance, leave and pay come from Sowaka itself.
 import { api } from './http';
 
-export type ErpKind =
-  | 'settings' | 'customer' | 'vendor' | 'item' | 'warehouse' | 'bom'
-  | 'quote' | 'salesorder' | 'challan' | 'invoice' | 'receipt'
-  | 'request' | 'po' | 'grn' | 'bill' | 'vendorpayment'
-  | 'workorder' | 'qc' | 'expense' | 'journal' | 'stockmove';
+export type StepState = 'done' | 'now' | 'bad' | 'todo';
+/** [state, short text, module, action when it needs someone]. */
+export type Step = [StepState, string, string, string];
+export const STEP_NAMES = ['Material', 'Crew', 'Production', 'Quality', 'Dispatch', 'Payment'] as const;
+export type StepName = (typeof STEP_NAMES)[number];
 
-export type ErpLine = { itemId?: string; name: string; qty: number; unit?: string; rate: number; taxPct: number; amount: number };
-
-export type ErpDoc = {
-  id: string;
-  kind: ErpKind;
-  no: string;
-  name?: string;
-  date: string;
-  status: string;
-  partyId?: string;
-  partyName?: string;
-  lines?: ErpLine[];
-  subtotal?: number;
-  tax?: number;
-  total?: number;
-  paid?: number;
-  due?: string;
-  ref?: { id: string; kind: ErpKind; no: string };
-  byUserId?: string;
-  byName?: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  data?: Record<string, any>;
-  createdAt: string;
-  updatedAt: string;
+export type ErpOrder = {
+  id: string; cust: string; prod: string; prodName: string; qty: number; due: string; sent: string | null;
+  inv: { id: string; date: string; paid: boolean } | null;
+  value: number; stage: string; wo: { id: string; line: string; made: number } | null;
+  steps: Record<StepName, Step>; next: string;
 };
+export type ErpWo = { id: string; so: string; line: string; made: number; cust: string; prodName: string; qty: number; left: number; state: [string, 'good' | 'warn' | 'bad' | '']; active: boolean };
+export type ErpLine = { name: string; crewIn: number; gap: number; down: { id: string; mach: string } | null; ok: boolean; active: { wo: string; order: string; prodName: string; made: number; qty: number } | null; unitsAhead: number };
+export type ErpMaterial = { key: string; name: string; unit: string; cost: number; min: number; sup: string; step: number; stock: number; need: number; status: 'Short' | 'Low' | 'On order' | 'Enough'; coming: string | null; suggest: number };
+export type ErpPo = { id: string; mat: string; matName: string; qty: number; unit: string; sup: string; due: string; got: string | null; paid: boolean; value: number; status: 'Received' | 'Overdue' | 'On the way' };
+export type ErpInspection = { id: string; wo: string; res: 'Waiting' | 'Passed' | 'Rework'; by: string; date: string; rej: number; why?: string; order: string; cust: string; prodName: string; units: number };
+export type ErpMachine = { name: string; line: string; up: number; last: string; downJob: string | null };
+export type ErpJob = { id: string; mach: string; what: string; kind: 'Breakdown' | 'Planned'; due: string; by: string; done: string | null };
+export type ErpPerson = { userId: string; name: string; employeeId: string; team: string; role: string; status: 'In' | 'On leave' | 'Absent'; inAt: string; movedTo: string; skills: string[] };
+export type ErpProduct = { key: string; name: string; price: number; matCost: number; labour: number | null; overhead: number; margin: number | null; bom: { mat: string; name: string; qty: number; unit: string; cost: number }[] };
+export type ErpTask = { act: string; view?: string; what: string; for: string; module: string };
 
-export type ErpDetail = {
-  doc: ErpDoc;
-  chain: ErpDoc[];
-  made: ErpDoc[];
-  shortages?: { itemId: string; name: string; need: number; have: number }[];
-  moves?: ErpDoc[];
-  docs?: ErpDoc[];
-};
-
-export type ErpSummary = {
+export type ErpBoard = {
+  setUp: true;
   today: string;
-  salesThisMonth: number;
-  salesLastMonth: number;
-  salesLastMonthToDate: number;
-  receivable: number;
-  overdue: number;
-  payable: number;
-  payableThisWeek: number;
-  stockValue: number;
-  lowStock: number;
-  production: { inProgress: number; planned: number; madeThisMonth: number };
-  months: { month: string; income: number; spend: number }[];
-  waiting: { kind: ErpKind; id: string; no: string; text: string; tone: 'warn' | 'bad' | 'info' }[];
-  topCustomers: { name: string; amount: number }[];
-};
-
-export type ErpGst = { taxable: number; cgst: number; sgst: number; igst: number; total: number };
-export type ErpAccounts = {
   month: string;
-  months: string[];
-  pl: { label: string; amount: number; from?: string }[];
-  gross: number;
-  people: { label: string; amount: number; from?: string }[];
-  other: { label: string; amount: number; from?: string }[];
-  net: number;
-  gst: { output: ErpGst; input: ErpGst; payable: number };
-  journals: { no: string; date: string; memo: string; from: string; lines: { account: string; dr: number; cr: number }[] }[];
-  receivables: { label: string; amount: number }[];
-  payables: { label: string; amount: number }[];
+  company: string;
+  need: number;
+  lineNames: string[];
+  skillNames: Record<string, string>;
+  orders: ErpOrder[];
+  wos: ErpWo[];
+  lines: ErpLine[];
+  materials: ErpMaterial[];
+  finished: { key: string; name: string; ready: number; waiting: number }[];
+  pos: ErpPo[];
+  insp: ErpInspection[];
+  machines: ErpMachine[];
+  jobs: ErpJob[];
+  products: ErpProduct[];
+  suppliers: { name: string; supplies: string; leadDays: number; onTime: number }[];
+  people: ErpPerson[];
+  tasks: { stop: ErpTask[]; ready: ErpTask[]; routine: ErpTask[] };
+  sowaka: { leave: number; corrections: number; claims: number; run: { month: string; status: string; people: number; amount: number } | null };
+  finance: { invoiced: number; toCollect: number; billsToPay: number; labour: { month: string; people: number; cost: number; units: number; perUnit: number; status: string } | null };
 };
+export type ErpBoardAnswer = ErpBoard | { setUp: false; today: string };
 
-export type ErpPerson = { userId: string; name: string; department?: string; designation?: string; employeeId?: string; managerUserId?: string };
-
-export const erpSummary = () => api<{ data: ErpSummary }>('/admin/erp/summary').then((r) => r.data);
-export const erpAccounts = (month?: string) => api<{ data: ErpAccounts }>(`/admin/erp/accounts${month ? `?month=${month}` : ''}`).then((r) => r.data);
-export const erpPeople = () => api<{ data: { people: ErpPerson[] } }>('/admin/erp/people').then((r) => r.data.people);
-export const erpList = (kind: ErpKind | ErpKind[], opts: { q?: string; status?: string; limit?: number; itemId?: string } = {}) => {
-  const p = new URLSearchParams({ kind: Array.isArray(kind) ? kind.join(',') : kind });
-  if (opts.q) p.set('q', opts.q);
-  if (opts.status) p.set('status', opts.status);
-  if (opts.limit) p.set('limit', String(opts.limit));
-  if (opts.itemId) p.set('itemId', opts.itemId);
-  return api<{ data: { docs: ErpDoc[] } }>(`/admin/erp/docs?${p}`).then((r) => r.data.docs);
-};
-export const erpGet = (id: string) => api<{ data: ErpDetail }>(`/admin/erp/docs/${encodeURIComponent(id)}`).then((r) => r.data);
-export const erpCreate = (body: Record<string, unknown>) => api<{ data: { doc: ErpDoc } }>('/admin/erp/docs', { method: 'POST', body }).then((r) => r.data.doc);
-export const erpUpdate = (id: string, body: Record<string, unknown>) => api<{ data: { doc: ErpDoc } }>(`/admin/erp/docs/${encodeURIComponent(id)}`, { method: 'PUT', body }).then((r) => r.data.doc);
-export const erpDelete = (id: string) => api<{ data: { removed: string } }>(`/admin/erp/docs/${encodeURIComponent(id)}`, { method: 'DELETE' });
-export const erpAction = (id: string, action: string, extra: Record<string, unknown> = {}) =>
-  api<{ data: { doc: ErpDoc; made: ErpDoc[] } }>(`/admin/erp/docs/${encodeURIComponent(id)}/action`, { method: 'POST', body: { action, ...extra } }).then((r) => r.data);
+export const erpBoard = () => api<{ data: ErpBoardAnswer }>('/admin/erp/board').then((r) => r.data);
+export const erpAct = (action: string, body: Record<string, unknown> = {}) =>
+  api<{ data: { message: string; order?: string } }>('/admin/erp/act', { method: 'POST', body: { action, ...body } }).then((r) => r.data);
+export const erpReset = () => api<{ data: { message: string } }>('/admin/erp/reset', { method: 'POST' }).then((r) => r.data);

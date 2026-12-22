@@ -84,6 +84,8 @@ const LOADERS: Partial<Record<View, Loader>> = {
   erppurchases: () => import('./views/erp/ErpPages').then((m) => ({ default: m.ErpPurchases })),
   erpinventory: () => import('./views/erp/ErpPages').then((m) => ({ default: m.ErpInventory })),
   erpmfg: () => import('./views/erp/ErpPages').then((m) => ({ default: m.ErpManufacturing })),
+  erpquality: () => import('./views/erp/ErpPages').then((m) => ({ default: m.ErpQuality })),
+  erpmaint: () => import('./views/erp/ErpPages').then((m) => ({ default: m.ErpMaintenance })),
   erpaccounts: () => import('./views/erp/ErpPages').then((m) => ({ default: m.ErpAccounts })),
   applicants: () => import('./views/Applicants').then((m) => ({ default: m.Applicants })),
   onboarding: () => import('./views/lifecycle/OnboardingBoard').then((m) => ({ default: m.OnboardingBoard })),

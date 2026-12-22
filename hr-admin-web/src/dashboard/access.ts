@@ -13,7 +13,7 @@ export type AccessKey = View | typeof SALARY_DETAILS;
 export const PLACEMENT_VIEWS: AccessKey[] = ['placements', 'placementclients', 'placementcustomers'];
 
 /** Sowaka ERP's pages; all of them go with its one tab, `erp`. */
-export const ERP_VIEWS: AccessKey[] = ['erp', 'erpsales', 'erppurchases', 'erpinventory', 'erpmfg', 'erpaccounts'];
+export const ERP_VIEWS: AccessKey[] = ['erp', 'erpsales', 'erpmfg', 'erpinventory', 'erppurchases', 'erpquality', 'erpmaint', 'erpaccounts'];
 
 /** The employee lifecycle's pages. */
 export const LIFECYCLE_VIEWS: AccessKey[] = ['onboarding', 'offboarding', 'exit_insights', 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'preboarding'];
