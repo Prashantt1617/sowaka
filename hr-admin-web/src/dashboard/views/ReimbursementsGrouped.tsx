@@ -498,7 +498,11 @@ function BatchCard({ rows, showPerson, onOpen, onMove, onApproveAll }: {
     const key = weekStart(r.refISO);
     byWeek.set(key, [...(byWeek.get(key) ?? []), r]);
   }
-  const weeks = [...byWeek.entries()].sort(([a], [b]) => a.localeCompare(b));
+  // Week rows only when every claim's bills fall in one week: a claim has one
+  // decision, so a claim whose bills span weeks would sit under a wrong label.
+  const dayOf = (f: { date?: string }, r: Reimb) => f.date ?? r.refISO;
+  const oneWeekEach = rows.every((r) => new Set((r.receipts ?? []).map((f) => weekStart(dayOf(f, r)))).size <= 1);
+  const weeks = oneWeekEach ? [...byWeek.entries()].sort(([a], [b]) => a.localeCompare(b)) : [['', rows] as [string, Reimb[]]];
   const projectOf = (r: Reimb) => r.projectName ?? r.project ?? '';
   return (
     <div style={{ border: '1px solid var(--line)', borderRadius: 16, marginBottom: 10, overflow: 'hidden' }}>
@@ -512,7 +516,7 @@ function BatchCard({ rows, showPerson, onOpen, onMove, onApproveAll }: {
         <span style={{ fontSize: 17, fontWeight: 500, ...num }}>{rupees(sum(rows))}</span>
         <span style={chip}>{bills} bills</span>
         {span && <span style={chip}>{span}</span>}
-        <span style={chip}>{weeks.length} week{weeks.length === 1 ? '' : 's'}</span>
+        {oneWeekEach && <span style={chip}>{weeks.length} week{weeks.length === 1 ? '' : 's'}</span>}
         <span style={{ flex: 1 }} />
         <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>Applied {first.applyDate}</span>
       </div>
@@ -533,14 +537,14 @@ function BatchCard({ rows, showPerson, onOpen, onMove, onApproveAll }: {
             const firstDay = (r: Reimb) => (r.receipts ?? []).map((f) => f.date ?? '').filter(Boolean).sort()[0] ?? r.refISO;
             const sorted = [...claims].sort((a, b) => firstDay(a).localeCompare(firstDay(b)) || a.type.localeCompare(b.type));
             return (
-              <Fragment key={monday}>
-                <tr style={{ background: 'var(--accent-soft)' }}>
+              <Fragment key={monday || 'all'}>
+                {monday && <tr style={{ background: 'var(--accent-soft)' }}>
                   <td colSpan={4} style={{ ...sheetCell(), fontWeight: 600 }}>
                     <span style={{ ...eyebrow, margin: '0 8px 0 0' }}>WEEK</span>{weekLabel(monday)}
                   </td>
                   <td style={{ ...sheetCell(), fontWeight: 600, textAlign: 'right', ...num }}>{rupees(sum(claims))}</td>
                   <td style={{ ...sheetCell(true), textAlign: 'right', color: 'var(--ink-3)' }}>{weekBills} bill{weekBills === 1 ? '' : 's'}</td>
-                </tr>
+                </tr>}
                 {sorted.map((r) => {
                   const project = projectOf(r);
                   const files = [...(r.receipts ?? [])].map((f, i) => ({ f, i })).sort((a, b) => (a.f.date ?? '').localeCompare(b.f.date ?? ''));
@@ -548,7 +552,7 @@ function BatchCard({ rows, showPerson, onOpen, onMove, onApproveAll }: {
                   const span = lines.length;
                   return lines.map((line, k) => (
                     <tr key={`${r.id}:${k}`}>
-                      <td onClick={line ? () => onOpen(r, line.i) : undefined} title={line ? 'Open the bill' : undefined} style={{ ...sheetCell(), color: 'var(--ink-2)', cursor: line ? 'pointer' : 'default' }}>
+                      <td onClick={line ? () => onOpen(r, line.i) : undefined} title={line ? 'Open the bill' : undefined} style={{ ...sheetCell(), color: 'var(--ink-2)', whiteSpace: 'nowrap', cursor: line ? 'pointer' : 'default' }}>
                         {line?.f.date ? fmtDay(line.f.date) : fmtDay(r.refISO)}
                       </td>
                       <td onClick={line ? () => onOpen(r, line.i) : undefined} title={line ? 'Open the bill' : undefined} style={{ ...sheetCell(), cursor: line ? 'pointer' : 'default' }}>
