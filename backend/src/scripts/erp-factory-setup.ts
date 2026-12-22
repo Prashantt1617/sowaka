@@ -6,6 +6,8 @@
  *   tsx src/scripts/erp-factory-setup.ts --org sowakaerp --punch-today --apply
  *                                                                        also punches today's factory crews in
  *   tsx src/scripts/erp-factory-setup.ts --undo <manifest.json> --apply  puts everything back
+ *   tsx src/scripts/erp-factory-setup.ts --org sowakaerp --daily --apply the daily job: the factory starts again
+ *                                                                        from today and today's crews punch in
  *
  * What it does:
  *  1. Gives the company's people factory teams and roles in Sowaka itself (department and designation):
@@ -52,6 +54,7 @@ async function main() {
   if (REAL.includes(org)) throw new Error(`${org} is a real company: the demo factory goes only into a demo company`);
   const company = await companies().findOne({ id: org }, { projection: { _id: 0, id: 1, name: 1, departmentList: 1, designationList: 1 } });
   if (!company) throw new Error(`No company ${org}`);
+  if (has('--daily')) return daily(org);
 
   const people = await users().find({ org, status: { $ne: 'exited' }, hiddenFromDirectory: { $ne: true } } as never, { projection: { _id: 0, userId: 1, name: 1, department: 1, designation: 1, joiningDate: 1 } }).sort({ department: 1, joiningDate: 1, name: 1 }).toArray();
   // Factory teams come from the shop-floor departments, oldest first; each line's first person leads it.
@@ -101,6 +104,24 @@ async function main() {
     manifest.punches = await punchToday(org, plan);
     writeFileSync(file, JSON.stringify(manifest));
   }
+  console.log('Done.');
+}
+
+/**
+ * The demo's new day (the daily job): the factory starts again from today, as the design's demo does, and
+ * today's crews are punched in. People's teams are read as they are now; nothing else changes.
+ */
+async function daily(org: string) {
+  if (!(await erpFactory().findOne({ org }, { projection: { _id: 1 } }))) throw new Error(`${org} has no factory: run the setup first`);
+  const teams = TEAMS.map((t) => t[0]);
+  const people = await users().find({ org, department: { $in: teams }, status: { $ne: 'exited' } } as never, { projection: { _id: 0, userId: 1, name: 1, department: 1, designation: 1, joiningDate: 1 } }).sort({ joiningDate: 1, name: 1 }).toArray();
+  const plan: Plan[] = people
+    .map((p) => ({ userId: p.userId, name: p.name, from: {}, to: { department: String(p.department), designation: String(p.designation ?? '') }, skills: [] }))
+    .sort((a, b) => Number(/lead/i.test(b.to.designation)) - Number(/lead/i.test(a.to.designation)));
+  console.log(`${org} daily, ${today()}: ${plan.length} people in factory teams`);
+  if (!APPLY) { console.log('Dry run. Add --apply to write.'); return; }
+  await resetFactory(org);
+  await punchToday(org, plan);
   console.log('Done.');
 }
 

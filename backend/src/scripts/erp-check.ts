@@ -201,6 +201,10 @@ const setup = (...args: string[]) => execFileSync(process.execPath, ['--import',
     b = await B();
     ok('reset starts the factory again', a.status === 200 && b.orders.length === 9 && line('Line 3').down);
 
+    out = setup('--org', ORG, '--daily', '--apply');
+    b = await B();
+    ok('the daily run starts the factory again and keeps today\'s punches', /factory teams/.test(out) && b.orders.length === 9 && (await attendanceRecords().countDocuments({ org: ORG, workDate: t })) === 39, out);
+
     console.log('Undoing the setup');
     setup('--undo', manifest!, '--apply');
     ok('departments are back', (await users().findOne({ org: ORG, userId: lead!.userId }))?.department === 'Production' && (await users().countDocuments({ org: ORG, department: 'Line 1' })) === 0);
