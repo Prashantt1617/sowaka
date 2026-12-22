@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { perf2Router } from './perf2.routes';
 import { erpRouter } from './erp.routes';
+import { appraisalsRouter } from './appraisals.routes';
 import { applicantsAdminRouter, applyPublicRouter } from './applicants.routes';
 import { adminRouter } from './admin.routes';
 import { authRouter } from './auth.routes';
@@ -48,6 +49,7 @@ import { portalRouter } from './portal.routes';
 import { lifecycleAdminRouter } from './lifecycle-admin.routes';
 import { lifecycleAppRouter } from './lifecycle-app.routes';
 import { employeeDetailsRouter } from './employee-details.routes';
+import { growRouter } from './grow.routes';
 import { suwiRouter } from '../suwi/routes';
 import { suwiPeopleRouter } from '../suwi/routes.people';
 import { suwiNoticesRouter } from '../suwi/routes.notices';
@@ -125,6 +127,8 @@ router.use('/admin/kpi', kpiRouter);
 router.use('/admin/perf2', perf2Router);
 // Sowaka ERP (sales, purchases, stock, production, accounts): only a company with features.erp.
 router.use('/admin/erp', erpRouter);
+// Appraisals (appraisal months, budgets, recommendations, review, release): only a company with features.appraisals.
+router.use('/admin/appraisals', appraisalsRouter);
 // Applied candidates: only a company with features.appliedCandidates. The form's own routes need no sign-in.
 router.use('/admin/applicants', applicantsAdminRouter);
 router.use('/apply', applyPublicRouter);
@@ -175,3 +179,4 @@ router.use('/lifecycle', lifecycleOffboardingRouter);
 router.use('/lifecycle', lifecycleAppRouter);
 // Documents and details on the employee's own profile (features.employeeDetails).
 router.use('/employee-details', employeeDetailsRouter);
+router.use('/grow', growRouter);

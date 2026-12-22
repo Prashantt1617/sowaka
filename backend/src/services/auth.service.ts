@@ -629,8 +629,12 @@ async function toAuthUser(
       secretSantaPeople: company?.features?.secretSanta === true && company?.features?.secretSantaPeople === true,
       // Sowaka ERP (the dashboard's ERP section): only where switched on.
       erp: company?.features?.erp === true,
+      // Appraisals (appraisal months and running a cycle): only where switched on.
+      appraisals: company?.features?.appraisals === true,
       // Payroll run checks (the Checks and Manual changes tabs of a pay run): only where switched on.
       payrollChecks: company?.features?.payrollChecks === true,
+      // Grow › Received in the app (feedback from the manager, team, stakeholders and collaborators): only where switched on.
+      feedback360: company?.features?.feedback360 === true,
     },
   };
 }
