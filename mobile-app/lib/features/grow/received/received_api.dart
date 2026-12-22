@@ -17,9 +17,13 @@ enum ReceivedGroupKey {
   manager,
   team,
   stakeholders,
-  collaborators;
+  collaborators,
+
+  /// The person's self-review: only in their manager's view, and it never counts.
+  self;
 
   static ReceivedGroupKey? parse(Object? raw) => switch (raw) {
+    'self' => self,
     'manager' => manager,
     'team' => team,
     'stakeholders' => stakeholders,
@@ -35,6 +39,7 @@ enum ReceivedGroupKey {
     team => 'Team',
     stakeholders => 'Stakeholders',
     collaborators => 'Collaborators',
+    self => 'Self-review',
   };
 
   /// The name in sentences and the "adds up" sheet.
@@ -43,6 +48,7 @@ enum ReceivedGroupKey {
     team => 'Your team',
     stakeholders => 'Stakeholders',
     collaborators => 'Collaborators',
+    self => 'Self-review',
   };
 
   /// The plural used in "From 4 stakeholders".
@@ -51,6 +57,7 @@ enum ReceivedGroupKey {
     team => 'your team',
     stakeholders => 'stakeholders',
     collaborators => 'collaborators',
+    self => 'self-review',
   };
 }
 
@@ -352,9 +359,16 @@ class ReceivedData {
 }
 
 class ReceivedApi {
-  ReceivedApi({required this.session, String? baseUrl, http.Client? client})
-    : _baseUrl = baseUrl ?? ApiConfig.baseUrl,
-      _client = client ?? ApiClient.shared;
+  ReceivedApi({
+    required this.session,
+    this.subjectUserId,
+    String? baseUrl,
+    http.Client? client,
+  }) : _baseUrl = baseUrl ?? ApiConfig.baseUrl,
+       _client = client ?? ApiClient.shared;
+
+  /// A report's feedback, for their manager (GET /grow/people/:id); null: the person's own.
+  final String? subjectUserId;
 
   /// Answers every call, in tests.
   @visibleForTesting
@@ -368,8 +382,13 @@ class ReceivedApi {
   final http.Client _client;
 
   Future<ReceivedData> fetch() async {
+    final subject = subjectUserId;
     final response = await _client.get(
-      Uri.parse('$_baseUrl/grow/received'),
+      Uri.parse(
+        subject == null
+            ? '$_baseUrl/grow/received'
+            : '$_baseUrl/grow/people/${Uri.encodeComponent(subject)}',
+      ),
       headers: {'Authorization': 'Bearer ${session.token}'},
     );
     if (response.statusCode != 200) {
@@ -377,7 +396,10 @@ class ReceivedApi {
     }
     final body = jsonDecode(response.body);
     if (body is! Map) throw const ReceivedLoadError(0);
-    return ReceivedData.fromJson(body.cast<String, dynamic>());
+    final map = body.cast<String, dynamic>();
+    final received = subject == null ? map : map['received'];
+    if (received is! Map) throw const ReceivedLoadError(0);
+    return ReceivedData.fromJson(received.cast<String, dynamic>());
   }
 }
 

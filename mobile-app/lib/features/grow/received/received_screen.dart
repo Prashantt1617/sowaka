@@ -2,8 +2,9 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../../services/api_config.dart';
+import '../grow_sounds.dart';
 import 'received_api.dart';
 
 /// Grow › Received (design "Grow tab · wireframe v3", boards 2–4, 8, 26):
@@ -40,6 +41,57 @@ TextStyle _t(double size, FontWeight weight, Color color, {double? height}) =>
       color: color,
       height: height,
     );
+
+/// Whose feedback this is: null for the person's own; the person's name in their manager's view.
+class _Subject extends InheritedWidget {
+  const _Subject({required this.name, required super.child});
+  final String? name;
+  static String? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Subject>()?.name;
+  @override
+  bool updateShouldNotify(_Subject oldWidget) => oldWidget.name != name;
+}
+
+/// The person's first name in their manager's view; null for the person's own.
+String? _subjectFirst(BuildContext context) {
+  final name = _Subject.of(context);
+  if (name == null || name.trim().isEmpty) return null;
+  return name.trim().split(RegExp(r'\s+')).first;
+}
+
+/// "your" for the person's own view, "Riya’s" in their manager's.
+String _whose(BuildContext context) {
+  final first = _subjectFirst(context);
+  return first == null ? 'your' : '$first’s';
+}
+
+/// A group's picture: the design's icon, or for a self-review the person's initials.
+Widget _groupIcon(BuildContext context, ReceivedGroupKey key, double size) {
+  if (key == ReceivedGroupKey.self) {
+    final name = _Subject.of(context) ?? '';
+    final initials = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .take(2)
+        .map((w) => w[0].toUpperCase())
+        .join();
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: Color(0xFFFDE7D9),
+        shape: BoxShape.circle,
+      ),
+      child: Text(
+        initials.isEmpty ? '·' : initials,
+        style: _t(size * .38, FontWeight.w700, _clay),
+      ),
+    );
+  }
+  return Image.asset(key.icon, width: size, height: size, fit: BoxFit.contain);
+}
 
 const _months = [
   'January', 'February', 'March', 'April', 'May', 'June', 'July', //
@@ -93,15 +145,19 @@ ImageProvider? _photo(String? url) {
       return null;
     }
   }
-  return NetworkImage(url);
+  // Faces come as `/media/...` paths on our API: the shared loader adds the host and caches them.
+  return avatarImageProvider(url);
 }
 
 // ─── Loading the screen ──────────────────────────────────────────────────────
 
 class ReceivedTab extends StatefulWidget {
-  const ReceivedTab({super.key, required this.api});
+  const ReceivedTab({super.key, required this.api, this.subjectName});
 
   final ReceivedApi api;
+
+  /// Someone else's feedback, for their manager: the wording follows ("Riya’s team"). Null: the person's own.
+  final String? subjectName;
 
   @override
   State<ReceivedTab> createState() => _ReceivedTabState();
@@ -181,7 +237,10 @@ class _ReceivedTabState extends State<ReceivedTab> {
         child: _ReceivedBody(data: data),
       );
     }
-    return ColoredBox(color: _canvas, child: body);
+    return _Subject(
+      name: widget.subjectName,
+      child: ColoredBox(color: _canvas, child: body),
+    );
   }
 }
 
@@ -368,7 +427,7 @@ class _ReceivedBodyState extends State<_ReceivedBody> {
   void _select(int sel) {
     if (_n < 3) sel = sel.clamp(0, _n - 1);
     if (sel == _sel) return;
-    HapticFeedback.selectionClick();
+    GrowSounds.tick();
     setState(() => _sel = sel);
   }
 
@@ -425,8 +484,11 @@ class _ReceivedBodyState extends State<_ReceivedBody> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) =>
-          _AddsUpSheet(data: widget.data, month: widget.data.months[_month]),
+      builder: (_) => _AddsUpSheet(
+        data: widget.data,
+        month: widget.data.months[_month],
+        subjectFirst: _subjectFirst(context),
+      ),
     );
   }
 
@@ -640,13 +702,15 @@ class _Hero extends StatelessWidget {
     final names = [
       for (final k in counted)
         switch (k) {
-          ReceivedGroupKey.manager => 'Your manager',
+          ReceivedGroupKey.manager =>
+            _subjectFirst(context) == null ? 'Your manager' : 'Your reviews',
           ReceivedGroupKey.team => 'team',
           ReceivedGroupKey.stakeholders => 'stakeholders',
           ReceivedGroupKey.collaborators => 'collaborators',
+          ReceivedGroupKey.self => 'self-review',
         },
     ];
-    if (names.isNotEmpty && names.first != 'Your manager') {
+    if (names.isNotEmpty && !names.first.startsWith('Your')) {
       names[0] = names[0][0].toUpperCase() + names[0].substring(1);
     }
     final blend = names.length > 1
@@ -712,7 +776,9 @@ class _Hero extends StatelessWidget {
                   ],
                 ),
                 Text(
-                  'Overall feedback score',
+                  _subjectFirst(context) == null
+                      ? 'Overall feedback score'
+                      : '${_subjectFirst(context)}’s overall feedback score',
                   style: _t(14, FontWeight.w600, _ink2, height: 20 / 14),
                 ),
                 const SizedBox(height: 8),
@@ -984,12 +1050,9 @@ class _Face extends StatelessWidget {
                             ],
                     ),
                     alignment: Alignment.center,
-                    child: Image.asset(
-                      info.key.icon,
-                      width: size * .6,
-                      height: size * .6,
-                      fit: BoxFit.contain,
-                    ),
+                    child: info.key == ReceivedGroupKey.self
+                        ? _groupIcon(context, info.key, size * .8)
+                        : _groupIcon(context, info.key, size * .6),
                   ),
                   Positioned(
                     top: size + 5,
@@ -1078,12 +1141,17 @@ class _SourceCard extends StatelessWidget {
     final managerName = info.key == ReceivedGroupKey.manager
         ? _firstName(m?.people.firstOrNull?.name)
         : '';
+    final subject = _subjectFirst(context);
     final from = switch (info.key) {
       ReceivedGroupKey.manager =>
-        managerName.isEmpty
+        subject != null
+            ? 'From your monthly review'
+            : managerName.isEmpty
             ? 'From your manager'
             : 'From your manager, $managerName',
-      ReceivedGroupKey.team => 'From your team',
+      ReceivedGroupKey.team =>
+        subject == null ? 'From your team' : 'From $subject’s team',
+      ReceivedGroupKey.self => '${subject ?? 'Their'}’s self-review',
       ReceivedGroupKey.stakeholders => 'From stakeholders',
       ReceivedGroupKey.collaborators => 'From collaborators',
     };
@@ -1135,12 +1203,7 @@ class _SourceCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Image.asset(
-                  info.key.icon,
-                  width: 36,
-                  height: 36,
-                  fit: BoxFit.contain,
-                ),
+                _groupIcon(context, info.key, 36),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -1209,7 +1272,7 @@ class _SourceCard extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                'Their feedback shows once ${m.needed} people reply, so no one stands out. It isn’t part of your overall yet.',
+                'Their feedback shows once ${m.needed} people reply, so no one stands out. It isn’t part of ${_whose(context)} overall yet.',
                 style: _t(12, FontWeight.w400, _ink2, height: 16 / 12),
               ),
             ],
@@ -1227,12 +1290,18 @@ class _SuwiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final subject = _subjectFirst(context);
     final sub = switch (group.key) {
+      ReceivedGroupKey.manager when subject != null =>
+        'From your monthly review',
       ReceivedGroupKey.manager =>
         'From ${_firstName(group.people.firstOrNull?.name).isEmpty ? 'your manager' : _firstName(group.people.first.name)}’s monthly review',
-      ReceivedGroupKey.team => 'From ${group.replies} people in your team',
+      ReceivedGroupKey.team =>
+        'From ${group.replies} people in ${_whose(context)} team',
+      ReceivedGroupKey.self => 'From ${subject ?? 'their'}’s self-review',
       _ => 'From ${group.replies} ${group.key.people}',
     };
+    final isSelf = group.key == ReceivedGroupKey.self;
     Widget item(String text, IconData icon, Color bg, Color fg) => Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Row(
@@ -1304,7 +1373,12 @@ class _SuwiCard extends StatelessWidget {
             ),
             if (group.strengths.isNotEmpty) ...[
               const SizedBox(height: 12),
-              head('What they value in you', _green),
+              head(
+                isSelf
+                    ? 'What ${subject ?? 'they'} rates highest'
+                    : 'What they value in ${subject ?? 'you'}',
+                _green,
+              ),
               for (final s in group.strengths)
                 item(s, Icons.check_rounded, _greenTint, _green),
             ],
@@ -1314,7 +1388,12 @@ class _SuwiCard extends StatelessWidget {
             ],
             if (group.grow.isNotEmpty) ...[
               const SizedBox(height: 12),
-              head('Where you could grow', _clay),
+              head(
+                isSelf
+                    ? 'Where ${subject ?? 'they'} wants to grow'
+                    : 'Where ${subject ?? 'you'} could grow',
+                _clay,
+              ),
               for (final s in group.grow)
                 item(s, Icons.north_east_rounded, _amberTint, _clay),
             ],
@@ -1790,7 +1869,9 @@ class _PersonCard extends StatelessWidget {
     final sub = person.anonymous
         ? '${person.index} of ${person.of} reviews'
         : groupKey == ReceivedGroupKey.manager
-        ? 'Your manager · ${_monthName(period)} review'
+        ? '${_subjectFirst(context) == null ? 'Your manager' : 'Your review'} · ${_monthName(period)}'
+        : groupKey == ReceivedGroupKey.self
+        ? 'Self-review · ${_monthName(period)}'
         : person.role ?? '';
     final comments = person.answers.where((a) => a.comment != null).length;
     final (bg, fg) = _avatarTints[tint % _avatarTints.length];
@@ -1956,23 +2037,51 @@ class _AnswerRow extends StatelessWidget {
 // ─── "See how it adds up" ────────────────────────────────────────────────────
 
 class _AddsUpSheet extends StatelessWidget {
-  const _AddsUpSheet({required this.data, required this.month});
+  const _AddsUpSheet({
+    required this.data,
+    required this.month,
+    this.subjectFirst,
+  });
 
   final ReceivedData data;
   final ReceivedMonth month;
 
+  /// The person's first name in their manager's view; null for their own.
+  final String? subjectFirst;
+
   @override
   Widget build(BuildContext context) {
     // Groups on the wheel that did not count this month (an anonymous group still short of replies).
+    // Self-review never counts, so it isn't "not yet" either.
     final notYet = [
       for (final g in data.groups)
-        if (!month.shares.any((s) => s.key == g.key)) g.key,
+        if (g.key != ReceivedGroupKey.self &&
+            !month.shares.any((s) => s.key == g.key))
+          g.key,
     ];
-    final notYetNeeded = notYet
-        .map((k) => month.group(k)?.needed ?? 0)
-        .fold<int>(0, math.max);
     String names(List<ReceivedGroupKey> keys) =>
         _joinNames([for (final k in keys) k.people]);
+    String cap(String s) => '${s[0].toUpperCase()}${s.substring(1)}';
+    // Each group's own reason: the manager's one review, or the replies a group needs.
+    String notYetNote() {
+      final out = <String>[];
+      if (notYet.contains(ReceivedGroupKey.manager)) {
+        out.add('Your manager joins once their review is sent.');
+      }
+      final byNeeded = <int, List<ReceivedGroupKey>>{};
+      for (final k in notYet) {
+        if (k == ReceivedGroupKey.manager) continue;
+        byNeeded.putIfAbsent(month.group(k)?.needed ?? 1, () => []).add(k);
+      }
+      for (final MapEntry(key: n, value: keys) in byNeeded.entries) {
+        out.add(
+          n > 1
+              ? '${cap(names(keys))} join once $n people reply.'
+              : '${cap(names(keys))} join once they reply.',
+        );
+      }
+      return '${out.join(' ')} HR sets how much each group counts.';
+    }
 
     return SafeArea(
       child: Padding(
@@ -1988,7 +2097,9 @@ class _AddsUpSheet extends StatelessWidget {
                   child: Semantics(
                     header: true,
                     child: Text(
-                      'How your overall feedback score adds up',
+                      subjectFirst == null
+                          ? 'How your overall feedback score adds up'
+                          : 'How $subjectFirst’s score adds up',
                       style: _t(18, FontWeight.w600, _ink, height: 24 / 18),
                     ),
                   ),
@@ -2002,7 +2113,7 @@ class _AddsUpSheet extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Each group’s average is multiplied by its share, then added up. A group’s own score is never your overall on its own.',
+              'Each group’s average is multiplied by its share, then added up. A group’s own score is never ${subjectFirst == null ? 'your' : '$subjectFirst’s'} overall on its own.${subjectFirst == null ? '' : ' Self-review never counts.'}',
               style: _t(14, FontWeight.w400, _ink2, height: 20 / 14),
             ),
             const SizedBox(height: 12),
@@ -2024,12 +2135,7 @@ class _AddsUpSheet extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          Image.asset(
-                            s.key.icon,
-                            width: 32,
-                            height: 32,
-                            fit: BoxFit.contain,
-                          ),
+                          _groupIcon(context, s.key, 32),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -2086,12 +2192,7 @@ class _AddsUpSheet extends StatelessWidget {
             ),
             if (notYet.isNotEmpty || data.off.isNotEmpty)
               const SizedBox(height: 12),
-            if (notYet.isNotEmpty)
-              _SheetNote(
-                notYetNeeded > 1
-                    ? '${names(notYet)[0].toUpperCase()}${names(notYet).substring(1)} join once $notYetNeeded people reply. HR sets how much each group counts.'
-                    : '${names(notYet)[0].toUpperCase()}${names(notYet).substring(1)} join once they reply. HR sets how much each group counts.',
-              ),
+            if (notYet.isNotEmpty) _SheetNote(notYetNote()),
             if (data.off.isNotEmpty)
               _SheetNote(
                 'Your company isn’t collecting feedback from ${names(data.off)} right now. HR sets which groups count and how much.',

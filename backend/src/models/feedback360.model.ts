@@ -40,6 +40,15 @@ export interface Feedback360Settings {
   groups: Feedback360GroupSettings[];
   /** Replies an anonymous group needs before anything it said shows (so no one can be singled out). */
   minReplies: number;
+  /** Self-review in Give › Yourself: named, goes to the person's manager only, never counts in a score. */
+  self?: { on: boolean; questions?: Feedback360Question[] };
+  /**
+   * Show each anonymous reply on its own card in Received (still without a name). Absent or false: an
+   * anonymous group shows only its averages and Suwi's summaries (owner's call, 22 Dec 2026).
+   */
+  showAnonymousReplies?: boolean;
+  /** The longest a spoken comment may run in Give, in seconds; absent: no limit shown. */
+  voiceSeconds?: number;
   updatedAt: Date;
   updatedByUserId?: string;
 }
@@ -80,9 +89,26 @@ export interface Feedback360Reply {
   subjectUserId: string;
   /** Never sent to the app for an anonymous group. */
   giverUserId: string;
-  group: Exclude<Feedback360Group, 'manager'>;
+  /** 'self': a self-review (giver = subject), which only the person's manager sees and which never counts. */
+  group: Feedback360ReplyGroup;
   answers: Feedback360Answer[];
   sentAt: Date;
+}
+
+/** A group a reply can belong to: every group but the manager's (that is the monthly review), and self-review. */
+export type Feedback360ReplyGroup = Exclude<Feedback360Group, 'manager'> | 'self';
+
+/**
+ * The questions one person is asked about in one group, written by their manager or HR (the dashboard),
+ * in place of HR's questions for that group. Absent: HR's questions for the group (settings).
+ */
+export interface Feedback360PersonQuestions {
+  org: string;
+  subjectUserId: string;
+  group: Feedback360ReplyGroup;
+  questions: Feedback360Question[];
+  setByUserId: string;
+  setAt: Date;
 }
 
 export interface Feedback360QuestionSummary {
@@ -96,7 +122,8 @@ export interface Feedback360Summary {
   org: string;
   period: string;
   subjectUserId: string;
-  group: Feedback360Group;
+  /** 'self': Suwi's summary of a self-review, shown to the manager only. */
+  group: Feedback360Group | 'self';
   /** What they value in the person. */
   strengths: string[];
   /** Where the person could grow. */

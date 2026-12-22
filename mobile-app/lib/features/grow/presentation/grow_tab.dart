@@ -26,17 +26,55 @@ class _GrowTabState extends State<_GrowTab> {
     widget.bloc.session,
   );
 
-  /// 0: Received, 1: Give (only for someone with a team to review).
+  /// Grow › Give and Goals, and a manager's view of their people.
+  late final GrowApi _growApi = GrowApi.forSession(widget.bloc.session);
+
+  /// 0: Received, 1: Give, 2: Goals.
   int _section = 0;
+
+  /// What's waiting in Give and Goals, for the section badges.
+  int _giveBadge = 0;
+  int _goalsBadge = 0;
+
+  /// A manager's monthly review of one of their reports (the existing review flow).
+  void _openReview(BuildContext context, String userId) {
+    final data = widget.state.dashboard!;
+    final member = data.team.where((m) => m.userId == userId).firstOrNull;
+    if (member == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _EmployeeGrowthPage(
+          name: member.name,
+          designation: member.designation.isEmpty
+              ? member.team
+              : member.designation,
+          history: member.history,
+          memberId: member.id,
+          data: data,
+          bloc: widget.bloc,
+          onNotifications: widget.onNotifications,
+          onOpenComposer: widget.onOpenComposer,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final data = widget.state.dashboard!;
 
     // Where the company has feedback from everyone around a person, Grow opens
-    // on Received; a manager's team reviews move to Give beside it.
+    // on Received, with Give (everyone they review, a manager's people and
+    // their monthly reviews) and Goals beside it.
     if (widget.bloc.session.user.feedback360Enabled) {
-      final canGive = widget.state.canManage;
+      final user = widget.bloc.session.user;
+      final initials = user.name
+          .trim()
+          .split(RegExp(r'\s+'))
+          .where((w) => w.isNotEmpty)
+          .take(2)
+          .map((w) => w[0].toUpperCase())
+          .join();
       return Column(
         key: const ValueKey('grow-received'),
         children: [
@@ -50,24 +88,37 @@ class _GrowTabState extends State<_GrowTab> {
             onNotifications: widget.onNotifications,
             onQuickCreate: widget.onOpenComposer,
           ),
-          if (canGive)
-            _GrowSections(
-              labels: const ['Received', 'Give'],
-              selected: _section,
-              onSelect: (i) => setState(() => _section = i),
-            ),
+          _GrowSections(
+            labels: const ['Received', 'Give', 'Goals'],
+            badges: [0, _giveBadge, _goalsBadge],
+            selected: _section,
+            onSelect: (i) => setState(() => _section = i),
+          ),
           Expanded(
             child: IndexedStack(
-              index: canGive ? _section : 0,
+              index: _section,
               children: [
                 ReceivedTab(api: _receivedApi),
-                if (canGive)
-                  _TeamFeedbackList(
-                    data: data,
-                    bloc: widget.bloc,
-                    onNotifications: widget.onNotifications,
-                    onOpenComposer: widget.onOpenComposer,
-                  ),
+                GiveTab(
+                  api: _growApi,
+                  viewerName: user.name,
+                  viewerInitials: initials.isEmpty ? '?' : initials,
+                  viewerPhotoUrl: user.profilePhotoUrl,
+                  onOpenReview: _openReview,
+                  onBadge: (n) {
+                    if (mounted && n != _giveBadge) {
+                      setState(() => _giveBadge = n);
+                    }
+                  },
+                ),
+                GoalsTab(
+                  api: _growApi,
+                  onBadge: (n) {
+                    if (mounted && n != _goalsBadge) {
+                      setState(() => _goalsBadge = n);
+                    }
+                  },
+                ),
               ],
             ),
           ),
@@ -1104,9 +1155,13 @@ class _GrowSections extends StatelessWidget {
     required this.labels,
     required this.selected,
     required this.onSelect,
+    this.badges = const [],
   });
 
   final List<String> labels;
+
+  /// A count beside each label (0: none).
+  final List<int> badges;
   final int selected;
   final ValueChanged<int> onSelect;
 
@@ -1128,17 +1183,51 @@ class _GrowSections extends StatelessWidget {
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      Text(
-                        labels[i],
-                        style: TextStyle(
-                          fontFamily: 'Sora',
-                          fontSize: 14,
-                          height: 20 / 14,
-                          fontWeight: FontWeight.w600,
-                          color: i == selected
-                              ? const Color(0xFF0571A6)
-                              : const Color(0xFF6B7080),
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            labels[i],
+                            style: TextStyle(
+                              fontFamily: 'Sora',
+                              fontSize: 14,
+                              height: 20 / 14,
+                              fontWeight: FontWeight.w600,
+                              color: i == selected
+                                  ? const Color(0xFF0571A6)
+                                  : const Color(0xFF6B7080),
+                            ),
+                          ),
+                          if ((badges.elementAtOrNull(i) ?? 0) > 0) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              constraints: const BoxConstraints(minWidth: 18),
+                              height: 18,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                              ),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: i == selected
+                                    ? const Color(0xFF0571A6)
+                                    : const Color(0xFFEFEFF2),
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Text(
+                                '${badges[i]}',
+                                semanticsLabel: '${badges[i]} waiting',
+                                style: TextStyle(
+                                  fontFamily: 'Sora',
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: i == selected
+                                      ? Colors.white
+                                      : const Color(0xFF4A4E5A),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       Positioned(
                         left: 12,

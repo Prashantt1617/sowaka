@@ -1,0 +1,300 @@
+/**
+ * Grow › Give (features.feedback360): who the signed-in person gives feedback to in the open window, one
+ * person's page (only what the viewer gave them before), sending it, and Suwi tidying a spoken comment.
+ *
+ * Who is on the list, all from the DB:
+ *   Yourself       a self-review, when HR has self-review on; goes to the person's manager only.
+ *   Your manager   their manager, when they are among the manager's team givers (picked, or their reports).
+ *   Your team      a manager: their direct reports (the monthly review, which the app opens as before);
+ *                  anyone else: the people whose team group their manager picked them for.
+ *   Stakeholders / Collaborators   the people they were picked to review in that group.
+ */
+import {
+  feedback360Replies,
+  feedback360Reviewers,
+  feedback360Settings,
+  feedbackRecords,
+  growGoals,
+  users,
+} from '../../config/db';
+import type { Feedback360Answer, Feedback360Group, Feedback360ReplyGroup, Feedback360Settings } from '../../models/feedback360.model';
+import type { User } from '../../models/user.model';
+import { callModel, costUsd } from '../../suwi/llm';
+import { SUWI_SMALL_MODEL } from '../../suwi/digest';
+import { auditCol, settingsFor, spentThisMonthUsd } from '../../suwi/store';
+import { feedback360On, settingsReady } from './received.service';
+import {
+  ACTIVE,
+  activeReports,
+  cardOf,
+  giversOf,
+  GrowError,
+  monthShort,
+  openWindow,
+  pickWindow,
+  questionsFor,
+  todayIst,
+  USER_FIELDS,
+  usersById,
+  type PersonCard,
+} from './people';
+
+type PickedGroup = Exclude<Feedback360Group, 'manager'>;
+
+export interface GivePerson extends PersonCard {
+  /** The group the viewer gives in for this person ('team' for their manager and peers). */
+  group: Feedback360ReplyGroup | 'review';
+  given: boolean;
+  /** The last month the viewer gave this person feedback in this group ('Nov'), or null: first time. */
+  last: string | null;
+  /** A manager's own report: what's still to do ('goal' to review, 'feedback' to give, 'reviewers' to pick). */
+  todo?: ('goal' | 'feedback' | 'reviewers')[];
+}
+
+export type GiveView =
+  | { enabled: false }
+  | { enabled: true; setUp: false }
+  | {
+      enabled: true;
+      setUp: true;
+      /** The open window, or null when none is open now (then nextOpensOn says when). */
+      window: { period: string; opensOn: string; closesOn: string } | null;
+      nextOpensOn: string | null;
+      voiceSeconds: number | null;
+      given: number;
+      total: number;
+      self: { given: boolean; managerName: string } | null;
+      manager: GivePerson | null;
+      team: { kind: 'reports' | 'peers'; named: boolean; people: GivePerson[] };
+      stakeholders: { named: boolean; people: GivePerson[] };
+      collaborators: { named: boolean; people: GivePerson[] };
+      minReplies: number;
+    };
+
+async function setup(org: string) {
+  if (!(await feedback360On(org))) return null;
+  const settings = await feedback360Settings().findOne({ org }, { projection: { _id: 0 } });
+  return settingsReady(settings) ? settings : undefined;
+}
+
+const groupOn = (settings: Feedback360Settings, key: Feedback360Group) => settings.groups.some((g) => g.key === key && g.on);
+const namedOf = (settings: Feedback360Settings, key: Feedback360Group) => settings.groups.find((g) => g.key === key)?.named === true;
+
+/** The viewer's Give list for the open window. */
+export async function giveFor(org: string, viewer: User, now = new Date()): Promise<GiveView> {
+  const settings = await setup(org);
+  if (settings === null) return { enabled: false };
+  if (!settings) return { enabled: true, setUp: false };
+  const window = await openWindow(org, now);
+  const next = window ? null : await pickWindow(org, now);
+  const base = {
+    enabled: true as const,
+    setUp: true as const,
+    window: window ? { period: window.period, opensOn: window.opensOn, closesOn: window.closesOn } : null,
+    nextOpensOn: next?.opensOn ?? null,
+    voiceSeconds: Number(settings.voiceSeconds) > 0 ? Number(settings.voiceSeconds) : null,
+    minReplies: Number(settings.minReplies) || 1,
+  };
+  const empty = { given: 0, total: 0, self: null, manager: null, team: { kind: 'peers' as const, named: namedOf(settings, 'team'), people: [] }, stakeholders: { named: namedOf(settings, 'stakeholders'), people: [] }, collaborators: { named: namedOf(settings, 'collaborators'), people: [] } };
+  if (!window) return { ...base, ...empty };
+  const period = window.period;
+
+  const [mine, picks, reports] = await Promise.all([
+    feedback360Replies().find({ org, giverUserId: viewer.userId }, { projection: { _id: 0, subjectUserId: 1, group: 1, period: 1 } }).toArray(),
+    feedback360Reviewers().find({ org, period, giverUserIds: viewer.userId }, { projection: { _id: 0, subjectUserId: 1, group: 1 } }).toArray(),
+    activeReports(org, viewer.userId),
+  ]);
+  const givenNow = (subject: string, group: string) => mine.some((r) => r.subjectUserId === subject && r.group === group && r.period === period);
+  const lastOf = (subject: string, group: string) => {
+    const ps = mine.filter((r) => r.subjectUserId === subject && r.group === group && r.period !== period).map((r) => r.period).sort();
+    return ps.length ? monthShort(ps[ps.length - 1]!) : null;
+  };
+
+  const ids = [...new Set([...picks.map((p) => p.subjectUserId), viewer.managerUserId].filter((x): x is string => !!x))];
+  const people = await usersById(org, ids);
+  const active = new Set((await users().find({ org, userId: { $in: ids }, ...ACTIVE } as never, { projection: { _id: 0, userId: 1 } }).toArray()).map((u) => u.userId));
+  const person = async (userId: string, group: PickedGroup): Promise<GivePerson | null> => {
+    const u = people.get(userId);
+    if (!u || !active.has(userId) || userId === viewer.userId) return null;
+    return { ...(await cardOf(u)), group, given: givenNow(userId, group), last: lastOf(userId, group) };
+  };
+
+  // Your manager: when the viewer is one of the manager's team givers.
+  let manager: GivePerson | null = null;
+  if (viewer.managerUserId && groupOn(settings, 'team')) {
+    const givers = await giversOf(org, viewer.managerUserId, period, 'team');
+    if (givers.ids.includes(viewer.userId)) manager = await person(viewer.managerUserId, 'team');
+  }
+
+  const picked = async (group: PickedGroup) =>
+    (await Promise.all(picks.filter((p) => p.group === group && p.subjectUserId !== viewer.managerUserId).map((p) => person(p.subjectUserId, group)))).filter((p): p is GivePerson => !!p);
+
+  // Your team: a manager reviews their reports (the monthly review); anyone else, the peers they were picked for.
+  let team: { kind: 'reports' | 'peers'; named: boolean; people: GivePerson[] };
+  if (reports.length) {
+    const ids = reports.map((r) => r.userId);
+    // Reviewers are picked for the next window, before it opens.
+    const pickFor = await pickWindow(org, now);
+    const [reviews, goals, reviewerDocs] = await Promise.all([
+      feedbackRecords().find({ managerUserId: viewer.userId, employeeUserId: { $in: ids }, period, status: 'sent' }, { projection: { _id: 0, employeeUserId: 1 } }).toArray(),
+      growGoals().find({ org, userId: { $in: ids }, status: { $in: ['waiting', 'lookedBack'] } }, { projection: { _id: 0, userId: 1 } }).toArray(),
+      pickFor ? feedback360Reviewers().find({ org, period: pickFor.period, subjectUserId: { $in: ids } }, { projection: { _id: 0, subjectUserId: 1, group: 1 } }).toArray() : Promise.resolve([]),
+    ]);
+    const pickable = pickFor ? (['stakeholders', 'collaborators'] as const).filter((g) => groupOn(settings, g)) : [];
+    team = {
+      kind: 'reports',
+      named: true,
+      people: await Promise.all(reports.map(async (r) => {
+        const given = reviews.some((x) => x.employeeUserId === r.userId);
+        const todo: ('goal' | 'feedback' | 'reviewers')[] = [];
+        if (goals.some((g) => g.userId === r.userId)) todo.push('goal');
+        if (!given) todo.push('feedback');
+        if (pickable.some((g) => !reviewerDocs.some((d) => d.subjectUserId === r.userId && d.group === g))) todo.push('reviewers');
+        return { ...(await cardOf(r)), group: 'review' as const, given, last: null, todo };
+      })),
+    };
+  } else {
+    team = { kind: 'peers', named: namedOf(settings, 'team'), people: groupOn(settings, 'team') ? await picked('team') : [] };
+  }
+
+  const stakeholders = { named: namedOf(settings, 'stakeholders'), people: groupOn(settings, 'stakeholders') ? await picked('stakeholders') : [] };
+  const collaborators = { named: namedOf(settings, 'collaborators'), people: groupOn(settings, 'collaborators') ? await picked('collaborators') : [] };
+
+  let self: { given: boolean; managerName: string } | null = null;
+  if (settings.self?.on && viewer.managerUserId) {
+    const m = people.get(viewer.managerUserId);
+    self = { given: givenNow(viewer.userId, 'self'), managerName: m?.name ?? 'Your manager' };
+  }
+
+  const all = [...(manager ? [manager] : []), ...team.people, ...stakeholders.people, ...collaborators.people];
+  const total = all.length + (self ? 1 : 0);
+  const given = all.filter((p) => p.given).length + (self?.given ? 1 : 0);
+  return { ...base, given, total, self, manager, team, stakeholders, collaborators };
+}
+
+export interface GivePage {
+  subject: PersonCard;
+  group: Feedback360ReplyGroup;
+  /** Whether the subject sees the viewer's name (a named group, or a self-review). */
+  named: boolean;
+  /** Replies an anonymous group needs before anything shows. */
+  minReplies: number;
+  /** For a self-review: the manager it goes to. */
+  managerName: string | null;
+  questions: { id: string; text: string }[];
+  window: { period: string; opensOn: string; closesOn: string } | null;
+  voiceSeconds: number | null;
+  /** The viewer may send now (window open, on the list, not sent yet). */
+  canGive: boolean;
+  sentAt: string | null;
+  /** What the viewer gave this person in this group before, newest month first. */
+  history: { period: string; sentAt: string; answers: { question: string; score: number; comment: string | null }[] }[];
+  /** The subject joined after the viewer's last chance to give: no history yet. */
+  firstTime: boolean;
+}
+
+async function mayGive(org: string, viewer: User, subjectUserId: string, group: Feedback360ReplyGroup, period: string, settings: Feedback360Settings): Promise<boolean> {
+  if (group === 'self') return subjectUserId === viewer.userId && settings.self?.on === true && !!viewer.managerUserId;
+  if (!groupOn(settings, group) || subjectUserId === viewer.userId) return false;
+  return (await giversOf(org, subjectUserId, period, group)).ids.includes(viewer.userId);
+}
+
+const GROUPS: Feedback360ReplyGroup[] = ['team', 'stakeholders', 'collaborators', 'self'];
+
+/** One person's page in Give: only what the viewer gave them, and the form for the open month. */
+export async function givePage(org: string, viewer: User, subjectUserId: string, groupIn: unknown, now = new Date()): Promise<GivePage> {
+  const settings = await setup(org);
+  if (!settings) throw new GrowError(409, 'Feedback isn’t set up yet');
+  const group = GROUPS.find((g) => g === groupIn);
+  if (!group) throw new GrowError(400, 'Pick a group');
+  const subject = await users().findOne({ org, userId: subjectUserId }, { projection: USER_FIELDS });
+  if (!subject) throw new GrowError(404, 'This person isn’t in your company');
+  const window = await openWindow(org, now);
+  const history = await feedback360Replies().find({ org, subjectUserId, giverUserId: viewer.userId, group }, { projection: { _id: 0 } }).sort({ period: -1 }).toArray();
+  const allowed = window ? await mayGive(org, viewer, subjectUserId, group, window.period, settings) : false;
+  if (!allowed && !history.length) throw new GrowError(403, 'You aren’t asked to give this person feedback');
+  const sentNow = window ? history.find((h) => h.period === window.period) : undefined;
+  const manager = group === 'self' && viewer.managerUserId ? await users().findOne({ org, userId: viewer.managerUserId }, { projection: { _id: 0, name: 1 } }) : null;
+  return {
+    subject: await cardOf(subject as never),
+    group,
+    named: group === 'self' || namedOf(settings, group),
+    minReplies: Number(settings.minReplies) || 1,
+    managerName: manager?.name ?? null,
+    questions: (await questionsFor(org, settings, subjectUserId, group)).map((q) => ({ id: q.id, text: q.text })),
+    window: window ? { period: window.period, opensOn: window.opensOn, closesOn: window.closesOn } : null,
+    voiceSeconds: Number(settings.voiceSeconds) > 0 ? Number(settings.voiceSeconds) : null,
+    canGive: allowed && !sentNow,
+    sentAt: sentNow ? new Date(sentNow.sentAt).toISOString() : null,
+    history: history.map((h) => ({ period: h.period, sentAt: new Date(h.sentAt).toISOString(), answers: h.answers.map((a) => ({ question: a.question, score: a.score, comment: a.comment?.trim() || null })) })),
+    firstTime: !history.length,
+  };
+}
+
+/** Sends the viewer's feedback for the open month. Every question needs 1–5 stars; comments are optional. */
+export async function sendGive(org: string, viewer: User, subjectUserId: string, body: { group?: unknown; answers?: unknown }, now = new Date()) {
+  const settings = await setup(org);
+  if (!settings) throw new GrowError(409, 'Feedback isn’t set up yet');
+  const group = GROUPS.find((g) => g === body.group);
+  if (!group) throw new GrowError(400, 'Pick a group');
+  const window = await openWindow(org, now);
+  if (!window) throw new GrowError(409, 'Feedback isn’t open right now');
+  if (!(await mayGive(org, viewer, subjectUserId, group, window.period, settings))) throw new GrowError(403, 'You aren’t asked to give this person feedback');
+  const questions = await questionsFor(org, settings, subjectUserId, group);
+  if (!questions.length) throw new GrowError(409, 'No questions are set up for this group yet');
+  const given = Array.isArray(body.answers) ? (body.answers as Record<string, unknown>[]) : [];
+  const answers: Feedback360Answer[] = questions.map((q) => {
+    const a = given.find((x) => x && x.questionId === q.id);
+    const score = Number(a?.score);
+    if (!Number.isInteger(score) || score < 1 || score > 5) throw new GrowError(400, `Rate “${q.text}” from 1 to 5`);
+    const comment = typeof a?.comment === 'string' ? a.comment.trim().slice(0, 1500) : '';
+    return { questionId: q.id, question: q.text, score, ...(comment ? { comment } : {}) };
+  });
+  if (await feedback360Replies().findOne({ org, period: window.period, subjectUserId, giverUserId: viewer.userId, group }, { projection: { _id: 1 } })) {
+    throw new GrowError(409, 'You’ve already sent this month’s feedback');
+  }
+  try {
+    await feedback360Replies().insertOne({ org, period: window.period, subjectUserId, giverUserId: viewer.userId, group, answers, sentAt: now });
+  } catch (e) {
+    if ((e as { code?: number }).code === 11000) throw new GrowError(409, 'You’ve already sent this month’s feedback');
+    throw e;
+  }
+  return { sent: true, period: window.period, closesOn: window.closesOn };
+}
+
+const REFINE_SYSTEM = `You tidy a spoken workplace feedback comment before it is sent. Return JSON only: {"text":"…","changes":["…"]}
+- text: the same point in 1 to 3 plain, kind sentences. Remove fillers ("um", "like", "so"), repetition and false starts. Keep the speaker's meaning, examples and tone; never add praise, criticism or facts.
+- When the comment is anonymous, remove anything that could identify the speaker: dates and days ("last Tuesday"), meetings, clients, projects, places, their own role or names. Say it generally instead.
+- changes: up to 4 short lines saying what you changed, e.g. "Removed “last Tuesday’s client review”: it could identify you", "Took out fillers". Empty if nothing changed.
+- Write in the comment's language.`;
+
+/** Suwi's version of a spoken comment: tidied, and for an anonymous group nothing that could identify the speaker. */
+export async function refineGive(org: string, viewer: User, body: { text?: unknown; question?: unknown; anonymous?: unknown }) {
+  const text = typeof body.text === 'string' ? body.text.trim().slice(0, 3000) : '';
+  if (!text) throw new GrowError(400, 'Say or write something first');
+  const suwi = await settingsFor(org);
+  if (!suwi.enabled || (await spentThisMonthUsd(org)) >= suwi.monthlyBudgetUsd) return { text, changes: [], refined: false };
+  const anonymous = body.anonymous === true;
+  const question = typeof body.question === 'string' ? body.question.slice(0, 160) : '';
+  const reply = await callModel({
+    model: SUWI_SMALL_MODEL,
+    system: REFINE_SYSTEM,
+    maxTokens: 500,
+    thinking: 'minimal',
+    messages: [{ role: 'user', content: `Question: ${question || 'not named'}\nAnonymous: ${anonymous ? 'yes' : 'no'}\nWhat they said:\n${text}` }],
+  });
+  const cost = costUsd(reply.model || SUWI_SMALL_MODEL, reply.usage);
+  await auditCol().insertOne({ org, userId: viewer.userId, kind: 'feedback360-refine', at: new Date(), page: 'grow-give', question: 'Refine a feedback comment', model: reply.model || SUWI_SMALL_MODEL, costUsd: cost } as never).catch(() => undefined);
+  const raw = reply.content.filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('');
+  try {
+    const m = raw.replace(/```(?:json)?/gi, '').match(/\{[\s\S]*\}/);
+    const o = m ? (JSON.parse(m[0]) as { text?: unknown; changes?: unknown }) : {};
+    const out = typeof o.text === 'string' && o.text.trim() ? o.text.trim().slice(0, 1500) : text;
+    const changes = Array.isArray(o.changes) ? o.changes.filter((c): c is string => typeof c === 'string' && !!c.trim()).map((c) => c.trim().slice(0, 160)).slice(0, 4) : [];
+    return { text: out, changes, refined: out !== text };
+  } catch {
+    return { text, changes: [], refined: false };
+  }
+}
+
+export const _test = { todayIst };

@@ -12,6 +12,10 @@ import { overallOf, receivedFor, type ReceivedView } from '../services/feedback3
 import { demoReplies, demoSettings, demoSummaries, demoWindows, monthBefore } from './feedback360-demo-data';
 import { estimateTokens, readSummary, summariseCompany, SUMMARY_SYSTEM, summaryPrompt, summarySources } from '../services/feedback360/summaries.service';
 import { costUsd, type LlmReply } from '../suwi/llm';
+import { giveFor, givePage, sendGive } from '../services/feedback360/give.service';
+import { personView, reviewersFor, saveReviewers } from '../services/feedback360/manage.service';
+import { approveGoal, goalsFor, personGoals, reviewGoal, sendGoal, sendLookBack, suggestGoalChanges, addGoalNote } from '../services/goals.service';
+import { growGoalQuarters } from '../config/db';
 
 const DB = 'feedback360_scratch';
 const ORG = 'f360-scratch';
@@ -154,6 +158,98 @@ const on = (v: ReceivedView) => v as On;
     const t = estimateTokens(src);
     console.log(`      size ${src.group}: ${src.replies.length} replies, prompt ${SUMMARY_SYSTEM.length + summaryPrompt(src).length} chars ≈ ${t.input} tokens in, ~${t.output} out, ≈ $${costUsd('deepseek-flash', { input_tokens: t.input, output_tokens: t.output }).toFixed(5)} on DeepSeek Flash`);
   }
+
+  // ── Give, picking reviewers, self-review, goals ──
+  const U = async (id: string) => (await users().findOne({ userId: id }))! as never;
+  const fails = async (p: Promise<unknown>, status: number) => { try { await p; return false; } catch (e) { return (e as { statusCode?: number }).statusCode === status; } };
+  type GV = Extract<Awaited<ReturnType<typeof giveFor>>, { setUp: true }>;
+  const soloGive = (await giveFor(ORG, await U('solo'), now)) as GV;
+  check('give: Solo is asked about Riya as a collaborator, still pending', soloGive.window?.period === '2026-12' && soloGive.collaborators.people.some((p) => p.userId === 'riya' && !p.given), soloGive.collaborators);
+  const page = await givePage(ORG, await U('solo'), 'riya', 'collaborators', now);
+  check('give page: collaborators’ questions, anonymous, can give', page.canGive && !page.named && page.questions.length === 3 && page.minReplies === 3, page);
+  check('give: a missing star is refused', await fails(sendGive(ORG, await U('solo'), 'riya', { group: 'collaborators', answers: [{ questionId: 'collab-easy', score: 4 }] }, now), 400));
+  const all3 = page.questions.map((q, i) => ({ questionId: q.id, score: 3 + (i % 2), comment: i === 0 ? 'Shares notes early.' : '' }));
+  const sent = await sendGive(ORG, await U('solo'), 'riya', { group: 'collaborators', answers: all3 }, now);
+  check('give: sent for December', sent.sent && sent.period === '2026-12');
+  check('give: a second send is refused', await fails(sendGive(ORG, await U('solo'), 'riya', { group: 'collaborators', answers: all3 }, now), 409));
+  check('give: someone not on the list can’t give', await fails(sendGive(ORG, await U('vikram'), 'riya', { group: 'collaborators', answers: all3 }, now), 403));
+  const arjunGive = (await giveFor(ORG, await U('arjun'), now)) as GV;
+  check('give: Arjun reviews his manager Riya in her team group', arjunGive.manager?.userId === 'riya' && arjunGive.manager.group === 'team', arjunGive.manager);
+  const meeraGive = (await giveFor(ORG, await U('meera'), now)) as GV;
+  check('give: a manager’s team is their reports (the monthly review), with what’s to do', meeraGive.team.kind === 'reports' && meeraGive.team.people.some((p) => p.userId === 'riya' && p.todo?.includes('feedback')), meeraGive.team.people.find((p) => p.userId === 'riya'));
+  // Self-review: Riya's own, for her manager only.
+  check('self-review: on, goes to her manager', ((await giveFor(ORG, await U('riya'), now)) as GV).self?.managerName === 'Meera Iyer');
+  const selfPage = await givePage(ORG, await U('riya'), 'riya', 'self', now);
+  await sendGive(ORG, await U('riya'), 'riya', { group: 'self', answers: selfPage.questions.map((q) => ({ questionId: q.id, score: 4 })) }, now);
+  await feedback360Replies().insertOne({ org: ORG, period: closed[4], subjectUserId: 'riya', giverUserId: 'riya', group: 'self', sentAt: now, answers: selfPage.questions.map((q) => ({ questionId: q.id, question: q.text, score: 5, comment: 'Proud of the onboarding work.' })) });
+  // Suwi summarises self-reviews too (on again, budget cleared, a good reply).
+  await db.collection('suwi_settings').updateOne({ org: ORG }, { $set: { enabled: true } });
+  await db.collection('suwi_audit').deleteMany({ org: ORG, kind: 'question' });
+  reply = (prompt: string) => JSON.stringify({ strengths: ['Proud of the onboarding work'], grow: ['Wants to lead a project'], questions: [...prompt.matchAll(/^- ([a-z0-9_-]+):/gim)].map((m) => ({ id: m[1], text: `Self ${m[1]}.` })) });
+  prompts.length = 0;
+  const selfRun = await summariseCompany(ORG, { now, periods: [closed[4]], call: fake as never });
+  const selfSum = await feedback360Summaries().findOne({ org: ORG, subjectUserId: 'riya', period: closed[4], group: 'self' as never });
+  check('Suwi summarises the self-review, with no name in the prompt', selfRun.written >= 1 && selfSum?.strengths[0] === 'Proud of the onboarding work' && prompts.some((p) => /Proud of the onboarding/.test(p)) && !prompts.some((p) => /Riya|riya/.test(p)), { selfRun, selfSum });
+  const ownView = on(await receivedFor(ORG, 'riya', now));
+  check('self-review never shows in her own Received', !JSON.stringify(ownView).includes('Proud of the onboarding') && !ownView.groups.some((x) => x.key === 'self'));
+  const mView = await personView(ORG, await U('meera'), 'riya', now);
+  const mv = on(mView.received);
+  const selfNov = mv.months[mv.months.length - 1]!.groups.find((x) => x.key === 'self');
+  check('manager’s view: Suwi’s summary of the self-review', selfNov?.summary?.strengths[0] === 'Proud of the onboarding work', selfNov?.summary);
+  check('manager’s view: self-review first, named, never counted', mv.groups[0]?.key === 'self' && selfNov?.status === 'ready' && selfNov.people[0]?.name === 'Riya Menon' && !mv.months[mv.months.length - 1]!.shares.some((x) => (x.key as string) === 'self'), { groups: mv.groups, selfNov });
+  check('manager’s view: only her manager (or HR)', await fails(personView(ORG, await U('arjun'), 'riya', now), 403));
+  check('anonymous replies stay hidden in the manager’s view too', mv.months[mv.months.length - 1]!.groups.find((x) => x.key === 'team')!.people.length === 0);
+  await feedback360Settings().updateOne({ org: ORG }, { $set: { showAnonymousReplies: true } });
+  const shownAnon = on(await receivedFor(ORG, 'riya', now)).months.at(-1)!.groups.find((x) => x.key === 'team')!;
+  check('HR turns single anonymous replies on: shown, still without names', shownAnon.people.length > 0 && shownAnon.people.every((p) => p.name === null), shownAnon.people.length);
+  await feedback360Settings().updateOne({ org: ORG }, { $unset: { showAnonymousReplies: '' } });
+  // Picking reviewers: Meera for Riya, for the next window (never the open one).
+  check('picker: no window after the open one, nothing to pick', (await reviewersFor(ORG, await U('meera'), 'riya', now)).window === null);
+  await feedback360Windows().insertOne({ org: ORG, period: '2027-01', opensOn: '2027-01-20', closesOn: '2027-01-31', createdAt: now });
+  const pick0 = await reviewersFor(ORG, await U('meera'), 'riya', now);
+  check('picker: January, three groups, collaborators need 3', pick0.window?.period === '2027-01' && pick0.groups.map((x) => x.key).join() === 'team,stakeholders,collaborators' && pick0.groups.find((x) => x.key === 'collaborators')!.needed === 3, pick0.groups.map((x) => [x.key, x.needed, x.picked.length]));
+  check('picker: never suggests her or her manager', pick0.groups.every((x) => !x.suggested.some((p) => p.userId === 'riya' || p.userId === 'meera')), pick0.groups.map((x) => x.suggested.map((p) => p.userId)));
+  check('picker: two collaborators is refused (anonymous needs 3)', await fails(saveReviewers(ORG, await U('meera'), 'riya', { groups: { collaborators: ['neha', 'om'] } }, now), 400));
+  check('picker: only her manager or HR', await fails(saveReviewers(ORG, await U('arjun'), 'riya', { groups: { stakeholders: ['rohan'] } }, now), 403));
+  const pick1 = await saveReviewers(ORG, await U('meera'), 'riya', { groups: { stakeholders: ['rohan', 'anita'] } }, now);
+  check('picker: saved', pick1.groups.find((x) => x.key === 'stakeholders')!.picked.map((p) => p.userId).join() === 'rohan,anita');
+  // Goals.
+  await growGoalQuarters().insertMany([
+    { org: ORG, quarter: '2026-Q4', startsOn: '2026-10-01', endsOn: '2026-12-31', opensOn: '2026-09-20', setBy: '2026-10-10', lookBackOpensOn: '2026-12-28', createdAt: now },
+    { org: ORG, quarter: '2027-Q1', startsOn: '2027-01-01', endsOn: '2027-03-31', opensOn: '2026-12-20', setBy: '2027-01-10', lookBackOpensOn: '2027-03-25', createdAt: now },
+  ]);
+  type GL = Extract<Awaited<ReturnType<typeof goalsFor>>, { setUp: true }>;
+  const g0 = (await goalsFor(ORG, await U('riya'), now)) as GL;
+  check('goals: Jan – Mar 2027 open, no goal yet, set by 10 Jan', g0.current.label === 'Jan – Mar 2027' && !g0.current.goal && g0.current.setBy === '2027-01-10' && g0.current.canWrite, g0.current);
+  check('goals: Suwi’s ideas come from her feedback summaries', g0.ideas.length > 0, g0.ideas);
+  check('goals: too short is refused', await fails(sendGoal(ORG, await U('riya'), { text: 'Do more' }, now), 400));
+  const g1 = (await sendGoal(ORG, await U('riya'), { text: 'Reply to design reviews within 1 working day in 10 of 12 weeks.', fromIdea: g0.ideas[0] }, now)) as GL;
+  const goalId = g1.current.goal!.id;
+  check('goals: sent, waiting for Meera', g1.current.goal?.status === 'waiting' && g1.managerName === 'Meera Iyer');
+  check('goals: only her manager approves', await fails(approveGoal(ORG, await U('arjun'), goalId, now), 403));
+  const mg = await personGoals(ORG, await U('meera'), 'riya', now);
+  check('goals: Meera sees Suwi’s check (has a number, from her feedback)', mg.goal?.check.hasNumber === true && !!mg.goal.check.fromFeedback, mg.goal?.check);
+  await suggestGoalChanges(ORG, await U('meera'), goalId, { note: 'Add the Thursday review hour.' }, now);
+  const g2 = (await goalsFor(ORG, await U('riya'), now)) as GL;
+  check('goals: suggested changes reach Riya, who can rewrite it', g2.current.goal?.status === 'changes' && g2.current.goal.suggestion?.note === 'Add the Thursday review hour.' && g2.current.canWrite, g2.current.goal);
+  check('goals: Meera can’t approve while it’s back with Riya', await fails(approveGoal(ORG, await U('meera'), goalId, now), 409));
+  await sendGoal(ORG, await U('riya'), { text: 'Reply to design reviews within 1 working day in 10 of 12 weeks, and hold a review hour every Thursday.' }, now);
+  await approveGoal(ORG, await U('meera'), goalId, now);
+  await addGoalNote(ORG, await U('meera'), goalId, { text: 'MEERA PRIVATE' }, now);
+  await addGoalNote(ORG, await U('riya'), goalId, { text: 'RIYA PRIVATE' }, now);
+  const g3 = (await goalsFor(ORG, await U('riya'), now)) as GL;
+  const m3 = await personGoals(ORG, await U('meera'), 'riya', now);
+  check('goals: approved; each side’s notes stay their own', g3.current.goal?.status === 'approved' && !JSON.stringify(g3).includes('MEERA PRIVATE') && !JSON.stringify(m3).includes('RIYA PRIVATE') && JSON.stringify(m3).includes('MEERA PRIVATE'));
+  check('goals: no rewriting once approved', await fails(sendGoal(ORG, await U('riya'), { text: 'Something else with 3 numbers.' }, now), 409));
+  check('goals: look-back before it opens is refused', await fails(sendLookBack(ORG, await U('riya'), goalId, { rating: 'met', text: 'Done in 11 of 12 weeks.' }, now), 409));
+  const late = new Date('2027-03-26T06:00:00.000Z');
+  await sendLookBack(ORG, await U('riya'), goalId, { rating: 'partly', text: 'On time in 9 of 12 weeks; launches slipped.' }, late);
+  await reviewGoal(ORG, await U('meera'), goalId, { rating: 'met', comment: 'MANAGER REVIEW FOR HR ONLY' }, late);
+  const g4 = await goalsFor(ORG, await U('riya'), late);
+  check('goals: the manager’s review never reaches Riya', !JSON.stringify(g4).includes('MANAGER REVIEW FOR HR ONLY') && JSON.stringify(await personGoals(ORG, await U('meera'), 'riya', late)).includes('MANAGER REVIEW FOR HR ONLY'));
+  await users().updateOne({ userId: 'zoya' }, { $set: { joiningDate: new Date('2027-01-15T00:00:00Z') } });
+  const zoyaG = (await goalsFor(ORG, await U('zoya'), late)) as GL;
+  check('goals: joined mid-quarter, no goal this quarter', zoyaG.current.joiner && (await fails(sendGoal(ORG, await U('zoya'), { text: 'Ship 3 features by 31 Mar.' }, late), 409)), zoyaG.current);
 
   // HR turns collaborators off: the group leaves the wheel and is listed as off.
   await feedback360Settings().updateOne({ org: ORG, 'groups.key': 'collaborators' }, { $set: { 'groups.$.on': false } });

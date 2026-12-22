@@ -48,7 +48,7 @@ export interface SummarySource {
   org: string;
   period: string;
   subjectUserId: string;
-  group: Feedback360Group;
+  group: Feedback360Group | 'self';
   anonymous: boolean;
   questions: { id: string; text: string; scores: number[]; comments: string[] }[];
   /** Each reply's answers, in an order that does not follow who sent it or when. */
@@ -64,7 +64,7 @@ function sourceFrom(
   org: string,
   period: string,
   subjectUserId: string,
-  group: Feedback360Group,
+  group: Feedback360Group | 'self',
   anonymous: boolean,
   replies: { questionId: string; question: string; score: number; comment?: string | null }[][],
   hashParts: unknown,
@@ -93,14 +93,18 @@ function sourceFrom(
 export async function summarySources(org: string, settings: Feedback360Settings, period: string): Promise<SummarySource[]> {
   const on = settings.groups.filter((g) => g.on);
   const out: SummarySource[] = [];
-  const replyGroups = on.filter((g) => g.key !== 'manager');
+  // Self-review too, where HR has it on: named, one reply is enough, and only the manager sees it.
+  const replyGroups: { key: Feedback360Group | 'self'; named: boolean }[] = [
+    ...on.filter((g) => g.key !== 'manager'),
+    ...(settings.self?.on ? [{ key: 'self' as const, named: true }] : []),
+  ];
   if (replyGroups.length) {
     const replies = await feedback360Replies().find({ org, period, group: { $in: replyGroups.map((g) => g.key) as never[] } }, { projection: { _id: 0 } }).toArray();
     const bySubject = new Map<string, Feedback360Reply[]>();
     for (const r of replies) bySubject.set(`${r.subjectUserId}|${r.group}`, [...(bySubject.get(`${r.subjectUserId}|${r.group}`) ?? []), r]);
     for (const [key, list] of bySubject) {
-      const [subjectUserId, group] = key.split('|') as [string, Feedback360Group];
-      const g = on.find((x) => x.key === group)!;
+      const [subjectUserId, group] = key.split('|') as [string, Feedback360Group | 'self'];
+      const g = replyGroups.find((x) => x.key === group)!;
       const needed = g.named ? 1 : Number(settings.minReplies) || Infinity;
       if (list.length < needed) continue; // not shown yet, so not summarised either
       const sorted = [...list].sort((a, b) => order(a).localeCompare(order(b)));
@@ -126,7 +130,8 @@ export async function summarySources(org: string, settings: Feedback360Settings,
   return out;
 }
 
-const GROUP_WORDS: Record<Feedback360Group, string> = {
+const GROUP_WORDS: Record<Feedback360Group | 'self', string> = {
+  self: 'the person themselves (a self-review their manager reads); write strengths and grow as what they rate highest and where they want to grow',
   manager: 'their manager (one monthly review)',
   team: 'people in their team, who report to them',
   stakeholders: 'stakeholders they work for',

@@ -67,7 +67,8 @@ export interface ReceivedPerson {
 }
 
 export interface ReceivedGroupMonth {
-  key: Feedback360Group;
+  /** 'self': the person's self-review, only in their manager's view; it never counts. */
+  key: Feedback360Group | 'self';
   status: GroupStatus;
   replies: number;
   /** How many were asked, when reviewers were picked; null when nobody recorded it. */
@@ -98,7 +99,7 @@ export type ReceivedView =
       enabled: true;
       setUp: true;
       /** The groups on this person's wheel, in order, with HR's settings for each. */
-      groups: { key: Feedback360Group; named: boolean; weight: number }[];
+      groups: { key: Feedback360Group | 'self'; named: boolean; weight: number }[];
       /** Groups HR has switched off ("Your company isn't collecting feedback from collaborators"). */
       off: Feedback360Group[];
       /** Released months, oldest first; empty before the first one. */
@@ -196,11 +197,12 @@ async function managerMonth(review: FeedbackRecord | undefined, manager: Giver |
 }
 
 async function repliesMonth(
-  group: Feedback360GroupSettings,
+  group: Omit<Feedback360GroupSettings, 'key'> & { key: Feedback360Group | 'self' },
   replies: Feedback360Reply[],
   asked: number | null,
   minReplies: number,
   givers: Map<string, Giver>,
+  showAnonymous = false,
 ): Promise<ReceivedGroupMonth> {
   const needed = group.named ? 1 : minReplies;
   const base: ReceivedGroupMonth = { key: group.key, status: 'none', replies: replies.length, asked, needed, score: null, questions: [], people: [], summary: null };
@@ -208,7 +210,9 @@ async function repliesMonth(
   const ordered = group.named
     ? [...replies].sort((a, b) => +new Date(a.sentAt) - +new Date(b.sentAt))
     : [...replies].sort((a, b) => shuffleKey(a).localeCompare(shuffleKey(b)));
-  const people: ReceivedPerson[] = await Promise.all(ordered.map(async (reply, i) => {
+  // An anonymous group shows only its averages and Suwi's summaries unless HR turns single replies on.
+  const shown = group.named || showAnonymous ? ordered : [];
+  const people: ReceivedPerson[] = await Promise.all(shown.map(async (reply, i) => {
     const giver = group.named ? givers.get(reply.giverUserId) : undefined;
     const name = group.named ? giver?.name ?? 'A colleague' : null;
     return {
@@ -235,6 +239,7 @@ async function repliesMonth(
 export function overallOf(groups: ReceivedGroupMonth[], settings: Feedback360GroupSettings[]): Pick<ReceivedMonth, 'overall' | 'shares'> {
   const counted = groups
     .filter((g) => g.status === 'ready' && g.score !== null)
+    .filter((g): g is ReceivedGroupMonth & { key: Feedback360Group } => g.key !== 'self')
     .map((g) => ({ key: g.key, score: g.score!, weight: Number(settings.find((s) => s.key === g.key)?.weight) || 0 }))
     .filter((g) => g.weight > 0);
   const total = counted.reduce((sum, g) => sum + g.weight, 0);
@@ -245,7 +250,7 @@ export function overallOf(groups: ReceivedGroupMonth[], settings: Feedback360Gro
   };
 }
 
-export async function receivedFor(org: string, userId: string, now = new Date()): Promise<ReceivedView> {
+export async function receivedFor(org: string, userId: string, now = new Date(), opts: { forManager?: boolean } = {}): Promise<ReceivedView> {
   if (!(await feedback360On(org))) return { enabled: false };
   const settings = await feedback360Settings().findOne({ org }, { projection: { _id: 0 } });
   if (!settingsReady(settings)) return { enabled: true, setUp: false };
@@ -272,8 +277,11 @@ export async function receivedFor(org: string, userId: string, now = new Date())
   const reviewByPeriod = new Map<string, FeedbackRecord>();
   for (const review of reviews) if (!reviewByPeriod.has(review.period)) reviewByPeriod.set(review.period, review);
 
-  const replies = closed.size && replyGroups.length
-    ? await feedback360Replies().find({ org, subjectUserId: userId, period: { $in: [...closed] }, group: { $in: replyGroups as never[] } }, { projection: { _id: 0 } }).toArray()
+  // Self-review: only in the manager's view, and only where HR has it on.
+  const withSelf = opts.forManager === true && settings.self?.on === true;
+  const queried = [...replyGroups, ...(withSelf ? ['self'] : [])];
+  const replies = closed.size && queried.length
+    ? await feedback360Replies().find({ org, subjectUserId: userId, period: { $in: [...closed] }, group: { $in: queried as never[] } }, { projection: { _id: 0 } }).toArray()
     : [];
   const periods = [...new Set([...reviewByPeriod.keys(), ...replies.map((r) => r.period)])].sort().slice(-RECEIVED_MONTHS);
 
@@ -288,7 +296,7 @@ export async function receivedFor(org: string, userId: string, now = new Date())
   const named = new Set(onGroups.filter((g) => g.named).map((g) => g.key));
   const giverIds = [
     ...new Set([
-      ...replies.filter((r) => named.has(r.group)).map((r) => r.giverUserId),
+      ...replies.filter((r) => named.has(r.group as Feedback360Group)).map((r) => r.giverUserId),
       ...periods.map((p) => reviewByPeriod.get(p)?.managerUserId).filter((id): id is string => !!id),
     ]),
   ];
@@ -315,8 +323,14 @@ export async function receivedFor(org: string, userId: string, now = new Date())
       }
       const picked = reviewers.find((r) => r.period === period && r.group === g.key);
       const own = replies.filter((r) => r.period === period && r.group === g.key);
-      return withSummary(await repliesMonth(g, own, picked ? picked.giverUserIds.length : null, Number(settings.minReplies) || 1, givers), summary);
+      return withSummary(await repliesMonth(g, own, picked ? picked.giverUserIds.length : null, Number(settings.minReplies) || 1, givers, settings.showAnonymousReplies === true), summary);
     }));
+    if (withSelf) {
+      const own = replies.filter((r) => r.period === period && r.group === 'self');
+      const selfGroup = { key: 'self' as const, on: true, weight: 0, named: true, questions: settings.self?.questions ?? [] };
+      const mine = await repliesMonth(selfGroup, own, null, 1, new Map([[userId, (await users().findOne({ org, userId }, { projection: { _id: 0, userId: 1, name: 1, designation: 1, department: 1, profilePhotoKey: 1, profilePhotoUrl: 1 } })) as Giver]]));
+      groups.unshift(withSummary(mine, summaries.find((s) => s.period === period && s.group === 'self')));
+    }
     return { period, ...overallOf(groups, settings.groups), groups };
   }));
 
@@ -324,7 +338,10 @@ export async function receivedFor(org: string, userId: string, now = new Date())
   return {
     enabled: true,
     setUp: true,
-    groups: wheel.map((g) => ({ key: g.key, named: g.key === 'manager' ? true : g.named, weight: Number(g.weight) || 0 })),
+    groups: [
+      ...(withSelf ? [{ key: 'self' as const, named: true, weight: 0 }] : []),
+      ...wheel.map((g) => ({ key: g.key, named: g.key === 'manager' ? true : g.named, weight: Number(g.weight) || 0 })),
+    ],
     off: FEEDBACK360_GROUPS.filter((key) => settings.groups.some((g) => g.key === key && !g.on)),
     months,
     firstClosesOn: months.length ? null : upcoming?.closesOn ?? null,

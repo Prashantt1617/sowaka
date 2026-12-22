@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_app/features/grow/grow_sounds.dart';
 import 'package:mobile_app/features/grow/received/received_api.dart';
 import 'package:mobile_app/features/grow/received/received_screen.dart';
 
@@ -155,9 +156,14 @@ void main() {
   );
 
   testWidgets('a group short of replies shows only the count', (tester) async {
+    var ticks = 0;
+    GrowSounds.play = () async => ticks++;
+    addTearDown(() => GrowSounds.play = GrowSounds.defaultPlay);
     await _show(tester, _view);
     await tester.tap(find.text('Collaborators'));
     await tester.pumpAndSettle();
+    // The dial ticks as it moves to the new group.
+    expect(ticks, 1);
     expect(find.text('2 of 3 replied · names hidden'), findsOneWidget);
     expect(find.textContaining('shows once 3 people reply'), findsOneWidget);
     expect(find.text('Question by question'), findsNothing);
