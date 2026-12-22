@@ -15,6 +15,9 @@ export const PLACEMENT_VIEWS: AccessKey[] = ['placements', 'placementclients', '
 /** Sowaka ERP's pages; all of them go with its one tab, `erp`. */
 export const ERP_VIEWS: AccessKey[] = ['erp', 'erpsales', 'erpmfg', 'erpinventory', 'erppurchases', 'erpquality', 'erpmaint', 'erpaccounts'];
 
+/** Where the company has features.erpOnly: the only pages besides the ERP's (People, as it is, and a profile's salary tab). */
+export const ERP_ONLY_PEOPLE: AccessKey[] = ['employees', 'employeeimport', 'exits', 'peopletasks', 'orgchart', 'usersroles', 'departments', 'designations', 'preboarding', SALARY_DETAILS];
+
 /** The employee lifecycle's pages. */
 export const LIFECYCLE_VIEWS: AccessKey[] = ['onboarding', 'offboarding', 'exit_insights', 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'preboarding'];
 
@@ -44,6 +47,8 @@ const HIDDEN_EVERYWHERE: AccessKey[] = ['exit_insights'];
 export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boolean {
   if (!user?.dashboardAccess) return false;
   if (HIDDEN_EVERYWHERE.includes(view)) return false;
+  // A company on Sowaka as its ERP sees the ERP and People only (features.erpOnly).
+  if (user.features?.erpOnly === true && !ERP_VIEWS.includes(view) && !ERP_ONLY_PEOPLE.includes(view)) return false;
   if (isTeamScope(user)) {
     // Tabs HR gave this manager (Claims, say) open exactly as they would for HR with those tabs.
     const given = user.dashboardGivenTabs ?? [];

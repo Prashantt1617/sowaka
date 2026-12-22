@@ -13,13 +13,14 @@ const orderRow = (b: ErpBoard) => (o: ErpOrder) => row(`order:${o.id}`, o.id, o.
 // ———————————————————————————————————————————— Home
 
 function HomeBody() {
-  const { b } = useErp();
+  const { b, can } = useErp();
   const open = b.orders.filter((o) => !o.inv).sort((x, y) => x.due.localeCompare(y.due));
   const inToday = b.people.filter((p) => p.status === 'In').length;
   const t = b.tasks;
   const g = (name: string, list: typeof t.stop): Group => ({
     name, cols: ['To do', 'For', 'Module'],
-    rows: list.map((x) => row(x.view ? `view:${x.view}` : x.act, x.what, x.for, MODULE_NAME[x.module] ?? x.module)),
+    // A to-do on a page this person cannot open (a company that sees only the ERP and People) is left out.
+    rows: list.filter((x) => !x.view || can(x.view)).map((x) => row(x.view ? `view:${x.view}` : x.act, x.what, x.for, MODULE_NAME[x.module] ?? x.module)),
   });
   return (
     <>

@@ -286,6 +286,11 @@ export interface CompanyFeatures {
    */
   erp?: boolean;
   /**
+   * With `erp` (22 Dec 2026, sowakaerp): the dashboard's sidebar shows only the ERP pages and People;
+   * every other section is hidden. The ERP's links to hidden pages are left out. Off: the sidebar as usual.
+   */
+  erpOnly?: boolean;
+  /**
    * Appraisals (21 Dec 2026, Sowaka Demo first): Setup › Performance › Appraisal months and
    * Performance › Appraisals, running a cycle from budget to release (routes/appraisals.routes.ts).
    * Off: neither page shows and the routes answer 403.
