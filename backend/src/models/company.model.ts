@@ -292,6 +292,13 @@ export interface CompanyFeatures {
    */
   appraisals?: boolean;
   /**
+   * Feedback from everyone around a person (22 Dec 2026): the app's Grow › Received screen with the
+   * manager's review, the team's, stakeholders' and collaborators' feedback, an overall score and
+   * Suwi's summaries (models/feedback360.model.ts, services/feedback360/received.service.ts).
+   * Off: Grow stays as it was, and GET /grow/received answers `{ enabled: false }`.
+   */
+  feedback360?: boolean;
+  /**
    * Payroll run checks (21 Dec 2026): a draft run is checked before it is submitted (people,
    * changes since last month, attendance, pay amounts, statutory set-up), every figure changed by
    * hand is kept with its reason, and Submit is refused while a check is "to fix"
