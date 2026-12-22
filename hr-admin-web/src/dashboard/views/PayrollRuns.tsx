@@ -367,7 +367,8 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
       </div>
       {payDates(run) && <p style={{ color: 'var(--ink-3)', fontSize: 13, margin: '0 0 12px' }}>Pays {payDates(run)}</p>}
       {run.note && <p style={{ color: 'var(--bad)', fontSize: 13, margin: '0 0 12px' }}>Note: {run.note}</p>}
-      <MissingSalaryNotice period={run.period} refreshKey={detail} note={isDraft ? 'Once they have a salary, press Recalculate to add them to this run.' : 'This run is not a draft: reopen it and recalculate to add them.'} />
+      {/* With the checks on, "Everyone working has a salary" says this and links to each person's salary. */}
+      {!checksOn && <MissingSalaryNotice period={run.period} refreshKey={detail} note={isDraft ? 'Once they have a salary, press Recalculate to add them to this run.' : 'This run is not a draft: reopen it and recalculate to add them.'} />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, margin: '16px 0 20px' }}>
         <SummaryCard label="Gross pay" value={inr(t.grossPaise)} />
@@ -408,7 +409,14 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
             counts={{ checks: checks ? checks.counts.review + checks.counts.fix : undefined, payslips: payslips.length, changes: checks?.changes.length }} />
         </div>
       )}
-      {checksOn && tab === 'checks' && <ChecksTab runId={run.id} checks={checks} loading={checking} isDraft={isDraft} onChecks={setChecks} onReload={reloadChecks} />}
+      {checksOn && tab === 'checks' && <ChecksTab runId={run.id} period={run.period} checks={checks} loading={checking} isDraft={isDraft} onChecks={setChecks} onReload={reloadChecks}
+        onRecalc={() => void recalc()} recalculating={saving}
+        onFix={(row) => {
+          const slip = row.userId ? payslips.find((p) => p.userId === row.userId) : undefined;
+          if (row.fix === 'recalc') return void recalc();
+          // Their payslip, opened and found on the Payslips tab.
+          if (row.fix === 'payslip' && slip) { setSearch(slip.employeeName); setOpen(slip.userId); setTab('payslips'); }
+        }} />}
       {checksOn && tab === 'changes' && <ChangesTab changes={checks?.changes ?? []} isDraft={isDraft && !saving} onUndo={undo} />}
       {askWhy && <ReasonDialog people={askWhy.people} onCancel={() => setAskWhy(null)} onSave={(reason) => { const o = askWhy.overrides; setAskWhy(null); void send(o, reason); }} />}
       {confirmSubmit && checks && (

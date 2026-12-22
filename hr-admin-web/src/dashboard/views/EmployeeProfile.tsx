@@ -221,12 +221,14 @@ function ratingWord(score: number): string {
 
 
 // —— Component ——————————————————————————————————————————————————————————
-export function EmployeeProfile({ emp, onBack, onOpen, initialTab, focus, backLabel = '← Back to employees' }: {
+export function EmployeeProfile({ emp, onBack, onOpen, initialTab, calendarMonth, focus, backLabel = '← Back to employees' }: {
   emp: Emp;
   onBack: () => void;
   onOpen?: (e: Emp) => void;
   /** Open on this tab, and scroll to and highlight this section (People › Tasks sends people straight to what's missing). */
   initialTab?: ProfileTab;
+  /** 'YYYY-MM': the calendar opens on this month and its days can be marked (a pay run's month). */
+  calendarMonth?: string;
   focus?: 'details' | 'shift' | 'kpi' | 'salary' | 'bank';
   backLabel?: string;
 }) {
@@ -465,7 +467,7 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, focus, backLa
         </div>
       )}
 
-      {tab === 'calendar' && <EmployeeCalendar userId={emp.id} initial={currentMonth} onChanged={setCurrentMonth} />}
+      {tab === 'calendar' && <EmployeeCalendar userId={emp.id} initial={currentMonth} onChanged={setCurrentMonth} startMonth={calendarMonth} editableMonth={calendarMonth} />}
       {tab === 'salary' && seesSalary && (
         <div>
           <div data-focus="salary"><EmployeeSalary userId={emp.id} name={emp.name} /></div>

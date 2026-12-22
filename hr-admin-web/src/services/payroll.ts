@@ -812,7 +812,11 @@ export type CheckRowDTO = {
   note: string;
   reviewable?: boolean;
   reviewed?: { reason: string; byName: string; at: string };
+  /** Whose row it is, and where it is fixed (the server's choice). */
+  userId?: string;
+  fix?: CheckFix;
 };
+export type CheckFix = 'calendar' | 'payslip' | 'salary' | 'profile' | 'exit' | 'statutory' | 'recalc';
 export type CheckRuleKey = 'lopAboveDays' | 'netChangePercent';
 export type RunCheckDTO = {
   id: string;
