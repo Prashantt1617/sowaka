@@ -17,6 +17,8 @@ export type ViewFilters = {
   mgr?: string; mgrName?: string;
   /** Employees only: open this person's profile, on this tab (`#employees/profile=<userId>&tab=salary`); its calendar on `month`. */
   profile?: string; tab?: string;
+  /** The profile section to scroll to and light up (`focus=bank`). */
+  focus?: string;
   /** Any other field as `f.<field>=<value>` (linkFilters.ts); each page reads the ones it has. */
   extra?: Record<string, string>;
 };
@@ -35,10 +37,10 @@ export function viewFilters(param: string): ViewFilters {
   for (const [k, v] of Object.entries(out)) if (k.startsWith('f.') && k.length > 2 && text(v)) extra[k.slice(2)] = text(v)!;
   return {
     from: day(out.from), to: day(out.to), date: day(out.date), month: month(out.month), dept: text(out.dept), status: text(out.status), q: text(out.q),
-    mgr: text(out.mgr), mgrName: text(out.mgrName), profile: text(out.profile), tab: text(out.tab), extra: Object.keys(extra).length ? extra : undefined,
+    mgr: text(out.mgr), mgrName: text(out.mgrName), profile: text(out.profile), tab: text(out.tab), focus: text(out.focus), extra: Object.keys(extra).length ? extra : undefined,
   };
 }
 
 /** The address of one person's profile on a tab, to open in a new browser tab (a payroll check's fix). */
-export const profileHref = (userId: string, tab?: string, month?: string) =>
-  `${window.location.pathname}${window.location.search}#${viewHash('employees', `profile=${encodeURIComponent(userId)}${tab ? `&tab=${encodeURIComponent(tab)}` : ''}${month ? `&month=${month}` : ''}`)}`;
+export const profileHref = (userId: string, tab?: string, month?: string, focus?: string) =>
+  `${window.location.pathname}${window.location.search}#${viewHash('employees', `profile=${encodeURIComponent(userId)}${tab ? `&tab=${encodeURIComponent(tab)}` : ''}${month ? `&month=${month}` : ''}${focus ? `&focus=${encodeURIComponent(focus)}` : ''}`)}`;

@@ -56,6 +56,8 @@ function thisMonth(): string {
 
 export function PayrollRuns() {
   const { flash, viewParam } = useStore();
+  // With the checks on, Suwi lists who has no salary on the run itself: no box here.
+  const checksOn = useAuth().user?.features?.payrollChecks === true;
   const [runs, setRuns] = useState<PayrollRunDTO[]>([]);
   // Skeleton until the first load; a refresh after an action keeps the list up.
   const [state, setState] = useState<LoadState>('loading');
@@ -175,7 +177,7 @@ export function PayrollRuns() {
         </div>
         <button onClick={create} disabled={creating} className="lk-btn-p" style={primaryBtn}>{creating ? 'Creating…' : '+ Create run'}</button>
       </div>
-      <MissingSalaryNotice period={period} refreshKey={runs} note="Once they have a salary, create the run (or recalculate its draft) to include them." />
+      {!checksOn && <MissingSalaryNotice period={period} refreshKey={runs} note="Once they have a salary, create the run (or recalculate its draft) to include them." />}
 
       <Card style={L.cardPad}>
         {state !== 'ready' ? (
