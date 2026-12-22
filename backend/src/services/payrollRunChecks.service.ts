@@ -25,6 +25,7 @@ import { statutorySettingsFor, workStateOf } from './statutorySettings.service';
 import { epfCeilingForPeriod, type StatutoryConfig } from '../shared/payroll/statutory-config';
 import { fyOf } from '../shared/payroll/tds';
 import { PayrollRunError, requireAdminOrg } from './payrollRun.service';
+import { missingSalaryIn } from './salaryTemplatePeople.service';
 
 type StoredRun = PayrollRun & { _id: ObjectId };
 type Slip = Payslip & { _id?: ObjectId };
@@ -41,7 +42,16 @@ export interface CheckRow {
   /** "It's correct" with a reason is offered (review rows only). */
   reviewable?: boolean;
   reviewed?: { reason: string; byName: string; at: string };
+  /** Whose row it is, for the fix. */
+  userId?: string;
+  /**
+   * Where the row is fixed, for the dashboard's button: their days on the run's calendar, their payslip on
+   * the run, their salary / bank details / exit on their profile, the statutory figures, or a recalculation.
+   */
+  fix?: CheckFix;
 }
+
+export type CheckFix = 'calendar' | 'payslip' | 'salary' | 'profile' | 'exit' | 'statutory' | 'recalc';
 
 export interface RunCheck {
   id: string;
@@ -324,6 +334,8 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
   const fix = (cells: string[], note: string, key?: string): CheckRow => ({ cells, note, tone: 'fix', ...(key ? { key } : {}) });
   const rev = (cells: string[], note: string, key: string): CheckRow => ({ cells, note, tone: 'review', key, reviewable: true });
   const open = (rows: CheckRow[], tone: RowTone) => rows.filter((r) => r.tone === tone).length;
+  /** The row, with where it is fixed. */
+  const at = (row: CheckRow, fixWith: CheckFix, userId?: string): CheckRow => ({ ...row, fix: fixWith, ...(userId ? { userId } : {}) });
 
   const checks: RunCheck[] = [];
 
@@ -331,7 +343,7 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
   {
     const ended = ymd(new Date()) > range.to;
     checks.push(C('period', 'people', 'Pay period is over', ['Pay period', 'Ends', 'Result'],
-      [ended ? ok([`${day(range.from)} to ${day(range.to)}`, day(range.to)], 'Over') : rev([`${day(range.from)} to ${day(range.to)}`, day(range.to)], 'Not over: attendance can still change', 'period')],
+      [ended ? ok([`${day(range.from)} to ${day(range.to)}`, day(range.to)], 'Over') : at(rev([`${day(range.from)} to ${day(range.to)}`, day(range.to)], 'Not over: attendance can still change', 'period'), 'recalc')],
       (s) => (s === 'pass' ? `Ended ${day(range.to)}` : `Ends ${day(range.to)}`),
       { info: 'Attendance, leave and overtime can still change until the period ends. Recalculate after it, then submit.' }));
   }
@@ -342,7 +354,7 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
         if (onRun.has(p.userId)) continue;
         const u = userOf.get(p.userId);
         const left = u && (GONE.has(u.lifecycleStatus ?? '') || (u.endDate && ymd(u.endDate) < range.from));
-        rows.push(left ? mute([name(p), u?.department ?? '—'], `Left ${u?.endDate ? day(u.endDate) : ''}`.trim()) : fix([name(p), u?.department ?? '—'], `On ${prev.run.period}, not on this run`, p.userId));
+        rows.push(left ? mute([name(p), u?.department ?? '—'], `Left ${u?.endDate ? day(u.endDate) : ''}`.trim()) : at(fix([name(p), u?.department ?? '—'], `On ${prev.run.period}, not on this run`, p.userId), structureOf.has(p.userId) ? 'recalc' : 'salary', p.userId));
       }
     }
     const missing = open(rows, 'fix');
@@ -358,7 +370,7 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
       const cells = [u.name ?? u.userId, day(u.joiningDate!)];
       if (s) return ok([...cells, String(s.inputs.payableDays), 'Nothing'], 'Added');
       const what = structureOf.has(u.userId) ? 'Recalculate the run' : 'Salary';
-      return fix([...cells, '—', what], 'Not on this run', u.userId);
+      return at(fix([...cells, '—', what], 'Not on this run', u.userId), structureOf.has(u.userId) ? 'recalc' : 'salary', u.userId);
     });
     const left = open(rows, 'fix');
     checks.push(C('joiners', 'people', 'New joiners added', ['Employee', 'Joined', 'Paid days', 'Missing', 'Result'], rows,
@@ -374,8 +386,8 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
       const last = ymd(u.endDate);
       const settle = !st ? 'Not started' : st.status === 'paid' ? `Paid${st.paidAt ? ` ${day(st.paidAt)}` : ''}` : st.status === 'approved' ? 'Approved, not paid' : 'In progress';
       const cells = [u.name ?? u.userId, day(u.endDate!), s ? `Yes, ${s.inputs.payableDays} days` : 'No', settle];
-      if (s && last < range.from) return fix(cells, 'On this run after leaving', u.userId);
-      return ok(cells, s ? 'Paid up to the last day' : 'Not on this run');
+      if (s && last < range.from) return at(fix(cells, 'On this run after leaving', u.userId), 'exit', u.userId);
+      return at(ok(cells, s ? 'Paid up to the last day' : 'Not on this run'), 'exit', u.userId);
     });
     checks.push(C('exits', 'people', 'Exits paid up to their last day', ['Employee', 'Last day', 'On this run', 'Final settlement', 'Result'], rows,
       (st) => (!rows.length ? 'Nobody left in this period' : st === 'fix' ? `${open(rows, 'fix')} paid after leaving` : `${plural(rows.length, 'person', 'people')} left`),
@@ -387,14 +399,26 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
     const missBank = paying.filter((s) => !detailOf.get(s.userId)?.accountNumber);
     const missPan = paying.filter((s) => !detailOf.get(s.userId)?.pan);
     const missUan = settings.epf.enabled ? slips.filter((s) => s.deductions.some((d) => d.key === 'epf' && d.amountPaise > 0) && !structureOf.get(s.userId)?.statutory?.uan && !detailOf.get(s.userId)?.uan) : [];
-    for (const s of missBank) rows.push(fix([name(s), 'Bank account'], 'Missing: the bank file has no account to pay into', `bank:${s.userId}`));
-    for (const s of missPan) rows.push(fix([name(s), 'PAN'], 'Missing: their TDS cannot be credited to them', `pan:${s.userId}`));
-    for (const s of missUan) rows.push(fix([name(s), 'UAN'], 'Missing: PF is deducted but cannot be filed', `uan:${s.userId}`));
+    for (const s of missBank) rows.push(at(fix([name(s), 'Bank account'], 'Missing: the bank file has no account to pay into', `bank:${s.userId}`), 'profile', s.userId));
+    for (const s of missPan) rows.push(at(fix([name(s), 'PAN'], 'Missing: their TDS cannot be credited to them', `pan:${s.userId}`), 'profile', s.userId));
+    for (const s of missUan) rows.push(at(fix([name(s), 'UAN'], 'Missing: PF is deducted but cannot be filed', `uan:${s.userId}`), 'profile', s.userId));
     if (!rows.length) for (const d of ['Bank account', 'PAN', ...(settings.epf.enabled ? ['UAN'] : [])]) rows.push(ok([`Everyone paid`, d], 'Complete'));
     const n = new Set([...missBank, ...missPan, ...missUan].map((s) => s.userId)).size;
     checks.push(C('details', 'people', 'Bank, PAN and UAN details', ['Employee', 'Detail', 'Result'], rows,
       () => (n ? `${plural(n, 'person', 'people')} missing a detail` : `${paying.length} of ${paying.length} complete`),
       { info: 'Add them on the person’s profile (Bank & PAN).' }));
+  }
+
+  {
+    // Working in the period with no salary a run can use (the list Salary templates shows), apart from those
+    // the two checks above already name. Some are meant to be off payroll (a consultant): "It's correct".
+    const named = new Set(checks.filter((c) => c.id === 'continuing' || c.id === 'joiners').flatMap((c) => c.rows.map((r) => r.userId).filter(Boolean) as string[]));
+    const WHY: Record<string, string> = { none: 'No salary', no_template: 'No salary template', template_gone: 'Template deleted', no_ctc: 'No annual CTC', draft: 'Salary not active' };
+    const rows = (await missingSalaryIn(org, range)).filter((p) => !onRun.has(p.userId) && !named.has(p.userId)).map((p) =>
+      at(rev([p.name, p.employeeId ?? '—', WHY[p.reason] ?? 'No salary'], 'Not on this run', `nosalary:${p.userId}`), 'salary', p.userId));
+    checks.push(C('no_salary', 'people', 'Everyone working has a salary', ['Employee', 'Employee ID', 'Missing', 'Result'], rows,
+      (st) => (!rows.length ? 'Everyone working has one' : st === 'review' ? `${plural(open(rows, 'review'), 'person', 'people')} with no salary` : `${plural(rows.length, 'person', 'people')}, all reviewed`),
+      { info: 'A run pays only people with a salary template and an annual CTC. Give them one on their profile, then recalculate; or say why they are not paid here.' }));
   }
 
   // ——— Changes since last month
@@ -419,7 +443,7 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
         if (!h || h.category === 'deduction' || !paise) continue;
         const last = before.get(s.userId)?.inputs.componentAmounts?.[code];
         const cells = [name(s), h.payslipName || h.name, rupees(paise), last ? rupees(last) : 'No'];
-        rows.push(last ? rev(cells, `Also paid in ${prev!.run.period}`, `${s.userId}:${code}`) : ok(cells, 'This month only'));
+        rows.push(at(last ? rev(cells, `Also paid in ${prev!.run.period}`, `${s.userId}:${code}`) : ok(cells, 'This month only'), 'payslip', s.userId));
       }
     }
     checks.push(C('one_time', 'changes', 'One-time earnings', ['Employee', 'Item', 'Amount', 'Last month', 'Result'], rows,
@@ -433,7 +457,7 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
         const h = headOf.get(code);
         if (!h || h.category !== 'deduction' || !paise) continue;
         const last = before.get(s.userId)?.inputs.componentAmounts?.[code];
-        rows.push(ok([name(s), h.payslipName || h.name, rupees(paise), last ? rupees(last) : 'No'], 'Typed on this run'));
+        rows.push(at(ok([name(s), h.payslipName || h.name, rupees(paise), last ? rupees(last) : 'No'], 'Typed on this run'), 'payslip', s.userId));
       }
     }
     checks.push(C('deductions', 'changes', 'One-time deductions', ['Employee', 'Item', 'Amount', 'Last month', 'Result'], rows,
@@ -441,23 +465,22 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
       { info: 'Advance recoveries, holds and other deductions typed on this run.' }));
   }
   {
-    const rows = slips.filter((s) => s.held).map((s) => ok([name(s), s.held!.since ? day(s.held!.since) : '—', 'On notice', 'No'], 'Kept out of the bank file'));
+    const rows = slips.filter((s) => s.held).map((s) => at(ok([name(s), s.held!.since ? day(s.held!.since) : '—', 'On notice', 'No'], 'Kept out of the bank file'), 'exit', s.userId));
     checks.push(C('held', 'changes', 'Salary on hold', ['Employee', 'Held since', 'Reason', 'In bank file', 'Result'], rows,
       () => (rows.length ? `${plural(rows.length, 'person', 'people')}, kept out of the bank file` : 'Nobody on hold')));
   }
   if (!prev) {
-    checks.push(noCompare('other', 'Anything else that changed', ['Employee', 'Changed', 'Before', 'Now'], 'Department, designation and bank detail changes since the last submitted run.'));
+    checks.push(noCompare('other', 'Bank or tax details changed', ['Employee', 'Changed', 'Before', 'Now'], 'Bank and tax detail changes since the last submitted run.'));
   } else {
     const rows: CheckRow[] = [];
     for (const s of slips) {
+      // Only what moves money: a department or designation change pays the same (22 Dec 2026, HR).
       const b = before.get(s.userId);
-      if (b && (b.department ?? '') !== (s.department ?? '')) rows.push(ok([name(s), 'Department', b.department || '—', s.department || '—'], 'Changed'));
-      if (b && (b.designation ?? '') !== (s.designation ?? '')) rows.push(ok([name(s), 'Designation', b.designation || '—', s.designation || '—'], 'Changed'));
       const d = detailOf.get(s.userId);
-      if (b && d?.updatedAt && prevAt && d.updatedAt > prevAt) rows.push(rev([name(s), 'Bank or tax details', '—', `Changed ${day(d.updatedAt)}`], 'Changed since the last run: confirm it with the person', `bank:${s.userId}`));
+      if (b && d?.updatedAt && prevAt && d.updatedAt > prevAt) rows.push(at(rev([name(s), 'Bank or tax details', '—', `Changed ${day(d.updatedAt)}`], 'Changed since the last run: confirm it with the person', `bank:${s.userId}`), 'profile', s.userId));
     }
-    checks.push(C('other', 'changes', 'Anything else that changed', ['Employee', 'Changed', 'Before', 'Now', 'Result'], rows,
-      (st) => (!rows.length ? 'Nothing else changed' : st === 'review' ? `${plural(rows.length, 'change')}, ${open(rows, 'review')} to confirm` : `${plural(rows.length, 'change')}`),
+    checks.push(C('other', 'changes', 'Bank or tax details changed', ['Employee', 'Changed', 'Before', 'Now', 'Result'], rows,
+      (st) => (!rows.length ? 'No bank or tax detail changed' : st === 'review' ? `${plural(rows.length, 'change')}, ${open(rows, 'review')} to confirm` : `${plural(rows.length, 'change')}, all confirmed`),
       { info: 'A new bank account just before pay day is the change most worth a call to the person.' }));
   }
 
@@ -469,7 +492,7 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
       checks.push(C('lop', 'attendance', 'Loss of pay above a limit', ['Employee', 'Days', 'From', 'Result'], [], () => 'Not set up: set the number of days', { status: 'not_set_up', rule, info: 'Set how many days of loss of pay in a month need a look.' }));
     } else {
       const rows = slips.filter((s) => lopOf(s) > limit).sort((a, b) => lopOf(b) - lopOf(a)).map((s) =>
-        rev([name(s), String(lopOf(s)), s.inputs.lopEnteredByHr ? 'Typed on the run' : s.inputs.hrLopDays ? 'LOP days deduction' : 'Attendance'], 'Above the limit', s.userId));
+        at(rev([name(s), String(lopOf(s)), s.inputs.lopEnteredByHr ? 'Typed on the run' : s.inputs.hrLopDays ? 'LOP days deduction' : 'Attendance'], 'Above the limit', s.userId), 'calendar', s.userId));
       checks.push(C('lop', 'attendance', `Loss of pay above ${limit} days`, ['Employee', 'Days', 'From', 'Result'], rows,
         (st) => (!rows.length ? `Nobody above ${limit} days` : st === 'review' ? `${plural(rows.length, 'person', 'people')}, ${open(rows, 'review')} to review` : `${plural(rows.length, 'person', 'people')}, all reviewed`),
         { rule, info: 'Check each against their leave and attendance before pay goes out. The limit is the company’s own.' }));
@@ -480,14 +503,14 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
       const approved = s.inputs.overtimeByDay ? `${s.inputs.approvedOtDays ?? 0} d` : `${s.inputs.approvedOtHours} h`;
       const cells = [name(s), approved, rupees(s.inputs.overtimePaise), s.inputs.overtimeEnteredByHr ? 'Typed on the run' : 'Template rule'];
       const none = !s.inputs.approvedOtHours && !s.inputs.approvedOtDays;
-      return s.inputs.overtimeEnteredByHr && none ? rev(cells, 'Paid with no approved overtime', s.userId) : ok(cells, 'Approved');
+      return at(s.inputs.overtimeEnteredByHr && none ? rev(cells, 'Paid with no approved overtime', s.userId) : ok(cells, 'Approved'), 'payslip', s.userId);
     });
     checks.push(C('overtime', 'attendance', 'Overtime', ['Employee', 'Approved', 'Overtime pay', 'From', 'Result'], rows,
       (st) => (!rows.length ? 'No overtime paid' : st === 'review' ? `${open(rows, 'review')} paid without approval` : `${plural(rows.length, 'person', 'people')}, all approved`)));
   }
   {
     const rows = slips.filter((s) => s.inputs.lopEnteredByHr && s.inputs.attendanceLopDays !== undefined && s.inputs.lopDays !== s.inputs.attendanceLopDays).map((s) =>
-      rev([name(s), String(s.inputs.workingDays - s.inputs.attendanceLopDays!), String(s.inputs.payableDays)], 'Paid days typed over attendance', s.userId));
+      at(rev([name(s), String(s.inputs.workingDays - s.inputs.attendanceLopDays!), String(s.inputs.payableDays)], 'Paid days typed over attendance', s.userId), 'calendar', s.userId));
     checks.push(C('paid_days', 'attendance', 'Paid days match attendance', ['Employee', 'Attendance', 'Paid', 'Result'], rows,
       (st) => (st === 'review' ? `${open(rows, 'review')} typed over attendance` : rows.length ? `${plural(rows.length, 'person', 'people')} typed, all reviewed` : `${slips.length} of ${slips.length} people`)));
   }
@@ -517,7 +540,7 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
           s.inputs.leftOn && 'left in the period',
         ].filter(Boolean) as string[];
         const cells = [name(s), rupees(b.netPayablePaise), rupees(s.netPayablePaise), `${change > 0 ? '+' : ''}${change.toFixed(1)}%`];
-        rows.push(why.length ? ok(cells, why.join(', ').replace(/^./, (c) => c.toUpperCase())) : rev(cells, 'No reason found', s.userId));
+        rows.push(at(why.length ? ok(cells, why.join(', ').replace(/^./, (c) => c.toUpperCase())) : rev(cells, 'No reason found', s.userId), 'payslip', s.userId));
       }
       checks.push(C('net_change', 'amounts', 'Unusual change in pay', ['Employee', 'Last month', 'This month', 'Change', 'Reason'], rows,
         (st) => (!rows.length ? `Nobody changed more than ${pct}%` : st === 'review' ? `${plural(rows.length, 'person', 'people')}, ${open(rows, 'review')} without a reason` : `${plural(rows.length, 'person', 'people')}, all explained`),
@@ -527,8 +550,8 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
   {
     const bad = slips.filter((s) => !s.held && s.netPayablePaise <= 0);
     const rows = bad.length
-      ? bad.map((s) => fix([name(s), s.department ?? '—', rupees(s.netPayablePaise)], s.netPayablePaise < 0 ? 'Negative' : 'Zero', s.userId))
-      : slips.slice().sort((a, b) => a.netPayablePaise - b.netPayablePaise).slice(0, 3).map((s) => ok([name(s), s.department ?? '—', rupees(s.netPayablePaise)], 'Fine'));
+      ? bad.map((s) => at(fix([name(s), s.department ?? '—', rupees(s.netPayablePaise)], s.netPayablePaise < 0 ? 'Negative' : 'Zero', s.userId), 'payslip', s.userId))
+      : slips.slice().sort((a, b) => a.netPayablePaise - b.netPayablePaise).slice(0, 3).map((s) => at(ok([name(s), s.department ?? '—', rupees(s.netPayablePaise)], 'Fine'), 'payslip', s.userId));
     const low = slips.length ? Math.min(...slips.map((s) => s.netPayablePaise)) : 0;
     checks.push(C('zero', 'amounts', 'No zero or negative pay', ['Employee', 'Department', 'Net pay', 'Result'], rows,
       () => (bad.length ? `${plural(bad.length, 'person', 'people')} at zero or below` : slips.length ? `Lowest net pay is ${rupees(low)}` : 'No payslips'),
@@ -548,11 +571,11 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
     }
     for (const [account, ids] of byAccount) {
       if (ids.length < 2) continue;
-      rows.push(fix([ids.map((id) => name(onRun.get(id)!)).join(', '), `Bank account ending ${account.slice(-4)}`], `${ids.length} people, one account`, `acct:${account.slice(-4)}:${ids.sort().join(',')}`));
+      rows.push(at(fix([ids.map((id) => name(onRun.get(id)!)).join(', '), `Bank account ending ${account.slice(-4)}`], `${ids.length} people, one account`, `acct:${account.slice(-4)}:${ids.sort().join(',')}`), 'profile', ids[ids.length - 1]));
     }
     const claimOwners = new Map<string, string[]>();
     for (const s of slips) for (const id of s.inputs.reimbursementClaimIds ?? []) claimOwners.set(id, [...(claimOwners.get(id) ?? []), s.userId]);
-    for (const [id, ids] of claimOwners) if (ids.length > 1) rows.push(fix([ids.map((u) => name(onRun.get(u)!)).join(', '), 'Expense claim'], 'One claim on two payslips', `claim:${id}`));
+    for (const [id, ids] of claimOwners) if (ids.length > 1) rows.push(at(fix([ids.map((u) => name(onRun.get(u)!)).join(', '), 'Expense claim'], 'One claim on two payslips', `claim:${id}`), 'recalc'));
     if (!rows.length) {
       rows.push(ok(['Bank accounts', String(byAccount.size)], unreadable ? `${unreadable} could not be read` : 'None shared'));
       rows.push(ok(['Expense claims', String(claimOwners.size)], 'None paid twice'));
@@ -566,7 +589,7 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
     const lines: [string, number, number][] = [['Employees', slips.length, run.employeeCount], ['Gross pay', sum.g, t.grossPaise], ['Deductions', sum.d, t.employeeDeductionsPaise], ['Net pay', sum.n, t.netPaise]];
     const rows = lines.map(([l, a, b]) => {
       const cells = [l, l === 'Employees' ? String(a) : rupees(a), l === 'Employees' ? String(b) : rupees(b)];
-      return a === b ? ok(cells, 'Same') : fix(cells, 'Different: recalculate the run', `total:${l}`);
+      return a === b ? ok(cells, 'Same') : at(fix(cells, 'Different: recalculate the run', `total:${l}`), 'recalc');
     });
     checks.push(C('totals', 'amounts', 'Totals add up', ['Total', 'Sum of payslips', 'Run total', 'Result'], rows,
       (st) => (st === 'fix' ? 'Totals differ: recalculate' : 'Gross, deductions and net agree')));
@@ -624,5 +647,7 @@ export async function computeChecks(org: string, run: StoredRun): Promise<RunChe
       (st) => (st === 'review' ? `${plural(open(rows, 'review'), 'state')} to look at` : `${plural(rows.length, 'state')} set up`),
       { info: 'Some states have no professional tax: say so once with "It’s correct".' }));
   }
+  // The statutory figures are fixed in one place, for every row of those checks.
+  for (const c of checks) if (c.group === 'statutory') for (const r of c.rows) if (r.tone === 'review' || r.tone === 'fix') r.fix = 'statutory';
   return checks;
 }

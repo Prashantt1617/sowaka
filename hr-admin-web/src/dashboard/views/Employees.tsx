@@ -41,13 +41,17 @@ function EmployeesBody() {
   const [preKey, setPreKey] = useState(0);
   // Opened from elsewhere (Suwi's links): which person, and on which tab.
   const [initialTab, setInitialTab] = useState<ProfileTab | undefined>(undefined);
+  const [calendarMonth, setCalendarMonth] = useState<string | undefined>(undefined);
   const req = s.profileRequest;
   useEffect(() => {
     if (!req) return;
     const e = s.emps.find((x) => x.id === req.userId);
+    // A link opened in a new tab arrives before the people have loaded: wait for them.
+    if (!e && !s.loaded) return;
     if (e) {
       const tabs: Record<string, ProfileTab> = { calendar: 'calendar', salary: 'salary', performance: 'performance', requests: 'requests', orgchart: 'orgchart', activity: 'activity', exit: 'exit' };
       setInitialTab(req.tab ? tabs[req.tab] : undefined);
+      setCalendarMonth(req.month);
       setSelected(e);
     }
     s.clearProfileRequest();
@@ -56,7 +60,7 @@ function EmployeesBody() {
   // The live record, not the row as it was clicked: after an edit the store
   // reloads, and the profile has to show (and edit from) what was saved.
   const open = selected ? s.emps.find((x) => x.id === selected.id) ?? selected : null;
-  if (open) return <EmployeeProfile key={open.id} emp={open} initialTab={initialTab} onBack={() => { setSelected(null); setInitialTab(undefined); }} onOpen={setSelected} />;
+  if (open) return <EmployeeProfile key={open.id} emp={open} initialTab={initialTab} calendarMonth={calendarMonth} onBack={() => { setSelected(null); setInitialTab(undefined); setCalendarMonth(undefined); }} onOpen={setSelected} />;
 
   // Departments actually present in this org, rather than a fixed list that
   // may name teams the company does not have.

@@ -22,7 +22,7 @@ import type { PayHeadDTO, PayrollRunDTO, PayslipDTO, RunChangeDTO, RunOverrides,
 import { useAuth } from '../auth/AuthContext';
 import { ChangesTab, ChecksTab, ReasonDialog, SheetState, SubmitSummary, undoOverrides, useRunChecks } from './PayrollRunChecks';
 
-import { Card, EmptyRow, ListPending, SkeletonPage, Spinner, StatusTabs, SummaryCard } from '../ui';
+import { Card, EmptyRow, ListPending, SearchInput, SkeletonPage, Spinner, StatusTabs, SummaryCard } from '../ui';
 import type { LoadState } from '../ui';
 import { downloadPayslipPdf } from '../payslip';
 import { downloadTdsSheetPdf } from '../tdsSheet';
@@ -249,6 +249,12 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const undo = (c: RunChangeDTO) => void send(undoOverrides(c), 'Undo');
   const [open, setOpen] = useState<string | null>(null);
+  // Find people in the run by name, employee ID or department. Edits stay with each person while they're hidden.
+  const [search, setSearch] = useState('');
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shownSlips = words.length
+    ? payslips.filter((p) => { const text = [p.employeeName, p.employeeId, p.department].filter(Boolean).join(' ').toLowerCase(); return words.every((w) => text.includes(w)); })
+    : payslips;
   const [saving, setSaving] = useState(false);
   useEffect(() => setEdits({}), [detail]);
   const dirty = Object.keys(edits).length > 0;
@@ -361,7 +367,8 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
       </div>
       {payDates(run) && <p style={{ color: 'var(--ink-3)', fontSize: 13, margin: '0 0 12px' }}>Pays {payDates(run)}</p>}
       {run.note && <p style={{ color: 'var(--bad)', fontSize: 13, margin: '0 0 12px' }}>Note: {run.note}</p>}
-      <MissingSalaryNotice period={run.period} refreshKey={detail} note={isDraft ? 'Once they have a salary, press Recalculate to add them to this run.' : 'This run is not a draft: reopen it and recalculate to add them.'} />
+      {/* With the checks on, "Everyone working has a salary" says this and links to each person's salary. */}
+      {!checksOn && <MissingSalaryNotice period={run.period} refreshKey={detail} note={isDraft ? 'Once they have a salary, press Recalculate to add them to this run.' : 'This run is not a draft: reopen it and recalculate to add them.'} />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, margin: '16px 0 20px' }}>
         <SummaryCard label="Gross pay" value={inr(t.grossPaise)} />
@@ -402,12 +409,24 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
             counts={{ checks: checks ? checks.counts.review + checks.counts.fix : undefined, payslips: payslips.length, changes: checks?.changes.length }} />
         </div>
       )}
-      {checksOn && tab === 'checks' && <ChecksTab runId={run.id} checks={checks} loading={checking} isDraft={isDraft} onChecks={setChecks} onReload={reloadChecks} />}
+      {checksOn && tab === 'checks' && <ChecksTab runId={run.id} period={run.period} checks={checks} loading={checking} isDraft={isDraft} onChecks={setChecks} onReload={reloadChecks}
+        onRecalc={() => void recalc()} recalculating={saving}
+        onFix={(row) => {
+          const slip = row.userId ? payslips.find((p) => p.userId === row.userId) : undefined;
+          if (row.fix === 'recalc') return void recalc();
+          // Their payslip, opened and found on the Payslips tab.
+          if (row.fix === 'payslip' && slip) { setSearch(slip.employeeName); setOpen(slip.userId); setTab('payslips'); }
+        }} />}
       {checksOn && tab === 'changes' && <ChangesTab changes={checks?.changes ?? []} isDraft={isDraft && !saving} onUndo={undo} />}
       {askWhy && <ReasonDialog people={askWhy.people} onCancel={() => setAskWhy(null)} onSave={(reason) => { const o = askWhy.overrides; setAskWhy(null); void send(o, reason); }} />}
       {confirmSubmit && checks && (
         <SubmitSummary checks={checks} busy={busy} onClose={() => setConfirmSubmit(false)}
           onSubmit={() => { setConfirmSubmit(false); void onAct(() => submitRun(run.id), 'Run submitted: payslips are out'); }} />
+      )}
+      {(!checksOn || tab === 'payslips') && payslips.length > 0 && (
+        <div style={{ display: 'flex', marginBottom: 12 }}>
+          <SearchInput value={search} onChange={setSearch} placeholder="Search by name, employee ID or department…" width={360} />
+        </div>
       )}
       {(!checksOn || tab === 'payslips') && <Card style={L.cardPad}>
         <table className="lk-t" style={tableStyle}>
@@ -425,7 +444,8 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
           </thead>
           <tbody>
             {payslips.length === 0 && <tr><td colSpan={8}><EmptyRow text="No payslips in this run." /></td></tr>}
-            {payslips.map((p) => {
+            {payslips.length > 0 && shownSlips.length === 0 && <tr><td colSpan={8}><EmptyRow text="No one in this run matches." /></td></tr>}
+            {shownSlips.map((p) => {
               const e = edits[p.userId] ?? {};
               const taxPaise = p.deductions.find((d) => d.key === 'income_tax')?.amountPaise ?? 0;
               const tax = e.tax ?? String(taxPaise / 100);
