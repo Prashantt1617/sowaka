@@ -140,12 +140,14 @@ const LIFECYCLE: NavItem[] = [
 ];
 // Sowaka ERP: a company feature (features.erp); the business side of a manufacturing company, so it comes first.
 const ERP: NavItem[] = [
-  { key: 'erp', label: 'ERP home' },
+  { key: 'erp', label: 'Home' },
   { key: 'erpsales', label: 'Sales' },
-  { key: 'erppurchases', label: 'Purchases' },
+  { key: 'erpmfg', label: 'Production' },
   { key: 'erpinventory', label: 'Inventory' },
-  { key: 'erpmfg', label: 'Manufacturing' },
-  { key: 'erpaccounts', label: 'Accounts' },
+  { key: 'erppurchases', label: 'Purchase' },
+  { key: 'erpquality', label: 'Quality' },
+  { key: 'erpmaint', label: 'Maintenance' },
+  { key: 'erpaccounts', label: 'Finance' },
 ];
 export const SECTIONS: { title: string; items: NavItem[] }[] = [
   { title: 'ERP', items: ERP },

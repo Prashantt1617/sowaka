@@ -58,6 +58,17 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M7 18h2M12 18h2M17 18h2" />
     </svg>
   ),
+  erpquality: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6z" />
+      <path d="M9 12l2 2 4-4" />
+    </svg>
+  ),
+  erpmaint: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M14 6a4 4 0 015-1l-3 3 1 2 2 1 3-3a4 4 0 01-6 5l-8 8-3-3 8-8a4 4 0 011-4z" />
+    </svg>
+  ),
   erpaccounts: (
     <svg {...base(18, 'currentColor')}>
       <rect x="4" y="3" width="16" height="18" rx="2" />
