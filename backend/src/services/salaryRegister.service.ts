@@ -301,6 +301,8 @@ export interface PlanPerson {
 export interface SalaryRegisterPlan {
   org: string;
   period: string;
+  /** The first day of the register's month as the company pays it (26 Nov for a 26th–25th December): salaries apply from it by default. */
+  periodStart: string;
   monthDays: number;
   months: string[];
   hasRates: boolean;
@@ -444,9 +446,17 @@ export async function planSalaryRegister(adminUserId: string, rows: Row[], opts:
   }
 
   // —— Templates: one for the components everyone has; one more when some people have extra ones ——
-  const base = (opts.templateName ?? 'Standard').trim().slice(0, 40) || 'Standard';
-  const existingTemplates = new Set((await salaryTemplates().find({ org }, { projection: { code: 1 } }).toArray()).map((t) => t.code));
+  const existing = await salaryTemplates().find({ org }, { projection: { code: 1, name: 1 } }).toArray();
+  const existingTemplates = new Set(existing.map((t) => t.code));
   const freeCode = (name: string) => { let c = codeOf(name); for (let n = 2; existingTemplates.has(c); n++) c = `${codeOf(name).slice(0, 37)}_${n}`; existingTemplates.add(c); return c; };
+  // Two templates with one name can't be told apart on the Salary Templates page: when the company already has
+  // one by either name, both new ones carry the register's month ("Standard Dec 2026"), then a number if need be.
+  const takenNames = new Set(existing.map((t) => key(String(t.name ?? ''))));
+  const clash = (b: string) => takenNames.has(key(b)) || takenNames.has(key(`${b} with allowances`));
+  const [py, pm] = read.period.split('-').map(Number);
+  const monthWord = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][pm - 1]} ${py}`;
+  let base = (opts.templateName ?? 'Standard').trim().slice(0, 40) || 'Standard';
+  if (clash(base)) { const dated = `${base.slice(0, 31)} ${monthWord}`; base = dated; for (let n = 2; clash(base); n++) base = `${dated} ${n}`; }
   const calcFor = (c: PlanComponent): CalculationBasis =>
     c === basic ? { mode: 'percentage', percent: basicPct ?? Math.min(100, Math.max(1, Math.round(median(matched.map((m) => ((m.p.rates[basic.label] ?? 0) / gross(m.p)) * 100))))), base: 'ctc' }
       : c === hra && hraPct ? { mode: 'percentage', percent: hraPct, base: 'basic' }
@@ -488,7 +498,7 @@ export async function planSalaryRegister(adminUserId: string, rows: Row[], opts:
     return { userId, employeeId: p.employeeId, name, row: p.row, templateCode: t.code, grossMonthlyPaise: Math.round(gross(p) * 100), componentValues: values, ...(Object.keys(overrides).length ? { overrides } : {}) };
   });
   const replacing = await salaryStructures().countDocuments({ org, userId: { $in: people.map((p) => p.userId) }, salaryTemplateCode: { $exists: true, $ne: '' } } as never);
-  return { org, period: read.period, monthDays: read.monthDays, months: read.months, hasRates: read.hasRates, columns: read.columns, components, templates, people, rules, unmatched, skipped: read.skipped, notInSheet, replacing };
+  return { org, period: read.period, periodStart: range.from, monthDays: read.monthDays, months: read.months, hasRates: read.hasRates, columns: read.columns, components, templates, people, rules, unmatched, skipped: read.skipped, notInSheet, replacing };
 }
 
 // ————————————————————————————————————————————————————————————————
