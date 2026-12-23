@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { tdsWorksheet } from '../services/tdsWorksheet.service';
+import { demoResetPreview, resetDemo } from '../services/demo-reset.service';
 import {
   employeePayslips,
   createRun,
@@ -160,3 +161,21 @@ export const reviewCheckHandler = handle((u, req) => reviewCheckRow(u, runIdOf(r
 export const clearReviewHandler = handle((u, req) => clearReview(u, runIdOf(req), (req.body ?? {}) as Record<string, unknown>));
 export const runExportedHandler = handle((u, req) => recordRunExport(u, runIdOf(req)));
 export const checkRulesHandler = handle((u, req) => setCheckRules(u, (req.body ?? {}) as Record<string, unknown>));
+
+/** Demo reset (features.demoReset, the payroll demo company only; 403 elsewhere). */
+export async function demoResetPreviewHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    res.status(200).json({ success: true, ...(await demoResetPreview(requireUserId(req))) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function demoResetHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (req.body?.confirm !== 'RESET') throw new PayrollRunError(400, 'Type RESET to reset the demo');
+    res.status(200).json({ success: true, ...(await resetDemo(requireUserId(req))) });
+  } catch (error) {
+    next(error);
+  }
+}
