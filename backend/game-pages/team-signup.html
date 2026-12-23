@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Let the games begin</title>
+<meta name="theme-color" content="#C22B24">
+<!--TEAMS-TICKET-->
+<style>
+:root{color-scheme:light;--red:#C22B24;--deep:#7a1d08;--cream:#FFF1D6;--paper:#FFF8EC;--ink:#1A1424;--mute:#665b60;--gold:#FFD43F;--pine:#1E4D3A;--line:#ecdcc0}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{background:var(--red)}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--red);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2{margin:0;font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;font-weight:800;line-height:1.08;text-wrap:balance;letter-spacing:-.01em}
+p{margin:0}
+.top{color:var(--cream);text-align:center;padding:22px 20px 0;max-width:560px;width:100%;margin:0 auto}
+.top h1{font-size:clamp(32px,9vw,44px)}
+.top p{margin-top:8px;font-size:15px}
+.line{display:block;width:100%;height:auto;margin-top:4px;overflow:visible}
+.line text{font:600 11.5px system-ui,sans-serif;text-anchor:middle}
+.sheet{flex:1;background:var(--paper);border-radius:28px 28px 0 0;padding:26px 20px calc(32px + env(safe-area-inset-bottom))}
+.in{max-width:460px;margin:0 auto;display:grid;gap:16px}
+.in h2{font-size:26px}
+.mute{color:var(--mute);font-size:15px}
+button,input{font:inherit;color:inherit}
+.btn{width:100%;min-height:52px;border:0;border-radius:16px;background:var(--red);color:#fff;font-weight:700;padding:12px 18px;cursor:pointer}
+.btn.two{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px #d9c5a3}
+.btn:disabled{opacity:.55;cursor:default}
+.lnk{border:0;background:none;color:var(--deep);font-weight:600;font-size:15px;min-height:44px;padding:8px;cursor:pointer;justify-self:center;text-decoration:underline;text-underline-offset:3px}
+label{display:grid;gap:6px;font-weight:600;font-size:15px}
+input{width:100%;min-height:52px;border:1.5px solid #d9c5a3;border-radius:14px;background:#fff;padding:12px 14px;font-size:16px;font-weight:400}
+input.code{font:800 28px/1 ui-rounded,system-ui,sans-serif;letter-spacing:.18em;text-align:center;text-transform:uppercase}
+input::placeholder{color:#8b8084}
+:focus-visible{outline:3px solid #2469c9;outline-offset:2px}
+.err{color:#a3150f;font-size:15px;font-weight:600}
+form{display:grid;gap:16px}
+.pass{background:#fff;border-radius:20px;padding:20px;display:grid;gap:6px;justify-items:center;text-align:center;box-shadow:0 10px 30px -18px rgba(122,29,8,.5)}
+.big{font:800 44px/1 ui-rounded,system-ui,sans-serif;letter-spacing:.14em;padding-left:.14em}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+li:last-child{border-bottom:0}
+.tag{background:var(--gold);border-radius:99px;font-size:13px;font-weight:600;padding:2px 10px;flex:none}
+.rm{border:0;background:none;color:var(--mute);font-size:14px;min-height:44px;padding:6px;cursor:pointer;text-decoration:underline;flex:none}
+#toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:12px 18px;font-size:15px;max-width:calc(100vw - 32px);width:max-content;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+.sock.new{animation:drop .5s cubic-bezier(.3,1.5,.5,1);transform-origin:50% 0;transform-box:fill-box}
+@keyframes drop{from{transform:rotate(-16deg) scale(.7)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><h1 id="title">Let the games begin</h1><p id="when" aria-live="polite"></p><div id="line"></div></header>
+<main class="sheet"><div class="in" id="app"><p class="mute">Getting things ready…</p></div></main>
+<div id="toast" role="status"></div>
+<script>
+/* Team sign-up in the app. The server puts a signed ticket in the page (window.__TEAMS = {ticket, hopTicket}).
+   The app loads game pages under a policy that allows no connection, so the page reloads itself once at the
+   same address plus ?ticket=<hopTicket>; that copy may reach /teams/api on this server. */
+var T = window.__TEAMS || null;
+var HOPPING = false;
+var BLOCKED = (function () {
+  var metas = document.querySelectorAll('meta[http-equiv]');
+  for (var i = 0; i < metas.length; i++) {
+    if (String(metas[i].httpEquiv).toLowerCase() !== 'content-security-policy') continue;
+    var parts = String(metas[i].content || '').split(';').map(function (s) { return s.trim(); });
+    var rule = parts.filter(function (s) { return /^connect-src\s/i.test(s); })[0] || parts.filter(function (s) { return /^default-src\s/i.test(s); })[0];
+    if (rule && /'none'/.test(rule)) return true;
+  }
+  return false;
+})();
+if (T && T.ticket && BLOCKED && !/[?&]ticket=/.test(location.search) && /^https?:$/.test(location.protocol)) {
+  HOPPING = true;
+  location.replace(location.origin + location.pathname + '?ticket=' + encodeURIComponent(T.hopTicket || T.ticket));
+}
+</script>
+<script>
+(function () {
+if (HOPPING) return;
+const $=q=>document.querySelector(q),app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S=null,view='home',peek=null,peekErr='',shown=-1,busy=false,sig='';
+const draft={teamName:'',code:''};
+const first=n=>String(n).split(' ')[0];
+const fmt=t=>{const d=new Date(t+198e5),h=d.getUTCHours(),m=d.getUTCMinutes();return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'AM':'PM')};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2600)};
+async function api(path,body){
+  if(!T||!T.ticket)throw{error:'Open this page from the Games tab in the Sowaka app.'};
+  let r;try{r=await fetch('/teams/api/'+path,{method:body?'POST':'GET',headers:Object.assign({'X-Team-Ticket':String(T.ticket)},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined,cache:'no-store'})}
+  catch(e){throw{error:"You seem to be offline. Check your connection and try again."}}
+  const d=await r.json().catch(()=>({message:'Something went wrong. Please try again.'}));
+  if(!r.ok||!d.success)throw{error:d.message||'Something went wrong. Please try again.'};return d}
+
+/* five stockings on a string: one fills for every person in the team */
+const FILL=['#FFD43F','#FFF1D6','#7fc4a0','#F4A3A0','#FFB05C','#bcd3ff'];
+function line(members){
+  const n=members.length,grew=shown>=0&&n>shown;
+  const slots=Math.max(5,n),w=360/slots;
+  let s='';
+  for(let i=0;i<slots;i++){
+    const m=members[i],x=w*i+w/2,y=26+Math.sin((i+.5)/slots*Math.PI)*12,sc=slots>5?.86:1;
+    const d='M-13 8h26v34q0 7-6 11l-15 9q-9 5-14-3t4-14l5-5z';
+    s+=`<g transform="translate(${x} ${y}) scale(${sc})"><g class="sock${m&&grew&&i>=shown?' new':''}">`+(m
+      ?`<path d="${d}" fill="${FILL[i%6]}"/><path d="M-17 60q-8-5-3-14l4-4 9 13-6 6q-2 1-4-1z" fill="#1A1424" opacity=".14"/><path d="M4 53l9-1v-14q-9 1-9 15z" fill="#1A1424" opacity=".14"/><rect x="-17" y="0" width="34" height="13" rx="6" fill="#fff"/>`
+      :`<path d="${d}" fill="#7a1d08" fill-opacity=".28" stroke="#FFF1D6" stroke-opacity=".75" stroke-width="1.6" stroke-dasharray="4 4"/>`)
+      +`<rect x="-3" y="-8" width="6" height="13" rx="2" fill="#8a5a2b"/></g><text y="82" fill="#FFF1D6">${m?esc(first(m.name).slice(0,9)):''}</text></g>`}
+  shown=n;
+  const label=n?`${n} of 5 spots filled`:'Five empty stockings, one for each teammate';
+  return`<svg class="line" viewBox="0 0 360 128" role="img" aria-label="${label}"><path d="M-40 8Q180 56 400 8" fill="none" stroke="#FFF1D6" stroke-width="2.5"/>${s}</svg>`}
+
+const TOYS=[
+  ['Games','<path d="M-15 14h30q9 0 11 12l2 14q1 8-6 8-4 0-8-6l-3-4h-22l-3 4q-4 6-8 6-7 0-6-8l2-14q2-12 11-12z" fill="#FFF1D6"/><path d="M-16 25h4v-4h5v4h4v5h-4v4h-5v-4h-4z" fill="#1A1424"/><circle cx="8" cy="31" r="3.4" fill="#C22B24"/><circle cx="15" cy="24" r="3.4" fill="#1E4D3A"/>'],
+  ['Contests','<circle cy="32" r="23" fill="#FFF1D6"/><circle cy="32" r="16.5" fill="#1E4D3A"/><circle cy="32" r="10" fill="#FFF1D6"/><circle cy="32" r="4.5" fill="#FFD43F"/><path d="M1 31L20 12" stroke="#1A1424" stroke-width="3" stroke-linecap="round"/><path d="M17 15l1-8 7-5v7h7l-6 7z" fill="#FFB05C"/>'],
+  ['Tournaments','<path d="M-16 14q-11-1-10 7 1 9 14 11M16 14q11-1 10 7-1 9-14 11" fill="none" stroke="#e0b11d" stroke-width="4"/><path d="M-17 9h34q1 28-17 31-18-3-17-31z" fill="#FFD43F"/><path d="M5 9h12q1 28-17 31 8-9 5-31z" fill="#1A1424" opacity=".12"/><path d="M-4 38h8v8h-8z" fill="#e0b11d"/><rect x="-13" y="45" width="26" height="9" rx="3" fill="#FFF1D6"/>'],
+];
+const toys=()=>`<svg class="line" viewBox="0 0 360 128" role="img" aria-label="Coming up: games, contests and tournaments"><path d="M-40 8Q180 56 400 8" fill="none" stroke="#FFF1D6" stroke-width="2.5"/>${TOYS.map(([t,d],i)=>`<g transform="translate(${[64,180,296][i]} ${[29,35,29][i]})"><path d="M0-4V14" stroke="#FFF1D6" stroke-width="2"/>${d}<text y="78" fill="#FFF1D6" style="font-size:13px">${t}</text></g>`).join('')}</svg>`;
+
+const err='<p class="err" id="err" role="alert" hidden></p>';
+const office=()=>S.profile&&S.profile.office?S.profile.office:'';
+const VIEWS={
+  home:()=>`<h2>First, you'll need a team of five</h2><p class="mute">Games, contests and tournaments are coming, and you'll play them as a team${office()?` with people from ${esc(office())}`:''}. Start one, or join a colleague's with their code.</p>
+    <button class="btn" data-go="start">Start a team</button><button class="btn two" data-go="code">Join with a code</button><button class="lnk" data-go="solo">I don't have a team yet</button>`,
+  start:()=>`<h2>Start a team</h2><p class="mute">You'll be the team leader and get a code to share with four people from your office.</p>
+    <form data-do="start"><label for="teamName">Team name<input id="teamName" maxlength="30" placeholder="e.g. Jingle Five" value="${esc(draft.teamName)}" required></label>${err}<button class="btn">Create my team</button></form><button class="lnk" data-go="home">Back</button>`,
+  code:()=>`<h2>Enter your team code</h2><p class="mute">Your team leader has it.</p>
+    <form data-do="peek"><label for="code">Team code<input id="code" class="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(draft.code)}" required></label><p class="err" id="err" role="alert"${peekErr?'':' hidden'}>${esc(peekErr)}</p><button class="btn">Find my team</button></form><button class="lnk" data-go="home">Back</button>`,
+  join:()=>{const left=5-peek.count;return`<h2>${left>0?'Join ':''}${esc(peek.name)}</h2><p class="mute">${left>0?`Led by ${esc(peek.leader)}. ${left} spot${left>1?'s':''} left.`:'This team already has five people.'}</p>
+    <form data-do="join">${err}${left>0?'<button class="btn">Join this team</button>':''}</form><button class="lnk" data-go="home">Not your team? Go back</button>`},
+  solo:()=>`<h2>No team yet? No problem</h2><p class="mute">Go on the list. You can still join or start a team until ${fmt(S.event.closes)}. After that, we'll put you in one.</p>
+    <form data-do="solo">${err}<button class="btn">Add me to the list</button></form><button class="lnk" data-go="home">Back</button>`,
+};
+const list=(t,lead)=>`<ul aria-label="Team members">${t.members.map(m=>`<li><span>${esc(m.name)}${m.id===S.me.id?' (you)':''}</span>${m.leader?'<span class="tag">Leader</span>':lead?`<button class="rm" data-kick="${esc(m.id)}" aria-label="Remove ${esc(m.name)}">Remove</button>`:''}</li>`).join('')}</ul>`;
+function teamView(){const t=S.team,left=5-t.members.length,open=S.event.status==='open',lead=t.members.some(m=>m.leader&&m.id===S.me.id);
+  if(!open)return`<h2>Meet your team</h2><p class="mute">Teams are final${left>0?`, and you're a team of ${t.members.length} this time`:''}. See you at the games!</p>${list(t)}`;
+  return(left>0?`<h2>${left} more to go</h2><p class="mute">Share this code with ${left>1?'them':'your last teammate'}. They tap Join with a code here.</p>
+    <div class="pass"><p class="mute">Team code</p><p class="big">${esc(t.code)}</p></div><button class="btn" data-share>Share team code</button>`
+    :`<h2>That's five. You're a team!</h2><p class="mute">You're ready to play. See you at the games.</p>`)+list(t,lead)+`<button class="lnk" data-leave>Leave team</button>`}
+function soloView(){const s=S.event.status;
+  if(s!=='open')return`<h2>Hi ${esc(first(S.me.name))}</h2><p class="mute">We're putting you in a team now. Check back in a minute.</p>`;
+  return`<h2>You're on the list, ${esc(first(S.me.name))}</h2><p class="mute">Got a code from someone? Join them now. If not, we'll put you in a team at ${fmt(S.event.closes)}.</p>
+    <button class="btn" data-go="code">Join with a code</button><button class="btn two" data-go="start">Start a team</button><button class="lnk" data-leave>Take me off the list</button>`}
+
+function render(force){
+  if(!S.event){app.innerHTML=`<h2>No team sign-up right now</h2><p class="mute">Check back when the next games are announced.</p>`;$('#when').textContent='';return}
+  const e=S.event,open=e.status==='open';
+  const now=JSON.stringify([S,view,peek,peekErr]);
+  if(!force&&now===sig)return;sig=now;
+  $('#title').textContent=S.team?S.team.name:'Let the games begin';
+  $('#when').textContent=e.title+(open?` · Sign-up closes at ${fmt(e.closes)}`:e.status==='final'?' · Teams are final':' · Sign-up has closed');
+  $('#line').innerHTML=S.team?line(S.team.members):(shown=0,toys());
+  let h;
+  if(S.team)h=teamView();
+  else if(!open)h=S.me?soloView():`<h2>Sign-up has closed</h2><p class="mute">If you missed it, speak to your HR team.</p>`;
+  else if(S.me&&view==='home')h=soloView();
+  else h=VIEWS[view]();
+  app.innerHTML=h}
+const go=v=>{view=v;peekErr='';if(v==='home')peek=null;render(true);scrollTo(0,0);const i=$('#app input');if(i)i.focus()};
+const fail=e=>{const p=$('#err');if(p){p.textContent=e.error;p.hidden=false}else toast(e.error)};
+async function act(path,body){if(busy)return;busy=true;app.querySelectorAll('.btn').forEach(b=>b.disabled=true);
+  try{S=await api(path,body||{});view='home';peek=null;render(true);scrollTo(0,0)}
+  catch(e){fail(e)}
+  finally{busy=false;app.querySelectorAll('.btn').forEach(b=>b.disabled=false)}}
+async function find(code){draft.code=code;try{peek=(await api('peek?code='+encodeURIComponent(code))).peek;peekErr='';view='join'}catch(e){peek=null;peekErr=e.error;view='code'}render(true)}
+
+document.addEventListener('input',e=>{if(e.target.id in draft)draft[e.target.id]=e.target.value});
+document.addEventListener('submit',e=>{e.preventDefault();const k=e.target.dataset.do;
+  if(k==='peek')return find(draft.code);
+  act(k,{teamName:draft.teamName,code:peek?.code})});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.go)return go(b.dataset.go);
+  if('leave'in b.dataset||b.dataset.kick){
+    if(b.dataset.sure!=='1'){b.dataset.sure='1';b.dataset.was=b.textContent;b.textContent=b.dataset.kick?'Tap to confirm':S.team?'Sure? Tap again to leave':'Sure? Tap again';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent=b.dataset.was}},4000);return}
+    return act(b.dataset.kick?'kick':'leave',{id:b.dataset.kick})}
+  if('share'in b.dataset){const text=`Join my team, ${S.team.name}, for the ${S.event.title} games! Open Games in the Sowaka app, tap Team sign-up, then Join with a code: ${S.team.code}`;
+    if(navigator.share){try{await navigator.share({text});return}catch(x){if(x.name==='AbortError')return}}
+    try{await navigator.clipboard.writeText(text);toast('Copied. Paste it to your teammates.')}catch(x){toast('Your code is '+S.team.code)}}});
+async function refresh(){if(document.hidden||busy||!S||!S.event)return;try{const d=await api('state');if(busy)return;
+  const typing=!d.team&&view!=='home'&&d.event&&d.event.status===S.event.status&&!!d.me===!!S.me;S=d;if(!typing)render()}catch(e){}}
+async function boot(){try{S=await api('state')}catch(e){app.innerHTML=`<h2>We couldn't load the sign-up</h2><p class="mute">${esc(e.error)}</p><button class="btn" id="again">Try again</button>`;$('#again').onclick=boot;return}
+  render(true)}
+$('#line').innerHTML=toys();boot();
+setInterval(refresh,6000);document.addEventListener('visibilitychange',refresh);
+})();
+</script>
+</body>
+</html>
