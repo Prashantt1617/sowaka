@@ -27,8 +27,9 @@ function facts(p: SheetPlan, file: string) {
     rowsNotAddedCount: p.import.notImported.length, rowsNotAdded: p.import.notImported.slice(0, 10),
     cellsSkipped: p.import.skippedCells.slice(0, 10), importNotes: p.import.notes,
     ...(p.import.accountLimit ? { accountLimit: p.import.accountLimit } : {}),
-    salariesToSet: p.salaries.people, keepTheirSalary: p.salaries.keepTheirs, salaryRules: p.salaries.rules,
-    salaryTemplates: p.salaries.templates.map((t) => `${t.name} (${plural(t.people, 'person', 'people')})`),
+    salariesToSet: p.salaries.people, salariesChanged: p.salaries.changed, keepTheirSalary: p.salaries.keepTheirs, salaryRules: p.salaries.rules,
+    taxYearSoFarFromSheet: p.yearSoFar,
+    salaryTemplates: p.salaries.templates.map((t) => `${t.name}${t.exists ? ' (already there)' : ' (new)'}`),
     componentsToAdd: p.salaries.components.filter((c) => !c.exists).map((c) => c.name),
     fullMonthPaid: p.paidDays.fullMonth, withUnpaidDays: p.paidDays.withLop,
     overtimePeople: p.overtime.people, reimbursementPeople: p.reimbursement.people,
@@ -53,7 +54,7 @@ defineTools(
     label: () => 'Prepared: payroll from the sheet',
     description: [
       'Set up a company\'s payroll from the ONE sheet HR attached and make this month\'s draft, on ONE card: adds the people in it (with app sign-in on their work email), gives everyone without a salary one (components and salary templates found from the figures), makes the month\'s DRAFT run from the sheet\'s Paid Days, Overtime, Reimbursement and Income Tax (an empty tax cell: Sowaka works the tax out), and emails each new person how to sign in.',
-      'Use for "set up payroll from this sheet", "run payroll from this", "here are my employees and salaries", and for next month\'s sheet of paid days (people already there keep their salary). Use it instead of prepare_people_import + prepare_salary_register_setup + prepare_register_run when the sheet has both people and their pay.',
+      'Use for "set up payroll from this sheet", "run payroll from this", "here are my employees and salaries", and for next month\'s sheet (a changed salary is a raise from that month; the rest keep theirs). Use it instead of prepare_people_import + prepare_salary_register_setup + prepare_register_run when the sheet has both people and their pay.',
       'Nothing is paid: HR checks the draft on Payroll Runs and submits it there. Tell HR the counts, the salary rules, every row not added and why; never read out anyone\'s pay (the card\'s table has it).',
     ].join(' '),
     input_schema: { type: 'object', properties: {} },
@@ -65,7 +66,11 @@ defineTools(
       const title = `Payroll for ${p.period} from ${file}`;
       const lines = [
         { text: `People: ${plural(p.import.newPeople, 'new employee')} added${p.import.updated ? `, ${plural(p.import.updated, 'person', 'people')} updated` : ''}${p.import.unchanged ? `, ${p.import.unchanged} already here` : ''}.`, why: 'Each new person can sign in to the Sowaka app with their work email.' },
-        ...(p.salaries.people ? [{ text: `Salaries for ${plural(p.salaries.people, 'person', 'people')}: ${p.salaries.templates.map((t) => `${t.name} (${t.people})`).join(', ')}.` }, ...p.salaries.rules.map((text) => ({ text }))] : []),
+        ...(p.salaries.people || p.salaries.changed ? [
+          { text: `Salaries: ${[p.salaries.people ? `${p.salaries.people} set` : '', p.salaries.changed ? `${p.salaries.changed} changed from ${p.periodFrom}` : ''].filter(Boolean).join(', ')}, on ${p.salaries.templates.map((t) => `${t.name}${t.exists ? '' : ' (new)'}`).join(', ')}.`, ...(p.salaries.changed ? { why: 'A changed salary applies from the month\'s first day; earlier months stay as they were paid.' } : {}) },
+          ...p.salaries.rules.map((text) => ({ text })),
+        ] : []),
+        ...(p.yearSoFar ? [{ text: `Salary and TDS earlier this year for ${plural(p.yearSoFar, 'person', 'people')} go on their tax declaration, so this month's TDS counts the whole year.`, tone: 'info' as const }] : []),
         ...(p.salaries.keepTheirs ? [{ text: `${plural(p.salaries.keepTheirs, 'person keeps', 'people keep')} the salary they have.`, tone: 'info' as const }] : []),
         { text: `${p.period}'s ${p.run ? 'draft is recalculated' : 'draft run is made'}: ${plural(p.paidDays.fullMonth, 'person', 'people')} paid the full month, ${plural(p.paidDays.withLop, 'person', 'people')} with unpaid days${p.overtime.people ? `, overtime for ${p.overtime.people}` : ''}${p.reimbursement.people ? `, reimbursements for ${p.reimbursement.people}` : ''}.`, why: 'From the sheet\'s Paid Days; attendance in Sowaka is not read for this.' },
         { text: p.incomeTax.worked ? `Income tax: as the sheet has it for ${p.incomeTax.typed}; worked out by Sowaka for ${p.incomeTax.worked}.` : 'Income tax: as the sheet has it.', tone: 'info' as const },
@@ -75,7 +80,7 @@ defineTools(
       ];
       const proposalId = await propose(ctx, {
         kind: 'payroll.from_sheet', area: 'payroll', title,
-        summary: `${plural(p.import.newPeople, 'new employee')}, ${plural(p.salaries.people, 'salary', 'salaries')}, ${p.period}'s draft run${p.emailAllowed && p.invites ? `, ${plural(p.invites, 'sign-in email')}` : ''}.`,
+        summary: `${plural(p.import.newPeople, 'new employee')}, ${plural(p.salaries.people, 'salary', 'salaries')}${p.salaries.changed ? `, ${p.salaries.changed} changed` : ''}, ${p.period}'s draft run${p.emailAllowed && p.invites ? `, ${plural(p.invites, 'sign-in email')}` : ''}.`,
         lines,
         effectiveFrom: p.periodFrom, undoable: false, typeToConfirm: p.table.length >= 10 ? String(p.table.length) : undefined,
         preview: { field: 'Payroll', rows: p.table.slice(0, 300).map((r) => ({ name: r.name, current: r.result, next: `${r.template ? `${r.template} · ` : ''}${rupees(r.monthlyFixedPaise)} a month · ${r.paidDays} paid days` })), skipped: p.import.notImported.map((e) => ({ who: `row ${e.row}`, reason: e.why })) },
@@ -92,7 +97,8 @@ defineExecutor('payroll.from_sheet', {
     const r = await applyPayrollFromSheet(byUserId, { rows, importId, period, fileName });
     const parts = [
       `${plural(r.created, 'new employee')} added${r.updated ? `, ${r.updated} updated` : ''}`,
-      `${plural(r.salaries, 'salary', 'salaries')} set${r.templatesCreated.length ? ` (${plural(r.templatesCreated.length, 'template')} made)` : ''}`,
+      `${plural(r.salaries, 'salary', 'salaries')} set${r.revised ? `, ${r.revised} changed` : ''}${r.templatesCreated.length ? ` (${plural(r.templatesCreated.length, 'template')} made)` : ''}`,
+      r.yearSoFar ? `earlier salary and TDS this year for ${r.yearSoFar}` : '',
       r.payslips ? `${period}'s draft ${r.runMade ? 'made' : 'recalculated'}: ${plural(r.payslips, 'payslip')}` : '',
       r.claims ? `${plural(r.claims, 'reimbursement')} on it` : '',
       r.invited ? `${plural(r.invited, 'sign-in email')} sent` : '',

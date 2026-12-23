@@ -11,6 +11,8 @@ import { companies, connectDb, getDb, employeePaymentDetails, paidDaysTemplates,
 import { interceptLifecycleEmails } from '../services/lifecycle/emails';
 import { createPayrollTrialCompany } from '../services/payroll-trial-company';
 import { readRegister } from '../services/salaryRegister.service';
+import { myPayrollHome } from '../services/employeePayroll.home';
+import { mySalarySummary } from '../services/employeePayroll.salary';
 import { ObjectId } from 'mongodb';
 import { confirmProposal } from '../suwi/proposals';
 import { proposalsCol } from '../suwi/store';
@@ -29,10 +31,10 @@ const data = (out: { data: unknown }) => out.data as Record<string, unknown>;
 const ORG = 'paydemo';
 
 // The demo sheet's columns, as the Excel has them (the people are made up).
-const HEAD = ['Employee ID', 'Full Name', 'Work Email', 'Mobile', 'Gender', 'Date of Birth', 'Date of Joining', 'Designation', 'Department', 'Work Location', 'State', 'Employee Type', 'Reporting Manager', 'Month', 'Paid Days', 'Basic (Monthly)', 'HRA (Monthly)', 'Conveyance Allowance (Monthly)', 'Special Allowance (Monthly)', 'Overtime', 'Reimbursement', 'Gross', 'Income Tax (TDS)', 'Pay Mode', 'Bank Name', 'Account Holder', 'Account Number', 'IFSC', 'PAN', 'UAN'];
-type P = { id: string; name: string; email: string; state: string; mgr: string; fixed: number; conv?: number; ot?: number; reimb?: number; tds?: number; paid: number; bank?: [string, string, string, string]; type?: string };
+const HEAD = ['Employee ID', 'Full Name', 'Work Email', 'Mobile', 'Gender', 'Date of Birth', 'Date of Joining', 'Designation', 'Department', 'Work Location', 'State', 'Employee Type', 'Reporting Manager', 'Month', 'Paid Days', 'Basic (Monthly)', 'HRA (Monthly)', 'Conveyance Allowance (Monthly)', 'Special Allowance (Monthly)', 'Overtime', 'Reimbursement', 'Gross', 'Income Tax (TDS)', 'Salary Paid This Year Before Sowaka', 'TDS Deducted This Year Before Sowaka', 'Pay Mode', 'Bank Name', 'Account Holder', 'Account Number', 'IFSC', 'PAN', 'UAN'];
+type P = { id: string; name: string; email: string; state: string; mgr: string; fixed: number; conv?: number; ot?: number; reimb?: number; tds?: number; ytdGross?: number; ytdTds?: number; paid: number; bank?: [string, string, string, string]; type?: string };
 const PEOPLE: P[] = [
-  { id: 'DEMO001', name: 'Aarav Shah', email: 'aarav.shah@paydemo.test', state: 'Maharashtra', mgr: '', fixed: 150000, paid: 31, bank: ['HDFC Bank', '50100123450001', 'HDFC0001234', 'AAAPS1001A'] },
+  { id: 'DEMO001', name: 'Aarav Shah', email: 'aarav.shah@paydemo.test', state: 'Maharashtra', mgr: '', fixed: 150000, ytdGross: 1200000, ytdTds: 60000, paid: 31, bank: ['HDFC Bank', '50100123450001', 'HDFC0001234', 'AAAPS1001A'] },
   { id: 'DEMO002', name: 'Diya Nair', email: 'diya.nair@paydemo.in', state: 'Maharashtra', mgr: 'DEMO001', fixed: 80000, paid: 31, bank: ['ICICI Bank', '000401234502', 'ICIC0004321', 'AAAPN1002B'] },
   { id: 'DEMO003', name: 'Kabir Verma', email: 'kabir.verma@paydemo.test', state: 'Maharashtra', mgr: 'DEMO001', fixed: 100000, conv: 1600, reimb: 2400, paid: 31 },
   { id: 'DEMO004', name: 'Ananya Iyer', email: 'ananya.iyer@paydemo.test', state: 'Maharashtra', mgr: 'DEMO003', fixed: 40000, conv: 1600, ot: 3500, paid: 30 },
@@ -47,7 +49,7 @@ function sheetCsv(month: string, paidFor: (p: P) => number = (p) => p.paid, extr
     const p = { ...base, ...extra(base) };
     const basic = Math.round(p.fixed * 0.5), hra = Math.round(basic * 0.4), conv = p.conv ?? 0;
     const row = [p.id, p.name, p.email, '98765000' + p.id.slice(-2), 'Female', '1990-01-01', '2022-04-01', 'Staff', 'Ops', 'City', p.state, p.type ?? 'Full-time', p.mgr, month, paidFor(p),
-      basic, hra, conv || '', p.fixed - basic - hra - conv, p.ot ?? '', p.reimb ?? '', p.fixed, p.tds ?? '',
+      basic, hra, conv || '', p.fixed - basic - hra - conv, p.ot ?? '', p.reimb ?? '', p.fixed, p.tds ?? '', p.ytdGross ?? '', p.ytdTds ?? '',
       p.bank ? 'Bank transfer' : '', p.bank?.[0] ?? '', p.bank ? p.name : '', p.bank?.[1] ?? '', p.bank?.[2] ?? '', p.bank?.[3] ?? '', p.bank ? `1009000000${p.id.slice(-2)}` : ''];
     lines.push(row.map(String).join(','));
   }
@@ -89,6 +91,7 @@ function sheetCsv(month: string, paidFor: (p: P) => number = (p) => p.paid, extr
   ok('read as a salary register with 8 people', sheet?.salaryRegister === true && sheet.rows.length === 8, sheet && { flag: sheet.salaryRegister, rows: sheet.rows.length });
   const read = readRegister(sheet.records as never, {});
   ok('Paid Days, Overtime, Reimbursement and Income Tax are read', read.columns.find((c) => c.header === 'Paid Days')?.readAs === 'paid days' && read.columns.find((c) => c.header === 'Overtime')?.readAs === 'one-time: Overtime' && read.columns.find((c) => c.header === 'Reimbursement')?.readAs === 'one-time: Reimbursement' && read.columns.find((c) => c.header === 'Income Tax (TDS)')?.readAs === 'income tax', read.columns);
+  ok('the two year-so-far columns are read', /salary paid this year/.test(String(read.columns.find((c) => c.header === 'Salary Paid This Year Before Sowaka')?.readAs)) && /TDS deducted this year/.test(String(read.columns.find((c) => c.header === 'TDS Deducted This Year Before Sowaka')?.readAs)), read.columns.slice(-12));
 
   const levels = Object.fromEntries(SUWI_AREAS.map((a) => [a.key, 'act'])) as Record<SuwiArea, SuwiLevel>;
   const ctx = contextFor(admin, levels, '2026-12-23');
@@ -112,6 +115,7 @@ function sheetCsv(month: string, paidFor: (p: P) => number = (p) => p.paid, extr
   ok('6 full month, 2 with unpaid days', f.fullMonthPaid === 6 && f.withUnpaidDays === 2, f);
   ok('overtime for 2, reimbursements for 2', f.overtimePeople === 2 && f.reimbursementPeople === 2, f);
   ok('tax from the sheet for 1, worked out for 7', f.incomeTaxFromSheet === 1 && f.incomeTaxWorkedOutBySowaka === 7, f);
+  ok('the year so far for 1 (Aarav)', f.taxYearSoFarFromSheet === 1, f.taxYearSoFarFromSheet);
   ok('one sign-in email (the .test addresses are not mailed)', f.signInEmails === 1, f.signInEmails);
   ok('no row left out', f.rowsNotAddedCount === 0, f.rowsNotAdded);
   ok('the model is told no pay', !JSON.stringify(f).includes('75000') && !JSON.stringify(f).includes('75,000'));
@@ -149,16 +153,31 @@ function sheetCsv(month: string, paidFor: (p: P) => number = (p) => p.paid, extr
   ok('as two approved claims from the sheet', claims.length === 2 && claims.every((c) => c.status === 'approved' && c.fromSheet?.period === '2026-12'), claims);
   const tax = (id: string) => slip(id)?.deductions?.find((d) => /income.?tax|tds/i.test(`${d.key} ${d.name}`))?.amountPaise ?? 0;
   ok('Rohan\'s TDS as the sheet has it', tax('DEMO005') === 420000, tax('DEMO005'));
-  // The engine sees only the months on Sowaka (December to March): earlier months of the year are not known yet.
-  ok('Aarav\'s TDS is worked out by Sowaka\'s engine (blank in the sheet), not typed', slip('DEMO001')?.inputs?.incomeTaxEnteredByHr !== true && slip('DEMO001')?.inputs?.tds?.regime === 'new', slip('DEMO001')?.inputs?.tds);
+  // Blank TDS: the engine works it out, with the year so far from the sheet (April to November, before Sowaka).
+  const decl = await db.collection('tax_declarations').findOne({ org: ORG, userId: byId.get('DEMO001')!.userId });
+  ok('Aarav\'s year so far is kept as earlier pay this year', decl?.declarations?.previousEmployerSalaryPaise === 120000000 && decl?.declarations?.previousEmployerTdsPaise === 6000000, decl?.declarations);
+  ok('Aarav\'s TDS is worked out by the engine, not typed, and is not 0 (the whole year is seen)', slip('DEMO001')?.inputs?.incomeTaxEnteredByHr !== true && slip('DEMO001')?.inputs?.tds?.regime === 'new' && tax('DEMO001') > 1000000, [tax('DEMO001'), slip('DEMO001')?.inputs?.tds]);
+  ok('nobody else has a year so far saved', (await db.collection('tax_declarations').countDocuments({ org: ORG, 'declarations.previousEmployerSalaryPaise': { $gt: 0 } })) === 1);
   ok('PF on the draft', (slip('DEMO001')?.deductions ?? []).some((d) => d.key === 'epf' && d.amountPaise > 0));
   ok('one sign-in email, to the real address', mails.length === 1 && mails[0].to === 'diya.nair@paydemo.in' && /payslips/i.test(mails[0].subject) && mails[0].html.includes('diya.nair@paydemo.in'), mails.map((m) => [m.to, m.subject]));
   ok('the card says 7 were not emailed', /7 people were not emailed/.test(msg), msg);
 
+  console.log('The draft in the employee app');
+  const aarav = byId.get('DEMO001')!.userId;
+  const at = new Date('2026-12-23T08:00:00Z');
+  const home = await myPayrollHome(aarav, '2026-12', at) as { salary?: { status?: string; takeHomePaise?: number; payslipId?: string | null } };
+  ok('home shows the draft payslip, not an estimate', home.salary?.status === 'draft' && home.salary.takeHomePaise === slip("DEMO001")?.netPayablePaise && home.salary.payslipId === null, [home.salary?.status, home.salary?.takeHomePaise, slip("DEMO001")?.netPayablePaise]);
+  const summary = await mySalarySummary(aarav, '2026-12', at) as { released?: boolean; draft?: boolean; takeHomePaise?: number | null };
+  ok('the salary page shows it too, as a draft', summary.released === false && summary.draft === true && summary.takeHomePaise === slip("DEMO001")?.netPayablePaise, [summary.released, summary.draft, summary.takeHomePaise]);
+  await companies().updateOne({ id: ORG }, { $set: { 'features.payrollFromSheet': false } });
+  const estimateHome = await myPayrollHome(aarav, '2026-12', at) as { salary?: { status?: string } };
+  ok('elsewhere (switch off) a draft stays HR\'s: the estimate', estimateHome.salary?.status === 'estimate', estimateHome.salary?.status);
+  await companies().updateOne({ id: ORG }, { $set: { 'features.payrollFromSheet': true } });
+
   console.log('The same sheet again');
   const again = await tool.run(ctx, {});
   const g = data(again);
-  ok('nobody new, everyone keeps their salary, the draft is recalculated', g.newEmployees === 0 && g.salariesToSet === 0 && g.keepTheirSalary === 8 && /already has a draft/.test(String(g.draftRun)), g);
+  ok('nobody new, everyone keeps their salary, the draft is recalculated', g.newEmployees === 0 && g.salariesToSet === 0 && g.salariesChanged === 0 && g.keepTheirSalary === 8 && /already has a draft/.test(String(g.draftRun)), g);
   await confirmProposal(made.admin.userId, ORG, again.proposalId!);
   ok('still 8 people, 8 salaries, 2 templates, 2 claims, one run', (await users().countDocuments({ org: ORG })) === 9 && (await salaryStructures().countDocuments({ org: ORG, status: 'active' })) === 8
     && (await salaryTemplates().countDocuments({ org: ORG })) === 2 && (await reimbursementClaims().countDocuments({ userId: { $in: people.map((u) => u.userId) } })) === 2 && (await payrollRuns().countDocuments({ org: ORG })) === 1);
@@ -173,14 +192,20 @@ function sheetCsv(month: string, paidFor: (p: P) => number = (p) => p.paid, extr
   ok('Kabir\'s claim is gone and nothing is paid back to him', !(await reimbursementClaims().findOne({ userId: byId.get('DEMO003')!.userId })) && (s2('DEMO003')?.reimbursementsPaise ?? 0) === 0, s2('DEMO003')?.reimbursementsPaise);
   ok('Ananya has no unpaid day now', s2('DEMO004')?.inputs?.lopDays === 0, s2('DEMO004')?.inputs?.lopDays);
 
-  console.log('Next month\'s sheet');
-  ctx.sheet = parseSheet('Jan 2027.xlsx', sheetCsv('Jan-2027', (p) => (p.id === 'DEMO006' ? 28 : 31), () => ({ ot: undefined, reimb: undefined })))!;
+  console.log('Next month\'s sheet, with a raise for Kabir');
+  ctx.sheet = parseSheet('Jan 2027.xlsx', sheetCsv('Jan-2027', (p) => (p.id === 'DEMO006' ? 28 : 31), (p) => ({ ot: undefined, reimb: undefined, ...(p.id === 'DEMO003' ? { fixed: 120000 } : {}) })))!;
   const jan = await tool.run(ctx, {});
   const j = data(jan);
-  ok('January: nobody new, a new draft', j.month === '2027-01' && j.newEmployees === 0 && j.salariesToSet === 0 && j.draftRun === 'a new draft run', j);
+  ok('January: nobody new, Kabir\'s salary changed, a new draft', j.month === '2027-01' && j.newEmployees === 0 && j.salariesToSet === 0 && j.salariesChanged === 1 && j.keepTheirSalary === 7 && j.draftRun === 'a new draft run', j);
   await confirmProposal(made.admin.userId, ORG, jan.proposalId!);
   const janRun = await payrollRuns().findOne({ org: ORG, period: '2027-01' });
   const janSlips = janRun ? await payslips().find({ org: ORG, runId: janRun._id.toHexString() }).toArray() : [];
+  const kabir = byId.get('DEMO003')!.userId;
+  ok('Kabir is paid the new salary in January', janSlips.find((s) => s.userId === kabir)?.grossPaise === 12000000, janSlips.find((s) => s.userId === kabir)?.grossPaise);
+  ok('December still pays his old salary', (await payslips().findOne({ org: ORG, runId: runs[0]._id.toHexString(), userId: kabir }))?.grossPaise === 10000000);
+  const kabirSalary = await salaryStructures().findOne({ org: ORG, userId: kabir, status: 'active' }) as unknown as { revisions?: { effectiveFrom: string }[] } | null;
+  ok('a revision from 1 Jan, not a correction', (kabirSalary?.revisions ?? []).some((r) => r.effectiveFrom === '2027-01-01'), kabirSalary?.revisions);
+  ok('no new template for the same shape', (await salaryTemplates().countDocuments({ org: ORG })) === 2);
   ok('January draft with 8 payslips, Meher 3 days unpaid', janRun?.status === 'draft' && janSlips.length === 8 && janSlips.find((s) => s.userId === byId.get('DEMO006')?.userId)?.inputs?.lopDays === 3, [janRun?.status, janSlips.length]);
 
   console.log('A submitted month is not made again');

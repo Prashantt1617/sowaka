@@ -19,7 +19,7 @@ import { StatutoryConfig, ratePercentLabel } from '../shared/payroll/statutory-c
 import { fyOf } from '../shared/payroll/tds';
 import { employeeDayStatuses } from './attendance-report.service';
 import { dayOf, EmployeePayrollError, meOf, periodOf } from './employeePayroll.common';
-import { estimateFor, fromPayslip, homePayPeriod, missingPunchesFor, payPeriodNotSetUp } from './employeePayroll.home';
+import { draftSlipFor, estimateFor, fromPayslip, homePayPeriod, missingPunchesFor, payPeriodNotSetUp } from './employeePayroll.home';
 import { splitAmountsFor } from './employeePayroll.split';
 import { PayrollConfigError, statutoryConfigForPeriod } from './payrollConfig.service';
 import { myLatestReleasedPayslipBefore, myReleasedPayslipFor } from './payrollRun.service';
@@ -321,7 +321,7 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
   const view: SalaryView | null = asked ? null : viewRaw === 'current' ? 'current' : 'previous';
   const { period, range, problem } = await homePayPeriod(org, asked ? periodRaw : view === 'current' ? current!.period : previousPeriod(current!.period), now);
 
-  const [released, periods, punches] = await Promise.all([
+  const [releasedSlip, periods, punches] = await Promise.all([
     myReleasedPayslipFor(userId, period),
     releasedPeriods(userId),
     // Unpaid days open on the calendar month of the period's end, as the attendance list shows them.
@@ -340,6 +340,7 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
   const empty = (reason: string, message: string) => ({
     ...base,
     released: false,
+    draft: false,
     payslipId: null,
     periodFrom: range?.from ?? null,
     periodTo: range?.to ?? null,
@@ -358,6 +359,8 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
   const rules = await rulesFor(org, user, period);
   const month = Number(period.slice(5, 7));
 
+  // Where payroll runs from a sheet, the month's draft payslip is shown as it stands (draft: true), not an estimate.
+  const released = releasedSlip ?? await draftSlipFor(org, userId, period);
   if (released) {
     const pay = fromPayslip(released);
     const run = await payrollRuns().findOne({ _id: new ObjectId(released.runId) }, { projection: { _id: 0, periodFrom: 1, periodTo: 1 } });
@@ -433,8 +436,9 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
     const employedDays = baseDays !== null ? Math.max(0, baseDays - pay.notEmployedDays) : null;
     return {
       ...base,
-      released: true,
-      payslipId: pay.payslipId,
+      released: !!releasedSlip,
+      draft: !releasedSlip,
+      payslipId: releasedSlip ? pay.payslipId : null,
       periodFrom: from,
       periodTo: to,
       daysPaid,
@@ -524,6 +528,7 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
   return {
     ...base,
     released: false,
+    draft: false,
     payslipId: null,
     periodFrom: range.from,
     periodTo: range.to,

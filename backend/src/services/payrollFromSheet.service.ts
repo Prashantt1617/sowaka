@@ -12,7 +12,7 @@
  * Nothing is paid: the draft is checked and submitted on Payroll Runs as for any company. The same sheet with
  * next month's paid days makes next month's draft (people already there keep their salary).
  */
-import { companies, payrollRuns, reimbursementClaims, salaryStructures, users } from '../config/db';
+import { companies, payrollRuns, reimbursementClaims, salaryStructures, taxDeclarations, users } from '../config/db';
 import { logger } from '../utils/logger';
 import { applyImport, previewImport, type ImportPlan } from './employeeImport.service';
 import { orgEmailAllowedNow } from './email-orgs';
@@ -20,8 +20,10 @@ import { layout, sendLifecycleEmail } from './lifecycle/emails';
 import { payrollPeriodRange } from './payroll-inputs.service';
 import {
   applySalaryRegister, OVERTIME, planSalaryRegister, readRegister, registerRunInputs, REIMBURSEMENT, runFromRegister,
-  SalaryRegisterError, type RegisterRead, type SalaryRegisterPlan,
+  salaryMatches, SalaryRegisterError, type PlanPerson, type RegisterRead, type SalaryRegisterPlan,
 } from './salaryRegister.service';
+import { statutorySettingsFor } from './statutorySettings.service';
+import { fyOf } from '../shared/payroll/tds';
 
 type Row = Record<string, string>;
 
@@ -60,6 +62,29 @@ function payColumns(read: RegisterRead): Record<string, string> {
   return Object.fromEntries(read.columns.filter((c) => !keep.has(c.readAs)).map((c) => [c.header, '']));
 }
 
+/**
+ * Everyone's salary from the sheet, worked out over the whole sheet (so the templates are the same month after
+ * month and are reused, not copied), and who it changes: `set` have none yet (new people included), `changed`
+ * have another one (a raise: a revision from the month's first day, earlier days stay on the old salary), `same`
+ * already have this one.
+ */
+async function salaryGroups(adminUserId: string, org: string, rows: Row[], month: string, ids: Set<string>, extraRoll: { userId: string; name: string; employeeId: string }[]) {
+  if (!ids.size) return { plan: null, set: [] as PlanPerson[], changed: [] as PlanPerson[], same: [] as PlanPerson[] };
+  const plan = await planSalaryRegister(adminUserId, rows, { month, extraRoll, onlyIds: ids, reuseSame: true });
+  const current = new Map((await salaryStructures().find({ org, status: 'active', userId: { $in: plan.people.map((p) => p.userId) } }).toArray()).map((x) => [x.userId, x]));
+  const set: PlanPerson[] = [], changed: PlanPerson[] = [], same: PlanPerson[] = [];
+  for (const p of plan.people) {
+    const now = current.get(p.userId);
+    if (!now?.salaryTemplateCode) set.push(p);
+    else if (await salaryMatches(adminUserId, p, now)) same.push(p);
+    else changed.push(p);
+  }
+  return { plan, set, changed, same };
+}
+
+/** The plan cut to some people: only the templates they are on. */
+const planFor = (plan: SalaryRegisterPlan, people: PlanPerson[]) => ({ components: plan.components, templates: plan.templates.filter((t) => people.some((p) => p.templateCode === t.code)), people });
+
 export interface SheetPlan {
   period: string;
   periodFrom: string;
@@ -67,7 +92,9 @@ export interface SheetPlan {
   /** The import's preview, stored: Confirm applies exactly this. */
   importId: string;
   import: Pick<ImportPlan, 'unchanged' | 'notes' | 'accountLimit'> & { newPeople: number; updated: number; notImported: { row: number; why: string }[]; skippedCells: { row: number; who: string; column: string; why: string }[] };
-  salaries: Pick<SalaryRegisterPlan, 'rules' | 'templates' | 'components'> & { people: number; keepTheirs: number };
+  salaries: Pick<SalaryRegisterPlan, 'rules' | 'templates' | 'components'> & { people: number; changed: number; keepTheirs: number };
+  /** People whose salary and TDS so far this financial year come from the sheet (a company new to Sowaka mid-year). */
+  yearSoFar: number;
   run: { status: string } | null;
   paidDays: { fullMonth: number; withLop: number };
   overtime: { people: number; rupees: number };
@@ -98,13 +125,19 @@ export async function planPayrollFromSheet(adminUserId: string, input: { rows: R
   const newRows = new Set(preview.rows.filter((r) => r.status === 'new').map((r) => r.row));
   const roll = await users().find({ org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] } }, { projection: { _id: 0, userId: 1, employeeId: 1 } }).toArray();
   const onRoll = new Map(roll.filter((u) => u.employeeId).map((u) => [idKey(u.employeeId), u.userId]));
-  const withSalary = new Set((await salaryStructures().find({ org, status: 'active', userId: { $in: [...onRoll.values()] } }, { projection: { _id: 0, userId: 1 } }).toArray()).map((s) => s.userId));
 
-  // 2. Salaries for everyone in the sheet without one: new people count as on the roll already.
-  const needSalary = new Set(reg.people.filter((p) => { const u = onRoll.get(idKey(p.employeeId)); return u ? !withSalary.has(u) : newRows.has(p.row); }).map((p) => idKey(p.employeeId)));
+  // 2. Salaries: new people count as on the roll already.
+  const ids = new Set(reg.people.filter((p) => onRoll.has(idKey(p.employeeId)) || newRows.has(p.row)).map((p) => idKey(p.employeeId)));
   const extraRoll = reg.people.filter((p) => newRows.has(p.row) && !onRoll.has(idKey(p.employeeId))).map((p) => ({ userId: `new:${idKey(p.employeeId)}`, name: p.name, employeeId: p.employeeId }));
-  const salaryPlan = needSalary.size ? await planSalaryRegister(adminUserId, rows, { month, extraRoll, onlyIds: needSalary }) : null;
-  const tplOf = new Map((salaryPlan?.people ?? []).map((p) => [idKey(p.employeeId), salaryPlan!.templates.find((t) => t.code === p.templateCode)?.name ?? '']));
+  const groups = await salaryGroups(adminUserId, org, rows, month, ids, extraRoll);
+  const salaryPlan = groups.plan;
+  const touched = [...groups.set, ...groups.changed];
+  const tplName = (code: string) => salaryPlan?.templates.find((t) => t.code === code)?.name ?? '';
+  const tplOf = new Map<string, string>([
+    ...groups.set.map((p) => [idKey(p.employeeId), tplName(p.templateCode)] as [string, string]),
+    ...groups.changed.map((p) => [idKey(p.employeeId), `${tplName(p.templateCode)} (new salary)`] as [string, string]),
+    ...groups.same.map((p) => [idKey(p.employeeId), 'keeps their salary'] as [string, string]),
+  ]);
 
   const oneTime = (p: RegisterRead['people'][number], re: RegExp) => Object.entries(p.oneTime).filter(([l]) => re.test(l.toLowerCase())).reduce((t, [, v]) => t + v, 0);
   const statusOf = new Map(preview.rows.map((r) => [r.row, r.status]));
@@ -124,7 +157,11 @@ export async function planPayrollFromSheet(adminUserId: string, input: { rows: R
       skippedCells: preview.skippedCells.map((c) => ({ row: c.row, who: c.name, column: c.column || c.label, why: c.message })),
       notes: preview.notes, accountLimit: preview.accountLimit,
     },
-    salaries: { rules: salaryPlan?.rules ?? [], templates: salaryPlan?.templates ?? [], components: salaryPlan?.components ?? [], people: salaryPlan?.people.length ?? 0, keepTheirs: reg.people.filter((p) => !needSalary.has(idKey(p.employeeId))).length },
+    salaries: {
+      rules: touched.length ? salaryPlan?.rules ?? [] : [], templates: salaryPlan ? planFor(salaryPlan, touched).templates : [],
+      components: touched.length ? salaryPlan?.components ?? [] : [], people: groups.set.length, changed: groups.changed.length, keepTheirs: groups.same.length,
+    },
+    yearSoFar: reg.people.filter((p) => p.ytdGross !== undefined || p.ytdTds !== undefined).length,
     run: run ? { status: run.status } : null,
     paidDays: { fullMonth: reg.people.filter((p) => p.paidDays >= reg.monthDays).length, withLop: reg.people.filter((p) => p.paidDays < reg.monthDays).length },
     overtime: { people: reg.people.filter((p) => oneTime(p, OVERTIME) > 0).length, rupees: reg.people.reduce((t, p) => t + oneTime(p, OVERTIME), 0) },
@@ -134,7 +171,7 @@ export async function planPayrollFromSheet(adminUserId: string, input: { rows: R
     emailAllowed: await orgEmailAllowedNow(org),
     table: reg.people.map((p) => ({
       row: p.row, employeeId: p.employeeId, name: p.name, result: STATUS[statusOf.get(p.row) ?? ''] ?? '',
-      template: tplOf.get(idKey(p.employeeId)) ?? (needSalary.has(idKey(p.employeeId)) ? '' : 'keeps their salary'),
+      template: tplOf.get(idKey(p.employeeId)) ?? '',
       monthlyFixedPaise: Math.round(Object.values(p.rates).reduce((a, b) => a + b, 0) * 100), paidDays: p.paidDays,
       overtime: oneTime(p, OVERTIME), reimbursement: oneTime(p, REIMBURSEMENT),
     })),
@@ -145,6 +182,10 @@ export interface SheetApplied {
   created: number;
   updated: number;
   salaries: number;
+  /** People whose salary changed in the sheet: a revision from the month's first day. */
+  revised: number;
+  /** People whose salary and TDS so far this year were put on their tax declaration. */
+  yearSoFar: number;
   templatesCreated: string[];
   claims: number;
   payslips: number;
@@ -177,16 +218,37 @@ export async function applyPayrollFromSheet(adminUserId: string, input: { rows: 
   const ids = read.people.map((p) => idKey(p.employeeId)).filter(Boolean);
   const roll = await users().find({ org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] } }, { projection: { _id: 0, userId: 1, employeeId: 1 } }).toArray();
   const userOf = new Map(roll.filter((u) => u.employeeId && ids.includes(idKey(u.employeeId))).map((u) => [idKey(u.employeeId), u.userId]));
-  const withSalary = new Set((await salaryStructures().find({ org, status: 'active', userId: { $in: [...userOf.values()] } }, { projection: { _id: 0, userId: 1 } }).toArray()).map((s) => s.userId));
-  const needSalary = new Set([...userOf].filter(([, u]) => !withSalary.has(u)).map(([id]) => id));
-  let salaries = 0;
-  let templatesCreated: string[] = [];
-  if (needSalary.size) {
-    const plan = await planSalaryRegister(adminUserId, rows, { month: period, onlyIds: needSalary });
-    const r = await applySalaryRegister(adminUserId, plan, plan.periodStart);
-    salaries = r.saved;
-    templatesCreated = r.templatesCreated;
-    for (const f of r.failed) failed.push(`${f.name}: ${f.message}`);
+  let salaries = 0, revised = 0;
+  const templatesCreated: string[] = [];
+  const groups = await salaryGroups(adminUserId, org, rows, period, new Set(userOf.keys()), []);
+  if (groups.plan && (groups.set.length || groups.changed.length)) {
+    const from = groups.plan.periodStart;
+    for (const [list, revision] of [[groups.set, false], [groups.changed, true]] as [PlanPerson[], boolean][]) {
+      if (!list.length) continue;
+      const r = await applySalaryRegister(adminUserId, planFor(groups.plan, list), from, { revision });
+      if (revision) revised += r.saved; else salaries += r.saved;
+      templatesCreated.push(...r.templatesCreated);
+      for (const f of r.failed) failed.push(`${f.name}: ${f.message}`);
+    }
+  }
+
+  // 2b. This financial year before the month, where the sheet has it: on the person's tax declaration as earlier
+  // salary and TDS, which the TDS engine adds to the year's income and takes off the tax still to deduct.
+  let yearSoFar = 0;
+  const { fy } = fyOf(period);
+  const regime = (await statutorySettingsFor(org)).tds?.defaultRegime ?? 'new';
+  for (const p of read.people) {
+    const userId = userOf.get(idKey(p.employeeId));
+    if (!userId || (p.ytdGross === undefined && p.ytdTds === undefined)) continue;
+    await taxDeclarations().updateOne({ org, userId, fy }, {
+      $set: {
+        ...(p.ytdGross !== undefined ? { 'declarations.previousEmployerSalaryPaise': Math.round(p.ytdGross * 100) } : {}),
+        ...(p.ytdTds !== undefined ? { 'declarations.previousEmployerTdsPaise': Math.round(p.ytdTds * 100) } : {}),
+        updatedAt: new Date(), updatedByUserId: adminUserId,
+      },
+      $setOnInsert: { org, userId, fy, regime, proofs: 'none' },
+    } as never, { upsert: true });
+    yearSoFar += 1;
   }
 
   // 3. Reimbursements as approved claims in the month (one per person and month, kept in step with the sheet).
@@ -224,8 +286,8 @@ export async function applyPayrollFromSheet(adminUserId: string, input: { rows: 
       if (await sendLifecycleEmail(org, person.email, mail.subject, mail.html)) invited += 1; else notInvited += 1;
     }
   } else notInvited = added.length;
-  logger.info('Payroll from a sheet', { org, period, created: imported.created, salaries, claims, payslips, invited, notInvited });
-  return { created: imported.created, updated: imported.updated, salaries, templatesCreated, claims, payslips, runMade, invited, notInvited, failed };
+  logger.info('Payroll from a sheet', { org, period, created: imported.created, salaries, revised, yearSoFar, claims, payslips, invited, notInvited });
+  return { created: imported.created, updated: imported.updated, salaries, revised, yearSoFar, templatesCreated, claims, payslips, runMade, invited, notInvited, failed };
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || 'there';

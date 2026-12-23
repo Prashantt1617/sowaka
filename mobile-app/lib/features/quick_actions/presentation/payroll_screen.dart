@@ -703,6 +703,10 @@ String payrollLopTip(int? baseDays) {
 
 /// What the Estimate pill opens to: the attendance it is worked out from.
 String payrollEstimateNote(PayrollSalary salary) {
+  if (salary.isDraft) {
+    return 'HR\'s draft for this month. It can still change before HR '
+        'submits payroll.';
+  }
   final from = salary.periodFrom;
   final to = salary.periodTo;
   final days = from == null || to == null
@@ -837,8 +841,8 @@ class _SalaryCardState extends State<_SalaryCard> {
                 key: const ValueKey('payroll-estimate'),
                 onTap: () => setState(() => _estimateOpen = !_estimateOpen),
                 borderRadius: BorderRadius.circular(99),
-                child: const _PrPill(
-                  'Estimate',
+                child: _PrPill(
+                  salary.pendingLabel,
                   color: _prBlue,
                   tint: _prBlueTint,
                   icon: Icons.info_outline_rounded,
