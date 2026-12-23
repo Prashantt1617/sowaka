@@ -41,6 +41,7 @@ import { engagementFeedRouter } from './engagement-feed.routes';
 import { engagementPlanRouter, engagementContestsRouter } from './engagement-plan.routes';
 import { engagementGamesRouter } from './engagement-games.routes';
 import { santaAdminRouter, santaPageRouter } from './secret-santa.routes';
+import { teamSignupRouter } from './team-signup.routes';
 import { policiesRouter } from './policy-document.routes';
 import { appPagesRouter } from './app-page.routes';
 import { appUpdateRouter } from './app-update.routes';
@@ -160,6 +161,8 @@ router.use('/tv', cupTvPublicRouter);
 router.use('/cup', cupRouter);
 // Secret Santa's page API, signed in by the page's ticket (see secret-santa.routes).
 router.use('/santa', santaPageRouter);
+// Team sign-up's page API, signed in by the page's ticket (see team-signup.routes).
+router.use('/teams', teamSignupRouter);
 // Pages the app shows inside a tab (the Games home), when on for the company.
 router.use('/app-pages', appPagesRouter);
 // Whether the app must, or may, update: set per company by Sowaka.
