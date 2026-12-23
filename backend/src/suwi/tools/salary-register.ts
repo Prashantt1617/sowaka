@@ -61,9 +61,15 @@ function facts(plan: SalaryRegisterPlan, file: string) {
     componentsToAdd: plan.components.filter((c) => !c.exists).map((c) => `${c.name} (${plural(c.people, 'person', 'people')})`),
     componentsAlreadyThere: plan.components.filter((c) => c.exists).map((c) => c.name),
     templates: plan.templates.map((t) => ({ name: t.name, code: t.code, people: t.people, components: t.components.map((c) => `${nameOf.get(c.payHeadCode) ?? c.payHeadCode}: ${calcWords(c, t.balancingComponentCode)}`) })),
+    // Each list is cut to its first 10; the count beside it is the whole number (23 Dec: Suwi said "10 people
+    // are not in the sheet" for 20, counting the cut list).
+    rowsMatchingNoOneCount: plan.unmatched.length,
     rowsMatchingNoOne: plan.unmatched.slice(0, 10).map((u) => `row ${u.row}: ${u.who}`),
+    rowsLeftOutCount: plan.skipped.length,
     rowsLeftOut: plan.skipped.slice(0, 10).map((s) => `row ${s.row} ${s.who}: ${s.reason}`),
-    employeesNotInTheSheet: plan.notInSheet.slice(0, 10).map((u) => u.name),
+    employeesNotInTheSheetCount: plan.notInSheet.length,
+    employeesNotInTheSheetFirst10: plan.notInSheet.slice(0, 10).map((u) => u.name),
+    salariesApplyFromByDefault: plan.periodStart,
     columnsNotUsed: plan.columns.filter((c) => c.readAs === 'not used').length,
     columnsRead: plan.columns.filter((c) => c.readAs !== 'not used').map((c) => `${c.header} → ${c.readAs}`).slice(0, 60),
   };
@@ -108,14 +114,14 @@ defineTools(
     payroll: true,
     acts: true,
     label: (i) => `Prepared: salaries from the register${i.month ? ` (${i.month})` : ''}`,
-    description: 'Prepare setting up salaries from the ATTACHED salary register on ONE card: it adds the missing salary components, creates the salary template(s) and gives every matched person their template, yearly CTC and own amounts, from a date (from: YYYY-MM-DD; default the 1st of the register\'s month). Same inputs as salary_register_plan. Changes nothing until HR confirms; Undo puts every salary back as it was and removes the templates and components the card created. Tell HR the templates, how many people, and every row left out; never read out anyone\'s pay.',
-    input_schema: { ...PLAN_INPUT, properties: { ...PLAN_INPUT.properties, from: { type: 'string', description: 'YYYY-MM-DD the salaries apply from; default the 1st of the register\'s month' } } },
+    description: 'Prepare setting up salaries from the ATTACHED salary register on ONE card: it adds the missing salary components, creates the salary template(s) and gives every matched person their template, yearly CTC and own amounts, from a date (from: YYYY-MM-DD; default the first day of the register\'s month as the company pays it, e.g. 26 Nov for a 26th–25th December). Same inputs as salary_register_plan. Changes nothing until HR confirms; Undo puts every salary back as it was and removes the templates and components the card created. Tell HR the templates, how many people, and every row left out; never read out anyone\'s pay.',
+    input_schema: { ...PLAN_INPUT, properties: { ...PLAN_INPUT.properties, from: { type: 'string', description: 'YYYY-MM-DD the salaries apply from, only when HR names a date; default the first day of the register\'s pay month' } } },
     api: { method: 'PUT', path: '/admin/payroll/salary-structures/x' },
     async run(ctx, i) {
       const { file, rows } = registerRows(ctx);
       const plan = await planSalaryRegister(ctx.userId, rows, optionsOf(ctx, i));
       keepMonth(ctx, plan.period);
-      const from = /^\d{4}-\d{2}-\d{2}$/.test(str(i.from)) ? str(i.from) : `${plan.period}-01`;
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(str(i.from)) ? str(i.from) : plan.periodStart;
       const add = plan.components.filter((c) => !c.exists);
       const title = `Set up ${plural(plan.people.length, 'salary', 'salaries')} from ${file} (${plan.period})`;
       const tplName = new Map(plan.templates.map((t) => [t.code, t.name]));
