@@ -53,6 +53,11 @@ export interface PayrollRun {
   /** The last time the run's sheet (Export) was downloaded, and the inputsVersion it was made at (features.payrollChecks). */
   exportedAt?: Date;
   exportedVersion?: number;
+  /**
+   * The company pays expense claims outside this run: none are added to its payslips, on any
+   * recalculation, and they stay approved and unpaid for HR to settle. Absent: claims are paid as usual.
+   */
+  claimsLeftOut?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

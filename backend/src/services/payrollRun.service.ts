@@ -437,6 +437,12 @@ async function buildRunPayslips(
       ? (await payslips().find({ org, runId: { $in: otherRunIds }, ...(scope ? { userId: scope.userId } : {}) }, { projection: { 'inputs.reimbursementClaimIds': 1 } }).toArray()).flatMap((s) => s.inputs?.reimbursementClaimIds ?? [])
       : [],
   );
+  // A run that leaves expense claims out (claimsLeftOut) adds none, however often it is recalculated;
+  // an estimate follows the period's open run.
+  const thisRun = runIdHex && ObjectId.isValid(runIdHex)
+    ? await payrollRuns().findOne({ _id: new ObjectId(runIdHex), org }, { projection: { claimsLeftOut: 1 } })
+    : await payrollRuns().findOne({ org, period, status: { $ne: 'rejected' } } as never, { projection: { claimsLeftOut: 1 } });
+  const claimsLeftOut = thisRun?.claimsLeftOut === true;
   const [reimbPaidBefore, bills] = tdsOn
     ? await Promise.all([reimbursementsPaidBefore(org, userIds, period), billsByComponent(billCats, userIds, period, range.end)])
     : [new Map<string, Map<string, number>>(), new Map<string, Map<string, number>>()];
@@ -607,7 +613,7 @@ async function buildRunPayslips(
     const latest = segmentCalcs[segmentCalcs.length - 1];
     let base = split ? combineSegments(segmentCalcs.map((calc, i) => ({ calc, days: segments[i].days, lopDays: 0 })), periodDays, workingDays).calc : latest;
 
-    const periodInputs = await getEmployeePeriodInputs(structure.userId, range, { billCategories: [...billCats.keys()], reservedClaimIds });
+    const periodInputs = await getEmployeePeriodInputs(structure.userId, range, { billCategories: [...billCats.keys()], reservedClaimIds, leftOut: claimsLeftOut });
     // Loss of pay: the calendar's absences and half days, plus whatever else
     // the template's rules dock, unless HR typed a figure on the run.
     // A template can switch paid-days calculation off: every day is paid.
