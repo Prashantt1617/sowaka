@@ -89,6 +89,17 @@ const BRANDS: Record<string, Brand> = {
     logo: '/brand/credwise-logo.png',
     logoHeight: 96,
   },
+  purshotam: {
+    // Purshotam Profiles Pvt. Ltd. (23 Dec 2026): the logo and globe icon from purshotamgroup.com, the only files their
+    // site has (the logo is 195 × 48); to be replaced by an original file.
+    name: 'Purshotam Profiles',
+    icon: '/brand/purshotam-icon.png',
+    // Their name is a heavy blue capital beside the striped globe.
+    wordmark: { text: 'PURSHOTAM', weight: 800, letterSpacing: '.01em', color: '#0A64B0' },
+    logo: '/brand/purshotam-logo.png',
+    logoHeight: 56,
+    sideLogo: '/brand/purshotam-logo.png',
+  },
   hrorgsol: {
     name: "HR Organization's Solutions",
     // The hand and person mark from their logo, cropped square.
