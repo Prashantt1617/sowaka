@@ -1263,3 +1263,8 @@ export type FbpSplitsDTO = {
   };
 };
 export const listFbpSplits = (fy: string) => api<FbpSplitsDTO>(`/admin/payroll/fbp/splits?fy=${encodeURIComponent(fy)}`);
+
+/** Demo reset (features.demoReset, the payroll demo company only): what it removes, and the reset. */
+export const getDemoReset = () => api<{ people: number; runs: number }>('/admin/payroll/demo-reset');
+export const resetDemo = () =>
+  api<{ people: number; removed: Record<string, number> }>('/admin/payroll/demo-reset', { method: 'POST', body: { confirm: 'RESET' } });

@@ -11,6 +11,7 @@ import { companies, connectDb, getDb, employeePaymentDetails, paidDaysTemplates,
 import { interceptLifecycleEmails } from '../services/lifecycle/emails';
 import { createPayrollTrialCompany } from '../services/payroll-trial-company';
 import { readRegister } from '../services/salaryRegister.service';
+import { demoResetPreview, resetDemo } from '../services/demo-reset.service';
 import { myPayrollHome } from '../services/employeePayroll.home';
 import { mySalarySummary } from '../services/employeePayroll.salary';
 import { ObjectId } from 'mongodb';
@@ -213,6 +214,36 @@ function sheetCsv(month: string, paidFor: (p: P) => number = (p) => p.paid, extr
   ctx.sheet = parseSheet('Dec again.xlsx', sheetCsv('Dec-2026'))!;
   const late = await tool.run(ctx, {});
   ok('refused, nothing prepared', data(late).prepared === false && /already pending_approval/.test(String(data(late).message)), data(late));
+
+  console.log('Demo reset');
+  // Another company's rows, which must survive.
+  await users().insertOne({ userId: 'other-1', org: 'othercorp', email: 'x@other.test', name: 'Other' } as never);
+  await db.collection('payroll_runs').insertOne({ org: 'othercorp', period: '2026-12', status: 'draft' });
+  let off2 = '';
+  try { await resetDemo(made.admin.userId); } catch (e) { off2 = (e as Error).message; }
+  ok('without the switch it is refused', /not switched on/.test(off2), off2);
+  await companies().updateOne({ id: ORG }, { $set: { 'features.demoReset': true } });
+  let notAdmin = '';
+  try { await resetDemo(byId.get('DEMO002')!.userId); } catch (e) { notAdmin = (e as Error).message; }
+  ok('an employee cannot reset', /dashboard admin/.test(notAdmin), notAdmin);
+  const pre = await demoResetPreview(made.admin.userId);
+  ok('the dialog counts 8 people and 2 runs', pre.people === 8 && pre.runs === 2, pre);
+  const reset = await resetDemo(made.admin.userId);
+  console.log(`      removed: ${JSON.stringify(reset.removed)}`);
+  ok('only the admin is left', (await users().countDocuments({ org: ORG })) === 1 && Boolean(await users().findOne({ userId: made.admin.userId })));
+  const left = await Promise.all(['salary_structures', 'salary_templates', 'payroll_runs', 'payslips', 'reimbursement_claims', 'tax_declarations', 'employee_payment_details', 'employee_imports', 'suwi_proposals'].map(async (n) => [n, await db.collection(n).countDocuments({ org: ORG })] as const));
+  ok('no salaries, templates, runs, payslips, claims, tax, bank, imports or cards left', left.every(([, n]) => n === 0), left);
+  ok('the setup stays: company, shift template (nobody on it), paid days, TDS, Suwi', Boolean(await companies().findOne({ id: ORG, 'features.payrollFromSheet': true }))
+    && (await db.collection('shift_templates').findOne({ org: ORG, isDefault: true }))?.assignedUserIds?.length === 0
+    && (await paidDaysTemplates().countDocuments({ org: ORG })) === 1 && Boolean(await statutorySettings().findOne({ org: ORG, 'tds.enabled': true })) && Boolean(await db.collection('suwi_settings').findOne({ org: ORG })));
+  ok('another company is untouched', Boolean(await users().findOne({ userId: 'other-1' })) && (await db.collection('payroll_runs').countDocuments({ org: 'othercorp' })) === 1);
+  console.log('The demo again, after the reset');
+  ctx.sheet = parseSheet('Payroll Demo Co - Dec 2026.xlsx', sheetCsv('Dec-2026'))!;
+  const fresh = await tool.run(ctx, {});
+  const fr = data(fresh);
+  ok('8 new employees, 8 salaries, a new draft again', fr.newEmployees === 8 && fr.salariesToSet === 8 && fr.draftRun === 'a new draft run', fr);
+  await confirmProposal(made.admin.userId, ORG, fresh.proposalId!);
+  ok('a fresh December draft with 8 payslips', (await payslips().countDocuments({ org: ORG })) === 8 && (await payrollRuns().countDocuments({ org: ORG, status: 'draft' })) === 1);
 
   interceptLifecycleEmails(null);
   console.log(`\n${passed} passed, ${failed} failed`);

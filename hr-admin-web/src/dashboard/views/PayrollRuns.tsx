@@ -20,6 +20,7 @@ import {
 } from '../../services/payroll';
 import type { PayHeadDTO, PayrollRunDTO, PayslipDTO, RunChangeDTO, RunOverrides, RunStatus } from '../../services/payroll';
 import { useAuth } from '../auth/AuthContext';
+import { DemoResetButton } from './DemoReset';
 import { ChangesTab, ChecksTab, ReasonDialog, SheetState, SubmitSummary, undoOverrides, useRunChecks } from './PayrollRunChecks';
 
 import { Card, EmptyRow, ListPending, SearchInput, SkeletonPage, Spinner, StatusTabs, SummaryCard } from '../ui';
@@ -58,6 +59,7 @@ export function PayrollRuns() {
   const { flash, viewParam } = useStore();
   // With the checks on, Suwi lists who has no salary on the run itself: no box here.
   const checksOn = useAuth().user?.features?.payrollChecks === true;
+  const demoReset = useAuth().user?.features?.demoReset === true;
   const [runs, setRuns] = useState<PayrollRunDTO[]>([]);
   // Skeleton until the first load; a refresh after an action keeps the list up.
   const [state, setState] = useState<LoadState>('loading');
@@ -176,6 +178,7 @@ export function PayrollRuns() {
           <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} className="lk-in" style={inputStyle} />
         </div>
         <button onClick={create} disabled={creating} className="lk-btn-p" style={primaryBtn}>{creating ? 'Creating…' : '+ Create run'}</button>
+        {demoReset && <DemoResetButton onDone={() => { setOpenId(null); void loadRuns(); }} />}
       </div>
       {!checksOn && <MissingSalaryNotice period={period} refreshKey={runs} note="Once they have a salary, create the run (or recalculate its draft) to include them." />}
 

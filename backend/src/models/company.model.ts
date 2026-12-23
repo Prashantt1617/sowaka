@@ -319,6 +319,12 @@ export interface CompanyFeatures {
    */
   payrollFromSheet?: boolean;
   /**
+   * Demo reset (23 Dec 2026, for the payroll demo company only): a dashboard admin can wipe the company back to
+   * how it was made (services/demo-reset.service.ts): every person but the dashboard admins, and everything
+   * they and the sheet added. Only for a payroll trial company that accepts 123456. Off: the route answers 403.
+   */
+  demoReset?: boolean;
+  /**
    * With Secret Santa: HR may add people from a sheet (name, work email, phone), each
    * becoming an account. For a company that came for Secret Santa alone; a company
    * already on Sowaka adds its people the usual way and keeps this off.
