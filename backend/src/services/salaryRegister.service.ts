@@ -56,6 +56,8 @@ export interface RegisterPerson {
   oneTime: Record<string, number>;
   otherDeductions: Record<string, number>;
   pf: number; esi: number; pt: number; lwf: number; incomeTax: number;
+  /** The income tax cell had a figure (0 included); empty: the sheet says nothing about this person's tax. */
+  incomeTaxGiven?: boolean;
   gross: number; net: number;
 }
 
@@ -229,6 +231,7 @@ export function readRegister(rows: Row[], opts: { month?: string; mapping?: Reco
       if (role === 'state') { p.state = String(r[h] ?? '').trim() || undefined; continue; }
       const n = registerNumber(r[h]);
       if (Number.isNaN(n)) continue;
+      if (role === 'incomeTax' && String(r[h] ?? '').trim()) p.incomeTaxGiven = true;
       if (role === 'paidDays') paidDays = n;
       else if (role === 'lopDays') lop = n;
       else if (role.startsWith('rate:')) p.rates[role.slice(5)] = (p.rates[role.slice(5)] ?? 0) + n;
@@ -357,6 +360,13 @@ export interface PlanOptions {
   names?: Record<string, string>;
   /** The name the templates start with; default "Standard". */
   templateName?: string;
+  /**
+   * People not on the roll yet whom the same step adds first (payroll from a sheet: the import runs, then the
+   * salaries), so the plan can show their templates before anyone exists. Their userId is a placeholder.
+   */
+  extraRoll?: { userId: string; name: string; employeeId: string }[];
+  /** Only these sheet rows (by Employee ID, lower-case): the rest are left out of the plan without a word. */
+  onlyIds?: Set<string>;
 }
 
 export async function planSalaryRegister(adminUserId: string, rows: Row[], opts: PlanOptions = {}): Promise<SalaryRegisterPlan> {
@@ -368,7 +378,11 @@ export async function planSalaryRegister(adminUserId: string, rows: Row[], opts:
   const cycleDays = Math.round((range.end.getTime() - range.start.getTime()) / 86_400_000) + 1;
   if (cycleDays !== read.monthDays) read = readRegister(rows, { month: read.period, mapping: opts.mapping, monthDays: cycleDays });
 
-  const roll = await users().find({ org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] }, hiddenFromDirectory: { $ne: true } }, { projection: { _id: 0, userId: 1, name: 1, employeeId: 1 } }).toArray();
+  const roll: { userId: string; name?: string; employeeId?: string }[] = [
+    ...(await users().find({ org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] }, hiddenFromDirectory: { $ne: true } }, { projection: { _id: 0, userId: 1, name: 1, employeeId: 1 } }).toArray()),
+    ...(opts.extraRoll ?? []),
+  ];
+  if (opts.onlyIds) read = { ...read, people: read.people.filter((p) => opts.onlyIds!.has(p.employeeId.toLowerCase())) };
   const byId = new Map(roll.filter((u) => u.employeeId).map((u) => [String(u.employeeId).trim().toLowerCase(), u]));
   const byName = new Map<string, typeof roll[number] | null>();
   for (const u of roll) { const k = key(u.name ?? ''); byName.set(k, byName.has(k) ? null : u); }
@@ -577,8 +591,14 @@ async function matchedPeople(org: string, read: RegisterRead) {
   return read.people.map((p) => ({ p, user: p.employeeId ? byId.get(p.employeeId.toLowerCase()) : undefined })).filter((x): x is { p: RegisterPerson; user: typeof roll[number] } => !!x.user);
 }
 
-/** What `runFromRegister` would type on the month's draft run: loss-of-pay days and income tax per person, as the register has them. */
-export async function registerRunInputs(adminUserId: string, rows: Row[], opts: { month?: string; mapping?: Record<string, string> } = {}) {
+/** A one-time column that is overtime pay. */
+export const OVERTIME = /\b(over ?time|ot)\b/;
+/** A one-time column that is money paid back. */
+export const REIMBURSEMENT = /\breimburse\w*\b/;
+
+/** What `runFromRegister` would type on the month's draft run: loss-of-pay days, income tax (and, asked for, overtime) per person, as the register has them. */
+
+export async function registerRunInputs(adminUserId: string, rows: Row[], opts: { month?: string; mapping?: Record<string, string>; withOvertime?: boolean; blankTaxUntyped?: boolean } = {}) {
   const org = await requireAdminOrg(adminUserId);
   const first = readRegister(rows, opts);
   const range = await payrollPeriodRange(org, first.period);
@@ -586,15 +606,19 @@ export async function registerRunInputs(adminUserId: string, rows: Row[], opts: 
   const read = days === first.monthDays ? first : readRegister(rows, { ...opts, month: first.period, monthDays: days });
   const people = await matchedPeople(org, read);
   const withSalary = new Set((await salaryStructures().find({ org, status: 'active', userId: { $in: people.map((x) => x.user.userId) } }, { projection: { userId: 1 } }).toArray()).map((s) => s.userId));
-  const lopDays: Record<string, number> = {}, incomeTaxPaise: Record<string, number> = {};
+  const lopDays: Record<string, number> = {}, incomeTaxPaise: Record<string, number> = {}, overtimePaise: Record<string, number> = {};
   for (const { p, user } of people) {
     if (!withSalary.has(user.userId)) continue;
     lopDays[user.userId] = Math.max(0, read.monthDays - p.paidDays);
-    incomeTaxPaise[user.userId] = Math.round(p.incomeTax * 100);
+    // From a sheet (opts.blankTaxUntyped) an empty tax cell types nothing: the company's TDS engine works it out.
+    // A vendor's register types it as it is (an empty cell there is no tax deducted).
+    if (p.incomeTaxGiven || !opts.blankTaxUntyped) incomeTaxPaise[user.userId] = Math.round(p.incomeTax * 100);
+    const ot = Object.entries(p.oneTime).filter(([label]) => OVERTIME.test(key(label))).reduce((t, [, v]) => t + v, 0);
+    if (opts.withOvertime && ot > 0) overtimePaise[user.userId] = Math.round(ot * 100);
   }
   const existing = await payrollRuns().findOne({ org, period: read.period, status: { $ne: 'rejected' } }, { projection: { status: 1 } });
   return {
-    org, period: read.period, lopDays, incomeTaxPaise, people: Object.keys(lopDays).length,
+    org, period: read.period, monthDays: read.monthDays, lopDays, incomeTaxPaise, overtimePaise, people: Object.keys(lopDays).length,
     withLop: Object.values(lopDays).filter((d) => d > 0).length, withTax: Object.values(incomeTaxPaise).filter((t) => t > 0).length,
     noSalary: people.filter((x) => !withSalary.has(x.user.userId)).map((x) => x.user.name ?? x.p.name),
     run: existing ? { id: existing._id.toHexString(), status: existing.status } : null,
@@ -602,15 +626,15 @@ export async function registerRunInputs(adminUserId: string, rows: Row[], opts: 
 }
 
 /** Makes the month's draft run (or recalculates the draft) with the register's paid days and income tax. */
-export async function runFromRegister(adminUserId: string, input: { period: string; lopDays: Record<string, number>; incomeTaxPaise: Record<string, number> }) {
+export async function runFromRegister(adminUserId: string, input: { period: string; lopDays: Record<string, number>; incomeTaxPaise: Record<string, number>; overtimePaise?: Record<string, number> }) {
   const org = await requireAdminOrg(adminUserId);
   const existing = await payrollRuns().findOne({ org, period: input.period, status: { $ne: 'rejected' } });
   if (existing && existing.status !== 'draft') throw new SalaryRegisterError(409, `${input.period}'s run is ${existing.status}; only a draft can be calculated again`);
   if (existing) {
-    await recomputeRun(adminUserId, existing._id.toHexString(), { lopDays: input.lopDays, incomeTaxPaise: input.incomeTaxPaise, people: Object.keys(input.lopDays), reason: 'From the salary register' });
+    await recomputeRun(adminUserId, existing._id.toHexString(), { lopDays: input.lopDays, incomeTaxPaise: input.incomeTaxPaise, ...(input.overtimePaise ? { overtimePaise: input.overtimePaise } : {}), people: Object.keys(input.lopDays), reason: 'From the salary register' });
     return { made: false, payslips: await payslips().countDocuments({ org, runId: existing._id.toHexString() }) };
   }
-  const r = await createRun(adminUserId, { period: input.period, lopDays: input.lopDays, incomeTaxPaise: input.incomeTaxPaise });
+  const r = await createRun(adminUserId, { period: input.period, lopDays: input.lopDays, incomeTaxPaise: input.incomeTaxPaise, ...(input.overtimePaise ? { overtimePaise: input.overtimePaise } : {}) });
   return { made: true, payslips: r.payslipCount };
 }
 

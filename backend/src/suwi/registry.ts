@@ -45,6 +45,7 @@ import './tools/person-salary';
 import './tools/person-payroll-records';
 import './tools/salary-templates';
 import './tools/salary-register';
+import './tools/payroll-from-sheet';
 import './tools/leave-balance';
 import './tools/query-data';
 import './tools/leave-on-dates';
