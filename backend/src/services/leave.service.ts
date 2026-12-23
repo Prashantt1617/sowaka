@@ -351,6 +351,34 @@ export function getMyLeaveBalance(userId: string, year = new Date().getUTCFullYe
   return withPolicyMemo(() => leaveBalanceOf(userId, year, asOf));
 }
 
+/**
+ * The balance the app shows (it asks without a year). A type given all at once on 1 January
+ * shows next year's days once 1 January is within the type's apply window: people may then
+ * apply for January, and the app offers a type only while it has days left. The apply check
+ * still charges each leave to the year its dates fall in.
+ */
+export async function getAppLeaveBalance(userId: string, now = new Date()) {
+  const year = now.getUTCFullYear();
+  const balance = await getMyLeaveBalance(userId, year, now);
+  const nextYear = new Date(Date.UTC(year + 1, 0, 1));
+  const today = new Date(Date.UTC(year, now.getUTCMonth(), now.getUTCDate()));
+  const daysToNextYear = Math.round((nextYear.getTime() - today.getTime()) / 86_400_000);
+  const rules = await leaveTypeRulesFor(userId);
+  const early = new Set(
+    rules
+      .filter((rule) => rule.creditAt === 'year_start' && rule.resetOn !== 'monthly' && !rule.unpaid && daysToNextYear <= rule.advanceDays)
+      .map((rule) => rule.key),
+  );
+  if (early.size === 0) return balance;
+  const next = await getMyLeaveBalance(userId, year + 1, nextYear);
+  const fromNext = (key: string) => next.types.find((item) => item.key === key);
+  return {
+    ...balance,
+    types: balance.types.map((item) => (early.has(item.key) && fromNext(item.key) ? { ...fromNext(item.key)!, year: year + 1 } : item)),
+    ...Object.fromEntries(LEAVE_TYPE_KEYS.filter((key) => early.has(key)).map((key) => [key, { ...next[key as 'sick' | 'casual' | 'earned' | 'comp_off'], year: year + 1 }])),
+  };
+}
+
 /** What a company-wide read (`leaveBalancesFor`) has already fetched for one person. */
 type BalancePrefetch = { employee: User; reads: BalanceReads };
 
