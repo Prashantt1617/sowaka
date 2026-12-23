@@ -129,12 +129,14 @@ export async function getEmployeePeriodInputs(
     billCategories?: string[];
     /** Claims already on another run (not rejected): never paid twice. */
     reservedClaimIds?: Set<string>;
+    /** The run leaves expense claims out (PayrollRun.claimsLeftOut): none are read. */
+    leftOut?: boolean;
   } = {},
 ): Promise<EmployeePeriodInputs> {
   const [approvedLeaveDays, overtime, reimb] = await Promise.all([
     countApprovedLeaveDays(userId, range),
     sumApprovedOvertime(userId, range),
-    collectApprovedReimbursements(userId, range, claims.billCategories ?? [], claims.reservedClaimIds ?? new Set()),
+    claims.leftOut ? Promise.resolve({ paise: 0, ids: [] as string[] }) : collectApprovedReimbursements(userId, range, claims.billCategories ?? [], claims.reservedClaimIds ?? new Set()),
   ]);
   return {
     approvedLeaveDays,
