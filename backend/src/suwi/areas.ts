@@ -57,7 +57,7 @@ function capped(tools: SuwiTool[], question: string, areas: Set<SuwiArea>): Suwi
 
 /** The tools that read an attached sheet: offered whenever one is loaded, whatever the message says ("add these", "upload this"). */
 const SHEET_TOOLS = new Set(['prepare_bulk_assign', 'people_import_plan', 'prepare_people_import', 'leave_balance_import_plan', 'prepare_leave_balance_import']);
-const REGISTER_TOOLS = new Set(['salary_register_plan', 'prepare_salary_register_setup', 'prepare_register_run', 'payroll_register_check']);
+const REGISTER_TOOLS = new Set(['salary_register_plan', 'prepare_salary_register_setup', 'prepare_register_run', 'payroll_register_check', 'prepare_payroll_from_sheet']);
 
 export function relevantTools(tools: SuwiTool[], question: string, page: string, sheet?: { salaryRegister?: boolean }): SuwiTool[] {
   if (sheet) {

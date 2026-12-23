@@ -92,7 +92,8 @@ class PayrollSalary {
   /// cycle, November's runs from 26 October.
   final String period;
 
-  /// "estimate" | "final".
+  /// "estimate" | "draft" | "final". "draft": HR's draft payslip for the
+  /// month, before it is submitted (companies that run payroll from a sheet).
   final String status;
   final String? payslipId;
 
@@ -115,6 +116,12 @@ class PayrollSalary {
   final int takeHomePaise;
 
   bool get isEstimate => status != 'final';
+
+  /// HR's draft payslip itself: the figures are what the draft pays.
+  bool get isDraft => status == 'draft';
+
+  /// The tag for a salary that is not final yet.
+  String get pendingLabel => isDraft ? 'Draft' : 'Estimate';
 
   factory PayrollSalary.fromJson(Map<String, dynamic> json) => PayrollSalary(
     period: _string(json['period']),
@@ -460,6 +467,7 @@ class PayrollSalaryCard {
     this.notConfigured = false,
     this.message,
     this.released = false,
+    this.draft = false,
     this.payslipId,
     this.daysPaid,
     this.daysInPeriod,
@@ -480,6 +488,9 @@ class PayrollSalaryCard {
 
   /// The payslip is out: the figures are final, not an estimate.
   final bool released;
+
+  /// HR's draft payslip, before it is submitted (payroll from a sheet).
+  final bool draft;
   final String? payslipId;
 
   /// Paid days of [daysInPeriod] (the period's base days); null when the
@@ -505,6 +516,7 @@ class PayrollSalaryCard {
         notConfigured: _bool(json['notConfigured']),
         message: _stringOrNull(json['message']),
         released: _bool(json['released']),
+        draft: _bool(json['draft']),
         payslipId: _stringOrNull(json['payslipId']),
         daysPaid: (json['daysPaid'] as num?)?.toDouble(),
         daysInPeriod: switch (json['daysInPeriod']) {
@@ -900,6 +912,7 @@ class PayrollSalarySummary {
     required this.period,
     required this.label,
     required this.released,
+    this.draft = false,
     required this.lines,
     required this.unpaidDays,
     this.payslipId,
@@ -933,6 +946,9 @@ class PayrollSalarySummary {
 
   /// The payslip is out: the figures are final.
   final bool released;
+
+  /// HR's draft payslip, before it is submitted (payroll from a sheet).
+  final bool draft;
   final String? payslipId;
   final DateTime? periodFrom;
   final DateTime? periodTo;
@@ -956,6 +972,10 @@ class PayrollSalarySummary {
   final PayrollSalaryNotSetUp? notSetUp;
 
   bool get isEstimate => !released;
+  bool get isDraft => !released && draft;
+
+  /// The tag for a salary that is not final yet.
+  String get pendingLabel => isDraft ? 'Draft' : 'Estimate';
 
   factory PayrollSalarySummary.fromJson(Map<String, dynamic> json) {
     final payslips = _map(json['payslips']);
@@ -964,6 +984,7 @@ class PayrollSalarySummary {
       period: _string(json['period']),
       label: _string(json['label']),
       released: _bool(json['released']),
+      draft: _bool(json['draft']),
       payslipId: _stringOrNull(json['payslipId']),
       periodFrom: payrollDate(json['periodFrom']),
       periodTo: payrollDate(json['periodTo']),

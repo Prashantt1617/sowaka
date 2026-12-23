@@ -17,6 +17,7 @@ export const payroll: FeatureGuide = {
     'Payroll data is only for people with payroll access. Without it, say "you don\'t have access to that".',
   ],
   recipes: [
+    { ask: 'set up payroll from a sheet of people with their salary and paid days (a company\'s first payroll, or a month\'s paid days)', do: 'prepare_payroll_from_sheet: one card for the people, their salaries, the month\'s draft and sign-in emails (where the company has payroll from a sheet).' },
     { ask: 'duplicate / copy a salary template', do: 'prepare_salary_template with duplicateOf = the existing template and the new name, plus any edits asked for.' },
     { ask: 'move people from one salary template to another', do: 'one prepare_bulk_assign call for the salary template, with fromTemplate = the one they are on now.' },
     { ask: 'copy a paid days template', do: 'paid_days_templates to read its rules, then prepare_create_paid_days_template with the new name and the same rules.' },

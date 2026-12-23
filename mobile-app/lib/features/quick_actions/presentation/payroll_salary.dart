@@ -196,8 +196,8 @@ class _SalarySummaryPageState extends State<_SalarySummaryPage> {
                         onTap: () =>
                             setState(() => _estimateOpen = !_estimateOpen),
                         borderRadius: BorderRadius.circular(99),
-                        child: const _PrPill(
-                          'Estimate',
+                        child: _PrPill(
+                          s.pendingLabel,
                           color: _prBlue,
                           tint: _prBlueTint,
                           icon: Icons.info_outline_rounded,
@@ -242,9 +242,12 @@ class _SalarySummaryPageState extends State<_SalarySummaryPage> {
                     color: _prBlueTint,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Text(
-                    'Based on your attendance till today. It can change if '
-                    'leave or punches change before payroll.',
+                  child: Text(
+                    s.isDraft
+                        ? 'HR\'s draft for this month. It can still change '
+                            'before HR submits payroll.'
+                        : 'Based on your attendance till today. It can change '
+                            'if leave or punches change before payroll.',
                     style: TextStyle(
                       color: Color(0xFF075985),
                       fontSize: 12.5,
@@ -690,7 +693,7 @@ class _SalaryDonutCard extends StatelessWidget {
                 ),
               ),
               if (s.isEstimate)
-                const _PrPill('Estimate', color: _prBlue, tint: _prBlueTint),
+                _PrPill(s.pendingLabel, color: _prBlue, tint: _prBlueTint),
             ],
           ),
           const SizedBox(height: 14),

@@ -156,7 +156,8 @@ export interface Company {
    * Written by scripts/secret-santa.ts; nothing reads it to decide anything.
    */
   trial?: {
-    kind: 'secret-santa';
+    /** secret-santa: the free Secret Santa offer; payroll: the free payroll-from-a-sheet offer (Dec 2026). */
+    kind: 'secret-santa' | 'payroll';
     createdAt: Date;
     createdBy: string;
     contact: { name: string; email: string; phone?: string };
@@ -310,6 +311,13 @@ export interface CompanyFeatures {
    * (services/payrollRunChecks.service.ts). Off: none of it, and its routes answer 403.
    */
   payrollChecks?: boolean;
+  /**
+   * Payroll from one sheet (23 Dec 2026, the free payroll offer): HR attaches a sheet of people, their monthly
+   * salary and this month's paid days, and Suwi adds the people, sets the salaries, makes the month's draft run
+   * and emails each new person their sign-in, on one card (services/payrollFromSheet.service.ts). Off: Suwi's
+   * prepare_payroll_from_sheet refuses.
+   */
+  payrollFromSheet?: boolean;
   /**
    * With Secret Santa: HR may add people from a sheet (name, work email, phone), each
    * becoming an account. For a company that came for Secret Santa alone; a company

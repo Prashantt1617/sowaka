@@ -40,6 +40,8 @@ type Row = Record<string, string>;
 export type RegisterRole =
   | 'employeeId' | 'name' | 'month' | 'paidDays' | 'lopDays' | 'status' | 'state'
   | 'pf' | 'esi' | 'pt' | 'lwf' | 'incomeTax' | 'gross' | 'net' | 'ignore'
+  /** This financial year before the sheet's month: the taxable salary paid, and the TDS deducted (a company new to Sowaka mid-year). */
+  | 'ytdGross' | 'ytdTds'
   | `rate:${string}` | `paid:${string}` | `oneTime:${string}` | `deduction:${string}`;
 
 export interface RegisterPerson {
@@ -56,6 +58,11 @@ export interface RegisterPerson {
   oneTime: Record<string, number>;
   otherDeductions: Record<string, number>;
   pf: number; esi: number; pt: number; lwf: number; incomeTax: number;
+  /** The income tax cell had a figure (0 included); empty: the sheet says nothing about this person's tax. */
+  incomeTaxGiven?: boolean;
+  /** This financial year before the sheet's month, where the sheet has it: salary paid and TDS deducted, in rupees. */
+  ytdGross?: number;
+  ytdTds?: number;
   gross: number; net: number;
 }
 
@@ -110,6 +117,9 @@ const EXACT: [RegisterRole, RegExp][] = [
   ['gross', /^(gross|gross pay|gross salary|gross earning|gross earnings|total earning|total earnings|gross paid)$/],
   ['net', /^(net|net pay|netpay|net salary|net payable|net amount|take home|net paid)$/],
 ];
+/** "TDS So Far This Year", "YTD TDS"; "Salary So Far This Year", "YTD Gross": the year before this month. */
+const SO_FAR = /\b(so far|ytd|year to date|this year|till date|to date|before this month|before sowaka)\b/;
+const YTD_TDS = /\b(tds|tax)\b/;
 const PAID_DAYS = /^(total )?(pay ?days|paid days|payable days|days paid|days payable|present days)$/;
 /** "Basic (employer/CTC)", "Basic (Fixed)": a monthly amount for a full month, marked in brackets. */
 const RATE_BRACKET = /\(\s*(employer\s*\/\s*ctc|ctc|fixed|rate|monthly|std|standard|structure|master)\s*\)/i;
@@ -159,6 +169,7 @@ export function readRegister(rows: Row[], opts: { month?: string; mapping?: Reco
     const k = key(h);
     const given = mapped.get(k);
     if (given) { set(h, given as RegisterRole); continue; }
+    if (SO_FAR.test(k)) { const role = YTD_TDS.test(k) ? 'ytdTds' : 'ytdGross'; if (!taken.has(role)) { set(h, role); continue; } }
     if (!taken.has('employeeId') && ID.test(k)) { set(h, 'employeeId'); continue; }
     if (!taken.has('name') && NAME.test(k)) { set(h, 'name'); continue; }
     const exact = EXACT.find(([role, re]) => re.test(k) && !taken.has(role));
@@ -229,6 +240,8 @@ export function readRegister(rows: Row[], opts: { month?: string; mapping?: Reco
       if (role === 'state') { p.state = String(r[h] ?? '').trim() || undefined; continue; }
       const n = registerNumber(r[h]);
       if (Number.isNaN(n)) continue;
+      if (role === 'incomeTax' && String(r[h] ?? '').trim()) p.incomeTaxGiven = true;
+      if (role === 'ytdGross' || role === 'ytdTds') { if (String(r[h] ?? '').trim()) p[role] = n; continue; }
       if (role === 'paidDays') paidDays = n;
       else if (role === 'lopDays') lop = n;
       else if (role.startsWith('rate:')) p.rates[role.slice(5)] = (p.rates[role.slice(5)] ?? 0) + n;
@@ -258,7 +271,7 @@ function describeRole(role: RegisterRole): string {
   if (role.startsWith('paid:')) return `${role.slice(5)} paid`;
   if (role.startsWith('oneTime:')) return `one-time: ${role.slice(8)}`;
   if (role.startsWith('deduction:')) return `deduction: ${role.slice(10)}`;
-  return ({ employeeId: 'Employee ID', name: 'name', month: 'month', paidDays: 'paid days', lopDays: 'loss-of-pay days', status: 'status', state: 'work state', pf: 'PF (employee)', esi: 'ESI (employee)', pt: 'professional tax', lwf: 'LWF (employee)', incomeTax: 'income tax', gross: 'gross pay', net: 'net pay' } as Record<string, string>)[role] ?? role;
+  return ({ employeeId: 'Employee ID', name: 'name', month: 'month', paidDays: 'paid days', lopDays: 'loss-of-pay days', status: 'status', state: 'work state', pf: 'PF (employee)', esi: 'ESI (employee)', pt: 'professional tax', lwf: 'LWF (employee)', incomeTax: 'income tax', gross: 'gross pay', net: 'net pay', ytdGross: 'salary paid this year before this month', ytdTds: 'TDS deducted this year before this month' } as Record<string, string>)[role] ?? role;
 }
 
 // ————————————————————————————————————————————————————————————————
@@ -284,6 +297,8 @@ export interface PlanTemplate {
   balancingComponentCode?: string;
   statutoryWages?: TemplateStatutoryWages;
   people: number;
+  /** One of the company's templates already, with these very components and rules (PlanOptions.reuseSame): nothing to create. */
+  exists?: boolean;
 }
 
 export interface PlanPerson {
@@ -357,6 +372,18 @@ export interface PlanOptions {
   names?: Record<string, string>;
   /** The name the templates start with; default "Standard". */
   templateName?: string;
+  /**
+   * People not on the roll yet whom the same step adds first (payroll from a sheet: the import runs, then the
+   * salaries), so the plan can show their templates before anyone exists. Their userId is a placeholder.
+   */
+  extraRoll?: { userId: string; name: string; employeeId: string }[];
+  /** Only these sheet rows (by Employee ID, lower-case): the rest are left out of the plan without a word. */
+  onlyIds?: Set<string>;
+  /**
+   * A template the company already has with the very same components, rules and PF wage is used as it is
+   * instead of a copy under a new name (payroll from a sheet, month after month).
+   */
+  reuseSame?: boolean;
 }
 
 export async function planSalaryRegister(adminUserId: string, rows: Row[], opts: PlanOptions = {}): Promise<SalaryRegisterPlan> {
@@ -368,7 +395,11 @@ export async function planSalaryRegister(adminUserId: string, rows: Row[], opts:
   const cycleDays = Math.round((range.end.getTime() - range.start.getTime()) / 86_400_000) + 1;
   if (cycleDays !== read.monthDays) read = readRegister(rows, { month: read.period, mapping: opts.mapping, monthDays: cycleDays });
 
-  const roll = await users().find({ org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] }, hiddenFromDirectory: { $ne: true } }, { projection: { _id: 0, userId: 1, name: 1, employeeId: 1 } }).toArray();
+  const roll: { userId: string; name?: string; employeeId?: string }[] = [
+    ...(await users().find({ org, lifecycleStatus: { $nin: ['offboarded', 'terminated'] }, hiddenFromDirectory: { $ne: true } }, { projection: { _id: 0, userId: 1, name: 1, employeeId: 1 } }).toArray()),
+    ...(opts.extraRoll ?? []),
+  ];
+  if (opts.onlyIds) read = { ...read, people: read.people.filter((p) => opts.onlyIds!.has(p.employeeId.toLowerCase())) };
   const byId = new Map(roll.filter((u) => u.employeeId).map((u) => [String(u.employeeId).trim().toLowerCase(), u]));
   const byName = new Map<string, typeof roll[number] | null>();
   for (const u of roll) { const k = key(u.name ?? ''); byName.set(k, byName.has(k) ? null : u); }
@@ -446,7 +477,14 @@ export async function planSalaryRegister(adminUserId: string, rows: Row[], opts:
   }
 
   // —— Templates: one for the components everyone has; one more when some people have extra ones ——
-  const existing = await salaryTemplates().find({ org }, { projection: { code: 1, name: 1 } }).toArray();
+  const existing = await salaryTemplates().find({ org }, { projection: { code: 1, name: 1, components: 1, balancingComponentCode: 1, statutoryWages: 1, active: 1 } }).toArray();
+  // A template's shape as saved and as planned, read the same way (a saved one may carry extra or missing empty fields).
+  type Shape = { components?: { payHeadCode: string; calculation?: Partial<CalculationBasis> & { percent?: number; base?: string; amountPaise?: number } }[]; balancingComponentCode?: string; statutoryWages?: TemplateStatutoryWages };
+  const shapeOf = (t: Shape) => JSON.stringify([
+    (t.components ?? []).map((c) => [c.payHeadCode, c.calculation?.mode ?? null, c.calculation?.percent ?? null, c.calculation?.base ?? null, c.calculation?.amountPaise ?? null]),
+    t.balancingComponentCode ?? null,
+    [...(t.statutoryWages?.pfComponents ?? [])].sort(), t.statutoryWages?.pfWageMode ?? null,
+  ]);
   const existingTemplates = new Set(existing.map((t) => t.code));
   const freeCode = (name: string) => { let c = codeOf(name); for (let n = 2; existingTemplates.has(c); n++) c = `${codeOf(name).slice(0, 37)}_${n}`; existingTemplates.add(c); return c; };
   // Two templates with one name can't be told apart on the Salary Templates page: when the company already has
@@ -464,12 +502,14 @@ export async function planSalaryRegister(adminUserId: string, rows: Row[], opts:
   const ordered = (list: PlanComponent[]) => [...list.filter((c) => c !== balancing), ...(balancing && list.includes(balancing) ? [balancing] : [])];
   const template = (name: string, list: PlanComponent[], people: number, description: string): PlanTemplate => {
     const cs = ordered(list);
-    return {
-      code: freeCode(name), name, description, people,
+    const shape = {
       components: cs.map((c) => ({ payHeadCode: c.code, calculation: calcFor(c) })),
       ...(balancing ? { balancingComponentCode: balancing.code } : {}),
       ...(statutoryWages ? { statutoryWages: { ...statutoryWages, pfComponents: statutoryWages.pfComponents?.filter((code) => cs.some((c) => c.code === code)) } } : {}),
     };
+    const same = opts.reuseSame ? existing.find((t) => t.active !== false && shapeOf(t as Shape) === shapeOf(shape as Shape)) : undefined;
+    if (same) return { code: same.code, name: String(same.name ?? same.code), description, people, ...shape, exists: true };
+    return { code: freeCode(name), name, description, people, ...shape };
   };
   const hasExtras = (p: RegisterPerson) => extras.some((c) => p.rates[c.label] > 0);
   const plain = matched.filter((m) => !hasExtras(m.p)).length;
@@ -515,7 +555,7 @@ export interface AppliedRegister {
 }
 
 /** Saves a plan: missing components, the templates, then everyone's salary from `from` (YYYY-MM-DD). */
-export async function applySalaryRegister(adminUserId: string, plan: Pick<SalaryRegisterPlan, 'components' | 'templates' | 'people'>, from: string): Promise<AppliedRegister> {
+export async function applySalaryRegister(adminUserId: string, plan: Pick<SalaryRegisterPlan, 'components' | 'templates' | 'people'>, from: string, opts: { revision?: boolean } = {}): Promise<AppliedRegister> {
   const org = await requireAdminOrg(adminUserId);
   const out: AppliedRegister = { componentsCreated: [], templatesCreated: [], saved: 0, failed: [], before: [] };
   for (const c of plan.components.filter((x) => !x.exists)) {
@@ -527,6 +567,7 @@ export async function applySalaryRegister(adminUserId: string, plan: Pick<Salary
     out.componentsCreated.push(c.code);
   }
   for (const t of plan.templates) {
+    if (t.exists) continue;
     if (await salaryTemplates().findOne({ org, code: t.code }, { projection: { _id: 1 } })) continue;
     await createSalaryTemplate(adminUserId, { code: t.code, name: t.name, description: t.description, components: t.components, balancingComponentCode: t.balancingComponentCode, statutoryWages: t.statutoryWages, active: true });
     out.templatesCreated.push(t.code);
@@ -535,7 +576,8 @@ export async function applySalaryRegister(adminUserId: string, plan: Pick<Salary
   for (const p of plan.people) {
     const was = existing.get(p.userId);
     try {
-      const input = { salaryTemplateCode: p.templateCode, componentValues: p.componentValues, overrides: p.overrides ?? {}, effectiveFrom: from, status: 'active', revisionKind: 'correction' };
+      // A correction replaces the salary for the whole of its history; a revision (a raise) pays the days before `from` on the old one.
+      const input = { salaryTemplateCode: p.templateCode, componentValues: p.componentValues, overrides: p.overrides ?? {}, effectiveFrom: from, status: 'active', ...(opts.revision ? {} : { revisionKind: 'correction' }) };
       // Where the company counts employer PF inside CTC, the CTC is the fixed pay plus that, so the balancing component lands on the register's amount.
       const first = await previewSalaryStructure(adminUserId, p.userId, { ...input, annualCtcPaise: p.grossMonthlyPaise * 12 });
       const inside = first.computed?.includedInCtcPaise ?? 0;
@@ -545,6 +587,16 @@ export async function applySalaryRegister(adminUserId: string, plan: Pick<Salary
     } catch (e) { out.failed.push({ name: p.name, message: (e as Error).message }); }
   }
   return out;
+}
+
+/** Whether a person's salary already is what the plan would set (template, own amounts and changes, yearly CTC). */
+export async function salaryMatches(adminUserId: string, p: PlanPerson, s: Pick<SalaryStructure, 'salaryTemplateCode' | 'annualCtcPaise' | 'componentValues' | 'overrides'>): Promise<boolean> {
+  const norm = (v: unknown) => JSON.stringify(v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined && !(Array.isArray(x) && !x.length) && !(x && typeof x === 'object' && !Array.isArray(x) && !Object.keys(x).length)).sort(([a], [b]) => a.localeCompare(b))) : {});
+  if (s.salaryTemplateCode !== p.templateCode || norm(s.componentValues) !== norm(p.componentValues) || norm(s.overrides) !== norm(p.overrides)) return false;
+  if (s.annualCtcPaise === p.grossMonthlyPaise * 12) return true;
+  // Where employer PF counts inside CTC, the CTC is the fixed pay plus that (as applySalaryRegister sets it).
+  const first = await previewSalaryStructure(adminUserId, p.userId, { salaryTemplateCode: p.templateCode, componentValues: p.componentValues, overrides: p.overrides ?? {}, annualCtcPaise: p.grossMonthlyPaise * 12 });
+  return s.annualCtcPaise === (p.grossMonthlyPaise + (first.computed?.includedInCtcPaise ?? 0)) * 12;
 }
 
 /** Puts back what `applySalaryRegister` changed: each salary as it was, then the templates and components it made (when nothing else uses them). */
@@ -577,8 +629,14 @@ async function matchedPeople(org: string, read: RegisterRead) {
   return read.people.map((p) => ({ p, user: p.employeeId ? byId.get(p.employeeId.toLowerCase()) : undefined })).filter((x): x is { p: RegisterPerson; user: typeof roll[number] } => !!x.user);
 }
 
-/** What `runFromRegister` would type on the month's draft run: loss-of-pay days and income tax per person, as the register has them. */
-export async function registerRunInputs(adminUserId: string, rows: Row[], opts: { month?: string; mapping?: Record<string, string> } = {}) {
+/** A one-time column that is overtime pay. */
+export const OVERTIME = /\b(over ?time|ot)\b/;
+/** A one-time column that is money paid back. */
+export const REIMBURSEMENT = /\breimburse\w*\b/;
+
+/** What `runFromRegister` would type on the month's draft run: loss-of-pay days, income tax (and, asked for, overtime) per person, as the register has them. */
+
+export async function registerRunInputs(adminUserId: string, rows: Row[], opts: { month?: string; mapping?: Record<string, string>; withOvertime?: boolean; blankTaxUntyped?: boolean } = {}) {
   const org = await requireAdminOrg(adminUserId);
   const first = readRegister(rows, opts);
   const range = await payrollPeriodRange(org, first.period);
@@ -586,15 +644,19 @@ export async function registerRunInputs(adminUserId: string, rows: Row[], opts: 
   const read = days === first.monthDays ? first : readRegister(rows, { ...opts, month: first.period, monthDays: days });
   const people = await matchedPeople(org, read);
   const withSalary = new Set((await salaryStructures().find({ org, status: 'active', userId: { $in: people.map((x) => x.user.userId) } }, { projection: { userId: 1 } }).toArray()).map((s) => s.userId));
-  const lopDays: Record<string, number> = {}, incomeTaxPaise: Record<string, number> = {};
+  const lopDays: Record<string, number> = {}, incomeTaxPaise: Record<string, number> = {}, overtimePaise: Record<string, number> = {};
   for (const { p, user } of people) {
     if (!withSalary.has(user.userId)) continue;
     lopDays[user.userId] = Math.max(0, read.monthDays - p.paidDays);
-    incomeTaxPaise[user.userId] = Math.round(p.incomeTax * 100);
+    // From a sheet (opts.blankTaxUntyped) an empty tax cell types nothing: the company's TDS engine works it out.
+    // A vendor's register types it as it is (an empty cell there is no tax deducted).
+    if (p.incomeTaxGiven || !opts.blankTaxUntyped) incomeTaxPaise[user.userId] = Math.round(p.incomeTax * 100);
+    const ot = Object.entries(p.oneTime).filter(([label]) => OVERTIME.test(key(label))).reduce((t, [, v]) => t + v, 0);
+    if (opts.withOvertime && ot > 0) overtimePaise[user.userId] = Math.round(ot * 100);
   }
   const existing = await payrollRuns().findOne({ org, period: read.period, status: { $ne: 'rejected' } }, { projection: { status: 1 } });
   return {
-    org, period: read.period, lopDays, incomeTaxPaise, people: Object.keys(lopDays).length,
+    org, period: read.period, monthDays: read.monthDays, lopDays, incomeTaxPaise, overtimePaise, people: Object.keys(lopDays).length,
     withLop: Object.values(lopDays).filter((d) => d > 0).length, withTax: Object.values(incomeTaxPaise).filter((t) => t > 0).length,
     noSalary: people.filter((x) => !withSalary.has(x.user.userId)).map((x) => x.user.name ?? x.p.name),
     run: existing ? { id: existing._id.toHexString(), status: existing.status } : null,
@@ -602,15 +664,15 @@ export async function registerRunInputs(adminUserId: string, rows: Row[], opts: 
 }
 
 /** Makes the month's draft run (or recalculates the draft) with the register's paid days and income tax. */
-export async function runFromRegister(adminUserId: string, input: { period: string; lopDays: Record<string, number>; incomeTaxPaise: Record<string, number> }) {
+export async function runFromRegister(adminUserId: string, input: { period: string; lopDays: Record<string, number>; incomeTaxPaise: Record<string, number>; overtimePaise?: Record<string, number> }) {
   const org = await requireAdminOrg(adminUserId);
   const existing = await payrollRuns().findOne({ org, period: input.period, status: { $ne: 'rejected' } });
   if (existing && existing.status !== 'draft') throw new SalaryRegisterError(409, `${input.period}'s run is ${existing.status}; only a draft can be calculated again`);
   if (existing) {
-    await recomputeRun(adminUserId, existing._id.toHexString(), { lopDays: input.lopDays, incomeTaxPaise: input.incomeTaxPaise, people: Object.keys(input.lopDays), reason: 'From the salary register' });
+    await recomputeRun(adminUserId, existing._id.toHexString(), { lopDays: input.lopDays, incomeTaxPaise: input.incomeTaxPaise, ...(input.overtimePaise ? { overtimePaise: input.overtimePaise } : {}), people: Object.keys(input.lopDays), reason: 'From the salary register' });
     return { made: false, payslips: await payslips().countDocuments({ org, runId: existing._id.toHexString() }) };
   }
-  const r = await createRun(adminUserId, { period: input.period, lopDays: input.lopDays, incomeTaxPaise: input.incomeTaxPaise });
+  const r = await createRun(adminUserId, { period: input.period, lopDays: input.lopDays, incomeTaxPaise: input.incomeTaxPaise, ...(input.overtimePaise ? { overtimePaise: input.overtimePaise } : {}) });
   return { made: true, payslips: r.payslipCount };
 }
 
