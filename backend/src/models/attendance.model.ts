@@ -199,6 +199,14 @@ export interface AttendanceOverride {
   leaveType?: string;
   leaveId?: string;
   unpaid?: boolean;
+  /**
+   * 'register': the day as the company's own attendance register has it, loaded
+   * from the register (Purshotam's plant registers, 23 Dec 2026). It is the day's
+   * attendance, not a correction: pages show it as an ordinary day with its times,
+   * without the HR badge. HR marking the day over it replaces the row, so the
+   * field goes and the day becomes an HR mark like any other.
+   */
+  source?: 'register';
 }
 
 /**
