@@ -138,7 +138,10 @@ export function LoginScreen() {
     // shows whole and sharp beside the card (above it on a phone), so their name is never under the glass.
     const resetEmail = () => { setStep('email'); setOtp(''); setError(''); };
     return (
-      <div className="glass-login" style={{ background: splash.background }}>
+      <div
+        className={['glass-login', splash.fill && 'g-fill', splash.clear && 'g-clear', splash.button && 'g-btn'].filter(Boolean).join(' ')}
+        style={{ background: splash.background, ...(splash.button ? { ['--g-btn' as string]: splash.button } : {}) }}
+      >
         <style>{`
           .glass-login{position:relative;min-height:100vh;width:100%;display:grid;grid-template-columns:minmax(0,1fr) 430px;column-gap:48px;align-items:center;box-sizing:border-box;padding:32px 64px 32px 32px;overflow:hidden;color:#fff}
           .glass-login .g-art{position:relative;height:calc(100vh - 64px);display:flex;align-items:center;justify-content:center;min-width:0}
@@ -164,19 +167,33 @@ export function LoginScreen() {
           .glass-login .g-or::before,.glass-login .g-or::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.16)}
           .glass-login .g-ghost{display:block;width:100%;height:50px;border-radius:999px;border:1px solid rgba(255,255,255,.24);background:rgba(0,0,0,.28);color:#fff;font-size:14px;font-weight:500;cursor:pointer}
           .glass-login .g-ghost:hover{background:rgba(255,255,255,.06)}
+          .glass-login.g-fill .g-bg{inset:0;filter:none;transform:none}
+          .glass-login.g-fill .g-shade{background:linear-gradient(90deg,rgba(0,0,0,0) 35%,rgba(0,0,0,.55)),linear-gradient(180deg,rgba(0,0,0,0) 60%,rgba(0,0,0,.35))}
+          .glass-login.g-clear .g-shell{background:linear-gradient(160deg,rgba(255,255,255,.13),rgba(255,255,255,.04) 40%,rgba(255,255,255,.03) 70%,rgba(255,255,255,.09));backdrop-filter:blur(4px) saturate(1.3);-webkit-backdrop-filter:blur(4px) saturate(1.3)}
+          .glass-login.g-clear .g-panel{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));border-color:rgba(255,255,255,.16);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+          .glass-login.g-clear input{background:rgba(0,0,0,.2)}
+          .glass-login.g-btn .g-send{background:var(--g-btn);color:#fff;box-shadow:0 10px 26px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.25)}
+          .glass-login .g-logo{display:block;height:36px;width:auto;max-width:100%}
+          @media (max-width:999px){.glass-login.g-fill{align-content:center}.glass-login.g-fill .g-shade{background:rgba(0,0,0,.35)}}
           @media (max-width:999px){.glass-login{grid-template-columns:minmax(0,1fr);align-content:start;row-gap:8px;padding:16px 16px 32px}.glass-login .g-art{height:auto}.glass-login .g-art img{height:auto;max-height:38vh}.glass-login .g-art .g-glow{height:100%}.glass-login .g-shell{justify-self:center}}
           @media (max-width:480px){.glass-login .g-shell{padding:14px;border-radius:28px}.glass-login .g-panel{padding:20px 18px 22px}.glass-login h1{font-size:30px;margin-top:24px}}
         `}</style>
         <div className="g-bg" style={{ backgroundImage: `url(${splash.image})` }} aria-hidden />
         <div className="g-shade" aria-hidden />
-        <div className="g-art">
-          {/* White on black: screened, only the marks show; a blurred copy under them is their glow. */}
-          <img className="g-glow" src={splash.image} alt="" aria-hidden />
-          <img src={splash.image} alt={brand.name ?? ''} style={{ position: 'relative' }} />
-        </div>
+        {splash.fill ? (
+          <div aria-hidden />
+        ) : (
+          <div className="g-art">
+            {/* White on black: screened, only the marks show; a blurred copy under them is their glow. */}
+            <img className="g-glow" src={splash.image} alt="" aria-hidden />
+            <img src={splash.image} alt={brand.name ?? ''} style={{ position: 'relative' }} />
+          </div>
+        )}
         <div className="g-shell">
           <div className="g-panel">
-            <div className="g-org">{brand.name}</div>
+            {splash.cardLogo
+              ? <img className="g-logo" src={splash.cardLogo} alt={brand.name ?? ''} />
+              : <div className="g-org">{brand.name}</div>}
             <div className="g-console">HR Admin Console</div>
             <h1>{step === 'email' ? 'Sign in' : 'Enter your code'}</h1>
             <p className="g-lead">
