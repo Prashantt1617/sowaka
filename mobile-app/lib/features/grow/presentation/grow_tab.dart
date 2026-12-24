@@ -124,6 +124,7 @@ class _GrowTabState extends State<_GrowTab> {
               visible: widget.state.tab == ManagerTab.grow,
               resets: widget.resets,
               onOpenNative: _openNative,
+              about: _about(data),
               nativeHome: (context) => KeyedSubtree(
                 key: ValueKey('grow-native-${widget.resets}'),
                 child: Column(
@@ -171,6 +172,38 @@ class _GrowTabState extends State<_GrowTab> {
       );
     }
 
+    // Every other company's Grow: the server's page where the company has it
+    // (under the app's header), the app's own otherwise.
+    return WebGrowHome(
+      key: const ValueKey('grow-web'),
+      session: widget.bloc.session,
+      visible: widget.state.tab == ManagerTab.grow,
+      resets: widget.resets,
+      onOpenNative: _openNative,
+      about: _about(data),
+      header: AppHomeHeader(
+        profileAction: _ProfileAvatarAction(
+          initial: data.managerInitial,
+          photoUrl: data.managerPhotoUrl,
+          onTap: widget.onOpenProfile,
+          size: 30,
+        ),
+        onNotifications: widget.onNotifications,
+        onQuickCreate: widget.onOpenComposer,
+      ),
+      nativeHome: _nativeGrow,
+    );
+  }
+
+  /// What the page is told about the person, beyond who they are.
+  Map<String, dynamic> _about(ManagerDashboard data) => {
+    'canManage': widget.state.canManage,
+    'hasManager': data.hasManager,
+  };
+
+  /// The app's own Grow where the company has no feedback from all round.
+  Widget _nativeGrow(BuildContext context) {
+    final data = widget.state.dashboard!;
     // An individual contributor can't give feedback, so Grow is simply their
     // own growth screen (node 1498:5847) — no team list, search or progress.
     if (!widget.state.canManage) {

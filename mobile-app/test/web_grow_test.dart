@@ -13,6 +13,8 @@ import 'package:mobile_app/features/auth/data/auth_models.dart';
 import 'package:mobile_app/features/games/data/games_api_service.dart';
 import 'package:mobile_app/features/grow/web/grow_page_bridge.dart';
 import 'package:mobile_app/features/grow/web/web_grow.dart';
+import 'package:mobile_app/services/notification_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final _session = AuthSession(
   token: 'session-token',
@@ -109,7 +111,12 @@ class _Harness {
 
   List<String> get paths => [for (final r in requests) r.url.path];
 
-  Widget build({bool visible = true, int resets = 0}) => MaterialApp(
+  Widget build({
+    bool visible = true,
+    int resets = 0,
+    Widget? header,
+    Map<String, dynamic> about = const {},
+  }) => MaterialApp(
     home: Scaffold(
       body: WebGrowHome(
         session: _session,
@@ -118,6 +125,8 @@ class _Harness {
         baseUrl: _base,
         visible: visible,
         resets: resets,
+        header: header,
+        about: about,
         decideWithin: const Duration(seconds: 2),
         surfaceFactory:
             ({required onMessage, required onLoaded, required onGone}) {
@@ -450,6 +459,10 @@ void main() {
       sheet.onMessage(_tell('close', {'result': 3}));
       await _settle(tester);
       _expectReply(tab, 'g6', true, 3);
+      // The tab stayed in view under the sheet: it is not told to read again.
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tab.events, isNot(contains('refresh')));
+      expect(tab.events, isNot(contains('hidden')));
     });
 
     testWidgets(
@@ -487,5 +500,186 @@ void main() {
         _expectReply(tab, 'g7', true, null);
       },
     );
+  });
+  group('what a release fixes is kept general', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      GrowPageRequests.instance.clear();
+    });
+
+    testWidgets('the page is told which Grow the person has', (tester) async {
+      final harness = _Harness(_page);
+      await tester.pumpWidget(
+        harness.build(about: {'canManage': true, 'hasManager': false}),
+      );
+      await _settle(tester);
+
+      final html = harness.surfaces.first.loads.single;
+      expect(html, contains('S.growVersion = 2;'));
+      expect(html, contains('"feedback360":false'));
+      expect(html, contains('"canManage":true'));
+      expect(html, contains('"hasManager":false'));
+    });
+
+    testWidgets('the app’s header sits over the page, not over native Grow', (
+      tester,
+    ) async {
+      const header = SizedBox(height: 50, key: Key('app-header'));
+      final harness = _Harness(_page);
+      await tester.pumpWidget(harness.build(header: header));
+      await _settle(tester);
+      expect(find.byKey(const Key('app-header')), findsOneWidget);
+      expect(find.byKey(const Key('web-page')), findsOneWidget);
+
+      forgetGames();
+      final none = _Harness((_) => _json({'success': false}, 404));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(none.build(header: header));
+      await _settle(tester);
+      expect(find.byKey(const Key('native-grow')), findsOneWidget);
+      expect(find.byKey(const Key('app-header')), findsNothing);
+    });
+
+    testWidgets('the page keeps something on the phone and reads it back', (
+      tester,
+    ) async {
+      final harness = _Harness(_page);
+      await tester.pumpWidget(harness.build());
+      await _settle(tester);
+      final tab = harness.surfaces.first;
+
+      await tester.runAsync(() async {
+        tab.onMessage(
+          _call('s1', 'storeSet', {
+            'key': 'draft.u7',
+            'value': {'text': 'Clear in reviews', 'stars': 4},
+          }),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        tab.onMessage(_call('s2', 'storeGet', {'key': 'draft.u7'}));
+        tab.onMessage(_call('s3', 'storeGet', {'key': 'nothing-here'}));
+        tab.onMessage(_call('s4', 'storeGet', {'key': 'not a name!'}));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        tab.onMessage(
+          _call('s5', 'storeSet', {'key': 'draft.u7', 'value': null}),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        tab.onMessage(_call('s6', 'storeGet', {'key': 'draft.u7'}));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await _settle(tester);
+
+      _expectReply(tab, 's1', true, {'ok': true});
+      _expectReply(tab, 's2', true, {'text': 'Clear in reviews', 'stars': 4});
+      _expectReply(tab, 's3', true, null);
+      expect(tab.replyTo('s4')!.$1, isFalse);
+      _expectReply(tab, 's6', true, null);
+      // Null removes it from the phone.
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getKeys().where((k) => k.startsWith('grow_page.me.')),
+        isEmpty,
+      );
+    });
+
+    testWidgets('anywhere a notification can take the app, the page can too', (
+      tester,
+    ) async {
+      final harness = _Harness(_page);
+      await tester.pumpWidget(harness.build());
+      await _settle(tester);
+      AppNotificationService.instance.pendingDestination = null;
+
+      harness.surfaces.first.onMessage(
+        _tell('openNative', {
+          'name': 'destination',
+          'data': {'destination': 'manage_leave', 'leaveId': 'l9'},
+        }),
+      );
+      await _settle(tester);
+
+      expect(AppNotificationService.instance.pendingDestination, {
+        'destination': 'manage_leave',
+        'leaveId': 'l9',
+      });
+      // It is the app's to open, not the tab's.
+      expect(harness.opened, isEmpty);
+      AppNotificationService.instance.pendingDestination = null;
+    });
+
+    testWidgets('a notification opens a screen of the page over the tab', (
+      tester,
+    ) async {
+      final harness = _Harness(_page);
+      await tester.pumpWidget(harness.build());
+      await _settle(tester);
+      final tab = harness.surfaces.first;
+      tab.onMessage(_tell('ready', {}));
+      await _settle(tester);
+
+      // As a push carries it: every value a string.
+      GrowPageRequests.instance.ask({
+        'destination': 'grow_page',
+        'route': 'give/person',
+        'params': '{"userId":"u7","group":"team"}',
+        'section': 'give',
+      });
+      await _settle(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(
+        tab.scripts.where((s) => s.contains('"kind":"go"')).single,
+        contains('"section":"give"'),
+      );
+      expect(find.byType(GrowRouteScreen), findsOneWidget);
+      // The screen is the page on that route: loaded on it, or the one kept
+      // ready and told it.
+      expect(
+        harness.surfaces.any(
+          (s) =>
+              s != tab &&
+              (s.loads.any((l) => l.contains('S.route = "give/person"')) ||
+                  s.scripts.any((x) => x.contains('give/person'))),
+        ),
+        isTrue,
+      );
+      expect(GrowPageRequests.instance.pending, isNull);
+    });
+
+    test('a request that names no screen of the page is not one', () {
+      expect(GrowPageRequests.read({'destination': 'grow_page'}), isNull);
+      expect(GrowPageRequests.read({'route': 'give person'}), isNull);
+      expect(GrowPageRequests.read({'route': 'a<b'}), isNull);
+      expect(GrowPageRequests.read({'section': 'goals'}), {
+        'route': '',
+        'section': 'goals',
+        'params': <String, dynamic>{},
+      });
+      expect(
+        GrowPageRequests.read({
+          'route': 'person',
+          'params': 'not json',
+        })!['params'],
+        <String, dynamic>{},
+      );
+    });
+
+    testWidgets('the page hands the tab back to the app’s own Grow', (
+      tester,
+    ) async {
+      final harness = _Harness(_page);
+      await tester.pumpWidget(harness.build());
+      await _settle(tester);
+      expect(find.byKey(const Key('web-page')), findsOneWidget);
+
+      harness.surfaces.first.onMessage(
+        _tell('openNative', {'name': 'grow', 'data': <String, dynamic>{}}),
+      );
+      await _settle(tester);
+
+      expect(find.byKey(const Key('native-grow')), findsOneWidget);
+      expect(find.byKey(const Key('web-page')), findsNothing);
+      expect(harness.opened, isEmpty);
+    });
   });
 }

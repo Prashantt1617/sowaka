@@ -6,7 +6,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -15,6 +18,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../../../services/api_client.dart';
 import '../../../services/api_config.dart';
+import '../../../services/notification_service.dart';
 import '../../auth/data/auth_models.dart';
 import '../../games/data/games_api_service.dart';
 import '../../shared/app_toast.dart';
@@ -72,6 +76,9 @@ class GrowWebHost {
   /// Supplied by tests; a WebView otherwise.
   final GrowSurfaceFactory? surfaceFactory;
   GrowOpenNative? onOpenNative;
+
+  /// The page asks for the app's own Grow in its place.
+  VoidCallback? onUseNative;
   final Duration callTimeout;
 
   /// The page every screen draws from: what the tab is showing.
@@ -86,7 +93,13 @@ class GrowWebHost {
   String nextLoadId() =>
       '${++_loads}${_random.nextInt(1 << 30).toRadixString(36)}';
 
+  /// More about the person for the page (whether they manage anyone, and
+  /// the like): the tab says what it knows.
+  Map<String, dynamic> about = const {};
+
   Map<String, dynamic> get user => {
+    'feedback360': session.user.feedback360Enabled,
+    ...about,
     'id': session.user.id,
     'name': session.user.name,
     'org': session.user.org ?? '',
@@ -95,6 +108,60 @@ class GrowWebHost {
         ? ''
         : service.absoluteUrl(session.user.profilePhotoUrl) ?? '',
   };
+
+  /// The most the page may keep under one name, as JSON.
+  static const storeLimit = 200000;
+
+  String _storeKey(String key) => 'grow_page.${session.user.id}.$key';
+
+  /// What the page kept on this phone for this person under [key].
+  Future<Object?> storeGet(String key) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final kept = prefs.getString(_storeKey(key));
+      return kept == null ? null : jsonDecode(kept);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> storeSet(String key, Object? value) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (value == null) {
+      await prefs.remove(_storeKey(key));
+      return;
+    }
+    final encoded = jsonEncode(value);
+    if (encoded.length > storeLimit) {
+      throw const GrowBridgeRefusal('Too much to keep on this phone');
+    }
+    await prefs.setString(_storeKey(key), encoded);
+  }
+
+  /// One of the app's own screens for the page. Two names are the same
+  /// everywhere the page runs: 'destination' goes where a notification or a
+  /// link with that data would, and 'url' opens an https link in the
+  /// browser. Any other name is the tab's to open.
+  void openNative(
+    BuildContext context,
+    String name,
+    Map<String, dynamic> data,
+  ) {
+    switch (name) {
+      case 'grow':
+        onUseNative?.call();
+      case 'destination':
+        if ('${data['destination'] ?? ''}'.isEmpty) return;
+        AppNotificationService.instance.openDestination(data);
+      case 'url':
+        final to = Uri.tryParse('${data['url'] ?? ''}');
+        if (to != null && to.scheme == 'https' && to.host.isNotEmpty) {
+          launchUrl(to, mode: LaunchMode.externalApplication);
+        }
+      default:
+        onOpenNative?.call(context, name, data);
+    }
+  }
 
   /// The server, as the person, for the page: the decoded answer, or a
   /// [GrowBridgeRefusal] carrying what the server said.
@@ -476,9 +543,11 @@ class GrowPageInstance {
     openNative: (name, data) {
       final context = hooks?.context();
       if (context != null && context.mounted) {
-        host.onOpenNative?.call(context, name, data);
+        host.openNative(context, name, data);
       }
     },
+    storeGet: host.storeGet,
+    storeSet: host.storeSet,
   );
 
   void dispose() {
@@ -566,12 +635,76 @@ class _GrowListening {
 /// next time the tab is shown, never under the person's finger. Asked for
 /// the first time, the tab waits for the answer, briefly; with no answer and
 /// nothing kept, the native tab.
+/// A screen of Grow's page the app has been asked to open from outside it: a
+/// tapped notification or a link whose destination is `grow_page`. The tab
+/// takes it once its page is up; where Grow is the native tab there is
+/// nothing more to open than the tab itself.
+class GrowPageRequests extends ChangeNotifier {
+  GrowPageRequests._();
+  static final instance = GrowPageRequests._();
+
+  /// How long a request waits for the page before it is forgotten.
+  static const keptFor = Duration(seconds: 20);
+
+  Map<String, dynamic>? _pending;
+  DateTime? _askedAt;
+
+  /// What a notification's or a link's data asks for: `route` (a screen),
+  /// `params` (an object, or one written as JSON) and `section` (a part of
+  /// the tab). Null when it names nothing the page could open.
+  static Map<String, dynamic>? read(Map<String, dynamic> data) {
+    final route = '${data['route'] ?? ''}'.trim();
+    final section = '${data['section'] ?? ''}'.trim();
+    if (!growRouteAllowed(route) || !growRouteAllowed(section)) return null;
+    if (route.isEmpty && section.isEmpty) return null;
+    Object? params = data['params'];
+    if (params is String && params.trim().isNotEmpty) {
+      try {
+        params = jsonDecode(params);
+      } catch (_) {
+        params = null;
+      }
+    }
+    return {
+      'route': route,
+      'section': section,
+      'params': params is Map
+          ? Map<String, dynamic>.from(params)
+          : <String, dynamic>{},
+    };
+  }
+
+  void ask(Map<String, dynamic> data) {
+    final request = read(data);
+    if (request == null) return;
+    _pending = request;
+    _askedAt = DateTime.now();
+    notifyListeners();
+  }
+
+  /// The request waiting, if it is still fresh.
+  Map<String, dynamic>? get pending {
+    final asked = _askedAt;
+    if (asked == null || DateTime.now().difference(asked) > keptFor) {
+      _pending = null;
+    }
+    return _pending;
+  }
+
+  void clear() {
+    _pending = null;
+    _askedAt = null;
+  }
+}
+
 class WebGrowHome extends StatefulWidget {
   const WebGrowHome({
     super.key,
     required this.session,
     required this.nativeHome,
     required this.onOpenNative,
+    this.header,
+    this.about = const {},
     this.visible = true,
     this.resets = 0,
     this.service,
@@ -585,6 +718,13 @@ class WebGrowHome extends StatefulWidget {
 
   /// The native Grow tab, the fallback.
   final WidgetBuilder nativeHome;
+
+  /// Drawn above the page (the app's own header), where [nativeHome] brings
+  /// its own.
+  final Widget? header;
+
+  /// More about the person, for the page (`Sowaka.user`).
+  final Map<String, dynamic> about;
   final GrowOpenNative onOpenNative;
 
   /// Whether this is the tab on screen.
@@ -629,6 +769,9 @@ class _WebGrowHomeState extends State<WebGrowHome> with WidgetsBindingObserver {
   AppPage? _pendingPage;
   bool _pendingNative = false;
 
+  /// The page itself asked for the app's own Grow: it stays for this run.
+  bool _nativeAsked = false;
+
   AppPage? _target;
   GrowPageInstance? _instance;
   bool _everLooked = false;
@@ -648,6 +791,15 @@ class _WebGrowHomeState extends State<WebGrowHome> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    _host.about = widget.about;
+    _host.onUseNative = () {
+      if (!mounted || _mode == _Mode.native) return;
+      _nativeAsked = true;
+      _pendingPage = null;
+      _pendingNative = false;
+      setState(_useNative);
+    };
+    GrowPageRequests.instance.addListener(_takeRequest);
     unawaited(_start());
   }
 
@@ -665,6 +817,7 @@ class _WebGrowHomeState extends State<WebGrowHome> with WidgetsBindingObserver {
   void didUpdateWidget(covariant WebGrowHome oldWidget) {
     super.didUpdateWidget(oldWidget);
     _host.onOpenNative = widget.onOpenNative;
+    _host.about = widget.about;
     _sync();
     if (widget.resets != oldWidget.resets && _mode == _Mode.web) {
       _instance?.send({'kind': 'reset'});
@@ -680,6 +833,7 @@ class _WebGrowHomeState extends State<WebGrowHome> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    GrowPageRequests.instance.removeListener(_takeRequest);
     _decideTimer?.cancel();
     _instance?.dispose();
     _host.dispose();
@@ -732,15 +886,47 @@ class _WebGrowHomeState extends State<WebGrowHome> with WidgetsBindingObserver {
     if (_mode != _Mode.web) {
       _shown = false;
       if (_mode == _Mode.deciding && looked) _waitForAnswer();
+      _takeRequest();
       return;
     }
-    if (looked == _shown) return;
-    _shown = looked;
-    _instance?.send({'kind': looked ? 'visible' : 'hidden'});
-    // Back from a screen opened over the tab: the page reads its data again.
-    if (looked && _wasCovered) {
-      _wasCovered = false;
-      _instance?.send({'kind': 'refresh'});
+    if (looked != _shown) {
+      _shown = looked;
+      _instance?.send({'kind': looked ? 'visible' : 'hidden'});
+      // Back from a screen opened over the tab: the page reads its data again.
+      if (looked && _wasCovered) {
+        _wasCovered = false;
+        _instance?.send({'kind': 'refresh'});
+      }
+    }
+    _takeRequest();
+  }
+
+  /// Opens what a notification or a link asked for, once the page is up and
+  /// the tab is the one on screen.
+  void _takeRequest() {
+    if (!mounted) return;
+    final request = GrowPageRequests.instance.pending;
+    if (request == null) return;
+    if (_mode == _Mode.native) {
+      GrowPageRequests.instance.clear();
+      return;
+    }
+    final instance = _instance;
+    if (_mode != _Mode.web || instance == null || !instance.ready) return;
+    if (!_lookedAt) return;
+    GrowPageRequests.instance.clear();
+    final section = request['section'] as String;
+    if (section.isNotEmpty) instance.send({'kind': 'go', 'section': section});
+    final route = request['route'] as String;
+    if (route.isNotEmpty) {
+      unawaited(
+        _host.push(
+          context,
+          route,
+          request['params'] as Map<String, dynamic>,
+          mode: 'push',
+        ),
+      );
     }
   }
 
@@ -785,7 +971,7 @@ class _WebGrowHomeState extends State<WebGrowHome> with WidgetsBindingObserver {
   /// Asks the server for the page; what it says is used now when nothing is
   /// on screen, else on the next show.
   Future<void> _check() async {
-    if (_checking) return;
+    if (_checking || _nativeAsked) return;
     _checking = true;
     try {
       final page = await _host.service.appPage(growPageKey);
@@ -831,7 +1017,9 @@ class _WebGrowHomeState extends State<WebGrowHome> with WidgetsBindingObserver {
           close: (_) {},
           guardBack: (_) {},
           ready: () {
-            if (mounted) setState(() {});
+            if (!mounted) return;
+            setState(() {});
+            _takeRequest();
           },
           statusBar: (_) {},
         )
@@ -852,8 +1040,22 @@ class _WebGrowHomeState extends State<WebGrowHome> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_mode == _Mode.native) return widget.nativeHome(context);
+    final header = widget.header;
+    final page = _page(context);
+    return header == null
+        ? page
+        : Column(
+            children: [
+              header,
+              Expanded(child: page),
+            ],
+          );
+  }
+
+  Widget _page(BuildContext context) {
     return switch (_mode) {
-      _Mode.native => widget.nativeHome(context),
+      _Mode.native => const SizedBox.shrink(),
       _Mode.deciding => ColoredBox(
         color: Colors.white,
         child: widget.visible
@@ -1069,6 +1271,38 @@ class WebViewGrowSurface implements GrowSurface {
     final platform = controller.platform;
     if (platform is AndroidWebViewController) {
       platform.setMediaPlaybackRequiresUserGesture(false);
+      // A file input in the page: Android asks the app to pick (iOS shows
+      // its own picker).
+      platform.setOnShowFileSelector(_pickFiles);
+    }
+  }
+
+  /// The files for a file input in the page, as Android wants them: the
+  /// camera where the input asks for a capture, the phone's picker otherwise
+  /// (images only where the input takes nothing else).
+  static Future<List<String>> _pickFiles(FileSelectorParams params) async {
+    try {
+      final types = params.acceptTypes.where((t) => t.trim().isNotEmpty);
+      final imagesOnly =
+          types.isNotEmpty && types.every((t) => t.trim().startsWith('image/'));
+      if (params.isCaptureEnabled && imagesOnly) {
+        final shot = await ImagePicker().pickImage(
+          source: ImageSource.camera,
+          maxWidth: 2400,
+          imageQuality: 85,
+        );
+        return shot == null ? const [] : [Uri.file(shot.path).toString()];
+      }
+      final picked = await FilePicker.pickFiles(
+        type: imagesOnly ? FileType.image : FileType.any,
+        allowMultiple: params.mode == FileSelectorMode.openMultiple,
+      );
+      return [
+        for (final file in picked?.files ?? const <PlatformFile>[])
+          if (file.path != null) Uri.file(file.path!).toString(),
+      ];
+    } catch (_) {
+      return const [];
     }
   }
 

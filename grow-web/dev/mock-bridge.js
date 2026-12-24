@@ -7,7 +7,7 @@
   function fail(e) { var error = new Error((e && e.message) || 'Something went wrong'); if (e && e.status) error.status = e.status; return error; }
   var speechTimer = null, said = '';
   var S = {
-    native: true, growVersion: 1, platform: 'ios', mock: true,
+    native: true, platform: 'ios', mock: true,
     reduceMotion: M.reduceMotion, textScale: M.textScale, user: M.user, apiBase: M.apiBase,
     insets: M.insets, route: M.route, params: M.params, sheet: M.sheet, today: M.today,
     api: function (method, path, body) { return new Promise(function (resolve, reject) { withHost(function (h) { h.api(method, path, body).then(resolve, function (e) { reject(fail(e)); }); }); }); },
@@ -29,6 +29,15 @@
     ready: function () { withHost(function (h) { h.ready(); }); },
     statusBar: function () {}, sound: function () {}, haptic: function () {}, copy: function () {},
     toast: function (text) { withHost(function (h) { h.log('toast', text); }); },
+    growVersion: 2,
+    can: ['api', 'open', 'sheet', 'dialog', 'listen', 'sound', 'haptic', 'toast', 'copy', 'store', 'destination', 'url', 'files', 'go', 'native'],
+    openDestination: function (data) { withHost(function (h) { h.log('openDestination', JSON.stringify(data || {})); }); window.__openedNative = (window.__openedNative || []).concat([{ name: 'destination', data: data || {} }]); },
+    openUrl: function (url) { withHost(function (h) { h.log('openUrl', url); }); window.__openedNative = (window.__openedNative || []).concat([{ name: 'url', data: { url: url } }]); },
+    useNative: function () { withHost(function (h) { h.log('useNative'); }); window.__askedNative = true; },
+    store: {
+      get: function (key) { var v = null; try { v = JSON.parse(sessionStorage.getItem('grow.' + key)); } catch (e) {} return Promise.resolve(v); },
+      set: function (key, value) { try { if (value == null) sessionStorage.removeItem('grow.' + key); else sessionStorage.setItem('grow.' + key, JSON.stringify(value)); } catch (e) {} return Promise.resolve({ ok: true }); },
+    },
     openNative: function (name, data) { withHost(function (h) { h.log('openNative', name, JSON.stringify(data || {})); }); window.__openedNative = (window.__openedNative || []).concat([{ name: name, data: data }]); },
   };
   window.Sowaka = S;

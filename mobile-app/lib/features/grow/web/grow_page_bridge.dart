@@ -7,18 +7,22 @@ const String growPageKey = 'grow-home';
 /// apart from the Games tab's and a game's.
 const String growPageChannel = 'SowakaGrow';
 
-/// What Grow's web page sees as `window.Sowaka` (the contract, v1). One page
+/// What Grow's web page sees as `window.Sowaka` (the contract, v2). One page
 /// (`backend/app-pages/grow-home.html`) draws every Grow screen: the tab
 /// itself and each screen opened over it, which is the same page loaded on a
 /// [route]. The page changes on the server; this contract is what an app
 /// release fixes, so it is kept general.
 ///
 ///   Sowaka.native                 true
-///   Sowaka.growVersion            1
+///   Sowaka.growVersion            2
+///   Sowaka.can                    what this app's shell can do, by name: a page
+///                                 written for a newer shell checks here first
 ///   Sowaka.platform               'ios' | 'android'
 ///   Sowaka.reduceMotion           the phone's reduced-motion setting
 ///   Sowaka.textScale              the phone's text size, 1 = standard
-///   Sowaka.user                   {id, name, photoUrl, org}
+///   Sowaka.user                   {id, name, photoUrl, org, feedback360,
+///                                 canManage, hasManager}: which Grow the person
+///                                 has, for a page that draws more than one
 ///   Sowaka.apiBase                the server's address, to make `/media/…` whole
 ///   Sowaka.route                  the screen to draw: '' is the tab itself
 ///   Sowaka.params                 what the screen was opened with, an object
@@ -48,6 +52,20 @@ const String growPageChannel = 'SowakaGrow';
 ///   Sowaka.openNative(name, data) fire and forget: one of the app's own
 ///                                 screens: 'review' {userId}, 'profile',
 ///                                 'notifications'
+///   Sowaka.openDestination(data)  fire and forget: anywhere a notification or
+///                                 a link can take the app, said the same way
+///                                 (`{destination: 'manage_leave', …}`)
+///   Sowaka.openUrl(url)           fire and forget: an https link, in the browser
+///   Sowaka.useNative()            fire and forget, from the tab: the app's own
+///                                 Grow instead, for a person this page has no
+///                                 Grow for
+///   Sowaka.store.get(key)         what the page kept on this phone for this
+///   Sowaka.store.set(key, value)  person (a draft, a choice); null removes it
+///
+/// A file input in the page opens the phone's own picker (photos, files, the
+/// camera). The app can open the page somewhere itself: a notification or a
+/// link with destination `grow_page` ({route?, params?, section?}) opens that
+/// screen over the tab, or tells the tab `{kind: 'go', section}`.
 ///
 /// Calls that answer go out over [growPageChannel] as `{id, type, data}` and
 /// are settled by `Sowaka.__reply(id, ok, payload)`; a refusal rejects with
@@ -98,7 +116,8 @@ String growPageBridgeScript({
   function text(value) { return value == null ? null : String(value); }
   var S = window.Sowaka || {};
   S.native = true;
-  S.growVersion = 1;
+  S.growVersion = 2;
+  S.can = ['api', 'open', 'sheet', 'dialog', 'listen', 'sound', 'haptic', 'toast', 'copy', 'store', 'destination', 'url', 'files', 'go', 'native'];
   S.platform = ${_scriptJson(platform)};
   S.reduceMotion = ${reduceMotion ? 'true' : 'false'};
   S.textScale = ${_scriptJson(textScale)};
@@ -126,6 +145,13 @@ String growPageBridgeScript({
   S.toast = function (value) { tell('toast', { text: text(value) }); };
   S.copy = function (value) { tell('copy', { text: text(value) }); };
   S.openNative = function (name, data) { tell('openNative', { name: text(name), data: data || {} }); };
+  S.openDestination = function (data) { tell('openNative', { name: 'destination', data: data || {} }); };
+  S.useNative = function () { tell('openNative', { name: 'grow', data: {} }); };
+  S.openUrl = function (url) { tell('openNative', { name: 'url', data: { url: text(url) } }); };
+  S.store = {
+    get: function (key) { return call('storeGet', { key: text(key) }); },
+    set: function (key, value) { return call('storeSet', { key: text(key), value: value === undefined ? null : value }); }
+  };
   S.__reply = function (id, ok, payload) {
     var p = pending[id];
     if (!p) return;
@@ -226,6 +252,8 @@ class GrowPageActions {
     required this.toast,
     required this.copy,
     required this.openNative,
+    required this.storeGet,
+    required this.storeSet,
   });
 
   /// The server's answer, decoded; throws [GrowBridgeRefusal].
@@ -250,6 +278,13 @@ class GrowPageActions {
   final void Function(String text) toast;
   final void Function(String text) copy;
   final void Function(String name, Map<String, dynamic> data) openNative;
+
+  /// What the page kept on this phone under [key], or null.
+  final Future<Object?> Function(String key) storeGet;
+
+  /// Keeps [value] (anything JSON holds) under [key]; null removes it.
+  /// Throws [GrowBridgeRefusal] for one too big to keep.
+  final Future<void> Function(String key, Object? value) storeSet;
 }
 
 /// The paths the page may ask the server for: Grow's own, nothing else of
@@ -259,10 +294,16 @@ final RegExp _growPath = RegExp(
   r'^/grow(/[A-Za-z0-9._~%!$&()*+,;=:@/-]*)?(\?[^#\s]*)?$',
 );
 
+/// A name the page keeps something under.
+final RegExp _storeKey = RegExp(r'^[A-Za-z0-9._:-]{1,80}$');
+
 /// A screen of the page: letters, digits and a few separators.
 final RegExp _route = RegExp(r'^[A-Za-z0-9._/-]{0,120}$');
 
 const _methods = {'GET', 'POST', 'PUT', 'PATCH', 'DELETE'};
+
+/// Whether [route] can name a screen of the page.
+bool growRouteAllowed(String route) => _route.hasMatch(route);
 
 /// Whether the page may call [path]: under `/grow`, and never out of it.
 bool growPathAllowed(String path) =>
@@ -338,6 +379,17 @@ class GrowPageBridge {
           return reply(id, true, {'ok': true});
         case 'listenStop':
           return reply(id, true, {'words': await actions.listenStop()});
+        case 'storeGet':
+        case 'storeSet':
+          final key = data['key'];
+          if (key is! String || !_storeKey.hasMatch(key)) {
+            return reply(id, false, {'message': 'Not a name to keep under'});
+          }
+          if (message['type'] == 'storeGet') {
+            return reply(id, true, await actions.storeGet(key));
+          }
+          await actions.storeSet(key, data['value']);
+          return reply(id, true, {'ok': true});
         default:
           return reply(id, false, {'message': 'Unknown request'});
       }

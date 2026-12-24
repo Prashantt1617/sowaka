@@ -88,7 +88,7 @@ import '../../grow/received/received_screen.dart' show ReceivedTab;
 import '../../grow/give/give_screens.dart' show GiveTab;
 import '../../grow/goals/goals_screens.dart' show GoalsTab;
 import '../../grow/grow_api.dart' show GrowApi;
-import '../../grow/web/web_grow.dart' show WebGrowHome;
+import '../../grow/web/web_grow.dart' show GrowPageRequests, WebGrowHome;
 import '../../connect/data/connect_api_service.dart';
 import '../../lifecycle/onboarding/presentation/manager/new_joiners_tab.dart';
 import '../../lifecycle/onboarding/presentation/manager/team_kit.dart';
@@ -798,6 +798,13 @@ class _ManagerScreenState extends State<ManagerScreen> {
       case 'nomination_submission':
       case 'nomination_review':
         _bloc.add(const ChangeManagerTab(ManagerTab.manage));
+      // A screen of Grow's server-held page (or a part of the tab), where the
+      // company has it; the Grow tab alone where it is the app's own.
+      case 'grow_page':
+        if (visibleTabs(_session.user.enabledTabs).contains(ManagerTab.grow)) {
+          _bloc.add(const ChangeManagerTab(ManagerTab.grow));
+          GrowPageRequests.instance.ask(data);
+        }
       case 'grow_feedback':
       case 'feedback_session':
         _bloc.add(const ChangeManagerTab(ManagerTab.grow));
