@@ -1,0 +1,15 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "meera",
+  "name": "Meera Iyer",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/people/aarav/reviewers": {
+   "__error": "Only their manager or HR can do this",
+   "__status": 403
+  }
+ }
+}

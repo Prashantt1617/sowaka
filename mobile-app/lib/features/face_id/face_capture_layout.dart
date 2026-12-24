@@ -4,6 +4,7 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import '../suwi/suwi_launcher.dart';
 
 /// The face check's screens, from the design canvas of the revised flow
 /// (boards D2–D6 for the daily check, S1–S5 for setup; Figma section
@@ -141,7 +142,9 @@ class FaceCameraView extends StatelessWidget {
             color: fix ? _amber : Colors.white,
             height: 1.25,
           );
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    // Suwi's mascot stays off the camera.
+    return SuwiQuiet(
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: _dark,
@@ -333,6 +336,7 @@ class FaceCameraView extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

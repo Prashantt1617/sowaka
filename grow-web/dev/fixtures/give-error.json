@@ -1,0 +1,23 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "aarav",
+  "name": "Aarav Sharma",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/give": {
+   "__error": "Something went wrong. Try again.",
+   "__status": 500
+  },
+  "GET /grow/give/arjun?group=team": {
+   "__error": "This person isn’t on your list any more.",
+   "__status": 403
+  },
+  "GET /grow/give/me?group=self": {
+   "__error": "This person isn’t on your list any more.",
+   "__status": 403
+  }
+ }
+}

@@ -21,6 +21,7 @@ import '../data/games_api_service.dart';
 import '../data/games_models.dart';
 import 'qr_scanner_screen.dart';
 import 'sowaka_games_badge.dart';
+import '../../suwi/suwi_launcher.dart';
 
 /// A web game, full screen under a bar with the way back and its name.
 ///
@@ -93,7 +94,8 @@ class WebGameScreen extends StatefulWidget {
   State<WebGameScreen> createState() => _WebGameScreenState();
 }
 
-class _WebGameScreenState extends State<WebGameScreen> {
+class _WebGameScreenState extends State<WebGameScreen>
+    with SuwiQuietWhileMounted<WebGameScreen> {
   // Sowaka brand tokens (WebGameScreen is standalone, outside the manager
   // library, so it can't reach MColors — mirror the key values here).
   static const _bg = Color(0xFFF8F4ED);

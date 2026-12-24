@@ -1,0 +1,15 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "varun",
+  "name": "Varun Malhotra",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/received": {
+   "__error": "Something went wrong. Try again.",
+   "__status": 500
+  }
+ }
+}

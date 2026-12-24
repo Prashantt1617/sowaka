@@ -1,0 +1,153 @@
+/* Grow › Give: the list, a group, a person's page, the form, "sent", and talking instead of typing.
+   Sizes are the app's own (give_screens.dart, give_kit.dart, grow_voice.dart). */
+
+/* Shared bits */
+.gv-row { display: flex; align-items: center; }
+.gv-col { flex: 1 1 0; min-width: 0; }
+.gv-ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gv-pad { padding: 16px; display: flex; flex-direction: column; }
+.gv-pad > * { flex: none; }
+.gv-centre { display: flex; flex-direction: column; }
+.gv-busy { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 120px; }
+.gv-divider { height: 1px; background: var(--subtle); }
+
+/* The app's words take Material's text styles where a screen sets none of its own: lines 1.43 of the
+   size and letters .25 pt apart in running text (bodyMedium), .1 pt on a button or a menu line (labelLarge),
+   .5 pt in a text box (bodyLarge), none in the bar's title. */
+.gv-tab, .gv-screen, .gv-sent, .gv-rec { letter-spacing: .25px; line-height: 1.43; }
+.gv-tab button, .gv-screen button, .gv-sent button, .gv-rec button { letter-spacing: inherit; }
+.gv-screen .g-bar, .gv-rec .g-bar { letter-spacing: 0; }
+.gv-screen .g-btn, .gv-sent .g-btn, .gv-tab .g-message-retry, .gv-screen .g-message-retry, .gv-screen .gv-tbtn, .gv-sent .gv-tbtn, .gv-screen .gv-menu button { letter-spacing: .1px; }
+
+/* A pushed screen: the app's footer sits above the home indicator, with the screen's ground under it. */
+.gv-screen .g-footer { padding-bottom: 12px; margin-bottom: var(--inset-bottom); }
+.g-kb-open .gv-screen .g-footer { margin-bottom: 0; }
+
+/* GiveDotPill */
+.gv-dotpill { display: flex; align-items: center; flex: none; padding: 3px 8px; border-radius: 999px; font-size: calc(11px * var(--ts)); font-weight: 600; line-height: calc(16px * var(--ts)); white-space: nowrap; }
+.gv-dotpill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 5px; flex: none; }
+
+/* GiveIconNote */
+.gv-inote { padding: 12px; border-radius: 14px; background: var(--brand-subtle); display: flex; align-items: center; gap: 12px; }
+
+/* GiveDots */
+.gv-dots { display: flex; align-items: center; flex: none; }
+.gv-dots i { width: 8px; height: 8px; border-radius: 50%; margin-left: 3px; flex: none; }
+
+/* GiveBone */
+.gv-bone { display: block; background: var(--subtle); border-radius: 6px; flex: none; }
+.gv-bones { display: flex; flex-direction: column; align-items: flex-start; }
+.gv-bones i { display: block; flex: none; }
+
+/* A Material TextButton */
+.gv-tbtn { height: 40px; margin: 4px 0; min-width: 64px; padding: 0 12px; border-radius: 20px; display: inline-flex; align-items: center; justify-content: center; position: relative; flex: none; white-space: nowrap; }
+.gv-tbtn.has-icon { padding: 0 16px 0 12px; gap: 8px; }
+.gv-tbtn:active:not(:disabled) { background: rgba(5, 113, 166, .1); }
+.gv-tbtn:disabled { cursor: default; }
+
+/* ---- The tab ---- */
+.gv-tab { flex: 1 1 0; min-height: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--canvas); }
+.gv-list { padding: 16px 16px 32px; }
+.gv-list .g-message { flex: none; min-height: 0; }
+.gv-skeleton { padding: 16px; overflow: hidden; flex: 1 1 0; }
+.gv-head { display: flex; align-items: baseline; }
+.gv-head > :first-child { flex: 1 1 0; min-width: 0; }
+.gv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.gv-selfring { padding: 2px; border-radius: 50%; background: var(--brand-subtle); display: block; flex: none; }
+.gv-selfring > span { padding: 2px; border-radius: 50%; background: #fff; display: block; }
+.gv-caught { display: flex; flex-direction: column; align-items: center; text-align: center; }
+
+/* Pull down to load again */
+.gv-ptr { position: absolute; left: 50%; top: 0; width: 41px; height: 41px; border-radius: 50%; background: #F6FAFE; box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 1px 3px 1px rgba(0, 0, 0, .15); visibility: hidden; transform: translate(-50%, -45px); pointer-events: none; z-index: 5; }
+.gv-ptr canvas { display: block; width: 41px; height: 41px; }
+
+/* ---- A group ---- */
+.gv-lhead { display: flex; align-items: center; padding-bottom: 8px; }
+.gv-prow { margin-bottom: 8px; }
+.gv-state { width: 16px; height: 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; margin-right: 6px; }
+
+/* ---- A person's page ---- */
+.gv-who { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px 0 4px; }
+.gv-status { min-height: 44px; padding: 6px 12px; border-radius: 12px; display: flex; align-items: center; gap: 10px; }
+.gv-status-pill { background: #fff; border-radius: 999px; padding: 3px 8px; flex: none; white-space: nowrap; }
+.gv-status-check { width: 20px; height: 20px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; flex: none; }
+.gv-lock { display: flex; align-items: flex-start; gap: 8px; }
+.gv-lock > .g-icon { margin-top: 1px; }
+.gv-month { height: 36px; padding: 0 12px; background: #fff; border-radius: 999px; border: 1px solid var(--line); display: flex; align-items: center; gap: 4px; flex: none; position: relative; overflow: hidden; }
+.gv-month:active::after { content: ''; position: absolute; inset: 0; background: rgba(22, 24, 29, .06); }
+.gv-first { background: #fff; border-radius: 16px; border: 1px solid var(--line-strong); padding: 27px 19px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.gv-first-ico { width: 56px; height: 56px; border-radius: 50%; background: var(--brand-subtle); display: flex; align-items: center; justify-content: center; flex: none; }
+
+/* The months' menu (Material's popup menu, under its button) */
+.gv-menu-layer { position: absolute; inset: 0; z-index: 30; }
+.gv-menu { position: absolute; background: #fff; border-radius: 12px; padding: 8px 0; box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 2px 6px 2px rgba(0, 0, 0, .15); overflow-y: auto; max-height: calc(100% - 16px); transform-origin: top right; animation: gv-menu-in .2s cubic-bezier(.2, 0, 0, 1); }
+.gv-menu button { display: flex; align-items: center; width: 100%; height: 48px; padding: 0 12px; white-space: nowrap; }
+.gv-menu button.is-on { background: rgba(188, 188, 188, .4); }
+.gv-menu button:active { background: rgba(22, 24, 29, .08); }
+@keyframes gv-menu-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+.g-reduce .gv-menu { animation: none; }
+
+/* ---- The form ---- */
+.gv-q { margin-bottom: 12px; }
+.gv-num { width: 22px; height: 22px; border-radius: 50%; background: var(--brand-subtle); display: flex; align-items: center; justify-content: center; flex: none; margin-right: 10px; }
+.gv-stars { margin-top: 12px; }
+.gv-stars > .gv-col { margin-left: 8px; }
+.gv-star { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; position: relative; flex: none; }
+.gv-star:active::before { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(22, 24, 29, .08); }
+.gv-star > .g-icon { position: relative; }
+
+/* A TextField: the comment box with its mic, and the box Suwi's version is edited in */
+.gv-field { margin-top: 12px; position: relative; background: var(--canvas); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); min-height: 48px; }
+.gv-field:focus-within { border-radius: 16px; box-shadow: inset 0 0 0 1.5px #0571A6; }
+.gv-area { position: relative; }
+.gv-area-mirror, .gv-area textarea { font-family: inherit; font-weight: 400; letter-spacing: .5px; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; }
+.gv-area-mirror { visibility: hidden; overflow: hidden; }
+.gv-area textarea { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; outline: 0; background: transparent; padding: 0; margin: 0; resize: none; color: var(--ink); caret-color: #0571A6; overflow-y: auto; display: block; border-radius: 0; -webkit-appearance: none; appearance: none; }
+.gv-area textarea::placeholder { color: var(--ink3); opacity: 1; }
+.gv-area textarea::selection { background: rgba(5, 113, 166, .2); }
+.gv-comment { margin: 0 52px 0 16px; padding: 10px 0; }
+.gv-comment .gv-area-mirror, .gv-comment textarea { font-size: calc(14px * var(--ts)); line-height: calc(20px * var(--ts)); }
+.gv-comment .gv-area-mirror { min-height: calc(40px * var(--ts)); max-height: calc(120px * var(--ts)); }
+.gv-comment textarea { top: 10px; height: calc(100% - 20px); }
+.gv-mic { position: absolute; right: 0; top: 50%; margin-top: -24px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; }
+.gv-mic:active::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: rgba(5, 113, 166, .1); }
+
+/* "Refined by Suwi" */
+.gv-refined { margin-top: 12px; padding: 12px; background: var(--brand-subtle); border-radius: 12px; }
+.gv-refined > .gv-row > img { margin-right: 6px; }
+.gv-links { display: flex; flex-wrap: wrap; column-gap: 4px; margin-top: 4px; }
+
+/* ---- "Feedback sent" ---- */
+.gv-sent { position: absolute; inset: 0; background: #fff; display: flex; flex-direction: column; align-items: center; text-align: center; padding: calc(24px + var(--inset-top)) 24px calc(24px + var(--inset-bottom)); }
+.gv-space { flex: 1 1 0; min-height: 0; }
+.gv-sent-title { margin-top: 16px; }
+.gv-sent .g-btn { flex: none; }
+
+/* ---- Talk instead of typing: the recorder ---- */
+.gv-rec { background: #fff; }
+.gv-rec .g-bar { border-bottom: 0; }
+.gv-rec-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: 16px 24px calc(16px + var(--inset-bottom)); }
+.gv-rec-words { flex: 1 1 0; min-height: 0; display: flex; align-items: center; }
+.gv-rec-scroll { width: 100%; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column-reverse; text-align: center; }
+.gv-wave { height: 64px; display: flex; align-items: center; justify-content: center; flex: none; }
+.gv-wave i { display: block; width: 3px; margin: 0 1.5px; border-radius: 2px; flex: none; transition: height .12s linear; }
+.gv-rec-actions { display: flex; justify-content: space-evenly; align-items: center; margin-top: 24px; flex: none; }
+.gv-round { display: flex; flex-direction: column; align-items: center; position: relative; }
+.gv-round:disabled { cursor: default; }
+.gv-round-c { width: 52px; height: 52px; border-radius: 50%; background: var(--canvas); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; margin-bottom: 6px; }
+.gv-round:active:not(:disabled)::before { content: ''; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: rgba(22, 24, 29, .08); }
+.gv-rec-mic { width: 72px; height: 72px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; }
+
+/* ---- The check: Suwi's version, what you said ---- */
+.gv-seg { padding: 3px; background: var(--subtle); border-radius: 999px; display: flex; }
+.gv-seg button { flex: 1 1 0; min-width: 0; height: 36px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 6px; transition: background-color .15s linear, box-shadow .15s linear; }
+.gv-seg button.is-on { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .08); }
+.gv-changed { margin-top: 16px; padding: 12px; background: var(--brand-subtle); border-radius: 12px; }
+.gv-changed > .gv-row > .g-icon { margin-right: 6px; }
+.gv-edit { border-radius: 16px; box-shadow: inset 0 0 0 1px #E8E8F0; background: #fff; padding: 0 4px; }
+.gv-edit:focus-within { box-shadow: inset 0 0 0 1.5px #0571A6; }
+.gv-edit .gv-area-mirror, .gv-edit textarea { font-size: calc(15px * var(--ts)); line-height: calc(22px * var(--ts)); }
+.gv-edit .gv-area-mirror { min-height: calc(88px * var(--ts)); max-height: calc(220px * var(--ts)); }
+.gv-edit textarea { left: 4px; width: calc(100% - 8px); }
+.gv-foot-row { display: flex; }
+.gv-foot-row .gv-tbtn { flex: 1 1 0; min-width: 0; }

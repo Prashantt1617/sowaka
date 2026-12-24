@@ -1,0 +1,427 @@
+[
+ {
+  "name": "22-manager-team-scores",
+  "fx": "manage-team",
+  "route": "team",
+  "params": {}
+ },
+ {
+  "name": "23-manager-team-whole-page",
+  "fx": "manage-team",
+  "route": "team",
+  "params": {},
+  "full": true
+ },
+ {
+  "name": "25-pick-reviewers",
+  "fx": "manage-reviewers",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  }
+ },
+ {
+  "name": "26-pick-sheet",
+  "fx": "manage-reviewers",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Stakeholders'); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "27-pick-sheet-search",
+  "fx": "manage-reviewers",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Stakeholders'); await page.waitForTimeout(500); await top().click('.mg-search-input'); await top().type('.mg-search-input', 'ri'); await page.waitForTimeout(700); }"
+ },
+ {
+  "name": "team-01-give-list-stands-in",
+  "fx": "manage-team-scores-slow",
+  "route": "team",
+  "params": {
+   "people": [
+    {
+     "userId": "aarav",
+     "name": "Aarav Sharma",
+     "initials": "AS",
+     "photoUrl": null,
+     "role": "Product designer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ]
+    },
+    {
+     "userId": "arjun",
+     "name": "Arjun Nair",
+     "initials": "AN",
+     "photoUrl": null,
+     "role": "UX researcher",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ]
+    },
+    {
+     "userId": "t2",
+     "name": "Dev Rao",
+     "initials": "DR",
+     "photoUrl": null,
+     "role": "Content writer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "goal",
+      "feedback",
+      "reviewers"
+     ]
+    },
+    {
+     "userId": "t4",
+     "name": "Ishaan Mehta",
+     "initials": "IM",
+     "photoUrl": null,
+     "role": "QA engineer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ]
+    },
+    {
+     "userId": "kabir",
+     "name": "Kabir Singh",
+     "initials": "KS",
+     "photoUrl": null,
+     "role": "Designer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ]
+    },
+    {
+     "userId": "t3",
+     "name": "Nisha Pillai",
+     "initials": "NP",
+     "photoUrl": null,
+     "role": "Support lead",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "goal",
+      "feedback",
+      "reviewers"
+     ]
+    },
+    {
+     "userId": "riya",
+     "name": "Riya Kapoor",
+     "initials": "RK",
+     "photoUrl": null,
+     "role": "Product designer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ]
+    },
+    {
+     "userId": "t1",
+     "name": "Sara Thomas",
+     "initials": "ST",
+     "photoUrl": null,
+     "role": "Engineer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ]
+    }
+   ],
+   "period": "2026-12",
+   "named": false,
+   "minReplies": 3
+  },
+  "wait": 300
+ },
+ {
+  "name": "team-02-scores-never-come",
+  "fx": "manage-team-scores-fail",
+  "route": "team",
+  "params": {}
+ },
+ {
+  "name": "team-03-waiting",
+  "fx": "manage-team-slow",
+  "route": "team",
+  "params": {},
+  "wait": 300
+ },
+ {
+  "name": "team-04-nothing-loads",
+  "fx": "manage-team-all-fail",
+  "route": "team",
+  "params": {}
+ },
+ {
+  "name": "team-05-peers-hidden-names",
+  "fx": "manage-team-peers",
+  "route": "team",
+  "params": {},
+  "full": true
+ },
+ {
+  "name": "team-06-peers-named",
+  "fx": "manage-team-peers-named",
+  "route": "team",
+  "params": {},
+  "full": true
+ },
+ {
+  "name": "team-07-one-month",
+  "fx": "manage-team-one-month",
+  "route": "team",
+  "params": {}
+ },
+ {
+  "name": "team-08-same-score",
+  "fx": "manage-team-flat",
+  "route": "team",
+  "params": {}
+ },
+ {
+  "name": "team-09-no-months",
+  "fx": "manage-team-no-months",
+  "route": "team",
+  "params": {}
+ },
+ {
+  "name": "team-10-nobody",
+  "fx": "manage-team-empty",
+  "route": "team",
+  "params": {}
+ },
+ {
+  "name": "team-11-big-text",
+  "fx": "manage-team-peers",
+  "route": "team",
+  "params": {},
+  "ts": 1.3,
+  "full": true
+ },
+ {
+  "name": "team-12-pulled-down",
+  "fx": "manage-team",
+  "route": "team",
+  "params": {},
+  "steps": "async (page, top) => { await top().evaluate(() => { const s = document.querySelector('.g-scroll'); s.ontouchstart.call(s, { touches: [{ clientY: 200 }] }); s.ontouchmove.call(s, { touches: [{ clientY: 330 }] }); }); await page.waitForTimeout(200); }"
+ },
+ {
+  "name": "team-13-refreshing",
+  "fx": "manage-team-scores-slow",
+  "route": "team",
+  "params": {},
+  "steps": "async (page, top) => { await page.waitForTimeout(4300); await top().evaluate(() => { const s = document.querySelector('.g-scroll'); s.ontouchstart.call(s, { touches: [{ clientY: 200 }] }); s.ontouchmove.call(s, { touches: [{ clientY: 460 }] }); s.ontouchend.call(s, {}); }); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "team-14-opens-a-report",
+  "fx": "manage-team",
+  "route": "team",
+  "params": {},
+  "steps": "async (page, top) => { await top().click('text=Dev Rao'); await page.waitForTimeout(600); }"
+ },
+ {
+  "name": "pick-01-waiting",
+  "fx": "manage-reviewers-slow",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "wait": 300
+ },
+ {
+  "name": "pick-02-refused",
+  "fx": "manage-reviewers-error",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  }
+ },
+ {
+  "name": "pick-03-no-window",
+  "fx": "manage-reviewers-no-window",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  }
+ },
+ {
+  "name": "pick-04-saved-picks",
+  "fx": "manage-reviewers-picked",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  }
+ },
+ {
+  "name": "pick-05-sheet-team-on-automatic",
+  "fx": "manage-reviewers-picked",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Team members'); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "pick-06-sheet-hidden-names-short",
+  "fx": "manage-reviewers",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Collaborators'); await page.waitForTimeout(500); await top().click('text=Kunal Bose'); await page.waitForTimeout(300); }"
+ },
+ {
+  "name": "pick-07-sheet-hidden-names-enough",
+  "fx": "manage-reviewers",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Collaborators'); await page.waitForTimeout(500); for (const n of ['Kabir Singh', 'Kunal Bose', 'Leela Kumar']) await top().click('text=' + n); await page.waitForTimeout(300); }"
+ },
+ {
+  "name": "pick-08-sheet-named-enough",
+  "fx": "manage-reviewers",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Stakeholders'); await page.waitForTimeout(500); await top().click('text=Ananya Bisht'); await page.waitForTimeout(300); }"
+ },
+ {
+  "name": "pick-09-sheet-no-suggestions",
+  "fx": "manage-reviewers-no-suggestions",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Collaborators'); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "pick-10-sheet-no-one-matches",
+  "fx": "manage-reviewers",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Stakeholders'); await page.waitForTimeout(500); await top().type('.mg-search-input', 'zzz'); await page.waitForTimeout(700); }"
+ },
+ {
+  "name": "pick-11-after-done",
+  "fx": "manage-reviewers",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Collaborators'); await page.waitForTimeout(500); for (const n of ['Kabir Singh', 'Kunal Bose', 'Leela Kumar']) await top().click('text=' + n); await top().click('text=Done'); await page.waitForTimeout(500); await top().click('text=Stakeholders'); await page.waitForTimeout(500); await top().click('text=Ananya Bisht'); await top().click('text=Done'); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "pick-12-all-ready",
+  "fx": "manage-reviewers-picked",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Collaborators'); await page.waitForTimeout(500); await top().click('text=Leela Kumar'); await top().click('text=Done'); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "pick-13-saving",
+  "fx": "manage-reviewers-save-slow",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Collaborators'); await page.waitForTimeout(500); await top().click('text=Leela Kumar'); await top().click('text=Done'); await page.waitForTimeout(500); await top().click('.g-footer .g-btn'); await page.waitForTimeout(300); }"
+ },
+ {
+  "name": "pick-14-save-refused",
+  "fx": "manage-reviewers-save-fails",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Collaborators'); await page.waitForTimeout(500); await top().click('text=Leela Kumar'); await top().click('text=Done'); await page.waitForTimeout(500); await top().click('.g-footer .g-btn'); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "pick-15-big-text",
+  "fx": "manage-reviewers-picked",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "ts": 1.3
+ },
+ {
+  "name": "pick-16-sheet-big-text",
+  "fx": "manage-reviewers-picked",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Team members'); await page.waitForTimeout(500); }",
+  "ts": 1.3
+ },
+ {
+  "name": "pick-17-small-phone-sheet",
+  "fx": "manage-reviewers",
+  "route": "reviewers",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  },
+  "steps": "async (page, top) => { await top().click('text=Stakeholders'); await page.waitForTimeout(500); }",
+  "w": 320,
+  "h": 568
+ }
+]

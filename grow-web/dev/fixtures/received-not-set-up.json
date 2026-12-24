@@ -1,0 +1,19 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "varun",
+  "name": "Varun Malhotra",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/received": {
+   "enabled": true,
+   "setUp": false,
+   "groups": [],
+   "off": [],
+   "months": [],
+   "firstClosesOn": null
+  }
+ }
+}

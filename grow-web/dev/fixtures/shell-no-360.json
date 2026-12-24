@@ -1,0 +1,13 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "me",
+  "name": "Aisha Sharma",
+  "photoUrl": "",
+  "org": "sowaka",
+  "feedback360": false,
+  "canManage": false,
+  "hasManager": true
+ },
+ "routes": {}
+}

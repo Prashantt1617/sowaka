@@ -1,0 +1,410 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "meera",
+  "name": "Meera Iyer",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/people/aarav/reviewers": {
+   "subject": {
+    "userId": "aarav",
+    "name": "Aarav Sharma",
+    "initials": "AS",
+    "photoUrl": null,
+    "role": "Product designer"
+   },
+   "window": {
+    "period": "2027-01",
+    "opensOn": "2027-01-20",
+    "closesOn": "2027-01-31",
+    "pickBy": "2027-01-19"
+   },
+   "groups": [
+    {
+     "key": "team",
+     "named": false,
+     "needed": 3,
+     "picked": [],
+     "auto": true,
+     "suggested": [
+      {
+       "userId": "arjun",
+       "name": "Arjun Nair",
+       "initials": "AN",
+       "photoUrl": null,
+       "role": "UX researcher",
+       "reason": "Same team"
+      },
+      {
+       "userId": "t2",
+       "name": "Dev Rao",
+       "initials": "DR",
+       "photoUrl": null,
+       "role": "Content writer",
+       "reason": "Same team"
+      },
+      {
+       "userId": "t4",
+       "name": "Ishaan Mehta",
+       "initials": "IM",
+       "photoUrl": null,
+       "role": "QA engineer",
+       "reason": "Same team"
+      },
+      {
+       "userId": "kabir",
+       "name": "Kabir Singh",
+       "initials": "KS",
+       "photoUrl": null,
+       "role": "Designer",
+       "reason": "Same team"
+      },
+      {
+       "userId": "t3",
+       "name": "Nisha Pillai",
+       "initials": "NP",
+       "photoUrl": null,
+       "role": "Support lead",
+       "reason": "Same team"
+      },
+      {
+       "userId": "riya",
+       "name": "Riya Kapoor",
+       "initials": "RK",
+       "photoUrl": null,
+       "role": "Product designer",
+       "reason": "Same team"
+      }
+     ]
+    },
+    {
+     "key": "stakeholders",
+     "named": true,
+     "needed": 1,
+     "picked": [],
+     "auto": false,
+     "suggested": [
+      {
+       "userId": "o2",
+       "name": "Ananya Bisht",
+       "initials": "AB",
+       "photoUrl": null,
+       "role": "Client success",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "arjun",
+       "name": "Arjun Nair",
+       "initials": "AN",
+       "photoUrl": null,
+       "role": "UX researcher",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "t2",
+       "name": "Dev Rao",
+       "initials": "DR",
+       "photoUrl": null,
+       "role": "Content writer",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "t4",
+       "name": "Ishaan Mehta",
+       "initials": "IM",
+       "photoUrl": null,
+       "role": "QA engineer",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "kabir",
+       "name": "Kabir Singh",
+       "initials": "KS",
+       "photoUrl": null,
+       "role": "Designer",
+       "reason": "Same department"
+      },
+      {
+       "userId": "riya",
+       "name": "Riya Kapoor",
+       "initials": "RK",
+       "photoUrl": null,
+       "role": "Product designer",
+       "reason": "Same department"
+      }
+     ]
+    },
+    {
+     "key": "collaborators",
+     "named": false,
+     "needed": 3,
+     "picked": [],
+     "auto": false,
+     "suggested": [
+      {
+       "userId": "kabir",
+       "name": "Kabir Singh",
+       "initials": "KS",
+       "photoUrl": null,
+       "role": "Designer",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "o6",
+       "name": "Kunal Bose",
+       "initials": "KB",
+       "photoUrl": null,
+       "role": "Finance",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "o3",
+       "name": "Leela Kumar",
+       "initials": "LK",
+       "photoUrl": null,
+       "role": "Engineer",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "arjun",
+       "name": "Arjun Nair",
+       "initials": "AN",
+       "photoUrl": null,
+       "role": "UX researcher",
+       "reason": "Same department"
+      },
+      {
+       "userId": "riya",
+       "name": "Riya Kapoor",
+       "initials": "RK",
+       "photoUrl": null,
+       "role": "Product designer",
+       "reason": "Same department"
+      }
+     ]
+    }
+   ]
+  },
+  "GET /grow/people/search?q=ri": {
+   "people": [
+    {
+     "userId": "riya",
+     "name": "Riya Kapoor",
+     "initials": "RK",
+     "photoUrl": null,
+     "role": "Product designer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ]
+    }
+   ]
+  },
+  "GET /grow/people/search?q=riya+k": {
+   "people": [
+    {
+     "userId": "riya",
+     "name": "Riya Kapoor",
+     "initials": "RK",
+     "photoUrl": null,
+     "role": "Product designer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ]
+    }
+   ]
+  },
+  "GET /grow/people/search": {
+   "people": []
+  },
+  "PUT /grow/people/aarav/reviewers": {
+   "subject": {
+    "userId": "aarav",
+    "name": "Aarav Sharma",
+    "initials": "AS",
+    "photoUrl": null,
+    "role": "Product designer"
+   },
+   "window": {
+    "period": "2027-01",
+    "opensOn": "2027-01-20",
+    "closesOn": "2027-01-31",
+    "pickBy": "2027-01-19"
+   },
+   "groups": [
+    {
+     "key": "team",
+     "named": false,
+     "needed": 3,
+     "picked": [],
+     "auto": true,
+     "suggested": [
+      {
+       "userId": "arjun",
+       "name": "Arjun Nair",
+       "initials": "AN",
+       "photoUrl": null,
+       "role": "UX researcher",
+       "reason": "Same team"
+      },
+      {
+       "userId": "t2",
+       "name": "Dev Rao",
+       "initials": "DR",
+       "photoUrl": null,
+       "role": "Content writer",
+       "reason": "Same team"
+      },
+      {
+       "userId": "t4",
+       "name": "Ishaan Mehta",
+       "initials": "IM",
+       "photoUrl": null,
+       "role": "QA engineer",
+       "reason": "Same team"
+      },
+      {
+       "userId": "kabir",
+       "name": "Kabir Singh",
+       "initials": "KS",
+       "photoUrl": null,
+       "role": "Designer",
+       "reason": "Same team"
+      },
+      {
+       "userId": "t3",
+       "name": "Nisha Pillai",
+       "initials": "NP",
+       "photoUrl": null,
+       "role": "Support lead",
+       "reason": "Same team"
+      },
+      {
+       "userId": "riya",
+       "name": "Riya Kapoor",
+       "initials": "RK",
+       "photoUrl": null,
+       "role": "Product designer",
+       "reason": "Same team"
+      }
+     ]
+    },
+    {
+     "key": "stakeholders",
+     "named": true,
+     "needed": 1,
+     "picked": [],
+     "auto": false,
+     "suggested": [
+      {
+       "userId": "o2",
+       "name": "Ananya Bisht",
+       "initials": "AB",
+       "photoUrl": null,
+       "role": "Client success",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "arjun",
+       "name": "Arjun Nair",
+       "initials": "AN",
+       "photoUrl": null,
+       "role": "UX researcher",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "t2",
+       "name": "Dev Rao",
+       "initials": "DR",
+       "photoUrl": null,
+       "role": "Content writer",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "t4",
+       "name": "Ishaan Mehta",
+       "initials": "IM",
+       "photoUrl": null,
+       "role": "QA engineer",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "kabir",
+       "name": "Kabir Singh",
+       "initials": "KS",
+       "photoUrl": null,
+       "role": "Designer",
+       "reason": "Same department"
+      },
+      {
+       "userId": "riya",
+       "name": "Riya Kapoor",
+       "initials": "RK",
+       "photoUrl": null,
+       "role": "Product designer",
+       "reason": "Same department"
+      }
+     ]
+    },
+    {
+     "key": "collaborators",
+     "named": false,
+     "needed": 3,
+     "picked": [],
+     "auto": false,
+     "suggested": [
+      {
+       "userId": "kabir",
+       "name": "Kabir Singh",
+       "initials": "KS",
+       "photoUrl": null,
+       "role": "Designer",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "o6",
+       "name": "Kunal Bose",
+       "initials": "KB",
+       "photoUrl": null,
+       "role": "Finance",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "o3",
+       "name": "Leela Kumar",
+       "initials": "LK",
+       "photoUrl": null,
+       "role": "Engineer",
+       "reason": "Picked last time"
+      },
+      {
+       "userId": "arjun",
+       "name": "Arjun Nair",
+       "initials": "AN",
+       "photoUrl": null,
+       "role": "UX researcher",
+       "reason": "Same department"
+      },
+      {
+       "userId": "riya",
+       "name": "Riya Kapoor",
+       "initials": "RK",
+       "photoUrl": null,
+       "role": "Product designer",
+       "reason": "Same department"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
