@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +19,7 @@ import 'suwi_api.dart';
 import 'suwi_chat_screen.dart';
 import 'suwi_controller.dart';
 import 'suwi_globe.dart';
+import 'suwi_look.dart';
 
 /// Suwi over the app: the mascot that floats on every screen (the living
 /// globe from getsowaka.com, taking its shapes), and what a tap on it opens.
@@ -306,7 +309,11 @@ class SuwiLayer extends StatefulWidget {
 }
 
 class _SuwiLayerState extends State<SuwiLayer> {
-  static const _box = 64.0;
+  // The mascot with its name under it.
+  static const _w = 100.0;
+  static const _h = 82.0;
+  static const _globe = 50.0;
+  static const _plateTop = 4.0;
   static const _edge = 8.0;
   static const _leftKey = 'suwi_orb_left';
   static const _bottomKey = 'suwi_orb_bottom';
@@ -373,14 +380,14 @@ class _SuwiLayerState extends State<SuwiLayer> {
     final size = MediaQuery.sizeOf(context);
     final pad = MediaQuery.paddingOf(context);
     // Just above the bottom bar unless moved; never under the status bar or the home bar.
-    final lowest = pad.bottom + 12, highest = size.height - pad.top - _box - 56;
+    final lowest = pad.bottom + 12, highest = size.height - pad.top - _h - 56;
     final bottom = (_bottom ?? pad.bottom + 82).clamp(
       lowest,
       math.max(lowest, highest),
     );
     final drag = _drag;
-    final left = drag?.dx ?? (_left ? _edge : size.width - _box - _edge);
-    final top = drag?.dy ?? size.height - bottom - _box;
+    final left = drag?.dx ?? (_left ? _edge : size.width - _w - _edge);
+    final top = drag?.dy ?? size.height - bottom - _h;
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -392,35 +399,38 @@ class _SuwiLayerState extends State<SuwiLayer> {
           curve: Curves.easeOutCubic,
           left: left,
           top: top,
-          width: _box,
-          height: _box,
+          width: _w,
+          height: _h,
           child: Semantics(
             button: true,
-            label: 'Ask Suwi',
+            label: 'Chat with Suwi',
             child: GestureDetector(
               key: const ValueKey('suwi-mascot'),
               behavior: HitTestBehavior.opaque,
               onTapDown: (_) => setState(() => _pressed = true),
               onTapCancel: () => setState(() => _pressed = false),
               onTapUp: (_) => setState(() => _pressed = false),
-              onTap: () =>
-                  openSuwi(from: Offset(left + _box / 2, top + _box / 2)),
+              onTap: () {
+                // A tap you can feel, then the chat grows out of the mascot.
+                unawaited(HapticFeedback.mediumImpact().catchError((_) {}));
+                openSuwi(
+                  from: Offset(left + _w / 2, top + _plateTop + _globe / 2),
+                );
+              },
               onPanStart: (_) => setState(() => _drag = Offset(left, top)),
               onPanUpdate: (d) => setState(() {
                 final at = (_drag ?? Offset(left, top)) + d.delta;
                 _drag = Offset(
-                  at.dx.clamp(0, size.width - _box),
-                  at.dy.clamp(pad.top, size.height - _box - pad.bottom),
+                  at.dx.clamp(0, size.width - _w),
+                  at.dy.clamp(pad.top, size.height - _h - pad.bottom),
                 );
               }),
               onPanEnd: (_) => _drop(size),
               onPanCancel: () => setState(() => _drag = null),
               child: AnimatedScale(
-                scale: _pressed ? .9 : 1,
+                scale: _pressed ? .94 : 1,
                 duration: const Duration(milliseconds: 120),
-                child: const Center(
-                  child: SuwiGlobe(diameter: 50, shapes: true),
-                ),
+                child: const _SuwiPlate(globe: _globe, top: _plateTop),
               ),
             ),
           ),
@@ -434,8 +444,8 @@ class _SuwiLayerState extends State<SuwiLayer> {
     final at = _drag;
     if (at == null) return;
     setState(() {
-      _left = at.dx + _box / 2 < size.width / 2;
-      _bottom = size.height - at.dy - _box;
+      _left = at.dx + _w / 2 < size.width / 2;
+      _bottom = size.height - at.dy - _h;
       _drag = null;
       _pressed = false;
     });
@@ -446,5 +456,57 @@ class _SuwiLayerState extends State<SuwiLayer> {
         await prefs.setDouble(_bottomKey, _bottom!);
       } catch (_) {}
     }());
+  }
+}
+
+/// What floats over the app: the mascot, bare, with its name under it on a
+/// small strip of frosted glass (so the words read over any screen).
+class _SuwiPlate extends StatelessWidget {
+  const _SuwiPlate({required this.globe, required this.top});
+
+  final double globe;
+  final double top;
+
+  static const _radius = BorderRadius.all(Radius.circular(999));
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(top: top),
+      child: Column(
+        children: [
+          SuwiGlobe(diameter: globe, shapes: true),
+          const SizedBox(height: 5),
+          ClipRRect(
+            borderRadius: _radius,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0x80FFFFFF),
+                  borderRadius: _radius,
+                  border: Border.all(color: const Color(0x1A141416)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 3, 8, 4),
+                  child: Text(
+                    'Chat with Suwi',
+                    maxLines: 1,
+                    softWrap: false,
+                    textScaler: TextScaler.noScaling,
+                    style: SuwiLook.text(
+                      10,
+                      weight: FontWeight.w600,
+                      color: SuwiLook.suwiInk,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

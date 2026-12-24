@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -556,8 +557,36 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         expect(mascot, findsOneWidget);
 
+        // On its frosted plate, named.
+        expect(
+          find.descendant(of: mascot, matching: find.text('Chat with Suwi')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: mascot, matching: find.byType(BackdropFilter)),
+          findsOneWidget,
+        );
+
+        // A tap is felt.
+        final felt = <Object?>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'HapticFeedback.vibrate') {
+              felt.add(call.arguments);
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
         await tester.tap(mascot);
         await tester.pump();
+        expect(felt, ['HapticFeedbackType.mediumImpact']);
         await tester.pump(const Duration(milliseconds: 600));
         expect(find.byType(SuwiChatScreen), findsOneWidget);
         // Its own chat is on top: the mascot is inside it now.

@@ -50,6 +50,7 @@ class SuwiGlobe extends StatefulWidget {
     required this.diameter,
     this.shapes = false,
     this.energy = 1,
+    this.pace = 1.35,
   });
 
   /// The ball's width at rest.
@@ -61,6 +62,11 @@ class SuwiGlobe extends StatefulWidget {
   /// How much the edge breathes and how fast the surface flows: 1 when lively
   /// (the site's opening, and while Suwi is working), .2 when resting.
   final double energy;
+
+  /// How fast its clock runs against the site's: the flow and the turn of
+  /// shapes alike. A little quicker than the site, which reads slow on a
+  /// mascot this small.
+  final double pace;
 
   /// The shader, loaded once for the app. Null where it cannot be (a test
   /// without the asset, a phone that refuses it): the still ball is drawn.
@@ -131,8 +137,8 @@ class _SuwiGlobeState extends State<SuwiGlobe>
     _last = now;
     // The site eases E by 6% a frame at 60 frames a second.
     _e += (widget.energy - _e) * (1 - math.pow(.94, dt * 60));
-    _t += dt * (.45 + _e * .8);
-    _ms += dt * 1000;
+    _t += dt * widget.pace * (.45 + _e * .8);
+    _ms += dt * widget.pace * 1000;
     _frame.value++;
   }
 
