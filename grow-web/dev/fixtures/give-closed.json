@@ -1,0 +1,44 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "aarav",
+  "name": "Aarav Sharma",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/give": {
+   "enabled": true,
+   "setUp": true,
+   "window": null,
+   "nextOpensOn": "2027-01-20",
+   "nextClosesOn": "2027-01-31",
+   "voiceSeconds": 120,
+   "minReplies": 3,
+   "closed": {
+    "period": "2026-12",
+    "closesOn": "2026-12-31",
+    "given": 1,
+    "total": 10,
+    "missed": 9
+   },
+   "given": 0,
+   "total": 0,
+   "self": null,
+   "manager": null,
+   "team": {
+    "kind": "peers",
+    "named": false,
+    "people": []
+   },
+   "stakeholders": {
+    "named": true,
+    "people": []
+   },
+   "collaborators": {
+    "named": false,
+    "people": []
+   }
+  }
+ }
+}

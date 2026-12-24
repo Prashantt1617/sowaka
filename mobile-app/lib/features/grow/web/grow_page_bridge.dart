@@ -27,7 +27,9 @@ const String growPageChannel = 'SowakaGrow';
 ///                                 the page must keep clear of (0 inside the tab)
 ///
 ///   Sowaka.api(method, path, body?)   the server, as the person: only `/grow…`
-///   Sowaka.open(route, params?, {sheet})  a screen over this one; settles with
+///   Sowaka.open(route, params?, {sheet | dialog})  a screen over this one
+///                                     (dialog: it rises from the foot of the
+///                                     screen, as a full-screen dialog); settles with
 ///                                     what it closed with (null when backed out)
 ///   Sowaka.close(result?)         closes this screen
 ///   Sowaka.guardBack(on)          on: back (the system's, the edge swipe) is
@@ -110,7 +112,7 @@ String growPageBridgeScript({
     return call('api', { method: text(method) || 'GET', path: text(path), body: body == null ? null : body });
   };
   S.open = function (route, params, options) {
-    return call('open', { route: text(route), params: params || {}, sheet: !!(options && options.sheet) });
+    return call('open', { route: text(route), params: params || {}, sheet: !!(options && options.sheet), dialog: !!(options && options.dialog) });
   };
   S.close = function (result) { tell('close', { result: result === undefined ? null : result }); };
   S.guardBack = function (on) { tell('guardBack', { on: !!on }); };
@@ -229,11 +231,11 @@ class GrowPageActions {
   /// The server's answer, decoded; throws [GrowBridgeRefusal].
   final Future<Object?> Function(String method, String path, Object? body) api;
 
-  /// What the opened screen closed with.
+  /// What the opened screen closed with. [mode]: 'push', 'sheet' or 'dialog'.
   final Future<Object?> Function(
     String route,
     Map<String, dynamic> params,
-    bool sheet,
+    String mode,
   )
   open;
   final void Function(Object? result) close;
@@ -318,7 +320,15 @@ class GrowPageBridge {
           return reply(
             id,
             true,
-            await actions.open(route, params, data['sheet'] == true),
+            await actions.open(
+              route,
+              params,
+              data['sheet'] == true
+                  ? 'sheet'
+                  : data['dialog'] == true
+                  ? 'dialog'
+                  : 'push',
+            ),
           );
         case 'listenStart':
           final seconds = data['seconds'];

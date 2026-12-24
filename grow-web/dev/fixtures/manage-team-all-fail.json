@@ -1,0 +1,19 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "meera",
+  "name": "Meera Iyer",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/team": {
+   "__error": "Feedback isn’t switched on for your company",
+   "__status": 403
+  },
+  "GET /grow/give": {
+   "__error": "Feedback isn’t switched on for your company",
+   "__status": 403
+  }
+ }
+}

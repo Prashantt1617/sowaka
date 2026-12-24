@@ -48,7 +48,7 @@ var G = (function () {
 
   /** Makes [from] look like [to] in place, so scroll positions, focus and what is being typed are kept. */
   function morph(from, to) {
-    if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName || keyOf(from) !== keyOf(to)) {
+    if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName || keyOf(from) !== keyOf(to) || isKept(from) !== isKept(to)) {
       from.parentNode.replaceChild(to, from);
       return to;
     }
@@ -86,6 +86,8 @@ var G = (function () {
     return from;
   }
   function keyOf(node) { return node.nodeType === 1 ? node.getAttribute('data-key') : null; }
+  // A part that draws itself is never taken for an ordinary one of the same tag, nor the other way round.
+  function isKept(node) { return node.nodeType === 1 && node.hasAttribute('data-keep'); }
 
   /** Draws view() into [root] now, and again on each render(); several render() calls in a turn draw once. */
   function mount(root, view) {
@@ -329,7 +331,8 @@ var G = (function () {
   function tab(name, o, make) { tabs[name] = { label: o.label, make: make }; tabOrder.push(name); }
   function sheetScreen(name, make) { sheets[name] = make; }
 
-  function open(route, params) { return S.open(route, params || {}); }
+  /** A screen over this one. options: {dialog: true} rises from the foot of the screen, as the app's full-screen dialogs do. */
+  function open(route, params, options) { return S.open(route, params || {}, options || {}); }
   function close(result) { S.close(result === undefined ? null : result); }
 
   /**

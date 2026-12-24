@@ -1,0 +1,38 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "aarav",
+  "name": "Aarav Sharma",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/give": {
+   "enabled": true,
+   "setUp": true,
+   "window": null,
+   "nextOpensOn": null,
+   "nextClosesOn": null,
+   "voiceSeconds": 120,
+   "minReplies": 3,
+   "closed": null,
+   "given": 0,
+   "total": 0,
+   "self": null,
+   "manager": null,
+   "team": {
+    "kind": "peers",
+    "named": false,
+    "people": []
+   },
+   "stakeholders": {
+    "named": true,
+    "people": []
+   },
+   "collaborators": {
+    "named": false,
+    "people": []
+   }
+  }
+ }
+}

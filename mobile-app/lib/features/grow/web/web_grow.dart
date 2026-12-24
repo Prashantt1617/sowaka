@@ -193,10 +193,10 @@ class GrowWebHost {
     BuildContext context,
     String route,
     Map<String, dynamic> params, {
-    bool sheet = false,
+    String mode = 'push',
   }) {
     final navigator = Navigator.of(context, rootNavigator: true);
-    if (sheet) {
+    if (mode == 'sheet') {
       return navigator.push<Object?>(
         PageRouteBuilder<Object?>(
           opaque: false,
@@ -214,6 +214,8 @@ class GrowWebHost {
     }
     return navigator.push<Object?>(
       MaterialPageRoute<Object?>(
+        // A dialog rises from the foot of the screen, as the app's own do.
+        fullscreenDialog: mode == 'dialog',
         builder: (_) =>
             GrowRouteScreen(host: this, route: route, params: params),
       ),
@@ -271,7 +273,7 @@ class GrowScreenHooks {
   final Future<Object?> Function(
     String route,
     Map<String, dynamic> params,
-    bool sheet,
+    String mode,
   )
   open;
   final void Function(Object? result) close;
@@ -438,8 +440,7 @@ class GrowPageInstance {
 
   GrowPageActions _actions() => GrowPageActions(
     api: host.api,
-    open: (route, params, sheet) async =>
-        await hooks?.open(route, params, sheet),
+    open: (route, params, mode) async => await hooks?.open(route, params, mode),
     close: (result) => hooks?.close(result),
     guardBack: (on) => hooks?.guardBack(on),
     listenStart: (seconds) => _listening.start(
@@ -825,8 +826,8 @@ class _WebGrowHomeState extends State<WebGrowHome> with WidgetsBindingObserver {
       instance = _instance = GrowPageInstance(_host)
         ..hooks = GrowScreenHooks(
           context: () => context,
-          open: (route, params, sheet) =>
-              _host.push(context, route, params, sheet: sheet),
+          open: (route, params, mode) =>
+              _host.push(context, route, params, mode: mode),
           close: (_) {},
           guardBack: (_) {},
           ready: () {
@@ -921,8 +922,8 @@ class _GrowRouteScreenState extends State<GrowRouteScreen> {
       );
       instance.hooks = GrowScreenHooks(
         context: () => context,
-        open: (route, params, sheet) =>
-            widget.host.push(context, route, params, sheet: sheet),
+        open: (route, params, mode) =>
+            widget.host.push(context, route, params, mode: mode),
         close: _close,
         guardBack: (on) {
           if (mounted && on != _guard) setState(() => _guard = on);
