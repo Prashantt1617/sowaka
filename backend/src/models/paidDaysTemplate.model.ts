@@ -43,6 +43,13 @@ export interface PaidDaysTemplate {
   monthlyPaidLeaveDays: number;
   /** How approved overtime turns into pay for the people on this template. Absent = HR types the amount on the run. */
   overtimePay?: OvertimePayRule;
+  /**
+   * true: the month is the person's working days, not all its days (24 Dec 2026, Purshotam's Ghaziabad plant:
+   * salary × days paid ÷ working days). Working days are the period's days less the week offs on the person's
+   * shift template and their location's holidays; loss of pay, overtime by the hour and HR's loss-of-pay days are
+   * all worked on them. Absent = the period's base days (the month's 28 to 31, or what the company set).
+   */
+  payOnWorkingDays?: boolean;
   /** The company's default: anyone without another is on it. Exactly one per org. */
   isDefault: boolean;
   createdAt: Date;

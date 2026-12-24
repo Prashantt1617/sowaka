@@ -11,7 +11,7 @@ export const payroll: FeatureGuide = {
   how: [
     'Every payroll rule, rate, date and statutory limit is what this company has set up; the tools read it. When something is not set up, say it is not set up and where to set it. Never assume a usual rate, limit or due date.',
     'Numbers come from the tools. Never do your own arithmetic on pay or tax beyond simple counts.',
-    'How attendance becomes paid days and loss of pay is on paid days templates (one Default per company), not on salary templates. Loss of pay is absent days plus half a day for each half day; a paid days template can add late and early rules on top.',
+    'How attendance becomes paid days and loss of pay is on paid days templates (one Default per company), not on salary templates. Loss of pay is absent days plus half a day for each half day; a paid days template can add late and early rules on top, and can pay on working days (the month is each person\'s working days, week offs and holidays left out).',
     'A salary template holds the components and their rules; a person\'s pay comes from the template they are on and their CTC. Changing a template changes the pay of everyone on it: preview first (preview_salary_template).',
     'Changes that move one person\'s pay can be switched off for Suwi at a company. Then say so in one line and give the page to do it on; do not look for another way.',
     'Payroll data is only for people with payroll access. Without it, say "you don\'t have access to that".',
