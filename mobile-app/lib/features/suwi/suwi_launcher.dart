@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -31,6 +32,40 @@ import 'suwi_look.dart';
 /// the keyboard, and Suwi's own chat.
 
 const suwiRouteName = 'suwi';
+
+/// What opening Suwi feels like, as (milliseconds after the tap, a hard beat
+/// or a softer one): a thud under the finger, a quickening run of beats while
+/// the chat grows out of the mascot (460 ms), and a thud as it lands.
+const suwiOpenBeats = <(int, bool)>[
+  (0, true),
+  (90, false),
+  (170, false),
+  (240, false),
+  (300, true),
+  (350, true),
+  (395, true),
+  (460, true),
+];
+
+/// Plays [suwiOpenBeats] with the phone's own impacts, the strongest each
+/// platform gives a tap: iPhone's heavy impact, Android's long-press buzz.
+void suwiOpenBuzz() {
+  final android = defaultTargetPlatform == TargetPlatform.android;
+  void beat(bool hard) {
+    final play = hard
+        ? (android ? HapticFeedback.vibrate : HapticFeedback.heavyImpact)
+        : HapticFeedback.mediumImpact;
+    unawaited(play().catchError((_) {}));
+  }
+
+  for (final (ms, hard) in suwiOpenBeats) {
+    if (ms == 0) {
+      beat(hard);
+    } else {
+      Timer(Duration(milliseconds: ms), () => beat(hard));
+    }
+  }
+}
 
 /// The dashboard's request pages a manager also has in the app, under
 /// Teams › Requests.
@@ -411,8 +446,9 @@ class _SuwiLayerState extends State<SuwiLayer> {
               onTapCancel: () => setState(() => _pressed = false),
               onTapUp: (_) => setState(() => _pressed = false),
               onTap: () {
-                // A tap you can feel, then the chat grows out of the mascot.
-                unawaited(HapticFeedback.mediumImpact().catchError((_) {}));
+                // A tap you can feel all the way in, as the chat grows out
+                // of the mascot.
+                suwiOpenBuzz();
                 openSuwi(
                   from: Offset(left + _w / 2, top + _plateTop + _globe / 2),
                 );
