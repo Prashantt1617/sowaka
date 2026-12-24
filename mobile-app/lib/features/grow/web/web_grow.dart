@@ -575,6 +575,7 @@ class WebGrowHome extends StatefulWidget {
     this.resets = 0,
     this.service,
     this.client,
+    this.baseUrl,
     this.surfaceFactory,
     this.decideWithin = const Duration(seconds: 5),
   });
@@ -595,6 +596,7 @@ class WebGrowHome extends StatefulWidget {
   /// Supplied by tests; the tab makes its own otherwise.
   final GamesApiService? service;
   final http.Client? client;
+  final String? baseUrl;
   final GrowSurfaceFactory? surfaceFactory;
 
   /// How long a first-ever look waits for the server before the native tab.
@@ -614,6 +616,7 @@ class _WebGrowHomeState extends State<WebGrowHome> with WidgetsBindingObserver {
     session: widget.session,
     service: widget.service,
     client: widget.client,
+    baseUrl: widget.baseUrl,
     surfaceFactory: widget.surfaceFactory,
     onOpenNative: widget.onOpenNative,
   );
