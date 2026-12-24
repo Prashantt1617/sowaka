@@ -70,6 +70,8 @@ const PERFORMANCE: NavItem[] = [
   // Only where the company has features.appraisals (canOpen hides it elsewhere).
   { key: 'appraisals', label: 'Appraisals' },
   { key: 'appraisalmonths', label: 'Appraisal months', hidden: true },
+  // Only where the company has features.feedback360 (canOpen hides it elsewhere).
+  { key: 'feedback360setup', label: '360 feedback', hidden: true },
   { key: 'cycle', label: 'Cycle', hidden: true },
 ];
 const SHIFTS: NavItem[] = [
@@ -138,14 +140,25 @@ const LIFECYCLE: NavItem[] = [
   { key: 'lifecycle_documents', label: 'Documents' },
   { key: 'lifecycle_templates', label: 'Templates', hidden: true },
 ];
+// Hiring: a company feature (features.hiring; canOpen hides it elsewhere). Setup › Hiring is reached from Setup.
+export const HIRING_SECTION = 'HIRING';
+const HIRING: NavItem[] = [
+  { key: 'hiringfunnel', label: 'Funnel' },
+  { key: 'hiringopenings', label: 'Openings' },
+  { key: 'hiringcandidates', label: 'Candidates' },
+  { key: 'hiringinterviews', label: 'Interviews' },
+  { key: 'hiringsetup', label: 'Hiring settings', hidden: true },
+];
 // Sowaka ERP: a company feature (features.erp); the business side of a manufacturing company, so it comes first.
 const ERP: NavItem[] = [
-  { key: 'erp', label: 'ERP home' },
+  { key: 'erp', label: 'Home' },
   { key: 'erpsales', label: 'Sales' },
-  { key: 'erppurchases', label: 'Purchases' },
+  { key: 'erpmfg', label: 'Production' },
   { key: 'erpinventory', label: 'Inventory' },
-  { key: 'erpmfg', label: 'Manufacturing' },
-  { key: 'erpaccounts', label: 'Accounts' },
+  { key: 'erppurchases', label: 'Purchase' },
+  { key: 'erpquality', label: 'Quality' },
+  { key: 'erpmaint', label: 'Maintenance' },
+  { key: 'erpaccounts', label: 'Finance' },
 ];
 export const SECTIONS: { title: string; items: NavItem[] }[] = [
   { title: 'ERP', items: ERP },
@@ -153,6 +166,7 @@ export const SECTIONS: { title: string; items: NavItem[] }[] = [
   { title: 'TIME OFFICE', items: REQUESTS },
   { title: 'SUPPORT', items: SUPPORT },
   { title: 'PEOPLE', items: PEOPLE },
+  { title: HIRING_SECTION, items: HIRING },
   { title: LIFECYCLE_SECTION, items: LIFECYCLE },
   { title: 'SHIFTS', items: SHIFTS },
   { title: 'PERFORMANCE', items: PERFORMANCE },

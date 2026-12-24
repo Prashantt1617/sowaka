@@ -9,7 +9,7 @@
  * correction request (POST /attendance/regularizations).
  */
 import { ObjectId } from 'mongodb';
-import { attendanceRecords, attendanceRegularizations, flexibleSplits, payrollRuns, payslips, salaryStructures } from '../config/db';
+import { attendanceRecords, attendanceRegularizations, companies, flexibleSplits, payrollRuns, payslips, salaryStructures } from '../config/db';
 import { Payslip, PayrollRunStatus } from '../models/payrollRun.model';
 import { fyOf } from '../shared/payroll/tds';
 import { employeeDayStatuses, joinedOn } from './attendance-report.service';
@@ -244,6 +244,34 @@ export async function estimateFor(org: string, userId: string, period: string, r
   };
 }
 
+/**
+ * The month's DRAFT payslip itself, where the company runs payroll from a sheet (features.payrollFromSheet):
+ * the person sees exactly what HR's draft pays, before it is submitted. Status 'draft' (an app before 24 Dec
+ * 2026 reads anything but 'final' as an estimate and tags it so). No payslip id: a draft has no PDF.
+ * Elsewhere a draft is HR's working copy, and the app shows the estimate.
+ */
+export async function draftSlipFor(org: string, userId: string, period: string) {
+  const company = await companies().findOne({ id: org }, { projection: { _id: 0, features: 1 } });
+  if (company?.features?.payrollFromSheet !== true) return null;
+  const run = await payrollRuns().findOne({ org, period, status: 'draft' }, { projection: { _id: 1 } });
+  if (!run) return null;
+  return payslips().findOne({ org, runId: run._id.toHexString(), userId });
+}
+
+export async function draftFor(org: string, userId: string, period: string, range: PeriodRange | null) {
+  const slip = await draftSlipFor(org, userId, period);
+  if (!slip) return null;
+  return {
+    salary: {
+      ...fromPayslip(slip),
+      status: 'draft' as const,
+      payslipId: null,
+      periodFrom: (range?.from ?? null) as string | null,
+      periodTo: (range?.to ?? null) as string | null,
+    },
+  };
+}
+
 /** The pay cannot be estimated while HR's pay cycle is unusable: said, for someone who has a structure. */
 export async function payPeriodNotSetUp(org: string, userId: string, problem: string) {
   const structure = await salaryStructures().findOne({ org, userId }, { projection: { _id: 0, salaryTemplateCode: 1 } });
@@ -311,6 +339,8 @@ const monthName = (period: string) =>
 export type HomeSalaryCard = { period: string; label: string } & (SalaryNotSetUp | {
   notConfigured: false;
   released: boolean;
+  /** HR's draft payslip (payroll from a sheet), before it is submitted. */
+  draft: boolean;
   payslipId: string | null;
   daysPaid: number | null;
   daysInPeriod: number | null;
@@ -330,9 +360,10 @@ async function salaryCard(org: string, userId: string, joined: string | undefine
   const prev = previousPeriod(period);
   const label = monthName(prev);
   const released = await myReleasedPayslipFor(userId, prev);
+  const draftSlip = released ? null : await draftSlipFor(org, userId, prev);
   let range: PeriodRange | null = null;
   let problem = 'the pay period is not set up';
-  if (!released) {
+  if (!released && !draftSlip) {
     try {
       range = await payrollPeriodRange(org, prev);
     } catch (error) {
@@ -343,6 +374,7 @@ async function salaryCard(org: string, userId: string, joined: string | undefine
     if (range && joined && joined > range.to) return null;
   }
   const pay = released ? { salary: fromPayslip(released) }
+    : draftSlip ? { salary: { ...fromPayslip(draftSlip), status: 'draft' as const, payslipId: null } }
     : range ? await estimateFor(org, userId, prev, range, now)
       : await payPeriodNotSetUp(org, userId, problem);
   if (!pay) return null;
@@ -356,6 +388,7 @@ async function salaryCard(org: string, userId: string, joined: string | undefine
     label,
     notConfigured: false,
     released: s.status === 'final',
+    draft: s.status === 'draft',
     payslipId: s.payslipId,
     // Paid days = the days employed less the real loss of pay; unknown when the payslip has no base days.
     daysPaid: daysInPeriod === null ? null : Math.max(0, daysInPeriod - s.lopDays),
@@ -472,8 +505,10 @@ export async function myPayrollHome(userId: string, periodRaw: unknown, now = ne
   const { period, range, problem } = await homePayPeriod(org, periodRaw, now);
   const punchesPeriod = period < periodOf(now) ? period : periodOf(now);
   const released = await myReleasedPayslipFor(userId, period);
+  const draft = released ? null : await draftFor(org, userId, period, range);
   const [pay, punches, split, declaration, proofs, fbp, form16Enabled] = await Promise.all([
     released ? Promise.resolve({ salary: fromPayslip(released) })
+      : draft ? Promise.resolve(draft)
       : range ? estimateFor(org, userId, period, range, now)
         : payPeriodNotSetUp(org, userId, problem ?? 'the pay period is not set up'),
     missingPunchesFor(org, userId, user.employeeId, punchesPeriod, now),

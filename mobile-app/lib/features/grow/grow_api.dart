@@ -151,6 +151,8 @@ class GiveView {
     required this.setUp,
     this.window,
     this.nextOpensOn,
+    this.nextClosesOn,
+    this.closed,
     this.voiceSeconds,
     this.given = 0,
     this.total = 0,
@@ -170,6 +172,11 @@ class GiveView {
   final bool setUp;
   final GrowWindow? window;
   final String? nextOpensOn;
+  final String? nextClosesOn;
+
+  /// No window open: the last one that closed and how much of the list went ungiven.
+  final ({String period, String closesOn, int given, int total, int missed})?
+  closed;
   final int? voiceSeconds;
   final int given;
   final int total;
@@ -200,11 +207,22 @@ class GiveView {
     final st = _map(j['stakeholders']) ?? const {};
     final co = _map(j['collaborators']) ?? const {};
     final mgr = _map(j['manager']);
+    final closed = _map(j['closed']);
     return GiveView(
       enabled: true,
       setUp: true,
       window: GrowWindow.fromJson(j['window']),
       nextOpensOn: _s(j['nextOpensOn']),
+      nextClosesOn: _s(j['nextClosesOn']),
+      closed: closed == null
+          ? null
+          : (
+              period: _s(closed['period']) ?? '',
+              closesOn: _s(closed['closesOn']) ?? '',
+              given: _i(closed['given']),
+              total: _i(closed['total']),
+              missed: _i(closed['missed']),
+            ),
       voiceSeconds: j['voiceSeconds'] is num ? _i(j['voiceSeconds']) : null,
       given: _i(j['given']),
       total: _i(j['total']),
@@ -259,6 +277,8 @@ class GivePage {
     this.sentAt,
     required this.history,
     required this.firstTime,
+    this.relation = 'team',
+    this.joinedOn,
   });
 
   final GrowPerson subject;
@@ -273,6 +293,14 @@ class GivePage {
   final String? sentAt;
   final List<GiveHistory> history;
   final bool firstTime;
+
+  /// Who the subject is to the viewer: 'manager', 'self', or the group.
+  final String relation;
+
+  /// When a new joiner joined (YYYY-MM-DD); null for everyone else.
+  final String? joinedOn;
+
+  bool get toManager => relation == 'manager';
 
   factory GivePage.fromJson(Map<String, dynamic> j) => GivePage(
     subject: GrowPerson.fromJson(_map(j['subject']) ?? const {}),
@@ -304,6 +332,8 @@ class GivePage {
         ),
     ],
     firstTime: _b(j['firstTime']),
+    relation: _s(j['relation']) ?? _s(j['group']) ?? 'team',
+    joinedOn: _s(j['joinedOn']),
   );
 }
 
@@ -411,6 +441,63 @@ class PersonView {
   }
 }
 
+/// One of a manager's reports on Give › Your team.
+class TeamMemberView extends GivePerson {
+  const TeamMemberView({
+    required super.userId,
+    required super.name,
+    required super.initials,
+    super.photoUrl,
+    super.role,
+    required super.given,
+    super.todo,
+    this.score,
+    this.self,
+  }) : super(group: GiveGroup.review);
+
+  /// Their overall in the newest released month; null when not enough came in.
+  final double? score;
+
+  /// Their newest self-review score; null when they haven't sent one.
+  final double? self;
+
+  factory TeamMemberView.fromJson(Map<String, dynamic> j) {
+    final p = GivePerson.fromJson(j);
+    return TeamMemberView(
+      userId: p.userId,
+      name: p.name,
+      initials: p.initials,
+      photoUrl: p.photoUrl,
+      role: p.role,
+      given: p.given,
+      todo: p.todo,
+      score: j['score'] is num ? (j['score'] as num).toDouble() : null,
+      self: j['self'] is num ? (j['self'] as num).toDouble() : null,
+    );
+  }
+}
+
+/// GET /grow/team: a manager's direct reports and the team's overall by month.
+class TeamView {
+  const TeamView({this.window, required this.people, required this.months});
+  final GrowWindow? window;
+  final List<TeamMemberView> people;
+  final List<({String period, double score})> months;
+
+  factory TeamView.fromJson(Map<String, dynamic> j) => TeamView(
+    window: GrowWindow.fromJson(j['window']),
+    people: _maps(j['people']).map(TeamMemberView.fromJson).toList(),
+    months: [
+      for (final m in _maps(j['months']))
+        if (m['score'] is num)
+          (
+            period: _s(m['period']) ?? '',
+            score: (m['score'] as num).toDouble(),
+          ),
+    ],
+  );
+}
+
 // ─── Goals ──────────────────────────────────────────────────────────────────
 
 enum GoalStatus {
@@ -431,10 +518,10 @@ enum GoalStatus {
 
 /// The 4-point scale both the person and their manager use at the end.
 enum GoalRating {
-  exceeded('Exceeded', 'Did more than the goal asked'),
-  met('Met', 'Did what the goal asked'),
+  exceeded('Exceeded', 'Did more than the number'),
+  met('Met', 'Reached the number'),
   partly('Partly met', 'Got some of the way'),
-  notMet('Not met', 'Didn’t get there this time');
+  notMet('Not met', 'Didn’t get there');
 
   const GoalRating(this.label, this.sub);
   final String label;
@@ -592,6 +679,7 @@ class GoalsView {
     this.current,
     this.canWrite = false,
     this.joiner = false,
+    this.joinedOn,
     this.goal,
     this.lookBackDue,
     this.lookBackGoal,
@@ -607,6 +695,9 @@ class GoalsView {
   final GoalQuarter? current;
   final bool canWrite;
   final bool joiner;
+
+  /// For a joiner: the day they joined.
+  final String? joinedOn;
   final Goal? goal;
   final GoalQuarter? lookBackDue;
   final Goal? lookBackGoal;
@@ -644,6 +735,7 @@ class GoalsView {
       current: GoalQuarter.fromJson(cur),
       canWrite: _b(cur['canWrite']),
       joiner: _b(cur['joiner']),
+      joinedOn: _s(cur['joinedOn']),
       goal: Goal.fromJson(cur['goal']),
       lookBackDue: due == null ? null : GoalQuarter.fromJson(due),
       lookBackGoal: due == null ? null : Goal.fromJson(due['goal']),
@@ -670,21 +762,46 @@ class GoalsView {
 class PersonGoals {
   const PersonGoals({
     required this.person,
+    this.canAct = true,
+    this.today = '',
     this.current,
+    this.joiner = false,
+    this.joinedOn,
     this.goal,
     this.others = const [],
   });
   final GrowPerson person;
+
+  /// Their manager approves, suggests changes and reviews; HR only looks.
+  final bool canAct;
+  final String today;
   final GoalQuarter? current;
+
+  /// They joined partway through the current quarter, so have no goal for it.
+  final bool joiner;
+  final String? joinedOn;
   final Goal? goal;
   final List<Goal> others;
 
-  factory PersonGoals.fromJson(Map<String, dynamic> j) => PersonGoals(
-    person: GrowPerson.fromJson(_map(j['person']) ?? const {}),
-    current: GoalQuarter.fromJson(j['current']),
-    goal: Goal.fromJson(j['goal']),
-    others: [for (final g in _maps(j['others'])) ?Goal.fromJson(g)],
-  );
+  /// Their goal for the current quarter, if they have one.
+  Goal? get currentGoal => [
+    ?goal,
+    ...others,
+  ].where((g) => g.quarterInfo?.quarter == current?.quarter).firstOrNull;
+
+  factory PersonGoals.fromJson(Map<String, dynamic> j) {
+    final cur = _map(j['current']);
+    return PersonGoals(
+      person: GrowPerson.fromJson(_map(j['person']) ?? const {}),
+      canAct: j['canAct'] != false,
+      today: _s(j['today']) ?? '',
+      current: GoalQuarter.fromJson(cur),
+      joiner: _b(cur?['joiner']),
+      joinedOn: _s(cur?['joinedOn']),
+      goal: Goal.fromJson(j['goal']),
+      others: [for (final g in _maps(j['others'])) ?Goal.fromJson(g)],
+    );
+  }
 }
 
 // ─── Client ─────────────────────────────────────────────────────────────────
@@ -763,6 +880,8 @@ class GrowApi {
   // Give
   Future<GiveView> give() async =>
       GiveView.fromJson(await _send('GET', '/give'));
+  Future<TeamView> team() async =>
+      TeamView.fromJson(await _send('GET', '/team'));
   Future<GivePage> givePage(String userId, GiveGroup group) async =>
       GivePage.fromJson(
         await _send('GET', '/give/${_id(userId)}?group=${group.name}'),

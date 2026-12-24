@@ -108,7 +108,13 @@ function registerCsv(opts: { rates: boolean }): string {
   const plan = data(await tool('salary_register_plan').run(ctx, {}));
   const tpls = plan.templates as { name: string; code: string; people: number; components: string[] }[];
   ok('six people are matched; the unknown row and the leaver are reported', plan.people === 6 && JSON.stringify(plan.rowsMatchingNoOne).includes('R099') && JSON.stringify(plan.rowsLeftOut).includes('R007'), plan);
-  ok('an employee not in the sheet is named; a hidden account is not', JSON.stringify(plan.employeesNotInTheSheet).includes('Vik Rao') && !JSON.stringify(plan.employeesNotInTheSheet).includes('Sowaka Support'), plan.employeesNotInTheSheet);
+  ok('an employee not in the sheet is named; a hidden account is not', JSON.stringify(plan.employeesNotInTheSheetFirst10).includes('Vik Rao') && !JSON.stringify(plan.employeesNotInTheSheetFirst10).includes('Sowaka Support') && plan.employeesNotInTheSheetCount === 2, [plan.employeesNotInTheSheetFirst10, plan.employeesNotInTheSheetCount]);
+  // 23 Dec: Suwi said "10 people are not in the sheet" for 20, counting the cut list. The count is the whole number.
+  await users().insertMany(Array.from({ length: 18 }, (_, n) => person(`extra${n}`, `Extra Person ${n}`, `X${100 + n}`)));
+  const many = data(await tool('salary_register_plan').run(ctx, {}));
+  ok('with 20 not in the sheet, the count says 20 and the list stops at 10', many.employeesNotInTheSheetCount === 20 && (many.employeesNotInTheSheetFirst10 as string[]).length === 10, [many.employeesNotInTheSheetCount, (many.employeesNotInTheSheetFirst10 as string[]).length]);
+  await users().deleteMany({ org: ORG, userId: /^extra/ });
+  ok('rows matching no one and rows left out are counted too', plan.rowsMatchingNoOneCount === 1 && plan.rowsLeftOutCount === 1, [plan.rowsMatchingNoOneCount, plan.rowsLeftOutCount]);
   ok('only the component the company lacks is to be added', JSON.stringify(plan.componentsToAdd) === JSON.stringify(['Travel Allowance (2 people)']) && (plan.componentsAlreadyThere as string[]).length === 3, [plan.componentsToAdd, plan.componentsAlreadyThere]);
   ok('two templates: Standard for four, with allowances for two', tpls.length === 2 && tpls[0].name === 'Standard' && tpls[0].people === 4 && tpls[1].name === 'Standard with allowances' && tpls[1].people === 2, tpls);
   ok('HRA is found as 40% of Basic and the balancing component as what is left', tpls[0].components.includes('House Rent Allowance: 40% of Basic') && tpls[0].components.includes('Special Allowance: what is left of CTC'), tpls[0].components);
@@ -131,12 +137,28 @@ function registerCsv(opts: { rates: boolean }): string {
   await undoProposal('hr', ORG, prep.proposalId!);
   ok('Undo removes the salaries, the templates and the component it made', (await salaryStructures().countDocuments({ org: ORG })) === 0 && (await salaryTemplates().countDocuments({ org: ORG })) === 0 && (await payHeads().countDocuments({ org: ORG, code: 'TRAVEL_ALLOWANCE' })) === 0);
 
+  // 23 Dec: a company that pays 26th to 25th (Sowaka Demo) got salaries from 1 Dec, splitting December's payslips.
+  await db.collection('payroll_periods').insertOne({ org: ORG, period: 'default', startDay: 26 });
+  const cyc = await tool('prepare_salary_register_setup').run(ctx, {});
+  const cycCard = await getProposal('hr', ORG, cyc.proposalId!);
+  ok('a 26th-to-25th company: salaries apply from 26 Oct for the November register', cycCard.effectiveFrom === '2026-10-26' && data(cyc).salariesApplyFromByDefault === '2026-10-26', [cycCard.effectiveFrom, data(cyc).salariesApplyFromByDefault]);
+  const named = await tool('prepare_salary_register_setup').run(ctx, { from: '2026-11-05' });
+  ok('a date HR names is kept', (await getProposal('hr', ORG, named.proposalId!)).effectiveFrom === '2026-11-05');
+  await db.collection('payroll_periods').deleteMany({ org: ORG });
+
   console.log('The month from the register');
   const none = data(await tool('prepare_register_run').run(ctx, {}));
   ok('no salaries yet: the run is not prepared, and Suwi says what comes first', none.prepared === false && /set up the salaries first/.test(String(none.message)), none);
   const again = await tool('prepare_salary_register_setup').run(ctx, { templateName: 'Staff', names: { 'TRAVEL ALLOW': 'Travel Allowance' } });
   await confirmProposal('hr', ORG, again.proposalId!);
   ok('a template name can be given', (await salaryTemplates().find({ org: ORG }).toArray()).map((t) => t.name).sort().join() === 'Staff,Staff with allowances');
+  // 23 Dec: Sowaka Demo already had a "Standard" template and got a second one named "Standard".
+  const dup = data(await tool('salary_register_plan').run(ctx, { templateName: 'Staff' }));
+  ok('a name the company already uses gets the register\'s month', JSON.stringify((dup.templates as { name: string }[]).map((t) => t.name)) === JSON.stringify(['Staff Nov 2026', 'Staff Nov 2026 with allowances']), (dup.templates as { name: string }[]).map((t) => t.name));
+  await salaryTemplates().insertOne({ org: ORG, code: 'OLD_STD', name: 'Standard with allowances' } as never);
+  const dup2 = data(await tool('salary_register_plan').run(ctx, {}));
+  ok('either name taken is enough: both carry the month', (dup2.templates as { name: string }[]).every((t) => /^Standard Nov 2026/.test(t.name)), (dup2.templates as { name: string }[]).map((t) => t.name));
+  await salaryTemplates().deleteOne({ org: ORG, code: 'OLD_STD' });
   const before = data(await tool('payroll_register_check').run(ctx, {}));
   ok('with no run yet, the check says so', before.run === null && /no payroll run for 2026-11/.test(String(before.message)), before);
   const runCard = await tool('prepare_register_run').run(ctx, {});

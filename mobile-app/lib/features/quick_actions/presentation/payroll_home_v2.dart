@@ -907,7 +907,11 @@ class _PrSalarySummaryCard extends StatelessWidget {
       semanticsLabel: '${card.label} salary summary',
       tag: card.released
           ? null
-          : const _PrTag('Estimate', color: _prBlue, tint: _prBlueTint),
+          : _PrTag(
+              card.draft ? 'Draft' : 'Estimate',
+              color: _prBlue,
+              tint: _prBlueTint,
+            ),
       more: 'See breakdown',
       onTap: onTap,
       children: [

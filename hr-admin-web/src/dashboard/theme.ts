@@ -18,6 +18,7 @@ export type View =
   // Appraisals (behind companies.features.appraisals): the cycle page, and its months under Setup.
   | 'appraisals'
   | 'appraisalmonths'
+  | 'feedback360setup'
   | 'kpibulk'
   | 'shifttypes'
   | 'holidaybank'
@@ -31,6 +32,12 @@ export type View =
   | 'onboarding'
   // Applied candidates (behind companies.features.appliedCandidates): the apply link and whoever filled its form.
   | 'applicants'
+  // Hiring (behind companies.features.hiring): funnel, openings, candidates, interviews, and Setup › Hiring.
+  | 'hiringfunnel'
+  | 'hiringopenings'
+  | 'hiringcandidates'
+  | 'hiringinterviews'
+  | 'hiringsetup'
   // Employee lifecycle (behind companies.features.lifecycle): the board is `onboarding`.
   | 'lifecycle_documents'
   | 'lifecycle_templates'
@@ -89,6 +96,8 @@ export type View =
   | 'erppurchases'
   | 'erpinventory'
   | 'erpmfg'
+  | 'erpquality'
+  | 'erpmaint'
   | 'erpaccounts'
   | 'suwi'
   | 'suwitimings'
@@ -197,6 +206,7 @@ export const TITLES: Record<View, [string, string]> = {
   perftemplates: ['Templates', 'Performance · review templates and feedback methods'],
   appraisals: ['Appraisals', 'Performance · appraisals'],
   appraisalmonths: ['Appraisal months', 'Setup · Performance'],
+  feedback360setup: ['360 feedback', 'Setup · Performance'],
   kpibulk: ['Bulk Assign', 'Performance · through Suwi'],
   shifttypes: ['Templates', 'Shifts · timings, breaks, segmentation & grace rules'],
   holidaybank: ['Holiday Bank', 'Shifts · master list of holidays, applied by location'],
@@ -209,6 +219,11 @@ export const TITLES: Record<View, [string, string]> = {
   reimbursements: ['Reimbursements', 'People'],
   onboarding: ['Onboarding', 'Employee lifecycle'],
   applicants: ['Applied candidates', 'Employee lifecycle'],
+  hiringfunnel: ['Funnel', 'Hiring'],
+  hiringopenings: ['Openings', 'Hiring'],
+  hiringcandidates: ['Candidates', 'Hiring'],
+  hiringinterviews: ['Interviews', 'Hiring'],
+  hiringsetup: ['Hiring', 'Setup'],
   lifecycle_documents: ['Documents', 'Employee lifecycle'],
   lifecycle_templates: ['Templates', 'Employee lifecycle · the tasks every joiner and leaver gets'],
   lifecycle_letter_templates: ['Document templates', 'Employee lifecycle · the wording of every letter'],
@@ -259,12 +274,14 @@ export const TITLES: Record<View, [string, string]> = {
   placements: ['Placements', 'Placements · candidates put forward to clients, from shortlist to joining'],
   placementclients: ['Clients', 'Placements · the companies hiring'],
   placementcustomers: ['Candidates', 'Placements · the candidates being placed'],
-  erp: ['ERP home', 'ERP · sales, spend, stock and production at a glance'],
-  erpsales: ['Sales', 'ERP · quotes, orders, deliveries, invoices and payments'],
-  erppurchases: ['Purchases', 'ERP · requests, purchase orders, goods received, bills and payments'],
-  erpinventory: ['Inventory', 'ERP · items, stock by warehouse and every stock move'],
-  erpmfg: ['Manufacturing', 'ERP · work orders, bills of materials and quality checks'],
-  erpaccounts: ['Accounts', 'ERP · profit and loss, GST, journals and what is owed'],
+  erp: ['Home', 'ERP · every open order, step by step, and what needs someone today'],
+  erpsales: ['Sales', 'ERP · customer orders from booking to payment'],
+  erpmfg: ['Production', 'ERP · lines, crews, work orders and product recipes'],
+  erpinventory: ['Inventory', 'ERP · materials against what open orders need, and finished goods'],
+  erppurchases: ['Purchase', 'ERP · purchase orders and suppliers'],
+  erpquality: ['Quality', 'ERP · inspections and rejections'],
+  erpmaint: ['Maintenance', 'ERP · breakdowns, planned service and machines'],
+  erpaccounts: ['Finance', 'ERP · what customers owe, what we pay, and product margins'],
   suwi: ['Suwi', 'Your HR assistant · what it may do, and what it did'],
   suwitimings: ['Suwi response times', 'How long each question took, and where the time went'],
   suwilessons: ['Suwi lessons', 'What Suwi got wrong, and how it should answer next time: approve, edit or reject'],

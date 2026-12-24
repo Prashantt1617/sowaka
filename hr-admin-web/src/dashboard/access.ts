@@ -9,11 +9,23 @@ import { lifecycleOn } from './lifecycleSwitch';
 export const SALARY_DETAILS = 'salarydetails';
 export type AccessKey = View | typeof SALARY_DETAILS;
 
+/** The Hiring section's pages and Setup › Hiring; they go with the Onboarding board. */
+export const HIRING_VIEWS: AccessKey[] = ['hiringfunnel', 'hiringopenings', 'hiringcandidates', 'hiringinterviews', 'hiringsetup'];
 /** The Placements section's pages; Clients and Candidates go with the placements tab. */
 export const PLACEMENT_VIEWS: AccessKey[] = ['placements', 'placementclients', 'placementcustomers'];
 
 /** Sowaka ERP's pages; all of them go with its one tab, `erp`. */
-export const ERP_VIEWS: AccessKey[] = ['erp', 'erpsales', 'erppurchases', 'erpinventory', 'erpmfg', 'erpaccounts'];
+export const ERP_VIEWS: AccessKey[] = ['erp', 'erpsales', 'erpmfg', 'erpinventory', 'erppurchases', 'erpquality', 'erpmaint', 'erpaccounts'];
+
+/**
+ * Where the company has features.erpOnly: the only pages besides the ERP's. People as it is (and a profile's
+ * salary tab), Payroll with the pages it opens, and Claims (reimbursements).
+ */
+export const ERP_ONLY_PEOPLE: AccessKey[] = [
+  'employees', 'employeeimport', 'exits', 'peopletasks', 'orgchart', 'usersroles', 'departments', 'designations', 'preboarding', SALARY_DETAILS,
+  'payroll', 'payrolldash', 'payruns', 'payrollreports', 'payschedule', 'taxdetails', 'payheads', 'statutorycomponents', 'payrollconfig', 'templates', 'paiddays', 'payrollbulk',
+  'reimbursements', 'reimbursementtypes',
+];
 
 /** The employee lifecycle's pages. */
 export const LIFECYCLE_VIEWS: AccessKey[] = ['onboarding', 'offboarding', 'exit_insights', 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'preboarding'];
@@ -33,9 +45,9 @@ export function isTeamScope(user: AuthUser | null | undefined): boolean {
 const TEAM_NEVER: AccessKey[] = [
   'setup', 'suwi', 'suwitimings', 'suwilessons', 'suwimemory', 'overview', 'cuptv', 'usersroles', 'employeeimport', 'setuptracker', 'exits', 'exitsettings',
   SALARY_DETAILS, 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'support',
-  'kpi', 'kpitemplates', 'perftemplates', 'cycle', 'appraisals', 'appraisalmonths', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
+  'kpi', 'kpitemplates', 'perftemplates', 'cycle', 'appraisals', 'appraisalmonths', 'feedback360setup', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
   // Hidden from managers too (24 Nov 2026, HR): People › Tasks and the whole Employee lifecycle.
-  'peopletasks', 'onboarding', 'offboarding', 'exit_insights', 'preboarding', 'applicants',
+  'peopletasks', 'onboarding', 'offboarding', 'exit_insights', 'preboarding', 'applicants', ...HIRING_VIEWS,
 ];
 
 /** Pages hidden for every company and every role (24 Nov 2026, HR: "hide the exit insights page completely"). */
@@ -44,6 +56,8 @@ const HIDDEN_EVERYWHERE: AccessKey[] = ['exit_insights'];
 export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boolean {
   if (!user?.dashboardAccess) return false;
   if (HIDDEN_EVERYWHERE.includes(view)) return false;
+  // A company on Sowaka as its ERP sees the ERP and People only (features.erpOnly).
+  if (user.features?.erpOnly === true && !ERP_VIEWS.includes(view) && !ERP_ONLY_PEOPLE.includes(view)) return false;
   if (isTeamScope(user)) {
     // Tabs HR gave this manager (Claims, say) open exactly as they would for HR with those tabs.
     const given = user.dashboardGivenTabs ?? [];
@@ -68,12 +82,16 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   if (view === 'setuptracker') return user.features?.setupTracker === true && user.dashboardAdmin === true;
   // Employee lifecycle › Applied candidates: a company feature, then whoever has the Onboarding board (as the server decides it).
   if (view === 'applicants') return user.features?.appliedCandidates === true && canOpen(user, 'onboarding');
+  // Hiring: a company feature, then whoever has the Onboarding board (as the server decides it).
+  if (HIRING_VIEWS.includes(view)) return user.features?.hiring === true && canOpen(user, 'onboarding');
   // Setup › Performance › Templates (the new review templates): a company feature, then whoever has KPI templates.
   if (view === 'perftemplates') return user.features?.performanceV2 === true && canOpen(user, 'kpitemplates');
   // Appraisals: a company feature. A cycle shows everyone's CTC, so it needs pay access too, as the server decides it;
   // its months go with Review cycle or KPI templates.
   if (view === 'appraisals') return user.features?.appraisals === true && canOpen(user, 'feedback') && canSeePay(user);
   if (view === 'appraisalmonths') return user.features?.appraisals === true && (canOpen(user, 'cycle') || canOpen(user, 'kpitemplates'));
+  // 360 feedback set-up: a company feature, then whoever has Review cycle or KPI templates (as the server decides it).
+  if (view === 'feedback360setup') return user.features?.feedback360 === true && (canOpen(user, 'cycle') || canOpen(user, 'kpitemplates'));
   // How every push sounds and looks, for the whole company: an admin's, as the server decides it.
   // Hidden from every dashboard (17 Nov 2026): Sowaka sets each company's sounds and pictures directly.
   if (view === 'notificationlook') return false;

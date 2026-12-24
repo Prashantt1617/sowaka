@@ -41,7 +41,18 @@ export type Brand = {
    * A dark picture filling the sign-in page behind a frosted-glass card: the picture dimmed and softened, the card a
    * clear rim around a smoked-glass panel, white type, pill fields (3 Dec 2026, Maxima, from the owner's mock-up).
    */
-  splash?: { image: string; background: string };
+  splash?: {
+    image: string;
+    background: string;
+    /** The picture fills the whole page, sharp, with the card over it, in place of being shown whole beside the card. */
+    fill?: boolean;
+    /** Their logo at the top of the card, in place of their name typed in capitals. */
+    cardLogo?: string;
+    /** A see-through card: the picture shows through the glass, only softened. */
+    clear?: boolean;
+    /** The colour of the main button, in place of white. */
+    button?: string;
+  };
 };
 
 const BRANDS: Record<string, Brand> = {
@@ -88,6 +99,19 @@ const BRANDS: Record<string, Brand> = {
     wordmark: { text: 'CREDWISE', weight: 800, letterSpacing: '.01em', color: '#1F1F1F' },
     logo: '/brand/credwise-logo.png',
     logoHeight: 96,
+  },
+  purshotam: {
+    // Purshotam Profiles Pvt. Ltd. (23 Dec 2026): the logo and globe icon from purshotamgroup.com, the only files their
+    // site has (the logo is 195 × 48); to be replaced by an original file.
+    name: 'Purshotam Profiles',
+    icon: '/brand/purshotam-icon.png',
+    // Their name is a heavy blue capital beside the striped globe.
+    wordmark: { text: 'PURSHOTAM', weight: 800, letterSpacing: '.01em', color: '#0A64B0' },
+    logo: '/brand/purshotam-logo.png',
+    logoHeight: 56,
+    sideLogo: '/brand/purshotam-logo.png',
+    // Solar panels at sunset filling the page, their blue logo on a see-through card with a blue button (23 Dec 2026, the owner).
+    splash: { image: '/backgrounds/purshotam.jpg', background: '#000000', fill: true, cardLogo: '/brand/purshotam-logo.png', clear: true, button: '#0A64B0' },
   },
   hrorgsol: {
     name: "HR Organization's Solutions",

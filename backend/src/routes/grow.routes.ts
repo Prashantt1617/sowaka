@@ -3,7 +3,7 @@ import { requireAuth } from '../middleware/auth.middleware';
 import type { User } from '../models/user.model';
 import { receivedFor } from '../services/feedback360/received.service';
 import { giveFor, givePage, refineGive, sendGive } from '../services/feedback360/give.service';
-import { personQuestions, personView, reviewersFor, savePersonQuestions, saveReviewers, searchPeople } from '../services/feedback360/manage.service';
+import { personQuestions, personView, reviewersFor, savePersonQuestions, saveReviewers, searchPeople, teamView } from '../services/feedback360/manage.service';
 import { GrowError } from '../services/feedback360/people';
 import {
   addGoalNote,
@@ -26,11 +26,12 @@ import {
  *   GET  /give/:userId?group=            one person's page (what the viewer gave them before)
  *   POST /give/:userId                   send it { group, answers: [{ questionId, score, comment? }] }
  *   POST /refine                         Suwi's version of a spoken comment { text, question, anonymous }
+ *   GET  /team                           a manager's direct reports: to-dos, overall and self scores, team trend
  *   GET  /goals                          the person's goals
  *   POST /goals                          write or rewrite the open quarter's goal { text, fromIdea? }
  *   POST /goals/:id/notes                a private note for the 1:1 (the person's, or their manager's)
  *   POST /goals/:id/look-back            { rating, text }
- *   GET  /people/search?q=               people to pick as reviewers
+ *   GET  /people/search?q=               people to pick as reviewers (name, employee id, role or department)
  *   GET  /people/:userId                 the manager's view: Received with self-review, and what's to do
  *   GET  /people/:userId/reviewers       the reviewer picker;  PUT { groups: { team?, stakeholders?, collaborators? } }
  *   GET  /people/:userId/questions       their questions per group;  PUT { group, questions } (manager or HR)
@@ -71,6 +72,7 @@ growRouter.get('/give', route((org, user) => giveFor(org, user)));
 const giveTo = (user: User, req: Request) => (param(req, 'userId') === 'me' ? user.userId : param(req, 'userId'));
 growRouter.get('/give/:userId', route((org, user, req) => givePage(org, user, giveTo(user, req), req.query.group)));
 growRouter.post('/give/:userId', route((org, user, req) => sendGive(org, user, giveTo(user, req), req.body ?? {})));
+growRouter.get('/team', route((org, user) => teamView(org, user)));
 growRouter.post('/refine', route((org, user, req) => refineGive(org, user, req.body ?? {})));
 
 growRouter.get('/goals', route((org, user) => goalsFor(org, user)));

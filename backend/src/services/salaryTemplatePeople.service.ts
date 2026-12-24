@@ -70,6 +70,18 @@ export async function peopleWithoutSalary(adminUserId: string, periodInput?: str
     throw new SalaryStructureError(400, "period must be in 'YYYY-MM' format");
   }
   const range = periodInput ? await payrollPeriodRange(org, periodInput) : current;
+  const people = await missingSalaryIn(org, range);
+  return {
+    period: periodOf(range),
+    from: range.from,
+    to: range.to,
+    current: { period: periodOf(current), from: current.from, to: current.to },
+    people,
+  };
+}
+
+/** Everyone working in the period whose salary a run cannot use, newest joiners first (also the run checks' list). */
+export async function missingSalaryIn(org: string, range: { from: string; to: string }): Promise<PersonWithoutSalary[]> {
   const [roster, structures, templates] = await Promise.all([
     users()
       .find(
@@ -111,13 +123,7 @@ export async function peopleWithoutSalary(adminUserId: string, periodInput?: str
   }
   // Newest joiners first: they are the ones usually missed.
   people.sort((a, b) => (b.joiningDate ?? '').localeCompare(a.joiningDate ?? '') || a.name.localeCompare(b.name));
-  return {
-    period: periodOf(range),
-    from: range.from,
-    to: range.to,
-    current: { period: periodOf(current), from: current.from, to: current.to },
-    people,
-  };
+  return people;
 }
 
 export interface TemplatePersonResult {

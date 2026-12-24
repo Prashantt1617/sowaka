@@ -812,7 +812,11 @@ export type CheckRowDTO = {
   note: string;
   reviewable?: boolean;
   reviewed?: { reason: string; byName: string; at: string };
+  /** Whose row it is, and where it is fixed (the server's choice). */
+  userId?: string;
+  fix?: CheckFix;
 };
+export type CheckFix = 'calendar' | 'payslip' | 'salary' | 'profile' | 'exit' | 'statutory' | 'recalc';
 export type CheckRuleKey = 'lopAboveDays' | 'netChangePercent';
 export type RunCheckDTO = {
   id: string;
@@ -1259,3 +1263,8 @@ export type FbpSplitsDTO = {
   };
 };
 export const listFbpSplits = (fy: string) => api<FbpSplitsDTO>(`/admin/payroll/fbp/splits?fy=${encodeURIComponent(fy)}`);
+
+/** Demo reset (features.demoReset, the payroll demo company only): what it removes, and the reset. */
+export const getDemoReset = () => api<{ people: number; runs: number }>('/admin/payroll/demo-reset');
+export const resetDemo = () =>
+  api<{ people: number; removed: Record<string, number> }>('/admin/payroll/demo-reset', { method: 'POST', body: { confirm: 'RESET' } });

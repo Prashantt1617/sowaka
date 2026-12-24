@@ -478,6 +478,11 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     const hrMark = marks.get(`${user.userId}|${key}`);
     if (hrMark) {
       if (hrMark.status === 'week_off' || hrMark.status === 'holiday') return { key, off: hrMark.status };
+      // The register's own day: its status, with the times written in the register.
+      if (hrMark.source === 'register' && hrMark.status !== 'on_leave') {
+        const record = punchesBy.get(`${user.userId}|${key}`) ?? punchesBy.get(`${user.employeeId ?? ''}|${key}`);
+        return { key, day: [user.userId, key, hrMark.status, 0, record?.punchIn ? new Date(record.punchIn).toISOString() : null, record?.punchOut ? new Date(record.punchOut).toISOString() : null, hrMark.note ?? null, record?.source ?? null, 0], halfDayLeave: false };
+      }
       if (hrMark.status === 'on_leave') {
         return { key, day: [user.userId, key, hrMark.unpaid ? 'unpaid_leave' : 'on_leave', 0, null, null, hrMark.leaveType ?? 'Marked by HR', 'hr', 0], halfDayLeave: false };
       }
@@ -906,7 +911,20 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
     halfDay = false,
   ) => {
     // HR's mark replaces the graded day; the graded day is kept as "previous".
-    const mark = marks.get(`${user.userId}|${date}`);
+    // A day from the company's register is the day itself: shown plain, with its times.
+    const found = marks.get(`${user.userId}|${date}`);
+    if (found?.source === 'register' && found.status !== 'on_leave') {
+      // Its own punches, also on a day the shift calls a week off or a holiday.
+      const record = punchByDate.get(date);
+      days.push({
+        date, status: found.status, label: found.note ?? null,
+        punchIn: record?.punchIn ? new Date(record.punchIn).toISOString() : null,
+        punchOut: record?.punchOut ? new Date(record.punchOut).toISOString() : null,
+        lateByMinutes: 0, earlyByMinutes: 0,
+      });
+      return;
+    }
+    const mark = found;
     days.push({
       date,
       status: mark ? (mark.status === 'on_leave' && mark.unpaid ? 'unpaid_leave' : mark.status) : status,

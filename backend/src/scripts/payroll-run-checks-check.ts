@@ -1,7 +1,7 @@
 /**
  * Payroll run checks end to end (companies.features.payrollChecks, services/payrollRunChecks.service.ts):
  * a submitted September run and a draft October run in the `sowaka` org, with invented people,
- * then what the 21 checks find, a row accepted with a reason, the company's limits, the manual
+ * then what the 22 checks find, a row accepted with a reason, the company's limits, the manual
  * change log (a change, a second change, an undo), the sheet going out of date, and Submit
  * refused while a check is "to fix", then accepted once everything is fixed.
  *
@@ -10,7 +10,7 @@
  */
 import {
   companies, connectDb, employeePaymentDetails, getDb, paidDaysTemplates, payHeads, payrollRunChanges, payrollRuns,
-  salaryStructures, salaryTemplates, statutoryConfigs, tdsConfigs, users,
+  salaryStructures, salaryTemplates, statutoryConfigs, statutoryRules, tdsConfigs, users,
 } from '../config/db';
 import type { User } from '../models/user.model';
 import { createRun, recomputeRun, submitRun } from '../services/payrollRun.service';
@@ -84,6 +84,9 @@ const bank = (userId: string, accountNumber: string | undefined, updatedAt = new
   await employeePaymentDetails().updateOne({ userId: 'bala' }, { $set: { accountNumber: '111122223333', accountLast4: '3333', updatedAt: new Date() } });
   await employeePaymentDetails().deleteOne({ userId: 'chitra' });
   await salaryStructures().updateOne({ userId: 'chitra' }, { $set: { annualCtcPaise: 7_20_000_00 } });
+  // Gita has worked here since 2025 with no salary at all; Asha moves department (pays the same).
+  await users().insertOne(person('gita', { employeeId: 'E8', joiningDate: new Date('2025-01-01T00:00:00Z') }));
+  await users().updateOne({ userId: 'asha' }, { $set: { department: 'Moved Department', designation: 'New Designation' } });
 
   const oct = (await createRun('hr', { period: '2026-10' })).run;
   await recomputeRun('hr', oct.id, { componentAmounts: { asha: { BONUS_ONE_TIME: 5_000_00 } }, reason: 'Second instalment' });
@@ -91,7 +94,13 @@ const bank = (userId: string, accountNumber: string | undefined, updatedAt = new
   // ——— The checks
   let view = await getRunChecks('hr', oct.id);
   const check = (id: string) => view.checks.find((c) => c.id === id)!;
-  ok('21 checks in 5 groups', view.checks.length === 21 && view.groups.length === 5, view.checks.map((c) => c.id));
+  ok('22 checks in 5 groups', view.checks.length === 22 && view.groups.length === 5, view.checks.map((c) => c.id));
+  ok('no salary: Gita to review, fixed on her salary; Dev left to the joiners check', check('no_salary').status === 'review'
+    && check('no_salary').rows.some((r) => r.key === 'nosalary:gita' && r.reviewable && r.fix === 'salary' && r.userId === 'gita')
+    && !check('no_salary').rows.some((r) => r.userId === 'dev'), check('no_salary').rows);
+  ok('joiners: Dev is fixed on his salary', check('joiners').rows.some((r) => r.key === 'dev' && r.fix === 'salary' && r.userId === 'dev'), check('joiners').rows);
+  ok('other: only bank or tax details, no department or designation', check('other').name === 'Bank or tax details changed'
+    && check('other').rows.every((r) => r.cells[1] === 'Bank or tax details'), check('other').rows);
   ok('every check names its group', view.checks.every((c) => view.groups.some((g) => g.id === c.group)));
   ok('continuing: Esha left, nobody missing', check('continuing').status === 'pass' && check('continuing').rows.some((r) => r.tone === 'mute' && r.note.startsWith('Left')), check('continuing'));
   ok('joiners: Dev to fix (no salary), Farah added', check('joiners').status === 'fix'
@@ -105,7 +114,9 @@ const bank = (userId: string, accountNumber: string | undefined, updatedAt = new
   ok('net change: not set up', check('net_change').status === 'not_set_up');
   ok('totals add up', check('totals').status === 'pass', check('totals').rows);
   ok('statutory rows read from the DB', ['pf', 'esi', 'tds', 'pt'].every((id) => check(id).rows.length > 0));
-  ok('counts add up to 21', view.counts.pass + view.counts.review + view.counts.fix + view.counts.notSetUp === 21, view.counts);
+  ok('counts add up to 22', view.counts.pass + view.counts.review + view.counts.fix + view.counts.notSetUp === 22, view.counts);
+  ok('details: fixed on the profile', check('details').rows.every((r) => r.tone !== 'fix' || (r.fix === 'profile' && !!r.userId)), check('details').rows);
+  ok('one-time: opens the payslip', check('one_time').rows.every((r) => r.fix === 'payslip' && !!r.userId));
   ok('compare: September beside October', view.compare.previous?.period === '2026-09' && view.compare.period === '2026-10');
 
   // ——— Submit refused while a check is to fix
@@ -123,6 +134,7 @@ const bank = (userId: string, accountNumber: string | undefined, updatedAt = new
   await recomputeRun('hr', oct.id, { lopDays: { bala: 4 }, reason: 'Four days unpaid leave' });
   view = await getRunChecks('hr', oct.id);
   ok('loss of pay above 2 days: Bala to review', check('lop').status === 'review' && check('lop').name === 'Loss of pay above 2 days' && check('lop').rows.some((r) => r.key === 'bala'), check('lop'));
+  ok('loss of pay: fixed on Bala\'s calendar', check('lop').rows.some((r) => r.fix === 'calendar' && r.userId === 'bala'), check('lop').rows);
   ok('paid days typed over attendance: Bala', check('paid_days').status === 'review' && check('paid_days').rows.some((r) => r.key === 'bala'));
   ok('net change: Bala\'s drop is explained by loss of pay', check('net_change').rows.some((r) => r.cells[0] === 'Employee BALA' && r.tone === 'ok' && /loss of pay/i.test(r.note)), check('net_change').rows);
   ok('limits refuse nonsense', (await refusal(() => setCheckRules('hr', { lopAboveDays: -1 }))).status === 400);
@@ -145,6 +157,21 @@ const bank = (userId: string, accountNumber: string | undefined, updatedAt = new
   ok('sheet now out of date', (await getRunChecks('hr', oct.id)).sheet?.upToDate === false);
   await recomputeRun('hr', oct.id, { people: ['bala'] });
   ok('recalculating one person records nothing', (await listRunChanges('hr', oct.id)).length === changes.length);
+
+  // ——— Professional tax by state: a state set up without it pays none; an unknown state is asked about
+  ok('period: October ended, nothing to ask', check('period').status === 'pass' && check('period').name === 'Whole pay period counted', check('period'));
+  await users().updateOne({ userId: 'bala' }, { $set: { state: 'Haryana' } });
+  await users().updateOne({ userId: 'chitra' }, { $set: { state: 'Goa' } });
+  view = await getRunChecks('hr', oct.id);
+  const ptRow = (st: string) => check('pt').rows.find((r) => r.cells[0] === st);
+  ok('pt: Haryana is set up with no professional tax, so it passes', ptRow('Haryana')?.tone === 'ok' && ptRow('Haryana')?.note === 'No professional tax in this state', check('pt').rows);
+  ok('pt: Goa is not set up, so it is asked about', ptRow('Goa')?.tone === 'review' && check('pt').status === 'review', check('pt').rows);
+  ok('pt: Karnataka has its slabs', ptRow('Karnataka')?.tone === 'ok');
+  await statutoryRules().insertOne({ org: ORG, state: 'goa', pt: { slabs: [] }, createdAt: new Date(), updatedAt: new Date() } as never);
+  view = await getRunChecks('hr', oct.id);
+  ok('pt: the company\'s own Goa rule (no professional tax) answers it', ptRow('Goa')?.tone === 'ok' && check('pt').status === 'pass', check('pt').rows);
+  await users().updateMany({ userId: { $in: ['bala', 'chitra'] } }, { $set: { state: 'Karnataka' } });
+  await statutoryRules().deleteMany({ org: ORG });
 
   // ——— Fix everything, then submit
   await salaryStructures().insertOne(structure('dev'));

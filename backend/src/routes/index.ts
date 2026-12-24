@@ -2,7 +2,9 @@ import { Router } from 'express';
 import { perf2Router } from './perf2.routes';
 import { erpRouter } from './erp.routes';
 import { appraisalsRouter } from './appraisals.routes';
+import { feedback360AdminRouter } from './feedback360Admin.routes';
 import { applicantsAdminRouter, applyPublicRouter } from './applicants.routes';
+import { careersPublicRouter, hiringAdminRouter } from './hiring.routes';
 import { adminRouter } from './admin.routes';
 import { authRouter } from './auth.routes';
 import { healthRouter } from './health.routes';
@@ -41,6 +43,7 @@ import { engagementFeedRouter } from './engagement-feed.routes';
 import { engagementPlanRouter, engagementContestsRouter } from './engagement-plan.routes';
 import { engagementGamesRouter } from './engagement-games.routes';
 import { santaAdminRouter, santaPageRouter } from './secret-santa.routes';
+import { teamSignupRouter } from './team-signup.routes';
 import { policiesRouter } from './policy-document.routes';
 import { appPagesRouter } from './app-page.routes';
 import { appUpdateRouter } from './app-update.routes';
@@ -129,9 +132,14 @@ router.use('/admin/perf2', perf2Router);
 router.use('/admin/erp', erpRouter);
 // Appraisals (appraisal months, budgets, recommendations, review, release): only a company with features.appraisals.
 router.use('/admin/appraisals', appraisalsRouter);
+// 360 feedback set-up (groups, questions, windows, goal quarters): only a company with features.feedback360.
+router.use('/admin/feedback360', feedback360AdminRouter);
 // Applied candidates: only a company with features.appliedCandidates. The form's own routes need no sign-in.
 router.use('/admin/applicants', applicantsAdminRouter);
 router.use('/apply', applyPublicRouter);
+// Hiring: only a company with features.hiring. The careers page, apply forms, interview and test pages need no sign-in.
+router.use('/admin/hiring', hiringAdminRouter);
+router.use('/careers', careersPublicRouter);
 // Meta's WhatsApp webhook: public, checked by Meta's signature (whatsapp.routes.ts).
 router.use('/whatsapp', whatsappRouter);
 router.use('/admin/relay', relayRouter);
@@ -160,6 +168,8 @@ router.use('/tv', cupTvPublicRouter);
 router.use('/cup', cupRouter);
 // Secret Santa's page API, signed in by the page's ticket (see secret-santa.routes).
 router.use('/santa', santaPageRouter);
+// Team sign-up's page API, signed in by the page's ticket (see team-signup.routes).
+router.use('/teams', teamSignupRouter);
 // Pages the app shows inside a tab (the Games home), when on for the company.
 router.use('/app-pages', appPagesRouter);
 // Whether the app must, or may, update: set per company by Sowaka.

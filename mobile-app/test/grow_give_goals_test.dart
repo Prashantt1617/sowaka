@@ -282,7 +282,7 @@ void main() {
         find.text('“Add a number so we both know when it’s done.”'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Rewrite and send again'));
+      await tester.tap(find.text('Edit and send again'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextField).first,
@@ -290,7 +290,7 @@ void main() {
       );
       await tester.pump();
       expect(
-        find.text('It has a number, so you’ll both know when it’s done'),
+        find.text('Suwi: it has a number, so it can be measured'),
         findsOneWidget,
       );
       await tester.tap(find.text('Send to Meera'));
@@ -363,5 +363,314 @@ void main() {
     expect(sent.url.path, '/grow/people/dev/goals/g2/suggest');
     expect(jsonDecode(sent.body), {'note': 'Say where it’s measured.'});
     expect(find.text('Waiting for Dev'), findsOneWidget);
+  });
+
+  testWidgets('Goals: picking a Suwi idea starts the box with it', (
+    tester,
+  ) async {
+    final s = _Server()..answers['GET /grow/goals'] = _goals(null);
+    await _show(tester, Scaffold(body: GoalsTab(api: s.api())));
+    await tester.tap(find.text('Keeping stakeholders in the loop'));
+    await tester.pumpAndSettle();
+    expect(find.text('What will you achieve by 31 Mar?'), findsOneWidget);
+    final box = tester.widget<TextField>(find.byType(TextField).first);
+    expect(box.controller!.text, 'Keeping stakeholders in the loop');
+    expect(
+      find.text('Suwi: add a number, like how many or how often'),
+      findsOneWidget,
+    );
+    expect(find.text('1 Jan – 31 Mar 2027'), findsWidgets);
+  });
+
+  testWidgets(
+    'Goals: a joiner is told when their first goal is, with no button',
+    (tester) async {
+      final v = _goals(null);
+      (v['current'] as Map)['joiner'] = true;
+      (v['current'] as Map)['joinedOn'] = '2027-02-03';
+      (v['current'] as Map)['canWrite'] = false;
+      v['ideas'] = <Object>[];
+      v['next'] = {'label': 'Apr – Jun 2027', 'opensOn': '2027-04-01'};
+      var badge = -1;
+      final s = _Server()..answers['GET /grow/goals'] = v;
+      await _show(
+        tester,
+        Scaffold(
+          body: GoalsTab(api: s.api(), onBadge: (n) => badge = n),
+        ),
+      );
+      expect(
+        find.text('Your first goal is for Apr – Jun 2027'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'You joined on 3 Feb, partway through Jan – Mar 2027, so there’s no goal this quarter. Goals for Apr – Jun 2027 open on 1 Apr.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Write your own goal'), findsNothing);
+      expect(badge, 0);
+    },
+  );
+
+  testWidgets('Goals: approved, before it starts: banner, bar and notes', (
+    tester,
+  ) async {
+    final s = _Server()
+      ..answers['GET /grow/goals'] = _goals({
+        'id': 'g1',
+        'quarter': '2027-Q1',
+        'text': 'Reply to design reviews within 1 working day.',
+        'status': 'approved',
+        'sentAt': '2026-12-21',
+        'approvedAt': '2026-12-22',
+        'myNotes': [
+          {'text': 'Ask about launch weeks.', 'at': '2026-12-22'},
+        ],
+        'lookBack': null,
+      });
+    await _show(tester, Scaffold(body: GoalsTab(api: s.api())));
+    expect(find.text('Meera approved your goal'), findsOneWidget);
+    expect(find.text('22 Dec · it starts on 1 Jan'), findsOneWidget);
+    expect(find.text('In progress'), findsOneWidget);
+    expect(find.text('Starts 1 Jan'), findsOneWidget);
+    expect(find.text('Opens 25 Mar'), findsOneWidget);
+    expect(find.text('My notes for the 1:1'), findsOneWidget);
+    expect(find.text('Ask about launch weeks.'), findsOneWidget);
+    expect(find.text('Edit goal'), findsNothing);
+  });
+
+  testWidgets(
+    'Goals: look-back sent shows their own review, never the manager’s',
+    (tester) async {
+      final v = _goals({
+        'id': 'g1',
+        'quarter': '2027-Q1',
+        'text': 'Reply to design reviews within 1 working day.',
+        'status': 'lookedBack',
+        'approvedAt': '2026-12-22',
+        'myNotes': <Object>[],
+        'lookBack': {
+          'rating': 'partly',
+          'text': 'On time 9 of 12 weeks.',
+          'sentAt': '2027-03-30',
+        },
+      });
+      v['next'] = {'label': 'Apr – Jun 2027', 'opensOn': '2027-04-01'};
+      v['past'] = [
+        {
+          ..._quarter('2026-Q4', 'Oct – Dec 2026'),
+          'goal': {
+            'id': 'g0',
+            'quarter': '2026-Q4',
+            'text': 'Post one update every week, 11 of 13 weeks.',
+            'status': 'lookedBack',
+            'myNotes': <Object>[],
+            'lookBack': {
+              'rating': 'met',
+              'text': 'Posted 12 of 13 weeks.',
+              'sentAt': '2026-12-29',
+            },
+          },
+        },
+      ];
+      final s = _Server()..answers['GET /grow/goals'] = v;
+      await _show(tester, Scaffold(body: GoalsTab(api: s.api())));
+      expect(find.text('Your look-back is with Meera and HR'), findsOneWidget);
+      expect(
+        find.text('30 Mar · your goal for Apr – Jun 2027 opens on 1 Apr'),
+        findsOneWidget,
+      );
+      expect(find.text('Review sent'), findsOneWidget);
+      expect(find.text('Your review'), findsOneWidget);
+      expect(find.text('Partly met'), findsOneWidget);
+      expect(find.text('Sent to Meera and HR · 30 Mar'), findsOneWidget);
+      // Past quarters fold open to the goal and the look-back.
+      expect(find.text('Past quarters'), findsOneWidget);
+      expect(find.text('Posted 12 of 13 weeks.'), findsNothing);
+      await tester.ensureVisible(find.text('Oct – Dec 2026'));
+      await tester.tap(find.text('Oct – Dec 2026'));
+      await tester.pumpAndSettle();
+      expect(find.text('Posted 12 of 13 weeks.'), findsOneWidget);
+      expect(find.text('Your look-back · 29 Dec'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Look-back: sends only with a rating and a few lines', (
+    tester,
+  ) async {
+    final q = GoalQuarter.fromJson({
+      ..._quarter('2027-Q1', 'Jan – Mar 2027'),
+      'lookBackOpen': true,
+    })!;
+    final g = Goal.fromJson({
+      'id': 'g1',
+      'quarter': '2027-Q1',
+      'text': 'Reply within 1 day.',
+      'status': 'approved',
+    })!;
+    final s = _Server()
+      ..answers['POST /grow/goals/g1/look-back'] = _goals(null);
+    await _show(
+      tester,
+      LookBackScreen(
+        api: s.api(),
+        quarter: q,
+        goal: g,
+        managerFirst: 'Meera',
+        today: '2027-03-26',
+      ),
+    );
+    expect(find.text('Needed by 31 Mar'), findsOneWidget);
+    expect(find.text('How did you do against your goal?'), findsOneWidget);
+    FilledButton send() => tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text('Send review'),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    expect(send().onPressed, isNull);
+    expect(find.text('Write or speak a few lines to send'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'On time in 9 of 12 weeks.');
+    await tester.pump();
+    expect(send().onPressed, isNull);
+    await tester.tap(find.text('Partly met'));
+    await tester.pump();
+    expect(send().onPressed, isNotNull);
+    expect(find.text('Meera and HR get it right away'), findsOneWidget);
+    await tester.tap(find.text('Send review'));
+    await tester.pumpAndSettle();
+    final sent = s.requests.lastWhere((r) => r.method == 'POST');
+    expect(jsonDecode(sent.body), {
+      'rating': 'partly',
+      'text': 'On time in 9 of 12 weeks.',
+    });
+  });
+
+  Map<String, dynamic> managerView(
+    String status, {
+    bool canAct = true,
+    Map<String, dynamic>? lookBack,
+  }) => {
+    'person': _person('dev', 'Dev Rao'),
+    'canAct': canAct,
+    'today': '2027-03-26',
+    'current': {
+      ..._quarter('2027-Q1', 'Jan – Mar 2027'),
+      'joiner': false,
+      'joinedOn': null,
+    },
+    'goal': {
+      'id': 'g2',
+      'quarter': _quarter('2027-Q1', 'Jan – Mar 2027'),
+      'text': 'Cut the build time from 12 to 8 minutes by 31 Mar.',
+      'status': status,
+      'sentAt': '2026-12-21',
+      'approvedAt': '2026-12-23',
+      'lookBack': lookBack,
+      'managerNotes': <Object>[],
+      'managerReview': null,
+      'check': {'hasNumber': true, 'fromFeedback': null},
+    },
+    'others': <Object>[],
+  };
+
+  Widget managerPage(GrowApi api, {String name = 'Dev Rao'}) => Scaffold(
+    body: ManagerGoalsView(
+      api: api,
+      person: GrowPerson(userId: 'dev', name: name, initials: 'DR'),
+    ),
+  );
+
+  testWidgets('HR can look at a goal but gets no Approve or Suggest', (
+    tester,
+  ) async {
+    final s = _Server()
+      ..answers['GET /grow/people/dev/goals'] = managerView(
+        'waiting',
+        canAct: false,
+      );
+    await _show(tester, managerPage(s.api()));
+    expect(find.text('Needs your review'), findsOneWidget);
+    expect(find.text('Approve'), findsNothing);
+    expect(find.text('Suggest changes'), findsNothing);
+  });
+
+  testWidgets('a manager sees a joiner has no goal this quarter', (
+    tester,
+  ) async {
+    final v = managerView('waiting');
+    v['goal'] = null;
+    (v['current'] as Map)['joiner'] = true;
+    (v['current'] as Map)['joinedOn'] = '2027-02-03';
+    final s = _Server()..answers['GET /grow/people/dev/goals'] = v;
+    await _show(tester, managerPage(s.api()));
+    expect(find.text('No goal this quarter'), findsOneWidget);
+    expect(
+      find.text(
+        'Dev joined on 3 Feb, partway through Jan – Mar 2027, so there’s no goal this quarter.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a manager sees a report who hasn’t sent a goal yet', (
+    tester,
+  ) async {
+    final v = managerView('waiting');
+    v['goal'] = null;
+    v['today'] = '2026-12-22';
+    final s = _Server()..answers['GET /grow/people/dev/goals'] = v;
+    await _show(tester, managerPage(s.api()));
+    expect(find.text('Not sent yet'), findsOneWidget);
+    expect(find.text('Dev’s goal is due by Sun, 10 Jan.'), findsOneWidget);
+  });
+
+  testWidgets('the manager’s end review: their pick marked, sent to HR', (
+    tester,
+  ) async {
+    final look = {
+      'rating': 'partly',
+      'text': 'Got to 9 minutes.',
+      'sentAt': '2027-03-26',
+    };
+    final s = _Server()
+      ..answers['GET /grow/people/dev/goals'] = managerView(
+        'lookedBack',
+        lookBack: look,
+      )
+      ..answers['POST /grow/people/dev/goals/g2/review'] = managerView(
+        'reviewed',
+        lookBack: look,
+      );
+    await _show(tester, managerPage(s.api()));
+    expect(find.text('Dev’s look-back'), findsOneWidget);
+    expect(find.text('Dev’s pick'), findsOneWidget);
+    expect(find.text('How did Dev do?'), findsOneWidget);
+    FilledButton send() => tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text('Send to HR'),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    expect(send().onPressed, isNull);
+    await tester.tap(find.text('Met'));
+    await tester.pump();
+    expect(send().onPressed, isNull);
+    await tester.enterText(
+      find.byType(TextField),
+      'Close: CI is at 9 minutes.',
+    );
+    await tester.pump();
+    expect(send().onPressed, isNotNull);
+    await tester.tap(find.text('Send to HR'));
+    await tester.pumpAndSettle();
+    final sent = s.requests.lastWhere((r) => r.method == 'POST');
+    expect(jsonDecode(sent.body), {
+      'rating': 'met',
+      'comment': 'Close: CI is at 9 minutes.',
+    });
+    expect(find.text('Send to HR'), findsNothing);
   });
 }

@@ -60,6 +60,8 @@ import {
   recomputeRunHandler,
   submitRunHandler,
   checkRulesHandler,
+  demoResetHandler,
+  demoResetPreviewHandler,
   clearReviewHandler,
   reviewCheckHandler,
   runChangesHandler,
@@ -173,6 +175,9 @@ payrollRouter.post('/runs/:runId/checks/review', reviewCheckHandler);
 payrollRouter.post('/runs/:runId/checks/unreview', clearReviewHandler);
 payrollRouter.post('/runs/:runId/exported', runExportedHandler);
 payrollRouter.put('/check-rules', checkRulesHandler);
+// Demo reset (features.demoReset: the payroll demo company only; 403 elsewhere): what it removes, and the reset.
+payrollRouter.get('/demo-reset', demoResetPreviewHandler);
+payrollRouter.post('/demo-reset', demoResetHandler);
 // Payroll reports and the payroll dashboard (finished runs; ?includeDrafts=true previews the rest).
 payrollRouter.get('/reports/dashboard', payrollDashboardHandler);
 payrollRouter.get('/reports/payroll-summary', payrollSummaryHandler);

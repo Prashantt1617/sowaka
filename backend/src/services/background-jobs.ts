@@ -16,6 +16,7 @@ import { runFiveMinuteJobs, runHourlyJobs } from './notification-scheduler.servi
 import { runDailyConnectJobs } from './connect-scheduler.service';
 import { DIGEST_HOUR_IST, runJournalDigest } from './care.service';
 import { startCupRunner, stopCupRunner } from './cup.service';
+import { startTeamSignupRunner, stopTeamSignupRunner } from './team-signup.service';
 import { startGameChallengeSweeper, stopGameChallengeSweeper } from './game-challenge.service';
 import { startEngagementWarmup, stopEngagementWarmup } from './engagement-warmup.service';
 import { instanceId } from '../utils/instance';
@@ -63,6 +64,8 @@ export const backgroundJobs = new JobRunner({
     // Moves switched-on Diwali Cup events along (only CUP_RUNNER_ORGS' outside production).
     { name: 'cup-runner', start: () => startCupRunner(), stop: () => stopCupRunner() },
     // Expires game challenges nobody finished in time, and tells both players.
+    // Regroups team sign-ups into teams of five once sign-up closes.
+    { name: 'team-signup', start: () => startTeamSignupRunner(), stop: () => stopTeamSignupRunner() },
     { name: 'challenge-sweeper', start: () => startGameChallengeSweeper(), stop: () => stopGameChallengeSweeper() },
     // Works out each company's Engagement pages ahead of HR, every four minutes (with Suwi's pre-asks).
     { name: 'engagement-warmup', start: () => startEngagementWarmup(), stop: () => stopEngagementWarmup() },

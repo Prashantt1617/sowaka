@@ -138,8 +138,12 @@ const RULES: Rule[] = [
   // Sowaka ERP (features.erp): the one ERP tab, reading included.
   { path: /^\/admin\/erp/, read: ['erp'], write: ['erp'] },
   // Appraisals (features.appraisals): the months go with Review cycle; a cycle shows everyone's CTC, so it goes with payroll.
+  // 360 feedback set-up (features.feedback360): goes with Review cycle, like the appraisal months.
+  { path: /^\/admin\/feedback360/, read: ['cycle', 'kpitemplates', 'feedback'], write: ['cycle', 'kpitemplates'] },
   { path: /^\/admin\/appraisals\/settings/, read: ['cycle', 'kpitemplates', 'feedback'], write: ['cycle', 'kpitemplates'] },
   { path: /^\/admin\/appraisals/, read: ['payruns', 'salarydetails'], write: ['payruns', 'salarydetails'] },
+  // Hiring (features.hiring) goes with the Onboarding board, as Applied candidates does.
+  { path: /^\/admin\/hiring/, read: ['onboarding'], write: ['onboarding'] },
   // Applied candidates (features.appliedCandidates) goes with the Onboarding board.
   { path: /^\/admin\/applicants/, read: ['onboarding'], write: ['onboarding'] },
   // Employee lifecycle. /settings is open to every dashboard user (it says which of these tabs they have).

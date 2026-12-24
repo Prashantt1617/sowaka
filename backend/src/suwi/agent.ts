@@ -485,6 +485,8 @@ async function answer(
     if (here === 0) ctx.sheetNote = `\n- None of the ${ctx.sheet.rows.length} people in the sheet are employees here yet: it is a list of NEW people. Adding them is prepare_people_import (also when the message only says to look at the sheet); never prepare_bulk_assign for them.`;
   }
   const company = await companies().findOne({ id: ctx.org });
+  // Payroll from a sheet: people, salaries, the month's draft and sign-in emails on one card, so not three cards.
+  if (ctx.sheet?.salaryRegister && company?.features?.payrollFromSheet === true) ctx.sheetNote = `\n- This company runs payroll from a sheet: for this sheet (people with their pay and paid days, new or already here) the one card is prepare_payroll_from_sheet: it adds the people, sets salaries, makes the month's draft run and emails sign-ins. Not prepare_people_import or the salary register tools one by one.`;
   // Earlier turns of this chat, text only (the panel keeps them).
   const history: LlmMessage[] = Array.isArray(input.history)
     ? (input.history as { role?: unknown; text?: unknown }[]).slice(-8)

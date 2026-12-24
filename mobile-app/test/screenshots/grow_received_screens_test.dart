@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_app/features/grow/grow_sounds.dart';
 import 'package:mobile_app/features/grow/received/received_api.dart';
 import 'package:mobile_app/features/grow/received/received_screen.dart';
 import 'package:mobile_app/main.dart' show sowakaTheme;
@@ -64,6 +65,9 @@ void main() {
   });
 
   testWidgets('Grow › Received screens', skip: _skip != null, (tester) async {
+    // No audio player in the test renderer.
+    GrowSounds.play = () async {};
+    addTearDown(() => GrowSounds.play = GrowSounds.defaultPlay);
     final json = jsonDecode(File(_json).readAsStringSync()) as Map<String, dynamic>;
     void size(double h) {
       tester.view.physicalSize = Size(_w * _dpr, h * _dpr);

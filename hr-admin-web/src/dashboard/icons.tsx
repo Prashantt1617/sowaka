@@ -58,6 +58,17 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M7 18h2M12 18h2M17 18h2" />
     </svg>
   ),
+  erpquality: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6z" />
+      <path d="M9 12l2 2 4-4" />
+    </svg>
+  ),
+  erpmaint: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M14 6a4 4 0 015-1l-3 3 1 2 2 1 3-3a4 4 0 01-6 5l-8 8-3-3 8-8a4 4 0 011-4z" />
+    </svg>
+  ),
   erpaccounts: (
     <svg {...base(18, 'currentColor')}>
       <rect x="4" y="3" width="16" height="18" rx="2" />
@@ -263,6 +274,13 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M15 8h3v3" />
     </svg>
   ),
+  feedback360setup: (
+    <svg {...base(18, 'currentColor')}>
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M4 12a8 8 0 0 1 13.7-5.6M20 12a8 8 0 0 1-13.7 5.6" />
+      <path d="M18 3v3.6h-3.6M6 21v-3.6h3.6" />
+    </svg>
+  ),
   appraisalmonths: (
     <svg {...base(18, 'currentColor')}>
       <rect x="3.5" y="5" width="17" height="15" rx="2" />
@@ -346,6 +364,38 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M15.5 20v-1.5A3.5 3.5 0 0 0 12 15H6.5A3.5 3.5 0 0 0 3 18.5V20" />
       <circle cx="9.25" cy="8" r="3.5" />
       <path d="M19 8.5v6M22 11.5h-6" />
+    </svg>
+  ),
+  // Hiring: a funnel, an open role, people, a calendar with a person, and the settings sliders.
+  hiringfunnel: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M3.5 4.5h17l-6.5 8v6l-4 2v-8z" />
+    </svg>
+  ),
+  hiringopenings: (
+    <svg {...base(18, 'currentColor')}>
+      <rect x="3" y="7" width="18" height="13" rx="2.5" />
+      <path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3 12.5h18" />
+    </svg>
+  ),
+  hiringcandidates: (
+    <svg {...base(18, 'currentColor')}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20v-1A4.5 4.5 0 0 1 7 14.5h4a4.5 4.5 0 0 1 4.5 4.5v1" />
+      <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.7a4.5 4.5 0 0 1 3 4.3v1" />
+    </svg>
+  ),
+  hiringinterviews: (
+    <svg {...base(18, 'currentColor')}>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M8 3v4M16 3v4M3.5 10h17M9 14.5h6M9 17.5h3.5" />
+    </svg>
+  ),
+  hiringsetup: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
     </svg>
   ),
   // Employee lifecycle; the board's own item is `onboarding` (the sprout) above.

@@ -59,6 +59,8 @@ export interface ReimbursementClaim {
   /** How projectId was set; 'none' means the typed text is not a project name. */
   projectBy?: 'match' | 'suwi' | 'new' | 'hr' | 'none';
   note?: string;
+  /** Made by Payroll from a sheet (features.payrollFromSheet): the Reimbursement column of that pay month, approved by HR's Confirm. */
+  fromSheet?: { period: string };
   managerNote?: string; // override note captured when decided from the dashboard
   status: ReimbursementStatus;
   decidedByUserId?: string;

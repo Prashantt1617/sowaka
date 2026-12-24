@@ -100,6 +100,8 @@ const TICKETED: Record<string, { marker: string; global: string; name: string }>
   [POOL_KEY]: { marker: '<!--POOL-TICKET-->', global: '__POOL', name: 'Pool Table' },
   // Secret Santa's page talks to `/santa/api` with its ticket, after the same reload.
   [SANTA_KEY]: { marker: '<!--SANTA-TICKET-->', global: '__SANTA', name: 'Secret Santa' },
+  // Team sign-up's page talks to `/teams/api` with its ticket, after the same reload.
+  'team-signup': { marker: '<!--TEAMS-TICKET-->', global: '__TEAMS', name: 'Team sign-up' },
 };
 
 /** A JavaScript literal safe inside a `<script>` element (`<` can never close it). */

@@ -49,6 +49,10 @@ class _PersonScreenState extends State<PersonScreen>
   @override
   void initState() {
     super.initState();
+    // The Goals tab has its own foot (Approve, Send to HR).
+    _tabs.addListener(() {
+      if (mounted && !_tabs.indexIsChanging) setState(() {});
+    });
     _load();
   }
 
@@ -185,7 +189,10 @@ class _PersonScreenState extends State<PersonScreen>
           ),
         ],
       ),
-      footer: (v?.reportsToViewer ?? false) && widget.onOpenReview != null
+      footer:
+          _tabs.index == 0 &&
+              (v?.reportsToViewer ?? false) &&
+              widget.onOpenReview != null
           ? GrowButton(
               label: 'Give $first feedback',
               onPressed: () => widget.onOpenReview!(context, p.userId),

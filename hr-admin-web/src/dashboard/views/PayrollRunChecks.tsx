@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ApiError } from '../../services/http';
 import { getRunChecks, inr, reviewRunCheck, setPayrollCheckRules, unreviewRunCheck } from '../../services/payroll';
-import type { CheckRowDTO, CheckStatus, RunChangeDTO, RunCheckDTO, RunChecksDTO, RunOverrides } from '../../services/payroll';
+import type { CheckFix, CheckRowDTO, CheckStatus, RunChangeDTO, RunCheckDTO, RunChecksDTO, RunOverrides } from '../../services/payroll';
+import { profileHref, viewHash } from '../viewLink';
 import { useStore } from '../store';
 import { Card, EmptyRow, Spinner } from '../ui';
 import { CloseButton, DrawerShell } from '../drawers/shell';
@@ -39,12 +40,37 @@ export function useRunChecks(runId: string, on: boolean, refreshKey: unknown) {
   return { checks, setChecks, loading, reload: load };
 }
 
-export function ChecksTab({ runId, checks, loading, isDraft, onChecks, onReload }: {
-  runId: string; checks: RunChecksDTO | null; loading: boolean; isDraft: boolean;
+/** What a row's fix button says, and whether it opens a new browser tab (the run stays open here). */
+const FIX: Record<CheckFix, { label: string; away?: (userId: string | undefined, period: string) => string }> = {
+  // Their calendar for the run's month, where HR marks the days (22 Dec 2026, HR: "calendar should open in a new tab").
+  calendar: { label: 'Open calendar', away: (u, period) => profileHref(u!, 'calendar', period) },
+  payslip: { label: 'Open payslip' },
+  recalc: { label: 'Recalculate' },
+  salary: { label: 'Set up salary', away: (u) => profileHref(u!, 'salary', undefined, 'salary') },
+  profile: { label: 'Open bank details', away: (u) => profileHref(u!, undefined, undefined, 'bank') },
+  exit: { label: 'Open exit', away: (u) => profileHref(u!, 'exit') },
+  statutory: { label: 'Open statutory settings', away: () => `${window.location.pathname}${window.location.search}#${viewHash('payrollconfig')}` },
+};
+
+export function ChecksTab({ runId, period, checks, loading, isDraft, onChecks, onReload, onFix, onRecalc, recalculating }: {
+  runId: string; period: string; checks: RunChecksDTO | null; loading: boolean; isDraft: boolean;
   onChecks: (c: RunChecksDTO) => void; onReload: () => Promise<void>;
+  /** A fix done on this page: the person's payslip, or a recalculation. */
+  onFix: (row: CheckRowDTO) => void;
+  onRecalc: () => void;
+  recalculating: boolean;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [panel, setPanel] = useState<string | null>(null);
+  // A fix opened in another browser tab: once back here, offer to recalculate so the run picks it up.
+  const [away, setAway] = useState<'out' | 'back' | null>(null);
+  useEffect(() => {
+    if (away !== 'out') return;
+    const back = () => { if (document.visibilityState === 'visible') setAway('back'); };
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+    return () => { window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back); };
+  }, [away]);
   if (!checks) return <Card style={L.cardPad}>{loading ? <Spinner label="Running checks…" /> : <EmptyRow text="Checks could not be loaded." />}</Card>;
   const { counts } = checks;
   const needs = counts.review + counts.fix;
@@ -69,13 +95,32 @@ export function ChecksTab({ runId, checks, loading, isDraft, onChecks, onReload 
         </div>
       </Card>
 
+      {away === 'back' && isDraft && (
+        <div style={{ ...L.note, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <span style={{ flex: 1, minWidth: 220 }}>Made the change in the other tab? Recalculate to bring it into this run.</span>
+          <button type="button" onClick={() => { setAway(null); onRecalc(); }} disabled={recalculating} className="lk-btn-p" style={L.btnSmPrimary}>{recalculating ? 'Recalculating…' : 'Recalculate'}</button>
+          <button type="button" onClick={() => setAway(null)} className="lk-btn" style={L.btnSm}>Not now</button>
+        </div>
+      )}
+
       <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '10px 20px', borderBottom: '1px solid var(--line)' }}>
+          {(() => {
+            const allOpen = checks.groups.every((g) => open[g.id]);
+            return (
+              <button type="button" onClick={() => setOpen(Object.fromEntries(checks.groups.map((g) => [g.id, !allOpen])))} className="lk-btn" style={L.btnSm}>
+                {allOpen ? 'Collapse all' : 'Expand all'}
+              </button>
+            );
+          })()}
+        </div>
         {checks.groups.map((g, gi) => {
           const cs = checks.checks.filter((c) => c.group === g.id);
           const fix = cs.filter((c) => c.status === 'fix').length, rev = cs.filter((c) => c.status === 'review').length, nsu = cs.filter((c) => c.status === 'not_set_up').length;
           const groupStatus: CheckStatus = fix ? 'fix' : rev ? 'review' : nsu ? 'not_set_up' : 'pass';
           const summary = fix ? `${fix} to fix` : rev ? `${rev} to review` : nsu ? `${nsu} not set up` : `All ${cs.length} passed`;
-          const isOpen = open[g.id] ?? groupStatus !== 'pass';
+          // Closed until opened (22 Dec 2026, HR): the summary on the right says where to look.
+          const isOpen = open[g.id] ?? false;
           return (
             <div key={g.id} style={{ borderTop: gi ? '1px solid var(--line)' : undefined }}>
               <button type="button" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [g.id]: !isOpen }))}
@@ -97,13 +142,15 @@ export function ChecksTab({ runId, checks, loading, isDraft, onChecks, onReload 
         })}
       </Card>
 
-      {current && <CheckPanel runId={runId} check={current} isDraft={isDraft} onClose={() => setPanel(null)} onChecks={onChecks} onReload={onReload} />}
+      {current && <CheckPanel runId={runId} period={period} check={current} isDraft={isDraft} onClose={() => setPanel(null)} onChecks={onChecks} onReload={onReload}
+        onFix={(row) => { if (row.fix && FIX[row.fix].away) setAway('out'); else { if (row.fix === 'payslip') setPanel(null); onFix(row); } }} />}
     </div>
   );
 }
 
-function CheckPanel({ runId, check, isDraft, onClose, onChecks, onReload }: {
-  runId: string; check: RunCheckDTO; isDraft: boolean; onClose: () => void; onChecks: (c: RunChecksDTO) => void; onReload: () => Promise<void>;
+function CheckPanel({ runId, period, check, isDraft, onClose, onChecks, onReload, onFix }: {
+  runId: string; period: string; check: RunCheckDTO; isDraft: boolean; onClose: () => void; onChecks: (c: RunChecksDTO) => void; onReload: () => Promise<void>;
+  onFix: (row: CheckRowDTO) => void;
 }) {
   const { flash } = useStore();
   const [asking, setAsking] = useState<string | null>(null);
@@ -151,10 +198,11 @@ function CheckPanel({ runId, check, isDraft, onClose, onChecks, onReload }: {
                 const result = check.cols.length > r.cells.length;
                 return (
                   <tr key={r.key ?? i}>
-                    {r.cells.map((v, j) => <td key={j} style={{ ...L.td, fontWeight: j ? 400 : 500 }}>{v}</td>)}
+                    {r.cells.map((v, j) => <td key={j} style={{ ...L.td, fontWeight: j ? 400 : 500 }}>{v}{!result && j === r.cells.length - 1 && <FixButton row={r} period={period} isDraft={isDraft} onFix={onFix} />}</td>)}
                     {result && (
                       <td style={{ ...L.td, minWidth: 180 }}>
                         <div style={{ color: ROW_COLOR[r.tone], fontSize: 13 }}>{r.reviewed ? `Checked: ${r.reviewed.reason}` : r.note}</div>
+                        <FixButton row={r} period={period} isDraft={isDraft} onFix={onFix} />
                         {r.reviewed && <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 2 }}>{r.reviewed.byName}, {time(r.reviewed.at)}{isDraft && <> · <button type="button" onClick={() => void run(() => unreviewRunCheck(runId, check.id, r.key!), 'Put back to review')} style={linkBtn}>undo</button></>}</div>}
                         {isDraft && r.reviewable && !r.reviewed && r.key && (asking === r.key ? (
                           <form onSubmit={(e) => { e.preventDefault(); if (why.trim()) void run(() => reviewRunCheck(runId, check.id, r.key!, why.trim()), 'Saved with your reason'); }} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
@@ -175,6 +223,27 @@ function CheckPanel({ runId, check, isDraft, onClose, onChecks, onReload }: {
       </div>
     </DrawerShell>
   );
+}
+
+/**
+ * Where a row is fixed: on this page (their payslip, a recalculation) or in a new browser tab (their calendar for
+ * the run's month, their salary, bank details or exit, the statutory figures), so the run stays where it was.
+ */
+function FixButton({ row, period, isDraft, onFix }: { row: CheckRowDTO; period: string; isDraft: boolean; onFix: (row: CheckRowDTO) => void }) {
+  if (!row.fix) return null;
+  const f = FIX[row.fix];
+  // On a run that is not a draft only the other pages help; the run itself can't change.
+  if (!f.away && !isDraft && row.fix !== 'payslip') return null;
+  // Every fix but these two is about one person.
+  if (row.fix !== 'statutory' && row.fix !== 'recalc' && !row.userId) return null;
+  const style: CSSProperties = { ...L.btnSm, marginTop: 6, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' };
+  if (f.away) {
+    return (
+      <div><a href={f.away(row.userId, period)} target="_blank" rel="noopener" onClick={() => onFix(row)} className="lk-btn" style={style}
+        title="Opens in a new tab: come back here to recalculate">{f.label} <span aria-hidden>↗</span></a></div>
+    );
+  }
+  return <div><button type="button" onClick={() => onFix(row)} className="lk-btn" style={style}>{f.label}</button></div>;
 }
 
 const shown = (c: RunChangeDTO, v: number | null) => (v === null ? 'Not typed' : c.unit === 'days' ? `${v} ${v === 1 ? 'day' : 'days'}` : inr(v));

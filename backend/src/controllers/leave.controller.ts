@@ -5,6 +5,7 @@ import {
   decideLeave,
   decideLeaveCancellation,
   getManagerLeaveInbox,
+  getAppLeaveBalance,
   getMyLeaveBalance,
   getMyLeaves,
   LeaveError,
@@ -51,7 +52,8 @@ export async function cancelMyLeave(req: Request, res: Response, next: NextFunct
 export async function leaveBalance(req: Request, res: Response, next: NextFunction) {
   try {
     const year = req.query.year == null ? undefined : Number(req.query.year);
-    const balance = await getMyLeaveBalance(requireUserId(req), year);
+    // Without a year (the app): a type given on 1 January shows next year's days once January can be applied for.
+    const balance = year === undefined ? await getAppLeaveBalance(requireUserId(req)) : await getMyLeaveBalance(requireUserId(req), year);
     res.status(200).json({ success: true, balance });
   } catch (error) {
     handleLeaveError(error, res, next);

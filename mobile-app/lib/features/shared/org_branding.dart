@@ -139,6 +139,18 @@ class OrgBranding {
       homeLogoAsset: 'assets/images/maxima_logo.png',
       iosIconName: 'AppIconMaxima',
     ),
+    // Purshotam Profiles Pvt. Ltd. (23 Dec 2026): the blue globe and name
+    // from purshotamgroup.com, drawn for a white ground. The icon on the
+    // phone stays Sowaka's.
+    'purshotam': OrgBranding(
+      org: 'purshotam',
+      wordmark: 'Purshotam',
+      tagline: 'Your app is powered by',
+      logoAsset: 'assets/images/purshotam_logo.png',
+      light: true,
+      homeLogoAsset: 'assets/images/purshotam_logo.png',
+      iosIconName: null,
+    ),
     'hrorgsol': OrgBranding(
       org: 'hrorgsol',
       wordmark: 'HR Organization\'s Solutions',

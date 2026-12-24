@@ -13,7 +13,7 @@
  */
 import { companies, connectDb, getDb, leaveBalanceAdjustments, users } from '../config/db';
 import { createShift, setDefaultShift, updateShift } from '../services/shift.service';
-import { adminDecideLeave, applyForLeave, getMyLeaveBalance, LeaveError, listAllLeavesForAdmin } from '../services/leave.service';
+import { adminDecideLeave, applyForLeave, getAppLeaveBalance, getMyLeaveBalance, LeaveError, listAllLeavesForAdmin } from '../services/leave.service';
 import { employeeDayStatuses, reportDaysOfPerson } from '../services/attendance-report.service';
 import { leaves } from '../config/db';
 import { closeYearForUser } from '../services/leave-year-end.service';
@@ -100,6 +100,23 @@ const refusedFor = async (run: () => Promise<unknown>) => { try { await run(); r
   ok('casual: total stays 7, taken 9, nothing left, short 2', c?.total === 7 && c.used === 9 && c.remaining === 0 && c.short === 2, c);
   const e = await bal('veteran', 'earned', '2026-12-05');
   ok('earned: 18 − 4.5 = 13.5 left', e?.remaining === 13.5, e);
+  const app = async (at: string, key: string) => (await getAppLeaveBalance('veteran', d(at))).types.find((t) => t.key === key) as { total: number; remaining: number; year?: number } | undefined;
+  const dec23 = await app('2026-12-23', 'casual');
+  ok('app on 23 Dec: casual shows January\'s 7 (1 Jan within its apply window)', dec23?.total === 7 && dec23.remaining === 7 && dec23.year === 2027, dec23);
+  await updateShift('hr', shift.id, { name: 'General', policy: leave([{ ...types[0], advanceDays: 30 }, types[1], types[2]]) } as never);
+  const nov15 = await app('2026-11-15', 'casual');
+  ok('app on 15 Nov, 30 days ahead at most: casual still shows this year (nothing left)', nov15?.remaining === 0 && nov15.year === undefined, nov15);
+  const dec2 = await app('2026-12-02', 'casual');
+  ok('…and from 2 Dec (1 Jan 30 days away) shows January\'s 7', dec2?.remaining === 7 && dec2.year === 2027, dec2);
+  await updateShift('hr', shift.id, { name: 'General', policy: leave(types) } as never);
+  const jan = new Date(Date.UTC(new Date().getUTCFullYear() + 1, 0, 4));
+  while (jan.getUTCDay() === 0 || jan.getUTCDay() === 6) jan.setUTCDate(jan.getUTCDate() + 1);
+  const janIso = jan.toISOString().slice(0, 10);
+  const janApplied = await refusedFor(() => applyForLeave('veteran', { type: 'casual', startDate: janIso, endDate: janIso, reason: 'x' } as never));
+  ok('nothing left this year, a January casual leave still goes in (charged to next year)', janApplied === '', janApplied);
+  await leaves().deleteMany({ userId: 'veteran', startDate: jan });
+  const earnedDec = await app('2026-12-23', 'earned');
+  ok('app on 23 Dec: earned (monthly credit) stays on this year', earnedDec?.remaining === 13.5 && earnedDec.year === undefined, earnedDec);
   const closed = await closeYearForUser('veteran', 2026, d('2027-01-01'), true);
   ok('year end: casual lapses (carries 0), earned carries 13.5', closed.rows.find((r) => r.type === 'casual')?.carried === 0 && closed.rows.find((r) => r.type === 'earned')?.carried === 13.5, closed.rows);
   const next = (await getMyLeaveBalance('veteran', 2027, d('2027-01-02'))).types;
