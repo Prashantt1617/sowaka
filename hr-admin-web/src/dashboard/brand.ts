@@ -101,17 +101,18 @@ const BRANDS: Record<string, Brand> = {
     logoHeight: 96,
   },
   purshotam: {
-    // Purshotam Profiles Pvt. Ltd. (23 Dec 2026): the logo and globe icon from purshotamgroup.com, the only files their
-    // site has (the logo is 195 × 48); to be replaced by an original file.
+    // Purshotam Profiles Pvt. Ltd.: their primary logo (the banded sphere beside PURSHOTAM PROFILES) and the sphere
+    // alone, from their own logo files (24 Dec 2026), the same logo the app's header wears. New file names, so no
+    // browser keeps showing the small copies first taken from their site.
     name: 'Purshotam Profiles',
-    icon: '/brand/purshotam-icon.png',
+    icon: '/brand/purshotam-mark.png',
     // Their name is a heavy blue capital beside the striped globe.
     wordmark: { text: 'PURSHOTAM', weight: 800, letterSpacing: '.01em', color: '#0A64B0' },
-    logo: '/brand/purshotam-logo.png',
+    logo: '/brand/purshotam-lockup.png',
     logoHeight: 56,
-    sideLogo: '/brand/purshotam-logo.png',
+    sideLogo: '/brand/purshotam-lockup.png',
     // Solar panels at sunset filling the page, their blue logo on a see-through card with a blue button (23 Dec 2026, the owner).
-    splash: { image: '/backgrounds/purshotam.jpg', background: '#000000', fill: true, cardLogo: '/brand/purshotam-logo.png', clear: true, button: '#0A64B0' },
+    splash: { image: '/backgrounds/purshotam.jpg', background: '#000000', fill: true, cardLogo: '/brand/purshotam-lockup.png', clear: true, button: '#0A64B0' },
   },
   hrorgsol: {
     name: "HR Organization's Solutions",
