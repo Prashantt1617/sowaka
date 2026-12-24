@@ -26,6 +26,7 @@ const now = new Date('2026-10-12T10:00:00.000Z');
 
 console.log('keys');
 check('games-home is served', isAppPageKey('games-home'));
+check('grow-home is served', isAppPageKey('grow-home'));
 check('anything else is not', !isAppPageKey('games') && !isAppPageKey('../games-home') && !isAppPageKey('') && !isAppPageKey(undefined));
 
 console.log('uploads');
