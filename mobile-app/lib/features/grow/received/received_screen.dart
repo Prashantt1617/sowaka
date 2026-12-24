@@ -543,8 +543,10 @@ class _ReceivedBodyState extends State<_ReceivedBody> {
                   onOpenPicker: _pickMonth,
                 ),
               ],
+              // Anonymous groups (team, collaborators) send no single replies,
+              // only averages and Suwi's summaries: count the replies, not people.
               if (ready &&
-                  current!.people.length > 1 &&
+                  current!.replies > 1 &&
                   current.questions.isNotEmpty) ...[
                 const _SectionHead(
                   title: 'Question by question',
