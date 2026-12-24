@@ -298,6 +298,12 @@ export interface CompanyFeatures {
    */
   appraisals?: boolean;
   /**
+   * Hiring (24 Dec 2026, Sowaka Test first): the Hiring section (Funnel, Openings, Candidates, Interviews),
+   * Setup › Hiring, and the careers page with each opening's apply form (routes/hiring.routes.ts).
+   * Off: none of it shows, the dashboard routes answer 403 and the public pages say not available.
+   */
+  hiring?: boolean;
+  /**
    * Feedback from everyone around a person (22 Dec 2026): the app's Grow › Received screen with the
    * manager's review, the team's, stakeholders' and collaborators' feedback, an overall score and
    * Suwi's summaries (models/feedback360.model.ts, services/feedback360/received.service.ts).

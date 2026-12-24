@@ -57,6 +57,10 @@ export const SETUP_GROUPS: SetupGroup[] = [
   ] },
   // Notification sounds and pictures: hidden from Setup (17 Nov 2026). Sowaka manages the looks
   // for companies directly; the page, its API and the looks themselves stay as they are.
+  // Only where the company has features.hiring (canOpen hides it elsewhere).
+  { key: 'hiring', title: 'Hiring', icon: 'hiringcandidates', isNew: true, items: [
+    { view: 'hiringsetup', label: 'ATS score, applicant data and messages' },
+  ] },
   { key: 'lifecycle', title: 'Employee lifecycle', icon: 'onboarding', isNew: true, feature: 'lifecycle', items: [
     { view: 'lifecycle_templates', label: 'Onboarding templates', open: 'onboarding' },
     { view: 'lifecycle_templates', label: 'Offboarding templates', open: 'offboarding' },

@@ -9,6 +9,8 @@ import { lifecycleOn } from './lifecycleSwitch';
 export const SALARY_DETAILS = 'salarydetails';
 export type AccessKey = View | typeof SALARY_DETAILS;
 
+/** The Hiring section's pages and Setup › Hiring; they go with the Onboarding board. */
+export const HIRING_VIEWS: AccessKey[] = ['hiringfunnel', 'hiringopenings', 'hiringcandidates', 'hiringinterviews', 'hiringsetup'];
 /** The Placements section's pages; Clients and Candidates go with the placements tab. */
 export const PLACEMENT_VIEWS: AccessKey[] = ['placements', 'placementclients', 'placementcustomers'];
 
@@ -45,7 +47,7 @@ const TEAM_NEVER: AccessKey[] = [
   SALARY_DETAILS, 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'support',
   'kpi', 'kpitemplates', 'perftemplates', 'cycle', 'appraisals', 'appraisalmonths', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
   // Hidden from managers too (24 Nov 2026, HR): People › Tasks and the whole Employee lifecycle.
-  'peopletasks', 'onboarding', 'offboarding', 'exit_insights', 'preboarding', 'applicants',
+  'peopletasks', 'onboarding', 'offboarding', 'exit_insights', 'preboarding', 'applicants', ...HIRING_VIEWS,
 ];
 
 /** Pages hidden for every company and every role (24 Nov 2026, HR: "hide the exit insights page completely"). */
@@ -80,6 +82,8 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   if (view === 'setuptracker') return user.features?.setupTracker === true && user.dashboardAdmin === true;
   // Employee lifecycle › Applied candidates: a company feature, then whoever has the Onboarding board (as the server decides it).
   if (view === 'applicants') return user.features?.appliedCandidates === true && canOpen(user, 'onboarding');
+  // Hiring: a company feature, then whoever has the Onboarding board (as the server decides it).
+  if (HIRING_VIEWS.includes(view)) return user.features?.hiring === true && canOpen(user, 'onboarding');
   // Setup › Performance › Templates (the new review templates): a company feature, then whoever has KPI templates.
   if (view === 'perftemplates') return user.features?.performanceV2 === true && canOpen(user, 'kpitemplates');
   // Appraisals: a company feature. A cycle shows everyone's CTC, so it needs pay access too, as the server decides it;

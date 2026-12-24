@@ -3,6 +3,7 @@ import { perf2Router } from './perf2.routes';
 import { erpRouter } from './erp.routes';
 import { appraisalsRouter } from './appraisals.routes';
 import { applicantsAdminRouter, applyPublicRouter } from './applicants.routes';
+import { careersPublicRouter, hiringAdminRouter } from './hiring.routes';
 import { adminRouter } from './admin.routes';
 import { authRouter } from './auth.routes';
 import { healthRouter } from './health.routes';
@@ -133,6 +134,9 @@ router.use('/admin/appraisals', appraisalsRouter);
 // Applied candidates: only a company with features.appliedCandidates. The form's own routes need no sign-in.
 router.use('/admin/applicants', applicantsAdminRouter);
 router.use('/apply', applyPublicRouter);
+// Hiring: only a company with features.hiring. The careers page, apply forms, interview and test pages need no sign-in.
+router.use('/admin/hiring', hiringAdminRouter);
+router.use('/careers', careersPublicRouter);
 // Meta's WhatsApp webhook: public, checked by Meta's signature (whatsapp.routes.ts).
 router.use('/whatsapp', whatsappRouter);
 router.use('/admin/relay', relayRouter);

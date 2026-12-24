@@ -64,7 +64,7 @@ async function main() {
   for (const g of GUIDES) {
     const text = (await renderGuide(hr, g.key))!;
     sizes.push(`${g.key} ${text.length}`);
-    ok(`${g.key}: rules, recipes and tools, within its size`, text.includes('How it works:') && text.includes('how to do them') && text.length <= 13_001 && (g.key === 'placements' || g.key === 'erp' || text.includes('Your tools that')), text.length);
+    ok(`${g.key}: rules, recipes and tools, within its size`, text.includes('How it works:') && text.includes('how to do them') && text.length <= 13_001 && (['placements', 'erp', 'hiring'].includes(g.key) || text.includes('Your tools that')), text.length);
   }
   console.log(`      sizes: ${sizes.join(', ')}`);
   const shifts = (await renderGuide(hr, 'shifts'))!;

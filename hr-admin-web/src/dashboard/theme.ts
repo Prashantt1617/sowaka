@@ -31,6 +31,12 @@ export type View =
   | 'onboarding'
   // Applied candidates (behind companies.features.appliedCandidates): the apply link and whoever filled its form.
   | 'applicants'
+  // Hiring (behind companies.features.hiring): funnel, openings, candidates, interviews, and Setup › Hiring.
+  | 'hiringfunnel'
+  | 'hiringopenings'
+  | 'hiringcandidates'
+  | 'hiringinterviews'
+  | 'hiringsetup'
   // Employee lifecycle (behind companies.features.lifecycle): the board is `onboarding`.
   | 'lifecycle_documents'
   | 'lifecycle_templates'
@@ -211,6 +217,11 @@ export const TITLES: Record<View, [string, string]> = {
   reimbursements: ['Reimbursements', 'People'],
   onboarding: ['Onboarding', 'Employee lifecycle'],
   applicants: ['Applied candidates', 'Employee lifecycle'],
+  hiringfunnel: ['Funnel', 'Hiring'],
+  hiringopenings: ['Openings', 'Hiring'],
+  hiringcandidates: ['Candidates', 'Hiring'],
+  hiringinterviews: ['Interviews', 'Hiring'],
+  hiringsetup: ['Hiring', 'Setup'],
   lifecycle_documents: ['Documents', 'Employee lifecycle'],
   lifecycle_templates: ['Templates', 'Employee lifecycle · the tasks every joiner and leaver gets'],
   lifecycle_letter_templates: ['Document templates', 'Employee lifecycle · the wording of every letter'],
