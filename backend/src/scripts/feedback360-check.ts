@@ -259,6 +259,9 @@ const on = (v: ReceivedView) => v as On;
   await users().insertOne({ ...person('hr', 'Hari HR'), dashboardAccess: true } as never);
   check('goals: her manager can act on them', (await personGoals(ORG, await U('meera'), 'riya', late)).canAct === true);
   check('goals: HR can look but not approve', (await personGoals(ORG, await U('hr'), 'riya', late)).canAct === false);
+  check('goals: the manager’s private notes stay theirs, even from HR', !JSON.stringify(await personGoals(ORG, await U('hr'), 'riya', late)).includes('MEERA PRIVATE'));
+  check('goals: HR can’t write into the manager’s notes', await fails(addGoalNote(ORG, await U('hr'), goalId, { text: 'HR NOTE' }, late), 403));
+  check('goals: the manager’s view carries the server’s day', (await personGoals(ORG, await U('meera'), 'riya', late)).today === '2027-03-26');
   // Between feedback windows the manager still sees every report, with a goal to review.
   await sendGoal(ORG, await U('rohan'), { text: 'Close 12 renewals by 31 Mar.' }, late);
   await sendGoal(ORG, await U('vikram'), { text: 'Ship 4 client reports by 31 Mar.' }, late);

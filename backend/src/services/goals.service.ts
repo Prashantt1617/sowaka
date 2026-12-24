@@ -169,7 +169,8 @@ export async function addGoalNote(org: string, viewer: User, id: string, body: {
     await growGoals().updateOne({ id }, { $push: { myNotes: { text, at: now } }, $set: { updatedAt: now } });
     return goalsFor(org, viewer, now);
   }
-  await personForManager(org, viewer, g.userId);
+  const subject = await personForManager(org, viewer, g.userId);
+  if (subject.managerUserId !== viewer.userId) throw new GrowError(403, 'Only their manager keeps notes on their goal');
   await growGoals().updateOne({ id }, { $push: { managerNotes: { text, at: now } }, $set: { updatedAt: now } });
   return personGoals(org, viewer, g.userId, now);
 }
@@ -198,6 +199,7 @@ export async function personGoals(org: string, viewer: User, subjectUserId: stri
   await enabled(org);
   const subject = await personForManager(org, viewer, subjectUserId);
   const first = subject.name.trim().split(/\s+/)[0] ?? subject.name;
+  const canAct = subject.managerUserId === viewer.userId;
   const today = todayIst(now);
   const quarters = await openedQuarters(org, now);
   const goals = await growGoals().find({ org, userId: subjectUserId, quarter: { $in: quarters.map((q) => q.quarter) } }, { projection: { _id: 0 } }).toArray();
@@ -208,7 +210,8 @@ export async function personGoals(org: string, viewer: User, subjectUserId: stri
       ...forPerson(g),
       quarter: quarterView(q, today),
       myNotes: undefined,
-      managerNotes: (g.managerNotes ?? []).map((n) => ({ text: n.text, at: istDay(n.at) })).reverse(),
+      // The manager's own notes for the 1:1: never shown to anyone else, HR included.
+      managerNotes: canAct ? (g.managerNotes ?? []).map((n) => ({ text: n.text, at: istDay(n.at) })).reverse() : [],
       managerReview: g.managerReview ? { rating: g.managerReview.rating, comment: g.managerReview.comment, sentAt: istDay(g.managerReview.sentAt) } : null,
       suggestion: g.suggestion ? { note: g.suggestion.note, at: istDay(g.suggestion.at) } : null,
       check: {
@@ -225,7 +228,8 @@ export async function personGoals(org: string, viewer: User, subjectUserId: stri
   return {
     person: await cardOf(subject),
     /** Only their manager approves, suggests changes and reviews; HR can look. */
-    canAct: subject.managerUserId === viewer.userId,
+    canAct,
+    today,
     current: current ? { ...quarterView(current, today), joiner: mid!.joiner, joinedOn: mid!.joiner ? mid!.joinedOn : null } : null,
     goal: focus ? view(focus) : null,
     others: order.filter((g) => g !== focus).map(view),
