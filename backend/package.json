@@ -135,6 +135,7 @@
     "form16:switch": "node dist/scripts/form16-switch.js",
     "erp:check": "MONGODB_DB=erp_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/erp-check.ts",
     "appraisals:check": "MONGODB_DB=appraisals_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/appraisals-check.ts",
+    "feedback360:setup-check": "MONGODB_DB=feedback360_setup_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/feedback360-setup-check.ts",
     "feedback360:check": "MONGODB_DB=feedback360_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= OPENAI_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY= tsx src/scripts/feedback360-check.ts",
     "claim-projects:check": "MONGODB_DB=claim_projects_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= OPENAI_API_KEY= GEMINI_API_KEY= ANTHROPIC_API_KEY= tsx src/scripts/claim-projects-check.ts",
     "profile-details:check": "MONGODB_DB=profile_details_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= PAYROLL_FIELD_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= tsx src/scripts/profile-details-check.ts",

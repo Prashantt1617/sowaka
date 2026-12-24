@@ -23,6 +23,7 @@ const LOADERS: Partial<Record<View, Loader>> = {
   perftemplates: () => import('./views/perf2/PerfTemplates').then((m) => ({ default: m.PerfTemplates })),
   appraisals: () => import('./views/appraisals/Appraisals').then((m) => ({ default: m.Appraisals })),
   appraisalmonths: () => import('./views/appraisals/AppraisalMonths').then((m) => ({ default: m.AppraisalMonths })),
+  feedback360setup: () => import('./views/feedback360/Feedback360Setup').then((m) => ({ default: m.Feedback360Setup })),
   reimbursements: () => import('./views/Reimbursements').then((m) => ({ default: m.Reimbursements })),
   departments: () => import('./views/Departments').then((m) => ({ default: m.Departments })),
   designations: () => import('./views/Designations').then((m) => ({ default: m.Designations })),

@@ -5,8 +5,8 @@ export const performance: FeatureGuide = {
   title: 'Performance and reviews',
   area: 'performance',
   covers: 'KPIs and KPI templates, review cycles, pending and finished reviews (people also say "feedback"), review scores and trends, writing a review, reminding managers, appraisals (increments, appraisal months, budgets by team)',
-  views: ['kpi', 'kpitemplates', 'cycle', 'feedback', 'kpibulk', 'appraisals', 'appraisalmonths', 'app:team_feedback', 'app:grow', 'app:grow_received', 'app:grow_give', 'app:grow_goals'],
-  apis: [/^\/admin\/(kpi|feedback|perf2|appraisals)(\/|$)/, /^\/manager\/feedback/],
+  views: ['kpi', 'kpitemplates', 'cycle', 'feedback', 'kpibulk', 'appraisals', 'appraisalmonths', 'feedback360setup', 'app:team_feedback', 'app:grow', 'app:grow_received', 'app:grow_give', 'app:grow_goals'],
+  apis: [/^\/admin\/(kpi|feedback|feedback360|perf2|appraisals)(\/|$)/, /^\/manager\/feedback/],
   tools: ['prepare_review_cycle'],
   how: [
     '"Feedback" means a performance review.',
@@ -14,7 +14,7 @@ export const performance: FeatureGuide = {
     'A KPI template groups parameters with whole-number weights that add to 100.',
     'A change to KPIs or templates applies from the next review cycle at the earliest (kpi_setup shows the cycle in progress and the next one).',
     'Never judge a person\'s ability, character or potential; report scores and facts only.',
-    '360 feedback (features.feedback360) is separate from the monthly review: people rate each other 1 to 5 per question in windows HR sets; the manager or HR picks who reviews whom for the next window; hidden groups show only an average once enough people reply. Goals are one per quarter, approved by the manager or sent back with suggested changes.',
+    '360 feedback (features.feedback360) is separate from the monthly review: people rate each other 1 to 5 per question in windows HR sets; the manager or HR picks who reviews whom for the next window; hidden groups show only an average once enough people reply. Goals are one per quarter, approved by the manager or sent back with suggested changes. HR sets it up under Setup › Performance › 360 feedback (GET /admin/feedback360/setup: groups, questions, windows, goal quarters; /windows/<YYYY-MM>/progress counts who was asked and who replied).',
     'Appraisals exist only where switched on. An appraisal cycle (GET /admin/appraisals/cycles, then /cycles/<id> such as 2027-04) has a company budget split by team, each team\'s method (bell, rate or manual), its head, status and each person\'s score, CTC, recommended and final increment %. Amounts are in paise. Appraisal months are GET /admin/appraisals/settings.',
   ],
   recipes: [

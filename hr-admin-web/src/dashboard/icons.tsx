@@ -274,6 +274,13 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M15 8h3v3" />
     </svg>
   ),
+  feedback360setup: (
+    <svg {...base(18, 'currentColor')}>
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M4 12a8 8 0 0 1 13.7-5.6M20 12a8 8 0 0 1-13.7 5.6" />
+      <path d="M18 3v3.6h-3.6M6 21v-3.6h3.6" />
+    </svg>
+  ),
   appraisalmonths: (
     <svg {...base(18, 'currentColor')}>
       <rect x="3.5" y="5" width="17" height="15" rx="2" />
