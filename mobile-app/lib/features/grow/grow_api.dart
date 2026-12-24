@@ -431,10 +431,10 @@ enum GoalStatus {
 
 /// The 4-point scale both the person and their manager use at the end.
 enum GoalRating {
-  exceeded('Exceeded', 'Did more than the goal asked'),
-  met('Met', 'Did what the goal asked'),
+  exceeded('Exceeded', 'Did more than the number'),
+  met('Met', 'Reached the number'),
   partly('Partly met', 'Got some of the way'),
-  notMet('Not met', 'Didn’t get there this time');
+  notMet('Not met', 'Didn’t get there');
 
   const GoalRating(this.label, this.sub);
   final String label;
@@ -592,6 +592,7 @@ class GoalsView {
     this.current,
     this.canWrite = false,
     this.joiner = false,
+    this.joinedOn,
     this.goal,
     this.lookBackDue,
     this.lookBackGoal,
@@ -607,6 +608,9 @@ class GoalsView {
   final GoalQuarter? current;
   final bool canWrite;
   final bool joiner;
+
+  /// For a joiner: the day they joined.
+  final String? joinedOn;
   final Goal? goal;
   final GoalQuarter? lookBackDue;
   final Goal? lookBackGoal;
@@ -644,6 +648,7 @@ class GoalsView {
       current: GoalQuarter.fromJson(cur),
       canWrite: _b(cur['canWrite']),
       joiner: _b(cur['joiner']),
+      joinedOn: _s(cur['joinedOn']),
       goal: Goal.fromJson(cur['goal']),
       lookBackDue: due == null ? null : GoalQuarter.fromJson(due),
       lookBackGoal: due == null ? null : Goal.fromJson(due['goal']),
@@ -670,21 +675,46 @@ class GoalsView {
 class PersonGoals {
   const PersonGoals({
     required this.person,
+    this.canAct = true,
+    this.today = '',
     this.current,
+    this.joiner = false,
+    this.joinedOn,
     this.goal,
     this.others = const [],
   });
   final GrowPerson person;
+
+  /// Their manager approves, suggests changes and reviews; HR only looks.
+  final bool canAct;
+  final String today;
   final GoalQuarter? current;
+
+  /// They joined partway through the current quarter, so have no goal for it.
+  final bool joiner;
+  final String? joinedOn;
   final Goal? goal;
   final List<Goal> others;
 
-  factory PersonGoals.fromJson(Map<String, dynamic> j) => PersonGoals(
-    person: GrowPerson.fromJson(_map(j['person']) ?? const {}),
-    current: GoalQuarter.fromJson(j['current']),
-    goal: Goal.fromJson(j['goal']),
-    others: [for (final g in _maps(j['others'])) ?Goal.fromJson(g)],
-  );
+  /// Their goal for the current quarter, if they have one.
+  Goal? get currentGoal => [
+    ?goal,
+    ...others,
+  ].where((g) => g.quarterInfo?.quarter == current?.quarter).firstOrNull;
+
+  factory PersonGoals.fromJson(Map<String, dynamic> j) {
+    final cur = _map(j['current']);
+    return PersonGoals(
+      person: GrowPerson.fromJson(_map(j['person']) ?? const {}),
+      canAct: j['canAct'] != false,
+      today: _s(j['today']) ?? '',
+      current: GoalQuarter.fromJson(cur),
+      joiner: _b(cur?['joiner']),
+      joinedOn: _s(cur?['joinedOn']),
+      goal: Goal.fromJson(j['goal']),
+      others: [for (final g in _maps(j['others'])) ?Goal.fromJson(g)],
+    );
+  }
 }
 
 // ─── Client ─────────────────────────────────────────────────────────────────
