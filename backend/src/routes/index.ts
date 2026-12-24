@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { perf2Router } from './perf2.routes';
 import { erpRouter } from './erp.routes';
 import { appraisalsRouter } from './appraisals.routes';
+import { feedback360AdminRouter } from './feedback360Admin.routes';
 import { applicantsAdminRouter, applyPublicRouter } from './applicants.routes';
 import { careersPublicRouter, hiringAdminRouter } from './hiring.routes';
 import { adminRouter } from './admin.routes';
@@ -131,6 +132,8 @@ router.use('/admin/perf2', perf2Router);
 router.use('/admin/erp', erpRouter);
 // Appraisals (appraisal months, budgets, recommendations, review, release): only a company with features.appraisals.
 router.use('/admin/appraisals', appraisalsRouter);
+// 360 feedback set-up (groups, questions, windows, goal quarters): only a company with features.feedback360.
+router.use('/admin/feedback360', feedback360AdminRouter);
 // Applied candidates: only a company with features.appliedCandidates. The form's own routes need no sign-in.
 router.use('/admin/applicants', applicantsAdminRouter);
 router.use('/apply', applyPublicRouter);

@@ -47,6 +47,8 @@ export const SETUP_GROUPS: SetupGroup[] = [
     { view: 'cycle', label: 'Review cycle' },
     // Only where the company has features.appraisals (canOpen hides it elsewhere).
     { view: 'appraisalmonths', label: 'Appraisal months' },
+    // Only where the company has features.feedback360 (canOpen hides it elsewhere).
+    { view: 'feedback360setup', label: '360 feedback' },
   ] },
   { key: 'reimbursements', title: 'Reimbursements', icon: 'reimbursementtypes', items: [
     { view: 'reimbursementtypes', label: 'Reimbursement types' },
