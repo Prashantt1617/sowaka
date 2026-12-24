@@ -1,0 +1,1541 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "varun",
+  "name": "Varun Malhotra",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/received": {
+   "__delay": 60000,
+   "__body": {
+    "enabled": true,
+    "setUp": true,
+    "groups": [
+     {
+      "key": "manager",
+      "named": true,
+      "weight": 35
+     },
+     {
+      "key": "team",
+      "named": false,
+      "weight": 35
+     },
+     {
+      "key": "stakeholders",
+      "named": true,
+      "weight": 30
+     },
+     {
+      "key": "collaborators",
+      "named": false,
+      "weight": 20
+     }
+    ],
+    "off": [],
+    "months": [
+     {
+      "period": "2026-08",
+      "overall": 4,
+      "shares": [
+       {
+        "key": "manager",
+        "share": 35,
+        "score": 4.2
+       },
+       {
+        "key": "team",
+        "share": 35,
+        "score": 4.1
+       },
+       {
+        "key": "stakeholders",
+        "share": 30,
+        "score": 3.6
+       }
+      ],
+      "groups": [
+       {
+        "key": "manager",
+        "status": "ready",
+        "replies": 1,
+        "asked": 1,
+        "needed": 1,
+        "score": 4.2,
+        "questions": [
+         {
+          "id": "259c852864e0d96ed8d2789f",
+          "text": "Quality Improvement",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "aded4e4fcfb6448601be01c6",
+          "text": "Speed",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "4a5958db120a98c33a448e09",
+          "text": "Self-Learning",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "022e0bbd54793132a2b4be40",
+          "text": "Critical Feedback to Team",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "47635369d74aaead98d5a7b0",
+          "text": "Positive Feedback to Team",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "52e0bccbdb635fbedfc78cef",
+          "text": "Ownership and Accountability",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "2c39ad9f230a393e1eb6fc14",
+          "text": "Upward Communication",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "e8ee30f7b54a7afa87291639",
+          "text": "Junior Learning",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "7e05a7b6628b23f2093c6cbe",
+          "text": "Understanding Client Intention",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "2a3c572190af2a038f783460",
+          "text": "Hiring",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Siddharth Rao",
+          "initials": "SR",
+          "photoUrl": null,
+          "role": "Your manager",
+          "anonymous": false,
+          "index": 1,
+          "of": 1,
+          "answers": [
+           {
+            "question": "Quality Improvement",
+            "score": 4,
+            "comment": "Raised the bar on lighting and post for the whole team. Clients have commented on the consistency across artists."
+           },
+           {
+            "question": "Speed",
+            "score": 4,
+            "comment": "Team delivered faster than planned on both big projects. Good planning and smart use of the render farm."
+           },
+           {
+            "question": "Self-Learning",
+            "score": 5,
+            "comment": "Has been experimenting with new lighting and Unreal workflows and teaching them to the team. Great to see."
+           },
+           {
+            "question": "Critical Feedback to Team",
+            "score": 4,
+            "comment": "Gives clear, specific and kind feedback. Juniors know exactly what to fix and why — this is a real strength."
+           },
+           {
+            "question": "Positive Feedback to Team",
+            "score": 4,
+            "comment": "Makes a point of appreciating effort, especially during crunch weeks. The team really values it."
+           },
+           {
+            "question": "Ownership and Accountability",
+            "score": 5,
+            "comment": "Takes full ownership of team results, including the misses. Very dependable lead."
+           },
+           {
+            "question": "Upward Communication",
+            "score": 4,
+            "comment": "Excellent at flagging risks early and coming with options. Makes planning with sales much easier."
+           },
+           {
+            "question": "Junior Learning",
+            "score": 4,
+            "comment": "Two juniors in your team are now handling full scenes on their own — that is a direct result of your coaching."
+           },
+           {
+            "question": "Understanding Client Intention",
+            "score": 4,
+            "comment": "Reads the client brief really well and translates it for the team. Very few rework cycles this month."
+           },
+           {
+            "question": "Hiring",
+            "score": 4,
+            "comment": "Very involved in hiring: reviewed portfolios on time and brought in a referral who is doing well."
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "team",
+        "status": "ready",
+        "replies": 7,
+        "asked": 8,
+        "needed": 3,
+        "score": 4.1,
+        "questions": [
+         {
+          "id": "team-direction",
+          "text": "Gives clear direction",
+          "score": 4.1,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "team-recognition",
+          "text": "Recognises good work",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "team-help",
+          "text": "Is there when I need help",
+          "score": 4.1,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "team-growth",
+          "text": "Helps me grow",
+          "score": 4.1,
+          "tag": "strength",
+          "summary": null
+         }
+        ],
+        "people": [],
+        "summary": null
+       },
+       {
+        "key": "stakeholders",
+        "status": "ready",
+        "replies": 4,
+        "asked": 4,
+        "needed": 1,
+        "score": 3.6,
+        "questions": [
+         {
+          "id": "stake-delivers",
+          "text": "Delivers what was agreed",
+          "score": 3.8,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "stake-loop",
+          "text": "Keeps me in the loop",
+          "score": 3.3,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "stake-needs",
+          "text": "Understands what I need",
+          "score": 3.8,
+          "tag": "strength",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Anirudh Bhat",
+          "initials": "AB",
+          "photoUrl": null,
+          "role": "Design Lead",
+          "anonymous": false,
+          "index": 1,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 3,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Dev Khanna",
+          "initials": "DK",
+          "photoUrl": null,
+          "role": "Software Engineer",
+          "anonymous": false,
+          "index": 2,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Ravi Menon",
+          "initials": "RM",
+          "photoUrl": null,
+          "role": "Marketing Manager",
+          "anonymous": false,
+          "index": 3,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Ananya Ghosh",
+          "initials": "AG",
+          "photoUrl": null,
+          "role": "Account Executive",
+          "anonymous": false,
+          "index": 4,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "collaborators",
+        "status": "waiting",
+        "replies": 2,
+        "asked": 3,
+        "needed": 3,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       }
+      ]
+     },
+     {
+      "period": "2026-09",
+      "overall": 4.1,
+      "shares": [
+       {
+        "key": "manager",
+        "share": 35,
+        "score": 4.3
+       },
+       {
+        "key": "team",
+        "share": 35,
+        "score": 4.2
+       },
+       {
+        "key": "stakeholders",
+        "share": 30,
+        "score": 3.9
+       }
+      ],
+      "groups": [
+       {
+        "key": "manager",
+        "status": "ready",
+        "replies": 1,
+        "asked": 1,
+        "needed": 1,
+        "score": 4.3,
+        "questions": [
+         {
+          "id": "259c852864e0d96ed8d2789f",
+          "text": "Quality Improvement",
+          "score": 4,
+          "tag": "well",
+          "summary": null
+         },
+         {
+          "id": "aded4e4fcfb6448601be01c6",
+          "text": "Speed",
+          "score": 4,
+          "tag": "well",
+          "summary": null
+         },
+         {
+          "id": "4a5958db120a98c33a448e09",
+          "text": "Self-Learning",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "022e0bbd54793132a2b4be40",
+          "text": "Critical Feedback to Team",
+          "score": 4,
+          "tag": "well",
+          "summary": null
+         },
+         {
+          "id": "47635369d74aaead98d5a7b0",
+          "text": "Positive Feedback to Team",
+          "score": 4,
+          "tag": "well",
+          "summary": null
+         },
+         {
+          "id": "52e0bccbdb635fbedfc78cef",
+          "text": "Ownership and Accountability",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "2c39ad9f230a393e1eb6fc14",
+          "text": "Upward Communication",
+          "score": 3,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "e8ee30f7b54a7afa87291639",
+          "text": "Junior Learning",
+          "score": 4,
+          "tag": "well",
+          "summary": null
+         },
+         {
+          "id": "7e05a7b6628b23f2093c6cbe",
+          "text": "Understanding Client Intention",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "2a3c572190af2a038f783460",
+          "text": "Hiring",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Siddharth Rao",
+          "initials": "SR",
+          "photoUrl": null,
+          "role": "Your manager",
+          "anonymous": false,
+          "index": 1,
+          "of": 1,
+          "answers": [
+           {
+            "question": "Quality Improvement",
+            "score": 4,
+            "comment": "The team’s overall render quality has visibly improved this month; your review checklist is making a real difference."
+           },
+           {
+            "question": "Speed",
+            "score": 4,
+            "comment": "Turnaround improved noticeably — the template scenes and render presets you set up saved the team hours every week."
+           },
+           {
+            "question": "Self-Learning",
+            "score": 5,
+            "comment": "Has been experimenting with new lighting and Unreal workflows and teaching them to the team. Great to see."
+           },
+           {
+            "question": "Critical Feedback to Team",
+            "score": 4,
+            "comment": "Very good at calling out problems early and directly without demotivating anyone. Keep doing this."
+           },
+           {
+            "question": "Positive Feedback to Team",
+            "score": 4,
+            "comment": "Makes a point of appreciating effort, especially during crunch weeks. The team really values it."
+           },
+           {
+            "question": "Ownership and Accountability",
+            "score": 5,
+            "comment": "Stands behind the team and the deadlines. When something slipped, you owned it and fixed it the same day."
+           },
+           {
+            "question": "Upward Communication",
+            "score": 3,
+            "comment": "Communication is fine day to day; risks should be raised earlier, not on the day of delivery."
+           },
+           {
+            "question": "Junior Learning",
+            "score": 4,
+            "comment": "Spends real time with the interns and juniors; their progress over the last months is very visible."
+           },
+           {
+            "question": "Understanding Client Intention",
+            "score": 5,
+            "comment": "Reads the client brief really well and translates it for the team. Very few rework cycles this month."
+           },
+           {
+            "question": "Hiring",
+            "score": 5,
+            "comment": "Helped close two good hires this month — quick test reviews and very useful interview feedback."
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "team",
+        "status": "ready",
+        "replies": 7,
+        "asked": 8,
+        "needed": 3,
+        "score": 4.2,
+        "questions": [
+         {
+          "id": "team-direction",
+          "text": "Gives clear direction",
+          "score": 4.7,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "team-recognition",
+          "text": "Recognises good work",
+          "score": 4,
+          "tag": "well",
+          "summary": null
+         },
+         {
+          "id": "team-help",
+          "text": "Is there when I need help",
+          "score": 3.9,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "team-growth",
+          "text": "Helps me grow",
+          "score": 4.3,
+          "tag": "well",
+          "summary": null
+         }
+        ],
+        "people": [],
+        "summary": null
+       },
+       {
+        "key": "stakeholders",
+        "status": "ready",
+        "replies": 4,
+        "asked": 4,
+        "needed": 1,
+        "score": 3.9,
+        "questions": [
+         {
+          "id": "stake-delivers",
+          "text": "Delivers what was agreed",
+          "score": 4.3,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "stake-loop",
+          "text": "Keeps me in the loop",
+          "score": 3.5,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "stake-needs",
+          "text": "Understands what I need",
+          "score": 4,
+          "tag": "well",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Anirudh Bhat",
+          "initials": "AB",
+          "photoUrl": null,
+          "role": "Design Lead",
+          "anonymous": false,
+          "index": 1,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 5,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Dev Khanna",
+          "initials": "DK",
+          "photoUrl": null,
+          "role": "Software Engineer",
+          "anonymous": false,
+          "index": 2,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Ravi Menon",
+          "initials": "RM",
+          "photoUrl": null,
+          "role": "Marketing Manager",
+          "anonymous": false,
+          "index": 3,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 5,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Ananya Ghosh",
+          "initials": "AG",
+          "photoUrl": null,
+          "role": "Account Executive",
+          "anonymous": false,
+          "index": 4,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "collaborators",
+        "status": "waiting",
+        "replies": 2,
+        "asked": 3,
+        "needed": 3,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       }
+      ]
+     },
+     {
+      "period": "2026-10",
+      "overall": 4.3,
+      "shares": [
+       {
+        "key": "manager",
+        "share": 35,
+        "score": 4.4
+       },
+       {
+        "key": "team",
+        "share": 35,
+        "score": 4.3
+       },
+       {
+        "key": "stakeholders",
+        "share": 30,
+        "score": 4.1
+       }
+      ],
+      "groups": [
+       {
+        "key": "manager",
+        "status": "ready",
+        "replies": 1,
+        "asked": 1,
+        "needed": 1,
+        "score": 4.4,
+        "questions": [
+         {
+          "id": "259c852864e0d96ed8d2789f",
+          "text": "Quality Improvement",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "aded4e4fcfb6448601be01c6",
+          "text": "Speed",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "4a5958db120a98c33a448e09",
+          "text": "Self-Learning",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "022e0bbd54793132a2b4be40",
+          "text": "Critical Feedback to Team",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "47635369d74aaead98d5a7b0",
+          "text": "Positive Feedback to Team",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "52e0bccbdb635fbedfc78cef",
+          "text": "Ownership and Accountability",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "2c39ad9f230a393e1eb6fc14",
+          "text": "Upward Communication",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "e8ee30f7b54a7afa87291639",
+          "text": "Junior Learning",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "7e05a7b6628b23f2093c6cbe",
+          "text": "Understanding Client Intention",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "2a3c572190af2a038f783460",
+          "text": "Hiring",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Siddharth Rao",
+          "initials": "SR",
+          "photoUrl": null,
+          "role": "Your manager",
+          "anonymous": false,
+          "index": 1,
+          "of": 1,
+          "answers": [
+           {
+            "question": "Quality Improvement",
+            "score": 4,
+            "comment": "The team’s overall render quality has visibly improved this month; your review checklist is making a real difference."
+           },
+           {
+            "question": "Speed",
+            "score": 4,
+            "comment": "Turnaround improved noticeably — the template scenes and render presets you set up saved the team hours every week."
+           },
+           {
+            "question": "Self-Learning",
+            "score": 5,
+            "comment": "Keeps learning even with a full plate — the AI upscaling tests were genuinely useful for the whole studio."
+           },
+           {
+            "question": "Critical Feedback to Team",
+            "score": 4,
+            "comment": "Very good at calling out problems early and directly without demotivating anyone. Keep doing this."
+           },
+           {
+            "question": "Positive Feedback to Team",
+            "score": 5,
+            "comment": "Makes a point of appreciating effort, especially during crunch weeks. The team really values it."
+           },
+           {
+            "question": "Ownership and Accountability",
+            "score": 4,
+            "comment": "Stands behind the team and the deadlines. When something slipped, you owned it and fixed it the same day."
+           },
+           {
+            "question": "Upward Communication",
+            "score": 4,
+            "comment": "Excellent at flagging risks early and coming with options. Makes planning with sales much easier."
+           },
+           {
+            "question": "Junior Learning",
+            "score": 4,
+            "comment": "Spends real time with the interns and juniors; their progress over the last months is very visible."
+           },
+           {
+            "question": "Understanding Client Intention",
+            "score": 5,
+            "comment": "Good understanding of what the client actually wants to sell — the mood and camera choices showed it."
+           },
+           {
+            "question": "Hiring",
+            "score": 5,
+            "comment": "Very involved in hiring: reviewed portfolios on time and brought in a referral who is doing well."
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "team",
+        "status": "ready",
+        "replies": 5,
+        "asked": 8,
+        "needed": 3,
+        "score": 4.3,
+        "questions": [
+         {
+          "id": "team-direction",
+          "text": "Gives clear direction",
+          "score": 4.4,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "team-recognition",
+          "text": "Recognises good work",
+          "score": 4.4,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "team-help",
+          "text": "Is there when I need help",
+          "score": 4.4,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "team-growth",
+          "text": "Helps me grow",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         }
+        ],
+        "people": [],
+        "summary": null
+       },
+       {
+        "key": "stakeholders",
+        "status": "ready",
+        "replies": 4,
+        "asked": 4,
+        "needed": 1,
+        "score": 4.1,
+        "questions": [
+         {
+          "id": "stake-delivers",
+          "text": "Delivers what was agreed",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "stake-loop",
+          "text": "Keeps me in the loop",
+          "score": 4.3,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "stake-needs",
+          "text": "Understands what I need",
+          "score": 4,
+          "tag": "grow",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Anirudh Bhat",
+          "initials": "AB",
+          "photoUrl": null,
+          "role": "Design Lead",
+          "anonymous": false,
+          "index": 1,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": "Work landed on the dates we agreed."
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 5,
+            "comment": "Gets what our campaigns need."
+           }
+          ]
+         },
+         {
+          "name": "Dev Khanna",
+          "initials": "DK",
+          "photoUrl": null,
+          "role": "Software Engineer",
+          "anonymous": false,
+          "index": 2,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": "The handover deck was really clear."
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": "Always open to a quick call before a launch."
+           },
+           {
+            "question": "Understands what I need",
+            "score": 3,
+            "comment": "Asked the right questions about our customers."
+           }
+          ]
+         },
+         {
+          "name": "Ravi Menon",
+          "initials": "RM",
+          "photoUrl": null,
+          "role": "Marketing Manager",
+          "anonymous": false,
+          "index": 3,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": "Work landed on the dates we agreed."
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 5,
+            "comment": "Took the time to understand our month-end rush."
+           }
+          ]
+         },
+         {
+          "name": "Ananya Ghosh",
+          "initials": "AG",
+          "photoUrl": null,
+          "role": "Account Executive",
+          "anonymous": false,
+          "index": 4,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": "The handover deck was really clear."
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 5,
+            "comment": "Clear handovers."
+           },
+           {
+            "question": "Understands what I need",
+            "score": 3,
+            "comment": "Gets what our campaigns need."
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "collaborators",
+        "status": "waiting",
+        "replies": 2,
+        "asked": 3,
+        "needed": 3,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       }
+      ]
+     },
+     {
+      "period": "2026-11",
+      "overall": 4.2,
+      "shares": [
+       {
+        "key": "manager",
+        "share": 35,
+        "score": 4.4
+       },
+       {
+        "key": "team",
+        "share": 35,
+        "score": 4.3
+       },
+       {
+        "key": "stakeholders",
+        "share": 30,
+        "score": 4
+       }
+      ],
+      "groups": [
+       {
+        "key": "manager",
+        "status": "ready",
+        "replies": 1,
+        "asked": 1,
+        "needed": 1,
+        "score": 4.4,
+        "questions": [
+         {
+          "id": "259c852864e0d96ed8d2789f",
+          "text": "Quality Improvement",
+          "score": 4,
+          "tag": "grow",
+          "summary": {
+           "text": "Your review checklist is clearly lifting overall render quality, and it shows in the team's work.",
+           "fromComments": 1
+          }
+         },
+         {
+          "id": "aded4e4fcfb6448601be01c6",
+          "text": "Speed",
+          "score": 4,
+          "tag": "grow",
+          "summary": {
+           "text": "Turnaround improved noticeably this month, with templates and presets saving the team significant time each week.",
+           "fromComments": 1
+          }
+         },
+         {
+          "id": "4a5958db120a98c33a448e09",
+          "text": "Self-Learning",
+          "score": 5,
+          "tag": "strength",
+          "summary": {
+           "text": "You keep learning even with a full plate, and the upscaling tests you ran were genuinely useful for the whole studio.",
+           "fromComments": 1
+          }
+         },
+         {
+          "id": "022e0bbd54793132a2b4be40",
+          "text": "Critical Feedback to Team",
+          "score": 4,
+          "tag": "grow",
+          "summary": {
+           "text": "You are very good at calling out problems early and directly without demotivating anyone. Keep doing this.",
+           "fromComments": 1
+          }
+         },
+         {
+          "id": "47635369d74aaead98d5a7b0",
+          "text": "Positive Feedback to Team",
+          "score": 5,
+          "tag": "strength",
+          "summary": {
+           "text": "You make a point of appreciating effort, especially during crunch weeks, and the team really values it.",
+           "fromComments": 1
+          }
+         },
+         {
+          "id": "52e0bccbdb635fbedfc78cef",
+          "text": "Ownership and Accountability",
+          "score": 4,
+          "tag": "grow",
+          "summary": {
+           "text": "You stand behind the team and the deadlines. When something slipped, you owned it and fixed it the same day.",
+           "fromComments": 1
+          }
+         },
+         {
+          "id": "2c39ad9f230a393e1eb6fc14",
+          "text": "Upward Communication",
+          "score": 4,
+          "tag": "grow",
+          "summary": {
+           "text": "You are excellent at flagging risks early and coming with options, which makes planning with sales much easier.",
+           "fromComments": 1
+          }
+         },
+         {
+          "id": "e8ee30f7b54a7afa87291639",
+          "text": "Junior Learning",
+          "score": 4,
+          "tag": "grow",
+          "summary": {
+           "text": "You spend real time with the interns and juniors, and their progress over recent months is very visible.",
+           "fromComments": 1
+          }
+         },
+         {
+          "id": "7e05a7b6628b23f2093c6cbe",
+          "text": "Understanding Client Intention",
+          "score": 5,
+          "tag": "strength",
+          "summary": {
+           "text": "You showed a good understanding of what the client actually wants to sell through your mood and camera choices.",
+           "fromComments": 1
+          }
+         },
+         {
+          "id": "2a3c572190af2a038f783460",
+          "text": "Hiring",
+          "score": 5,
+          "tag": "strength",
+          "summary": {
+           "text": "You are very involved in hiring, reviewing portfolios on time and bringing in a referral who is doing well.",
+           "fromComments": 1
+          }
+         }
+        ],
+        "people": [
+         {
+          "name": "Siddharth Rao",
+          "initials": "SR",
+          "photoUrl": null,
+          "role": "Your manager",
+          "anonymous": false,
+          "index": 1,
+          "of": 1,
+          "answers": [
+           {
+            "question": "Quality Improvement",
+            "score": 4,
+            "comment": "The team’s overall render quality has visibly improved this month; your review checklist is making a real difference."
+           },
+           {
+            "question": "Speed",
+            "score": 4,
+            "comment": "Turnaround improved noticeably — the template scenes and render presets you set up saved the team hours every week."
+           },
+           {
+            "question": "Self-Learning",
+            "score": 5,
+            "comment": "Keeps learning even with a full plate — the AI upscaling tests were genuinely useful for the whole studio."
+           },
+           {
+            "question": "Critical Feedback to Team",
+            "score": 4,
+            "comment": "Very good at calling out problems early and directly without demotivating anyone. Keep doing this."
+           },
+           {
+            "question": "Positive Feedback to Team",
+            "score": 5,
+            "comment": "Makes a point of appreciating effort, especially during crunch weeks. The team really values it."
+           },
+           {
+            "question": "Ownership and Accountability",
+            "score": 4,
+            "comment": "Stands behind the team and the deadlines. When something slipped, you owned it and fixed it the same day."
+           },
+           {
+            "question": "Upward Communication",
+            "score": 4,
+            "comment": "Excellent at flagging risks early and coming with options. Makes planning with sales much easier."
+           },
+           {
+            "question": "Junior Learning",
+            "score": 4,
+            "comment": "Spends real time with the interns and juniors; their progress over the last months is very visible."
+           },
+           {
+            "question": "Understanding Client Intention",
+            "score": 5,
+            "comment": "Good understanding of what the client actually wants to sell — the mood and camera choices showed it."
+           },
+           {
+            "question": "Hiring",
+            "score": 5,
+            "comment": "Very involved in hiring: reviewed portfolios on time and brought in a referral who is doing well."
+           }
+          ]
+         }
+        ],
+        "summary": {
+         "strengths": [
+          "You notice and appreciate the team's effort",
+          "You share knowledge and help juniors grow"
+         ],
+         "grow": []
+        }
+       },
+       {
+        "key": "team",
+        "status": "ready",
+        "replies": 6,
+        "asked": 8,
+        "needed": 3,
+        "score": 4.3,
+        "questions": [
+         {
+          "id": "team-direction",
+          "text": "Gives clear direction",
+          "score": 4,
+          "tag": "grow",
+          "summary": {
+           "text": "Most say priorities are clear each week. A couple would like more notice before priorities change.",
+           "fromComments": 4
+          }
+         },
+         {
+          "id": "team-recognition",
+          "text": "Recognises good work",
+          "score": 4.3,
+          "tag": "well",
+          "summary": {
+           "text": "People value that good work is shared with the team and called out publicly. Thanks are also given by name.",
+           "fromComments": 4
+          }
+         },
+         {
+          "id": "team-help",
+          "text": "Is there when I need help",
+          "score": 4,
+          "tag": "grow",
+          "summary": {
+           "text": "People say you step in when things get busy or risky. Some find you harder to reach during busy weeks and would welcome a set time.",
+           "fromComments": 4
+          }
+         },
+         {
+          "id": "team-growth",
+          "text": "Helps me grow",
+          "score": 4.7,
+          "tag": "strength",
+          "summary": {
+           "text": "Growth is a clear strength: people mention time in one-to-ones, stretch opportunities and pointing to useful courses.",
+           "fromComments": 5
+          }
+         }
+        ],
+        "people": [],
+        "summary": {
+         "strengths": [
+          "You make time to support growth",
+          "You notice and share good work"
+         ],
+         "grow": [
+          "Being easier to reach in busy weeks"
+         ]
+        }
+       },
+       {
+        "key": "stakeholders",
+        "status": "ready",
+        "replies": 4,
+        "asked": 4,
+        "needed": 1,
+        "score": 4,
+        "questions": [
+         {
+          "id": "stake-delivers",
+          "text": "Delivers what was agreed",
+          "score": 4.3,
+          "tag": "strength",
+          "summary": {
+           "text": "Most say work lands on the agreed dates and handovers are clear. A couple highlight the clarity of the handover packs.",
+           "fromComments": 4
+          }
+         },
+         {
+          "id": "stake-loop",
+          "text": "Keeps me in the loop",
+          "score": 3.8,
+          "tag": "grow",
+          "summary": {
+           "text": "People appreciate being able to reach out before a launch and clear handovers. A few would like to be kept more in the loop overall.",
+           "fromComments": 2
+          }
+         },
+         {
+          "id": "stake-needs",
+          "text": "Understands what I need",
+          "score": 4,
+          "tag": "well",
+          "summary": {
+           "text": "Many say their needs are well understood, with thoughtful questions about customers and campaigns. A couple would like this understanding to go a little deeper.",
+           "fromComments": 4
+          }
+         }
+        ],
+        "people": [
+         {
+          "name": "Anirudh Bhat",
+          "initials": "AB",
+          "photoUrl": null,
+          "role": "Design Lead",
+          "anonymous": false,
+          "index": 1,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": "Work landed on the dates we agreed."
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 3,
+            "comment": "Gets what our campaigns need."
+           }
+          ]
+         },
+         {
+          "name": "Dev Khanna",
+          "initials": "DK",
+          "photoUrl": null,
+          "role": "Software Engineer",
+          "anonymous": false,
+          "index": 2,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 5,
+            "comment": "The handover deck was really clear."
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 5,
+            "comment": "Always open to a quick call before a launch."
+           },
+           {
+            "question": "Understands what I need",
+            "score": 5,
+            "comment": "Asked the right questions about our customers."
+           }
+          ]
+         },
+         {
+          "name": "Ravi Menon",
+          "initials": "RM",
+          "photoUrl": null,
+          "role": "Marketing Manager",
+          "anonymous": false,
+          "index": 3,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": "Work landed on the dates we agreed."
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": "Took the time to understand our month-end rush."
+           }
+          ]
+         },
+         {
+          "name": "Ananya Ghosh",
+          "initials": "AG",
+          "photoUrl": null,
+          "role": "Account Executive",
+          "anonymous": false,
+          "index": 4,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": "The handover deck was really clear."
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 3,
+            "comment": "Clear handovers."
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": "Gets what our campaigns need."
+           }
+          ]
+         }
+        ],
+        "summary": {
+         "strengths": [
+          "Clear handovers and work delivered on agreed dates",
+          "Takes time to understand customer and campaign needs"
+         ],
+         "grow": [
+          "Sharing updates earlier, especially around busy periods"
+         ]
+        }
+       },
+       {
+        "key": "collaborators",
+        "status": "waiting",
+        "replies": 2,
+        "asked": 3,
+        "needed": 3,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       }
+      ]
+     }
+    ],
+    "firstClosesOn": null
+   }
+  }
+ }
+}

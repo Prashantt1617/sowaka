@@ -1,0 +1,178 @@
+/* Grow › Received (received_screen.dart) and a manager's view of a report (person_screen.dart).
+   Sizes are the app's points; every class here starts with rc-. */
+
+/* The app's words here sit in Material's body text style: a quarter point between letters, and
+   lines 1.43 of their size where the screen names no height (the scripts' t()). Words inside the
+   app's buttons and list rows take those pieces' own spacing instead. */
+.rc-root, .rc-sheet, .rc-todos { letter-spacing: .25px; }
+.rc-root button, .rc-sheet button, .rc-todos button { letter-spacing: inherit; }
+.rc-root .rc-outlined { letter-spacing: 0; }
+.rc-sheet .rc-filled, .rc-todos .rc-text-button { letter-spacing: .1px; }
+.rc-sheet .rc-month-row { letter-spacing: .5px; }
+
+.rc-root { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; }
+.rc-root > .g-scroll { scrollbar-width: none; }
+.rc-root > .g-scroll::-webkit-scrollbar, .rc-side::-webkit-scrollbar, .rc-sheet::-webkit-scrollbar { display: none; }
+.rc-list { padding-bottom: 24px; }
+.rc-col { padding: 0 16px; display: flex; flex-direction: column; align-items: stretch; }
+.rc-one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* _Card */
+.rc-card { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+
+/* The states: couldn't load, not set up, nothing yet */
+.rc-states { padding: 24px 16px; }
+.rc-state { padding: 20px; display: flex; flex-direction: column; align-items: flex-start; }
+.rc-outlined { height: 40px; padding: 0 19px; border: 1px solid var(--brand); border-radius: 20px; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+.rc-outlined:active { background: rgba(5, 113, 166, .1); }
+
+/* _Skeleton */
+.rc-skeleton { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 20px 16px 16px; }
+.rc-bone { background: var(--subtle); flex: none; }
+
+/* _MonthPill */
+.rc-pill { height: 32px; padding: 0 11px; background: #fff; border: 1px solid var(--line-strong); border-radius: 16px; display: inline-flex; align-items: center; flex: none; position: relative; overflow: hidden; }
+.rc-pill > .g-icon { margin-left: 4px; }
+.rc-pill:active::after { content: ''; position: absolute; inset: 0; background: rgba(22, 24, 29, .1); }
+
+/* _Hero */
+.rc-hero { position: relative; }
+.rc-hero-glow { position: absolute; top: 6px; left: 50%; width: 240px; height: 140px; margin-left: -120px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle 70px at center, rgba(5, 113, 166, .14), rgba(5, 113, 166, 0)); }
+.rc-hero-col { position: relative; padding: 14px 20px 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.rc-hero-score { display: flex; align-items: baseline; justify-content: center; }
+.rc-hero-blend { max-width: 320px; }
+.rc-link { text-decoration: underline; text-decoration-color: var(--brand); cursor: pointer; white-space: nowrap; display: inline-block; }
+
+/* _Wheel: the dial is far bigger than the strip it shows through */
+.rc-wheel { position: relative; height: 146px; overflow: hidden; touch-action: pan-y; }
+.rc-wheel-dial { position: absolute; left: 0; top: 0; width: 100%; height: 146px; display: block; }
+.rc-wheel-faces { position: absolute; inset: 0; }
+.rc-wheel-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; pointer-events: none; background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #F7F7F9); }
+.rc-face { position: absolute; width: 96px; display: block; outline-offset: -2px; }
+.rc-face-disc { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 42px; height: 42px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 1.5px #fff, 0 2px 6px rgba(16, 40, 60, .10), 0 0 0 rgba(5, 113, 166, 0); display: flex; align-items: center; justify-content: center; transition: width .3s linear, height .3s linear, background-color .3s linear, box-shadow .3s linear; }
+.rc-face.is-on .rc-face-disc { width: 60px; height: 60px; background: var(--brand-subtle); box-shadow: inset 0 0 0 3px var(--brand), 0 0 0 4px rgba(5, 113, 166, .15), 0 6px 14px rgba(5, 113, 166, .25); }
+.rc-face-words { position: absolute; left: 50%; top: 47px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; }
+.rc-face.is-on .rc-face-words { top: 65px; }
+.rc-face-name { font-size: calc(11px * var(--ts)); line-height: calc(14px * var(--ts)); font-weight: 700; color: var(--ink2); }
+.rc-face-count { font-size: calc(10px * var(--ts)); line-height: calc(12px * var(--ts)); font-weight: 500; color: rgba(74, 78, 90, .85); }
+.rc-face.is-on .rc-face-name { font-size: calc(13px * var(--ts)); line-height: calc(16px * var(--ts)); color: var(--brand); }
+.rc-face.is-on .rc-face-count { color: rgba(5, 113, 166, .85); }
+.rc-self { border-radius: 50%; background: #FDE7D9; display: flex; align-items: center; justify-content: center; flex: none; }
+
+/* The app's RefreshIndicator */
+.rc-pull { position: absolute; top: 0; left: 50%; width: 41px; height: 41px; z-index: 5; pointer-events: none; opacity: 0; transform: translate(-50%, -45px); }
+.rc-pull-disc { width: 41px; height: 41px; border-radius: 50%; background: #F7F9FF; box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 1px 3px 1px rgba(0, 0, 0, .15); position: relative; }
+.rc-pull-arc { position: absolute; inset: 0; display: block; }
+.rc-pull-spin { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
+.rc-pull-spin .g-spin { border-width: 2.5px; }
+.rc-pull.is-busy .rc-pull-arc { display: none; }
+.rc-pull.is-busy .rc-pull-spin { display: flex; }
+
+/* _SourceCard */
+/* A 1.5 pt line drawn as a shadow inside the edge: some web views draw a 1.5 px border as 1. */
+.rc-source { padding: 15.5px 17.5px; border: 0; box-shadow: inset 0 0 0 1.5px var(--brand), 0 4px 16px rgba(5, 113, 166, .10); }
+.rc-source-row { display: flex; align-items: center; }
+.rc-source-words { flex: 1 1 0; min-width: 0; margin-left: 12px; }
+.rc-source-score { display: flex; align-items: baseline; flex: none; }
+.rc-delta-icon { position: relative; width: 12px; height: 12px; margin-left: 6px; flex: none; }
+.rc-delta-icon > .g-icon { position: absolute; left: 0; top: 0; }
+.rc-needs { width: 140px; display: flex; gap: 6px; }
+.rc-need { flex: 1 1 0; height: 8px; border-radius: 8px; background: var(--subtle); }
+.rc-need.is-in { background: var(--brand); }
+
+/* _SuwiCard */
+.rc-suwi { padding: 16px; border-radius: 16px; background: linear-gradient(to bottom right, #FFF7F2, #FFECE2); }
+.rc-suwi-top { display: flex; align-items: center; }
+.rc-suwi-item { padding-top: 6px; display: flex; align-items: flex-start; }
+.rc-suwi-dot { width: 18px; height: 18px; margin: 1px 8px 0 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; }
+.rc-suwi-rule { height: 1px; background: rgba(161, 58, 24, .12); }
+
+/* _MonthGraph */
+.rc-graph { padding: 12px 12px 10px; }
+.rc-graph-top { display: flex; align-items: center; }
+.rc-graph-box { position: relative; height: 132px; }
+.rc-graph-line { position: absolute; left: 0; top: 0; width: 100%; height: 132px; display: block; overflow: visible; pointer-events: none; }
+.rc-graph-cols { position: absolute; inset: 0; display: flex; }
+.rc-graph-col { flex: 1 1 0; min-width: 0; position: relative; display: block; height: 132px; }
+.rc-graph-bubble { position: absolute; left: 50%; transform: translateX(-50%); padding: 2px 8px; border-radius: 999px; background: var(--brand); white-space: nowrap; }
+.rc-graph-dot { position: absolute; left: 50%; transform: translateX(-50%); width: 8px; height: 8px; border-radius: 50%; background: #fff; border: 2px solid var(--brand); }
+.rc-graph-col.is-on .rc-graph-dot { width: 16px; height: 16px; background: var(--brand); border: 4px solid #fff; box-shadow: 0 0 0 1.5px var(--brand), 0 4px 10px rgba(5, 113, 166, .3); }
+.rc-graph-label { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; }
+
+/* _SectionHead */
+.rc-head { padding: 20px 0 6px; }
+.rc-head-row { display: flex; align-items: flex-end; }
+
+/* Cards scrolled sideways, drawn out to the screen's edges */
+.rc-side { display: flex; overflow-x: auto; overflow-y: hidden; margin: 0 -16px; padding: 0 0 0 16px; gap: 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; flex: none; }
+.rc-side > * { flex: none; }
+.rc-side::after { content: ''; flex: none; width: 16px; margin-left: -10px; }
+.rc-questions { height: 248px; }
+.rc-people { align-items: stretch; }
+
+/* _QuestionCard */
+.rc-question { width: 280px; height: 248px; padding: 14px; background: #fff; border: 1px solid var(--line); border-radius: 16px; display: flex; flex-direction: column; align-items: stretch; }
+.rc-question-row { display: flex; align-items: center; flex: none; }
+.rc-tag { padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.rc-meter { height: 4px; border-radius: 4px; background: var(--subtle); overflow: hidden; flex: none; }
+.rc-meter > div { height: 4px; }
+.rc-question-none { flex: 1 1 0; min-height: 0; padding: 10px 12px; border-radius: 12px; background: var(--subtle); }
+.rc-question-suwi { flex: 1 1 0; min-height: 0; padding: 10px 12px; border-radius: 12px; background: linear-gradient(to right, #FFF7F2, #FFEFE6); display: flex; align-items: flex-start; overflow: hidden; }
+.rc-question-words { flex: 1 1 0; min-width: 0; margin-left: 10px; display: flex; flex-direction: column; align-items: flex-start; max-height: 100%; }
+.rc-six-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; flex: 0 1 auto; min-height: 0; }
+
+/* _PersonCard, _AnswerRow */
+.rc-person { padding: 14px 14px 4px; background: #fff; border: 1px solid var(--line); border-radius: 16px; }
+.rc-person.is-narrow { width: 280px; }
+.rc-person-top { display: flex; align-items: center; }
+.rc-face-small { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; flex: none; position: relative; }
+.rc-face-small > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rc-anon { width: 40px; height: 40px; border-radius: 50%; background: var(--subtle); display: flex; align-items: flex-end; justify-content: center; flex: none; }
+.rc-answer { padding: 10px 0; border-top: 1px solid #EEF1F4; }
+.rc-answer.is-first { padding-top: 2px; border-top: 0; }
+.rc-answer-row { display: flex; align-items: center; }
+.rc-dots { display: flex; gap: 3px; margin-left: 8px; flex: none; }
+.rc-dot { width: 7px; height: 7px; border-radius: 50%; background: #DFE5EA; }
+.rc-dot.is-on { background: var(--brand); }
+.rc-quote { padding: 8px 10px; border-radius: 12px; background: var(--subtle); overflow-wrap: anywhere; }
+
+/* The sheets: "Pick a month", "See how it adds up" */
+.rc-sheet { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.rc-grip { width: 36px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 10px auto 4px; flex: none; }
+.rc-months { max-height: calc(56.25vh - var(--inset-bottom)); }
+.rc-months-title { padding: 8px 20px; flex: none; }
+.rc-month-row { min-height: 56px; padding: 8px 24px 8px 16px; display: flex; align-items: center; width: 100%; flex: none; position: relative; }
+.rc-month-row.is-on { background: var(--brand-subtle); }
+.rc-month-row:active::after { content: ''; position: absolute; inset: 0; background: rgba(22, 24, 29, .08); }
+.rc-month-row > span + span { margin-left: 16px; }
+.rc-how { padding: 0 20px 16px; }
+.rc-how-top { display: flex; align-items: center; flex: none; }
+.rc-icon-button { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; position: relative; }
+.rc-icon-button:active::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: rgba(22, 24, 29, .08); }
+.rc-shares { border: 1px solid var(--line); border-radius: 16px; flex: none; }
+.rc-share { padding: 12px 14px; display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.rc-share.is-total { border-bottom: 0; }
+.rc-sheet-note { padding-top: 4px; display: flex; align-items: flex-start; flex: none; }
+.rc-filled { height: 48px; width: 100%; border-radius: 24px; background: var(--brand); display: flex; align-items: center; justify-content: center; flex: none; position: relative; overflow: hidden; }
+.rc-filled:active::after { content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, .1); }
+
+/* A report, for their manager */
+.rc-bar-sub { min-height: calc(16px * var(--ts)); }
+.rc-bar-actions { flex: none; display: flex; align-items: center; }
+.rc-tabs { flex: none; height: 48px; background: #fff; display: flex; border-bottom: 1px solid #C1C7CE; }
+.rc-tab { flex: 1 1 0; min-width: 0; height: 48px; display: flex; align-items: center; justify-content: center; position: relative; }
+.rc-tab:active { background: rgba(5, 113, 166, .08); }
+.rc-tab-label { display: inline-flex; align-items: center; height: 48px; padding-bottom: 2px; position: relative; font-size: calc(14px * var(--ts)); font-weight: 600; color: var(--ink3); white-space: nowrap; letter-spacing: 0; }
+.rc-tab.is-on .rc-tab-label { color: var(--brand); }
+.rc-tab.is-on .rc-tab-label::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--brand); }
+.rc-todos { flex: none; padding: 12px 16px 0; background: var(--canvas); }
+.rc-todo-card { padding: 4px 14px; }
+.rc-todo { padding: 8px 0; display: flex; align-items: center; }
+.rc-todo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); flex: none; }
+.rc-todo-rule { height: 1px; background: var(--line); }
+.rc-text-button { min-width: 64px; height: 48px; padding: 0 12px; display: flex; align-items: center; justify-content: center; flex: none; position: relative; }
+.rc-text-button:active::after { content: ''; position: absolute; left: 0; right: 0; top: 4px; bottom: 4px; border-radius: 20px; background: rgba(5, 113, 166, .1); }
+.rc-person-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+/* The app keeps the body and the foot clear of the home indicator, and the screen's own colour shows there. */
+.rc-person-safe { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: var(--inset-bottom); }
+.rc-person-safe > .g-footer { padding-bottom: 12px; }

@@ -233,7 +233,7 @@ var G = (function () {
   function spinner(size, color) {
     return h('span', { class: 'g-spin', style: { width: (size || 20) + 'px', height: (size || 20) + 'px', color: color } });
   }
-  function loading() { return h('div', { class: 'g-loading' }, spinner(28)); }
+  function loading() { return h('div', { class: 'g-loading' }, h('span', { class: 'g-spin', style: { width: '36px', height: '36px', borderWidth: '4px' } })); }
 
   /** GrowNote. o: {icon, title, body, bg, fg} */
   function note(o) {
@@ -328,6 +328,8 @@ var G = (function () {
   var openSheets = [];
 
   function screen(route, make) { screens[route] = make; }
+  /** The screen registered for [route], to draw inside another (a person's Feedback and Goals share one page). */
+  function screenOf(route) { return screens[route] || null; }
   function tab(name, o, make) { tabs[name] = { label: o.label, make: make }; tabOrder.push(name); }
   function sheetScreen(name, make) { sheets[name] = make; }
 
@@ -358,6 +360,7 @@ var G = (function () {
       layer.classList.remove('is-open');
       var i = openSheets.indexOf(entry);
       if (i >= 0) openSheets.splice(i, 1);
+      if (impl && impl.closed) { try { impl.closed(result === undefined ? null : result); } catch (e) {} }
       setTimeout(function () { if (ui) ui.drop(); layer.remove(); done(result === undefined ? null : result); }, S.reduceMotion ? 0 : 250);
     }
     var ctx = { params: params, render: function () { if (ui) ui.render(); }, close: finish, sheet: sheet, open: open };
@@ -497,7 +500,7 @@ var G = (function () {
     asset: asset, media: media, icon: icon, avatar: avatar, selfFace: selfFace, avatarStack: avatarStack,
     card: card, button: button, spinner: spinner, loading: loading, note: note, message: message, heading: heading, pill: pill, scaffold: scaffold,
     api: api, errorText: errorText, toast: toast, dial: dial,
-    screen: screen, tab: tab, sheetScreen: sheetScreen, open: open, close: close, sheet: sheet,
+    screen: screen, screenOf: screenOf, tab: tab, sheetScreen: sheetScreen, open: open, close: close, sheet: sheet,
     listen: listen, listenStop: listenStop, listenCancel: listenCancel,
     haptic: function (kind) { try { S.haptic(kind || 'light'); } catch (e) {} },
     openNative: function (name, data) { S.openNative(name, data || {}); },

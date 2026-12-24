@@ -1,0 +1,202 @@
+[
+ {
+  "name": "1-team-top",
+  "fx": "received-main"
+ },
+ {
+  "name": "2-team-whole-page",
+  "fx": "received-main",
+  "full": true
+ },
+ {
+  "name": "3-stakeholders-top",
+  "fx": "received-main",
+  "steps": "async (page, top) => { const tab = top(); await tab.click('.rc-face[aria-label^=\"Stakeholders\"]'); await page.waitForTimeout(700); }"
+ },
+ {
+  "name": "4-stakeholders-whole-page",
+  "fx": "received-main",
+  "full": true,
+  "steps": "async (page, top) => { const tab = top(); await tab.click('.rc-face[aria-label^=\"Stakeholders\"]'); await page.waitForTimeout(700); }"
+ },
+ {
+  "name": "5-collaborators-waiting",
+  "fx": "received-main",
+  "steps": "async (page, top) => { const tab = top(); await tab.click('.rc-face[aria-label^=\"Stakeholders\"]'); await page.waitForTimeout(700);await tab.click('.rc-face[aria-label^=\"Collaborators\"]'); await page.waitForTimeout(700); }"
+ },
+ {
+  "name": "6-how-it-adds-up",
+  "fx": "received-main",
+  "steps": "async (page, top) => { const tab = top(); await tab.click('.rc-face[aria-label^=\"Stakeholders\"]'); await page.waitForTimeout(700);await tab.click('.rc-face[aria-label^=\"Collaborators\"]'); await page.waitForTimeout(700);await tab.click('.rc-face[aria-label^=\"Stakeholders\"]'); await page.waitForTimeout(700);await tab.click('.rc-link'); await page.waitForTimeout(600); }"
+ },
+ {
+  "name": "7-month-picker",
+  "fx": "received-main",
+  "steps": "async (page, top) => { const tab = top(); await tab.click('.rc-face[aria-label^=\"Stakeholders\"]'); await page.waitForTimeout(700);await tab.click('.rc-hero .rc-pill'); await page.waitForTimeout(600); }"
+ },
+ {
+  "name": "24-person-feedback-self-review-first",
+  "fx": "received-person-aarav",
+  "route": "person",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma",
+   "initials": "AS",
+   "role": "Product designer"
+  }
+ },
+ {
+  "name": "25-person-feedback-whole-page",
+  "fx": "received-person-aarav",
+  "route": "person",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma",
+   "initials": "AS",
+   "role": "Product designer"
+  },
+  "full": true
+ },
+ {
+  "name": "x-01-loading",
+  "fx": "received-slow"
+ },
+ {
+  "name": "x-02-could-not-load",
+  "fx": "received-error"
+ },
+ {
+  "name": "x-03-not-set-up",
+  "fx": "received-not-set-up"
+ },
+ {
+  "name": "x-04-first-feedback-with-date",
+  "fx": "received-first"
+ },
+ {
+  "name": "x-05-first-feedback-no-date",
+  "fx": "received-first-no-date"
+ },
+ {
+  "name": "x-06-manager-whole-page",
+  "fx": "received-main",
+  "full": true,
+  "steps": "async (page, top) => { const tab = page.frames()[1]; await tab.click('.rc-face[aria-label^=\"Your manager\"]'); await page.waitForTimeout(700); }"
+ },
+ {
+  "name": "x-07-edge-team-alone-whole-page",
+  "fx": "received-edge",
+  "full": true
+ },
+ {
+  "name": "x-08-edge-manager-nothing",
+  "fx": "received-edge",
+  "steps": "async (page, top) => { const tab = page.frames()[1]; await tab.click('.rc-face[aria-label^=\"Your manager\"]'); await page.waitForTimeout(700); }"
+ },
+ {
+  "name": "x-09-edge-how-it-adds-up",
+  "fx": "received-edge",
+  "steps": "async (page, top) => { const tab = page.frames()[1]; await tab.click('.rc-link'); await page.waitForTimeout(600); }"
+ },
+ {
+  "name": "x-10-edge-october-anonymous-reply",
+  "fx": "received-edge",
+  "full": true,
+  "steps": "async (page, top) => { const tab = page.frames()[1]; await tab.click('.rc-hero .rc-pill'); await page.waitForTimeout(500); await top().click('.rc-month-row:nth-of-type(2)'); await page.waitForTimeout(600); await tab.click('.rc-face[aria-label^=\"Stakeholders\"]'); await page.waitForTimeout(700); }"
+ },
+ {
+  "name": "x-11-edge-no-overall-month",
+  "fx": "received-edge",
+  "steps": "async (page, top) => { const tab = page.frames()[1]; await tab.click('.rc-hero .rc-pill'); await page.waitForTimeout(500); await top().click('.rc-month-row:last-of-type'); await page.waitForTimeout(600); }"
+ },
+ {
+  "name": "x-12-wheel-mid-turn",
+  "fx": "received-main",
+  "wait": 0,
+  "steps": "async (page, top) => { const tab = page.frames()[1]; await tab.click('.rc-face[aria-label^=\"Stakeholders\"]'); await page.waitForTimeout(110); }"
+ },
+ {
+  "name": "x-13-text-size-1.3",
+  "fx": "received-main",
+  "ts": 1.3
+ },
+ {
+  "name": "x-20-person-dev-two-todos",
+  "fx": "received-person-t2",
+  "route": "person",
+  "params": {
+   "userId": "t2",
+   "name": "Dev Rao",
+   "initials": "DR",
+   "role": "Content writer"
+  }
+ },
+ {
+  "name": "x-21-person-could-not-load",
+  "fx": "received-person-error",
+  "route": "person",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma",
+   "initials": "AS",
+   "role": "Product designer"
+  }
+ },
+ {
+  "name": "x-22-person-not-mine",
+  "fx": "received-person-not-mine",
+  "route": "person",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma",
+   "initials": "AS",
+   "role": "Product designer"
+  }
+ },
+ {
+  "name": "x-23-person-how-it-adds-up",
+  "fx": "received-person-aarav",
+  "route": "person",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma",
+   "initials": "AS",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { await top().click('.rc-link'); await page.waitForTimeout(600); }"
+ },
+ {
+  "name": "x-24-person-month-picker",
+  "fx": "received-person-aarav",
+  "route": "person",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma",
+   "initials": "AS",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { await top().click('.rc-hero .rc-pill'); await page.waitForTimeout(600); }"
+ },
+ {
+  "name": "x-25-person-manager-review",
+  "fx": "received-person-aarav",
+  "route": "person",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma",
+   "initials": "AS",
+   "role": "Product designer"
+  },
+  "full": true,
+  "steps": "async (page, top) => { await top().click('.rc-face[aria-label^=\"Your manager\"]'); await page.waitForTimeout(700); }"
+ },
+ {
+  "name": "x-26-person-name-only-before-answer",
+  "fx": "received-person-slow",
+  "route": "person",
+  "params": {
+   "userId": "aarav",
+   "name": "Aarav Sharma"
+  }
+ }
+]

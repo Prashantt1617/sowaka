@@ -83,5 +83,9 @@
  *                                                                      ('Save note'); help: a line under the title; minLength: 1;
  *                                                                      speak: true starts listening as it opens → the text, trimmed | null
  *
+ * One page for a person (90-person.js): `person` is Feedback and Goals together, as in the app. Feedback's
+ *   Goals tab (and its "Review" to-do) shows `person/goals` in place, Goals' Feedback tab shows Feedback
+ *   again, and back from either leaves the person. `person/goals` opened on its own is still its own screen.
+ *
  * The app's own screens: G.openNative('review', {userId}) is a manager's monthly review of a report.
  */

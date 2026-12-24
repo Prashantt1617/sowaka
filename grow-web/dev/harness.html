@@ -50,7 +50,8 @@
     const routes = fx.routes || {};
     const hit = routes[method + ' ' + path] ?? routes[method + ' ' + path.split('?')[0]];
     if (hit === undefined) throw { message: 'No fixture for ' + method + ' ' + path, status: 404 };
-    if (hit && hit.__error) throw { message: hit.__error, status: hit.__status || 400 };
+    // "__status": 0 is a failure with no answer from the server (no connection).
+    if (hit && hit.__error) throw hit.__status === 0 ? { message: hit.__error } : { message: hit.__error, status: hit.__status || 400 };
     if (hit && hit.__delay) await new Promise((r) => setTimeout(r, hit.__delay));
     return JSON.parse(JSON.stringify(hit && hit.__body !== undefined ? hit.__body : hit));
   }
@@ -80,7 +81,7 @@
         w.__host = {
           api,
           open: (r, p, s) => push(r, p, s),
-          close: (result) => { const i = stack.indexOf(entry); if (i < 0) return; stack.splice(i, 1); frame.remove(); resolve(result === undefined ? null : result); const below = stack[stack.length - 1]; if (below && below.route === '') below.frame.contentWindow.onSowakaGrow && below.frame.contentWindow.onSowakaGrow({ kind: 'refresh' }); },
+          close: (result) => { const i = stack.indexOf(entry); if (i < 0) return; stack.splice(i, 1); frame.remove(); resolve(result === undefined ? null : result); const below = stack[stack.length - 1]; if (below && below.route === '' && !sheet) below.frame.contentWindow.onSowakaGrow && below.frame.contentWindow.onSowakaGrow({ kind: 'refresh' }); },
           guardBack: (on) => { entry.guard = on; },
           ready: () => { window.__growReady += 1; },
           log: (...a) => console.log('[page]', ...a),

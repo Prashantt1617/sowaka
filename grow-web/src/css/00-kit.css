@@ -1,7 +1,10 @@
 /* The look Grow's screens share: the same tokens as the app's GrowColors and
    the shared pieces of grow_kit.dart. Sizes are the app's logical points, as
    px. Text sizes go through --ts (the phone's text size), as the app's do:
-   write `font-size: calc(14px * var(--ts))`, or use G.gt(). */
+   write `font-size: calc(14px * var(--ts))`, or use G.gt().
+   The app's texts take what they do not set from Material's body style: letter-spacing .25 (a button's
+   label .1, a text field .5, a bar's title 0) and a line 1.43 times the size. The letter-spacing is set
+   here; give a text with no height of its own `line-height` yourself. */
 :root {
   --brand: #0571A6; --brand-subtle: #E8F2F8;
   --ink: #16181D; --ink2: #4A4E5A; --ink3: #6B7080;
@@ -15,13 +18,13 @@
 html, body {
   margin: 0; height: 100%; overflow: hidden; background: var(--canvas); color: var(--ink);
   font-family: 'Sora', -apple-system, 'Roboto', sans-serif; font-size: calc(14px * var(--ts));
-  line-height: normal; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  line-height: normal; letter-spacing: .25px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased; overscroll-behavior: none;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 body.g-sheet-route, html.g-sheet-route { background: transparent; }
 input, textarea { -webkit-user-select: text; user-select: text; font: inherit; color: inherit; }
-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: inherit; cursor: pointer; }
+button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: inherit; cursor: pointer; }
 img { display: block; -webkit-user-drag: none; }
 #app { position: fixed; inset: 0; }
 
@@ -39,6 +42,7 @@ img { display: block; -webkit-user-drag: none; }
 .g-bar-back:active { background: rgba(22, 24, 29, .06); }
 .g-bar-leading { margin-right: 10px; flex: none; }
 .g-bar-titles { flex: 1 1 0; min-width: 0; }
+.g-bar { letter-spacing: 0; }
 .g-bar-title { font-size: calc(16px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(22px * var(--ts)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .g-bar-sub { font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(16px * var(--ts)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .g-bar-actions { flex: none; display: flex; align-items: center; padding-right: 4px; }
@@ -51,7 +55,7 @@ button.g-card:active::after, .g-tap:active::after { content: ''; position: absol
 .g-tap { position: relative; }
 
 /* GrowButton */
-.g-btn { height: 48px; width: 100%; border-radius: 12px; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: calc(15px * var(--ts)); font-weight: 600; padding: 0 24px; position: relative; overflow: hidden; }
+.g-btn { letter-spacing: .1px; height: 48px; width: 100%; border-radius: 12px; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: calc(15px * var(--ts)); font-weight: 600; padding: 0 24px; position: relative; overflow: hidden; }
 .g-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-btn:active:not(:disabled)::after { content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, .12); }
 .g-btn:disabled { background: var(--subtle); color: var(--ink3); cursor: default; }

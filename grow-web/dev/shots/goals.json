@@ -1,0 +1,859 @@
+[
+ {
+  "name": "p01-empty-window-open",
+  "fx": "goals-empty",
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(150); }"
+ },
+ {
+  "name": "p02-write-your-own-empty",
+  "fx": "goals-empty",
+  "route": "goals/write",
+  "params": {
+   "view": {
+    "enabled": true,
+    "setUp": true,
+    "today": "2026-12-22",
+    "managerName": "Meera Iyer",
+    "current": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false,
+     "canWrite": true,
+     "joiner": false,
+     "joinedOn": null,
+     "goal": null
+    },
+    "lookBackDue": null,
+    "next": null,
+    "ideas": [
+     {
+      "title": "Reply to design review requests within 1 working day",
+      "from": "your team"
+     },
+     {
+      "title": "Run 3 research sessions before each big feature",
+      "from": "collaborators"
+     },
+     {
+      "title": "Lead 2 design crits for the wider team",
+      "from": "your team"
+     }
+    ],
+    "past": [
+     {
+      "quarter": "2026-Q4",
+      "label": "Oct – Dec 2026",
+      "startsOn": "2026-10-01",
+      "endsOn": "2026-12-31",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q4",
+       "quarter": "2026-Q4",
+       "text": "Post one work-in-progress update in the design channel every week, at least 11 of 13 weeks.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "met",
+        "text": "Posted 12 of 13 weeks. People started commenting earlier, which cut a round of changes on checkout.",
+        "sentAt": "2026-12-29"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q3",
+      "label": "Jul – Sep 2026",
+      "startsOn": "2026-07-01",
+      "endsOn": "2026-09-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q3",
+       "quarter": "2026-Q3",
+       "text": "Build 3 flows in the new prototyping tool and teach it in 1 team session by 30 Sep.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "exceeded",
+        "text": "Built 4 flows and ran 2 sessions.",
+        "sentAt": "2026-09-28"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q2",
+      "label": "Apr – Jun 2026",
+      "startsOn": "2026-04-01",
+      "endsOn": "2026-06-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q2",
+       "quarter": "2026-Q2",
+       "text": "Run at least 3 user sessions before design starts on each of the 3 Q2 features.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "partly",
+        "text": "Did it for 2 of 3 features.",
+        "sentAt": "2026-06-29"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "p03-write-your-own-no-number",
+  "fx": "goals-empty",
+  "route": "goals/write",
+  "params": {
+   "view": {
+    "enabled": true,
+    "setUp": true,
+    "today": "2026-12-22",
+    "managerName": "Meera Iyer",
+    "current": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false,
+     "canWrite": true,
+     "joiner": false,
+     "joinedOn": null,
+     "goal": null
+    },
+    "lookBackDue": null,
+    "next": null,
+    "ideas": [
+     {
+      "title": "Reply to design review requests within 1 working day",
+      "from": "your team"
+     },
+     {
+      "title": "Run 3 research sessions before each big feature",
+      "from": "collaborators"
+     },
+     {
+      "title": "Lead 2 design crits for the wider team",
+      "from": "your team"
+     }
+    ],
+    "past": [
+     {
+      "quarter": "2026-Q4",
+      "label": "Oct – Dec 2026",
+      "startsOn": "2026-10-01",
+      "endsOn": "2026-12-31",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q4",
+       "quarter": "2026-Q4",
+       "text": "Post one work-in-progress update in the design channel every week, at least 11 of 13 weeks.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "met",
+        "text": "Posted 12 of 13 weeks. People started commenting earlier, which cut a round of changes on checkout.",
+        "sentAt": "2026-12-29"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q3",
+      "label": "Jul – Sep 2026",
+      "startsOn": "2026-07-01",
+      "endsOn": "2026-09-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q3",
+       "quarter": "2026-Q3",
+       "text": "Build 3 flows in the new prototyping tool and teach it in 1 team session by 30 Sep.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "exceeded",
+        "text": "Built 4 flows and ran 2 sessions.",
+        "sentAt": "2026-09-28"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q2",
+      "label": "Apr – Jun 2026",
+      "startsOn": "2026-04-01",
+      "endsOn": "2026-06-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q2",
+       "quarter": "2026-Q2",
+       "text": "Run at least 3 user sessions before design starts on each of the 3 Q2 features.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "partly",
+        "text": "Did it for 2 of 3 features.",
+        "sentAt": "2026-06-29"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "steps": "async (page, top) => { await top().fill('textarea', 'Reply to design review requests within a working day.'); }"
+ },
+ {
+  "name": "p04-write-from-suwi-idea",
+  "fx": "goals-empty",
+  "route": "goals/write",
+  "params": {
+   "view": {
+    "enabled": true,
+    "setUp": true,
+    "today": "2026-12-22",
+    "managerName": "Meera Iyer",
+    "current": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false,
+     "canWrite": true,
+     "joiner": false,
+     "joinedOn": null,
+     "goal": null
+    },
+    "lookBackDue": null,
+    "next": null,
+    "ideas": [
+     {
+      "title": "Reply to design review requests within 1 working day",
+      "from": "your team"
+     },
+     {
+      "title": "Run 3 research sessions before each big feature",
+      "from": "collaborators"
+     },
+     {
+      "title": "Lead 2 design crits for the wider team",
+      "from": "your team"
+     }
+    ],
+    "past": [
+     {
+      "quarter": "2026-Q4",
+      "label": "Oct – Dec 2026",
+      "startsOn": "2026-10-01",
+      "endsOn": "2026-12-31",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q4",
+       "quarter": "2026-Q4",
+       "text": "Post one work-in-progress update in the design channel every week, at least 11 of 13 weeks.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "met",
+        "text": "Posted 12 of 13 weeks. People started commenting earlier, which cut a round of changes on checkout.",
+        "sentAt": "2026-12-29"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q3",
+      "label": "Jul – Sep 2026",
+      "startsOn": "2026-07-01",
+      "endsOn": "2026-09-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q3",
+       "quarter": "2026-Q3",
+       "text": "Build 3 flows in the new prototyping tool and teach it in 1 team session by 30 Sep.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "exceeded",
+        "text": "Built 4 flows and ran 2 sessions.",
+        "sentAt": "2026-09-28"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q2",
+      "label": "Apr – Jun 2026",
+      "startsOn": "2026-04-01",
+      "endsOn": "2026-06-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q2",
+       "quarter": "2026-Q2",
+       "text": "Run at least 3 user sessions before design starts on each of the 3 Q2 features.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "partly",
+        "text": "Did it for 2 of 3 features.",
+        "sentAt": "2026-06-29"
+       }
+      }
+     }
+    ]
+   },
+   "idea": {
+    "title": "Reply to design review requests within 1 working day",
+    "from": "your team"
+   }
+  },
+  "steps": "async (page, top) => { await top().fill('textarea', \"Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.\"); }"
+ },
+ {
+  "name": "p05-waiting-for-manager",
+  "fx": "goals-waiting",
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(150); }"
+ },
+ {
+  "name": "p06-manager-suggested-changes",
+  "fx": "goals-changes",
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(150); }"
+ },
+ {
+  "name": "p07-edit-after-suggestion",
+  "fx": "goals-changes",
+  "route": "goals/write",
+  "params": {
+   "view": {
+    "enabled": true,
+    "setUp": true,
+    "today": "2026-12-23",
+    "managerName": "Meera Iyer",
+    "current": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false,
+     "canWrite": true,
+     "joiner": false,
+     "joinedOn": null,
+     "goal": {
+      "id": "g-2027-Q1",
+      "quarter": "2027-Q1",
+      "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+      "fromIdea": null,
+      "status": "changes",
+      "sentAt": "2026-12-22",
+      "suggestion": {
+       "note": "Good one. Add when people can find you for reviews, so the team knows.",
+       "at": "2026-12-23"
+      },
+      "previousText": null,
+      "approvedAt": null,
+      "myNotes": [],
+      "lookBack": null
+     }
+    },
+    "lookBackDue": null,
+    "next": null,
+    "ideas": [],
+    "past": [
+     {
+      "quarter": "2026-Q4",
+      "label": "Oct – Dec 2026",
+      "startsOn": "2026-10-01",
+      "endsOn": "2026-12-31",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q4",
+       "quarter": "2026-Q4",
+       "text": "Post one work-in-progress update in the design channel every week, at least 11 of 13 weeks.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "met",
+        "text": "Posted 12 of 13 weeks. People started commenting earlier, which cut a round of changes on checkout.",
+        "sentAt": "2026-12-29"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q3",
+      "label": "Jul – Sep 2026",
+      "startsOn": "2026-07-01",
+      "endsOn": "2026-09-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q3",
+       "quarter": "2026-Q3",
+       "text": "Build 3 flows in the new prototyping tool and teach it in 1 team session by 30 Sep.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "exceeded",
+        "text": "Built 4 flows and ran 2 sessions.",
+        "sentAt": "2026-09-28"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q2",
+      "label": "Apr – Jun 2026",
+      "startsOn": "2026-04-01",
+      "endsOn": "2026-06-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q2",
+       "quarter": "2026-Q2",
+       "text": "Run at least 3 user sessions before design starts on each of the 3 Q2 features.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "partly",
+        "text": "Did it for 2 of 3 features.",
+        "sentAt": "2026-06-29"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "p08-approved-before-it-starts",
+  "fx": "goals-approved",
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(150); }"
+ },
+ {
+  "name": "p09-in-progress-with-notes",
+  "fx": "goals-notes",
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(150); }"
+ },
+ {
+  "name": "p10-add-a-note-sheet",
+  "fx": "goals-notes",
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(150);await top().click('.gl-add-text'); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "p11-look-back-open",
+  "fx": "goals-look-open",
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(150); }"
+ },
+ {
+  "name": "p12-look-back-empty",
+  "fx": "goals-look-open",
+  "route": "goals/look-back",
+  "params": {
+   "quarter": {
+    "quarter": "2027-Q1",
+    "label": "Jan – Mar 2027",
+    "startsOn": "2027-01-01",
+    "endsOn": "2027-03-31",
+    "setBy": "2027-01-10",
+    "lookBackOpensOn": "2027-03-25",
+    "lookBackOpen": true,
+    "ended": false,
+    "canWrite": false,
+    "joiner": false,
+    "joinedOn": null,
+    "goal": {
+     "id": "g-2027-Q1",
+     "quarter": "2027-Q1",
+     "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+     "fromIdea": null,
+     "status": "approved",
+     "sentAt": "2026-12-22",
+     "suggestion": null,
+     "previousText": null,
+     "approvedAt": "2026-12-23",
+     "myNotes": [
+      {
+       "text": "6 of 7 weeks on time so far. Launch week was the hard one.",
+       "at": "2027-02-14"
+      },
+      {
+       "text": "Ask Meera if the Thursday hour can move when launches clash.",
+       "at": "2027-02-02"
+      }
+     ],
+     "lookBack": null
+    }
+   },
+   "goal": {
+    "id": "g-2027-Q1",
+    "quarter": "2027-Q1",
+    "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+    "fromIdea": null,
+    "status": "approved",
+    "sentAt": "2026-12-22",
+    "suggestion": null,
+    "previousText": null,
+    "approvedAt": "2026-12-23",
+    "myNotes": [
+     {
+      "text": "6 of 7 weeks on time so far. Launch week was the hard one.",
+      "at": "2027-02-14"
+     },
+     {
+      "text": "Ask Meera if the Thursday hour can move when launches clash.",
+      "at": "2027-02-02"
+     }
+    ],
+    "lookBack": null
+   },
+   "managerFirst": "Meera",
+   "today": "2027-03-26"
+  }
+ },
+ {
+  "name": "p13-look-back-filled",
+  "fx": "goals-look-open",
+  "route": "goals/look-back",
+  "params": {
+   "quarter": {
+    "quarter": "2027-Q1",
+    "label": "Jan – Mar 2027",
+    "startsOn": "2027-01-01",
+    "endsOn": "2027-03-31",
+    "setBy": "2027-01-10",
+    "lookBackOpensOn": "2027-03-25",
+    "lookBackOpen": true,
+    "ended": false,
+    "canWrite": false,
+    "joiner": false,
+    "joinedOn": null,
+    "goal": {
+     "id": "g-2027-Q1",
+     "quarter": "2027-Q1",
+     "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+     "fromIdea": null,
+     "status": "approved",
+     "sentAt": "2026-12-22",
+     "suggestion": null,
+     "previousText": null,
+     "approvedAt": "2026-12-23",
+     "myNotes": [
+      {
+       "text": "6 of 7 weeks on time so far. Launch week was the hard one.",
+       "at": "2027-02-14"
+      },
+      {
+       "text": "Ask Meera if the Thursday hour can move when launches clash.",
+       "at": "2027-02-02"
+      }
+     ],
+     "lookBack": null
+    }
+   },
+   "goal": {
+    "id": "g-2027-Q1",
+    "quarter": "2027-Q1",
+    "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+    "fromIdea": null,
+    "status": "approved",
+    "sentAt": "2026-12-22",
+    "suggestion": null,
+    "previousText": null,
+    "approvedAt": "2026-12-23",
+    "myNotes": [
+     {
+      "text": "6 of 7 weeks on time so far. Launch week was the hard one.",
+      "at": "2027-02-14"
+     },
+     {
+      "text": "Ask Meera if the Thursday hour can move when launches clash.",
+      "at": "2027-02-02"
+     }
+    ],
+    "lookBack": null
+   },
+   "managerFirst": "Meera",
+   "today": "2027-03-26"
+  },
+  "steps": "async (page, top) => { await top().click('text=Partly met'); await top().fill('textarea', \"I cut first-reply time from 2 days to same day for 9 of 12 weeks. The two launch weeks slipped because I was on the checkout sprint.\"); }"
+ },
+ {
+  "name": "p14-look-back-sent",
+  "fx": "goals-look-sent",
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(150); }"
+ },
+ {
+  "name": "p15-look-back-sent-past-quarter-open-whole-page",
+  "fx": "goals-look-sent",
+  "full": true,
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(150);await top().click('text=Oct – Dec 2026'); }"
+ },
+ {
+  "name": "p16-joined-mid-quarter",
+  "fx": "goals-joiner",
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(150); }"
+ },
+ {
+  "name": "p17-no-manager-yet",
+  "fx": "goals-no-manager",
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(150); }"
+ },
+ {
+  "name": "p18-next-quarter-open-look-back-owed",
+  "fx": "goals-look-owed",
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(150); }"
+ },
+ {
+  "name": "m01-goal-needs-review",
+  "fx": "goals-m-needs-review",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  }
+ },
+ {
+  "name": "m02-suggest-changes",
+  "fx": "goals-m-needs-review",
+  "route": "goals/suggest",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "goal": {
+    "id": "g-2027-Q1",
+    "quarter": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false
+    },
+    "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+    "fromIdea": null,
+    "status": "waiting",
+    "sentAt": "2026-12-22",
+    "suggestion": null,
+    "previousText": null,
+    "approvedAt": null,
+    "myNotes": [],
+    "lookBack": null,
+    "managerNotes": [],
+    "managerReview": null,
+    "check": {
+     "hasNumber": true,
+     "fromFeedback": "Matches Riya’s feedback: “Is there when I need help” is room to grow"
+    }
+   }
+  },
+  "steps": "async (page, top) => { await top().fill('textarea', \"Good one. Add when people can find you for reviews, so the team knows.\"); }"
+ },
+ {
+  "name": "m03-waiting-for-riya-to-resend",
+  "fx": "goals-m-changes",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  }
+ },
+ {
+  "name": "m04-resent-after-suggestion",
+  "fx": "goals-m-resent",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { await top().click('text=See the earlier version'); await top().evaluate(() => { document.querySelector('.g-scroll').scrollTop = 64; }); }"
+ },
+ {
+  "name": "m05-in-progress-with-notes",
+  "fx": "goals-m-notes",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  }
+ },
+ {
+  "name": "m06-final-review-empty",
+  "fx": "goals-m-final",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  }
+ },
+ {
+  "name": "m07-final-review-filled",
+  "fx": "goals-m-final",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { await top().click('.gl-rating >> text=Met >> nth=0'); await top().fill('textarea', 'Same-day replies in 9 of 12 weeks; the two misses were launch weeks I moved her onto.'); await top().evaluate(() => { document.activeElement.blur(); const s = document.querySelector('.g-scroll'); s.scrollTop = s.scrollHeight; }); }"
+ },
+ {
+  "name": "m08-review-sent-to-hr",
+  "fx": "goals-m-reviewed",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  }
+ },
+ {
+  "name": "m09-no-goal-yet",
+  "fx": "goals-m-no-goal",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  }
+ },
+ {
+  "name": "m10-joined-mid-quarter",
+  "fx": "goals-m-joiner",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  }
+ },
+ {
+  "name": "m11-hr-looks-only",
+  "fx": "goals-m-hr",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer",
+   "bare": true
+  }
+ }
+]
