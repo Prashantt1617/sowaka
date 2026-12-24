@@ -173,7 +173,7 @@ export function LoginScreen() {
           .glass-login.g-clear .g-panel{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));border-color:rgba(255,255,255,.16);text-shadow:0 1px 2px rgba(0,0,0,.35)}
           .glass-login.g-clear input{background:rgba(0,0,0,.2)}
           .glass-login.g-btn .g-send{background:var(--g-btn);color:#fff;box-shadow:0 10px 26px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.25)}
-          .glass-login .g-logo{display:block;height:36px;width:auto;max-width:100%}
+          .glass-login .g-logo{display:block;height:44px;width:auto;max-width:100%}
           @media (max-width:999px){.glass-login.g-fill{align-content:center}.glass-login.g-fill .g-shade{background:rgba(0,0,0,.35)}}
           @media (max-width:999px){.glass-login{grid-template-columns:minmax(0,1fr);align-content:start;row-gap:8px;padding:16px 16px 32px}.glass-login .g-art{height:auto}.glass-login .g-art img{height:auto;max-height:38vh}.glass-login .g-art .g-glow{height:100%}.glass-login .g-shell{justify-self:center}}
           @media (max-width:480px){.glass-login .g-shell{padding:14px;border-radius:28px}.glass-login .g-panel{padding:20px 18px 22px}.glass-login h1{font-size:30px;margin-top:24px}}
