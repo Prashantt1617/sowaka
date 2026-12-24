@@ -359,6 +359,38 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M19 8.5v6M22 11.5h-6" />
     </svg>
   ),
+  // Hiring: a funnel, an open role, people, a calendar with a person, and the settings sliders.
+  hiringfunnel: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M3.5 4.5h17l-6.5 8v6l-4 2v-8z" />
+    </svg>
+  ),
+  hiringopenings: (
+    <svg {...base(18, 'currentColor')}>
+      <rect x="3" y="7" width="18" height="13" rx="2.5" />
+      <path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3 12.5h18" />
+    </svg>
+  ),
+  hiringcandidates: (
+    <svg {...base(18, 'currentColor')}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20v-1A4.5 4.5 0 0 1 7 14.5h4a4.5 4.5 0 0 1 4.5 4.5v1" />
+      <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.7a4.5 4.5 0 0 1 3 4.3v1" />
+    </svg>
+  ),
+  hiringinterviews: (
+    <svg {...base(18, 'currentColor')}>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M8 3v4M16 3v4M3.5 10h17M9 14.5h6M9 17.5h3.5" />
+    </svg>
+  ),
+  hiringsetup: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
+    </svg>
+  ),
   // Employee lifecycle; the board's own item is `onboarding` (the sprout) above.
   lifecycle_documents: (
     <svg {...base(18, 'currentColor')}>

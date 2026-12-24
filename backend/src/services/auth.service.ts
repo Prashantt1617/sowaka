@@ -633,6 +633,8 @@ async function toAuthUser(
       erpOnly: company?.features?.erp === true && company?.features?.erpOnly === true,
       // Appraisals (appraisal months and running a cycle): only where switched on.
       appraisals: company?.features?.appraisals === true,
+      // Hiring (openings, candidates, interviews and the careers page): only where switched on.
+      hiring: company?.features?.hiring === true,
       demoReset: company?.features?.demoReset === true,
       // Payroll run checks (the Checks and Manual changes tabs of a pay run): only where switched on.
       payrollChecks: company?.features?.payrollChecks === true,

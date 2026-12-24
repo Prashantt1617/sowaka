@@ -138,6 +138,15 @@ const LIFECYCLE: NavItem[] = [
   { key: 'lifecycle_documents', label: 'Documents' },
   { key: 'lifecycle_templates', label: 'Templates', hidden: true },
 ];
+// Hiring: a company feature (features.hiring; canOpen hides it elsewhere). Setup › Hiring is reached from Setup.
+export const HIRING_SECTION = 'HIRING';
+const HIRING: NavItem[] = [
+  { key: 'hiringfunnel', label: 'Funnel' },
+  { key: 'hiringopenings', label: 'Openings' },
+  { key: 'hiringcandidates', label: 'Candidates' },
+  { key: 'hiringinterviews', label: 'Interviews' },
+  { key: 'hiringsetup', label: 'Hiring settings', hidden: true },
+];
 // Sowaka ERP: a company feature (features.erp); the business side of a manufacturing company, so it comes first.
 const ERP: NavItem[] = [
   { key: 'erp', label: 'Home' },
@@ -155,6 +164,7 @@ export const SECTIONS: { title: string; items: NavItem[] }[] = [
   { title: 'TIME OFFICE', items: REQUESTS },
   { title: 'SUPPORT', items: SUPPORT },
   { title: 'PEOPLE', items: PEOPLE },
+  { title: HIRING_SECTION, items: HIRING },
   { title: LIFECYCLE_SECTION, items: LIFECYCLE },
   { title: 'SHIFTS', items: SHIFTS },
   { title: 'PERFORMANCE', items: PERFORMANCE },
