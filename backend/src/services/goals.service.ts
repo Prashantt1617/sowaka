@@ -74,6 +74,15 @@ function forPerson(g: GrowGoal) {
   };
 }
 
+/** What the person sees of their own goal: the manager's review never shows, not even that it was sent. */
+const forOwner = (g: GrowGoal) => ({ ...forPerson(g), status: g.status === 'reviewed' ? ('lookedBack' as const) : g.status });
+
+/** Joined after the quarter started and has no goal for it: their first goal is for the next quarter. */
+function joinedMidQuarter(joiningDate: Date | string | undefined, q: GrowGoalQuarter, hasGoal: boolean) {
+  const joined = istDay(joiningDate);
+  return { joiner: !!joined && joined > q.startsOn && !hasGoal, joinedOn: joined };
+}
+
 /** Suwi's ideas: the "where you could grow" lines of the person's latest feedback summaries. */
 async function ideasFor(org: string, userId: string) {
   const sums = await feedback360Summaries().find({ org, subjectUserId: userId, group: { $ne: 'self' } as never }, { projection: { _id: 0, period: 1, group: 1, grow: 1 } }).sort({ period: -1 }).limit(12).toArray();
@@ -93,8 +102,7 @@ export async function goalsFor(org: string, viewer: User, now = new Date()) {
   if (!quarters.length) return { enabled: true as const, setUp: false as const };
   const goals = await growGoals().find({ org, userId: viewer.userId, quarter: { $in: quarters.map((q) => q.quarter) } }, { projection: { _id: 0 } }).toArray();
   const current = quarters[0]!;
-  const joined = istDay(viewer.joiningDate);
-  const joiner = !!joined && joined > current.startsOn && !goals.some((g) => g.quarter === current.quarter);
+  const { joiner, joinedOn } = joinedMidQuarter(viewer.joiningDate, current, goals.some((g) => g.quarter === current.quarter));
   const manager = viewer.managerUserId ? await users().findOne({ org, userId: viewer.managerUserId }, { projection: { _id: 0, name: 1 } }) : null;
   // An earlier quarter whose goal still needs the person's look-back.
   const due = quarters.slice(1).map((q) => ({ q, g: goals.find((g) => g.quarter === q.quarter) })).find(({ q, g }) => g && g.status === 'approved' && today >= q.lookBackOpensOn);
@@ -105,15 +113,15 @@ export async function goalsFor(org: string, viewer: User, now = new Date()) {
     setUp: true as const,
     today,
     managerName: manager?.name ?? null,
-    current: { ...quarterView(current, today), canWrite: !mine || mine.status === 'waiting' || mine.status === 'changes', joiner, goal: mine ? forPerson(mine) : null },
-    lookBackDue: due ? { ...quarterView(due.q, today), goal: forPerson(due.g!) } : null,
+    current: { ...quarterView(current, today), canWrite: !mine || mine.status === 'waiting' || mine.status === 'changes', joiner, joinedOn: joiner ? joinedOn : null, goal: mine ? forOwner(mine) : null },
+    lookBackDue: due ? { ...quarterView(due.q, today), goal: forOwner(due.g!) } : null,
     next: next ? { label: quarterLabel(next), opensOn: next.opensOn } : null,
     ideas: !mine && !joiner ? await ideasFor(org, viewer.userId) : [],
     past: quarters.slice(1)
       .filter((q) => q.endsOn.slice(0, 4) >= String(Number(today.slice(0, 4)) - 1))
       .map((q) => ({ q, g: goals.find((g) => g.quarter === q.quarter) }))
       .filter(({ g }) => !!g && (!due || g.quarter !== due.g!.quarter))
-      .map(({ q, g }) => ({ ...quarterView(q, today), goal: forPerson(g!) })),
+      .map(({ q, g }) => ({ ...quarterView(q, today), goal: forOwner(g!) })),
   };
 }
 
@@ -161,7 +169,8 @@ export async function addGoalNote(org: string, viewer: User, id: string, body: {
     await growGoals().updateOne({ id }, { $push: { myNotes: { text, at: now } }, $set: { updatedAt: now } });
     return goalsFor(org, viewer, now);
   }
-  await personForManager(org, viewer, g.userId);
+  const subject = await personForManager(org, viewer, g.userId);
+  if (subject.managerUserId !== viewer.userId) throw new GrowError(403, 'Only their manager keeps notes on their goal');
   await growGoals().updateOne({ id }, { $push: { managerNotes: { text, at: now } }, $set: { updatedAt: now } });
   return personGoals(org, viewer, g.userId, now);
 }
@@ -189,6 +198,8 @@ export async function sendLookBack(org: string, viewer: User, id: string, body: 
 export async function personGoals(org: string, viewer: User, subjectUserId: string, now = new Date()) {
   await enabled(org);
   const subject = await personForManager(org, viewer, subjectUserId);
+  const first = subject.name.trim().split(/\s+/)[0] ?? subject.name;
+  const canAct = subject.managerUserId === viewer.userId;
   const today = todayIst(now);
   const quarters = await openedQuarters(org, now);
   const goals = await growGoals().find({ org, userId: subjectUserId, quarter: { $in: quarters.map((q) => q.quarter) } }, { projection: { _id: 0 } }).toArray();
@@ -199,21 +210,27 @@ export async function personGoals(org: string, viewer: User, subjectUserId: stri
       ...forPerson(g),
       quarter: quarterView(q, today),
       myNotes: undefined,
-      managerNotes: (g.managerNotes ?? []).map((n) => ({ text: n.text, at: istDay(n.at) })).reverse(),
+      // The manager's own notes for the 1:1: never shown to anyone else, HR included.
+      managerNotes: canAct ? (g.managerNotes ?? []).map((n) => ({ text: n.text, at: istDay(n.at) })).reverse() : [],
       managerReview: g.managerReview ? { rating: g.managerReview.rating, comment: g.managerReview.comment, sentAt: istDay(g.managerReview.sentAt) } : null,
       suggestion: g.suggestion ? { note: g.suggestion.note, at: istDay(g.suggestion.at) } : null,
       check: {
         hasNumber: hasNumber(g.text),
-        fromFeedback: g.fromIdea ? `“${g.fromIdea.title}” came up from ${g.fromIdea.from} as room to grow` : null,
+        fromFeedback: g.fromIdea ? `Matches ${first}’s feedback: “${g.fromIdea.title}” is room to grow` : null,
       },
     };
   };
   // What needs the manager first: a goal to review, then a look-back to answer, then the newest.
   const order = quarters.map((q) => byQ.get(q.quarter)).filter((g): g is GrowGoal => !!g);
   const focus = order.find((g) => g.status === 'waiting') ?? order.find((g) => g.status === 'lookedBack') ?? order[0] ?? null;
+  const current = quarters[0];
+  const mid = current ? joinedMidQuarter(subject.joiningDate, current, byQ.has(current.quarter)) : null;
   return {
     person: await cardOf(subject),
-    current: quarters[0] ? quarterView(quarters[0], today) : null,
+    /** Only their manager approves, suggests changes and reviews; HR can look. */
+    canAct,
+    today,
+    current: current ? { ...quarterView(current, today), joiner: mid!.joiner, joinedOn: mid!.joiner ? mid!.joinedOn : null } : null,
     goal: focus ? view(focus) : null,
     others: order.filter((g) => g !== focus).map(view),
   };

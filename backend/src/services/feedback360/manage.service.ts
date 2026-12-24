@@ -11,12 +11,15 @@ import {
 } from '../../config/db';
 import type { Feedback360Group, Feedback360ReplyGroup, Feedback360Settings } from '../../models/feedback360.model';
 import type { User } from '../../models/user.model';
-import { feedback360On, receivedFor, settingsReady } from './received.service';
+import { feedback360On, RECEIVED_MONTHS, receivedFor, settingsReady } from './received.service';
+import { reportsWithTodo, type GivePerson } from './give.service';
 import {
-  ACTIVE,
   activeReports,
   cardOf,
   GrowError,
+  LISTED,
+  listedIds,
+  openWindow,
   personForManager,
   pickWindow,
   questionsFor,
@@ -65,10 +68,12 @@ export async function reviewersFor(org: string, viewer: User, subjectUserId: str
     feedback360Reviewers().find({ org, subjectUserId, period: { $lt: window.period } }, { projection: { _id: 0 } }).sort({ period: -1 }).limit(6).toArray(),
     activeReports(org, subjectUserId),
     subject.managerUserId ? activeReports(org, subject.managerUserId) : Promise.resolve([]),
-    subject.department ? users().find({ org, department: subject.department, ...ACTIVE } as never, { projection: USER_FIELDS }).limit(40).toArray() : Promise.resolve([]),
+    subject.department ? users().find({ org, department: subject.department, ...LISTED } as never, { projection: USER_FIELDS }).sort({ name: 1 }).limit(40).toArray() : Promise.resolve([]),
   ]);
   const ids = [...docs.flatMap((d) => d.giverUserIds), ...previous.flatMap((d) => d.giverUserIds)];
-  const people = await usersById(org, ids);
+  // Someone picked before who has since left, or a hidden login, is neither shown nor suggested.
+  const [found, listed] = await Promise.all([usersById(org, ids), listedIds(org, ids)]);
+  const people = new Map([...found].filter(([id]) => listed.has(id)));
   for (const u of [...reports, ...teammates, ...sameDept]) people.set(u.userId, u as never);
   const out: ReviewerGroup[] = [];
   for (const key of groups) {
@@ -122,7 +127,7 @@ export async function saveReviewers(org: string, viewer: User, subjectUserId: st
     const ids = [...new Set((Array.isArray(given[key]) ? given[key] : []).filter((x): x is string => typeof x === 'string' && x !== subjectUserId))].slice(0, 30);
     const needed = s.named ? 1 : Number(settings.minReplies) || 1;
     if (ids.length && ids.length < needed) throw new GrowError(400, `Pick at least ${needed} people so no one can be singled out`);
-    const found = await users().countDocuments({ org, userId: { $in: ids }, ...ACTIVE } as never);
+    const found = await users().countDocuments({ org, userId: { $in: ids }, ...LISTED } as never);
     if (found !== ids.length) throw new GrowError(400, 'Someone you picked isn’t an active person in your company');
     writes.push({ group: key, ids });
   }
@@ -136,12 +141,17 @@ export async function saveReviewers(org: string, viewer: User, subjectUserId: st
   return reviewersFor(org, viewer, subjectUserId, now);
 }
 
-/** People to pick from: active people in the company whose name matches. */
+const SEARCH_LIMIT = 50;
+
+/** People to pick from: anyone in the company, in any department, whose name, employee id, role or department matches. */
 export async function searchPeople(org: string, viewer: User, q: unknown) {
   const text = typeof q === 'string' ? q.trim().slice(0, 60) : '';
-  const filter: Record<string, unknown> = { org, ...ACTIVE };
-  if (text) filter.name = { $regex: text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
-  const list = await users().find(filter as never, { projection: USER_FIELDS }).sort({ name: 1 }).limit(25).toArray();
+  const filter: Record<string, unknown> = { org, ...LISTED };
+  if (text) {
+    const like = { $regex: text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    filter.$or = [{ name: like }, { employeeId: like }, { designation: like }, { department: like }];
+  }
+  const list = await users().find(filter as never, { projection: USER_FIELDS }).sort({ name: 1 }).limit(SEARCH_LIMIT).toArray();
   return { people: await Promise.all(list.map((u) => cardOf(u as never))) };
 }
 
@@ -195,5 +205,40 @@ export async function personView(org: string, viewer: User, subjectUserId: strin
       reviewers: window && pickable.some((g) => !picked.some((p) => p.group === g)) ? { period: window.period, pickBy: dayBefore(window.opensOn) } : null,
     },
     received,
+  };
+}
+
+export interface TeamPerson extends GivePerson {
+  /** Their overall in the newest released month, or null when not enough has come in yet. */
+  score: number | null;
+  /** Their newest self-review score, or null when they haven't sent one. */
+  self: number | null;
+}
+
+/**
+ * Give › Your team for a manager: every current direct report with what's still to do, their overall and
+ * self-review scores, and the team's overall month by month (the mean of its people's overalls).
+ */
+export async function teamView(org: string, viewer: User, now = new Date()) {
+  const settings = await readySettings(org);
+  const [reports, window] = await Promise.all([activeReports(org, viewer.userId), openWindow(org, now)]);
+  const todo = reports.length ? await reportsWithTodo(org, viewer, settings, reports, window?.period ?? null, now) : [];
+  const received = await Promise.all(reports.map((r) => receivedFor(org, r.userId, now, { forManager: true })));
+  const byPeriod = new Map<string, number[]>();
+  const people: TeamPerson[] = todo.map((p, i) => {
+    const view = received[i];
+    const months = view && view.enabled && view.setUp ? view.months : [];
+    for (const m of months) if (m.overall !== null) byPeriod.set(m.period, [...(byPeriod.get(m.period) ?? []), m.overall]);
+    const newestSelf = [...months].reverse().map((m) => m.groups.find((g) => g.key === 'self')).find((g) => g?.status === 'ready' && g.score !== null);
+    return { ...p, score: months.at(-1)?.overall ?? null, self: newestSelf?.score ?? null };
+  });
+  const months = [...byPeriod.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-RECEIVED_MONTHS)
+    .map(([period, xs]) => ({ period, score: Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 }));
+  return {
+    window: window ? { period: window.period, opensOn: window.opensOn, closesOn: window.closesOn } : null,
+    people,
+    months,
   };
 }

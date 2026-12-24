@@ -1,15 +1,16 @@
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 
-/// The soft tick (and haptic) as the feedback wheel moves one step, as the
-/// design has it: a 70 ms sine sweeping 1800 → 900 Hz. Best effort: a silenced
-/// phone or one with no audio plugin just gets the haptic.
+/// The old rotary-phone dial (and a haptic) as the feedback wheel moves one
+/// step: ratchet clicks that slow as the dial settles, then its soft stop. It
+/// lasts as long as the wheel's own turn (about 450 ms). Best effort: a
+/// silenced phone or one with no audio plugin just gets the haptic.
 class GrowSounds {
   GrowSounds._();
 
   static bool enabled = true;
 
-  /// How the tick is played; a test swaps this to count ticks.
+  /// How the dial sound is played; a test swaps this to count turns.
   static Future<void> Function() play = _play;
 
   /// The real player, to put back after a test.
@@ -26,7 +27,7 @@ class GrowSounds {
         await player.setPlayerMode(PlayerMode.lowLatency);
       }
       await player.stop();
-      await player.play(AssetSource('sounds/grow_tick.wav'), volume: .6);
+      await player.play(AssetSource('sounds/grow_dial.wav'), volume: .6);
     } catch (_) {
       // No player: the haptic stands.
     }

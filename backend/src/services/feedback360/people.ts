@@ -26,6 +26,8 @@ export class GrowError extends Error {
 }
 
 export const ACTIVE = { lifecycleStatus: { $nin: ['offboarded', 'terminated'] } } as const;
+/** Someone who may be on a Grow list: still here, and not a hidden support login or a counsellor. */
+export const LISTED = { ...ACTIVE, hiddenFromDirectory: { $ne: true }, isCounsellor: { $ne: true } } as const;
 export const todayIst = (now: Date) => new Date(now.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 /** The window people give feedback in now: open today, the one closing first. */
@@ -60,8 +62,22 @@ export async function usersById(org: string, ids: string[]): Promise<Map<string,
   return new Map(list.map((u) => [u.userId, u as UserLite]));
 }
 
+/** A manager's current direct reports, by name: the people the manager dashboard lists. */
 export async function activeReports(org: string, managerUserId: string): Promise<UserLite[]> {
-  return (await users().find({ org, managerUserId, ...ACTIVE } as never, { projection: USER_FIELDS }).sort({ name: 1 }).toArray()) as UserLite[];
+  return (await users().find({ org, managerUserId, ...LISTED } as never, { projection: USER_FIELDS }).sort({ name: 1 }).toArray()) as UserLite[];
+}
+
+/** Which of these people may be on a Grow list now. */
+export async function listedIds(org: string, ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const list = await users().find({ org, userId: { $in: [...new Set(ids)] }, ...LISTED } as never, { projection: { _id: 0, userId: 1 } }).toArray();
+  return new Set(list.map((u) => u.userId));
+}
+
+/** The viewer's manager, while they are still here; null for someone at the top or whose manager has left. */
+export async function currentManager(org: string, viewer: Pick<User, 'managerUserId'>): Promise<UserLite | null> {
+  if (!viewer.managerUserId) return null;
+  return (await users().findOne({ org, userId: viewer.managerUserId, ...ACTIVE } as never, { projection: USER_FIELDS })) as UserLite | null;
 }
 
 /** HR: someone with the dashboard. */
@@ -71,7 +87,7 @@ export function isHr(user: Pick<User, 'dashboardAdmin'> & { dashboardAccess?: bo
 
 /** The person, if the viewer is their manager or HR; refuses anyone else. */
 export async function personForManager(org: string, viewer: User, subjectUserId: string): Promise<UserLite> {
-  const subject = await users().findOne({ org, userId: subjectUserId, ...ACTIVE } as never, { projection: USER_FIELDS });
+  const subject = await users().findOne({ org, userId: subjectUserId, ...LISTED } as never, { projection: USER_FIELDS });
   if (!subject) throw new GrowError(404, 'This person isn’t in your company');
   if (subject.managerUserId !== viewer.userId && !isHr(viewer as never)) throw new GrowError(403, 'Only their manager or HR can do this');
   return subject as UserLite;

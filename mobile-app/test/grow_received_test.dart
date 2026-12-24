@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/features/grow/grow_sounds.dart';
@@ -152,6 +154,24 @@ void main() {
       expect(find.text('No comments on this one yet'), findsOneWidget);
       expect(find.text('Anonymous'), findsNWidgets(3));
       expect(find.text('2 of 3 reviews'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'an anonymous group with single replies hidden still shows question by question',
+    (tester) async {
+      // HR keeps anonymous replies hidden: the server sends no people, only the summaries.
+      final hidden = jsonDecode(jsonEncode(_view)) as Map<String, dynamic>;
+      for (final m in hidden['months'] as List) {
+        for (final g in (m as Map)['groups'] as List) {
+          if ((g as Map)['key'] == 'team') g['people'] = <dynamic>[];
+        }
+      }
+      await _show(tester, hidden);
+      expect(find.text('From your team'), findsOneWidget);
+      expect(find.text('Question by question'), findsOneWidget);
+      expect(find.text('Busy weeks are hard.'), findsOneWidget);
+      expect(find.text('Anonymous'), findsNothing);
     },
   );
 
