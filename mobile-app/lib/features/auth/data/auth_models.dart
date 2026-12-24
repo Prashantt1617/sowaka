@@ -30,6 +30,8 @@ class AuthUser {
     this.homeActionsFirst = false,
     this.correctionTimesEnabled = false,
     this.feedback360Enabled = false,
+    this.suwiEnabled = false,
+    this.suwiTeamScope = false,
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
@@ -78,6 +80,8 @@ class AuthUser {
       homeActionsFirst: _feature(json, 'homeActions'),
       correctionTimesEnabled: _feature(json, 'correctionTimes'),
       feedback360Enabled: _feature(json, 'feedback360'),
+      suwiEnabled: _feature(json, 'suwiApp'),
+      suwiTeamScope: json['dashboardScope'] == 'team',
     );
   }
 
@@ -163,6 +167,15 @@ class AuthUser {
   /// False when missing: Grow as before.
   final bool feedback360Enabled;
 
+  /// Suwi in the app (the floating mascot and its chat), where Sowaka switched
+  /// it on for the company or the person (`features.suwiApp`), and only for
+  /// someone who has Suwi on the dashboard. False when missing: no Suwi.
+  final bool suwiEnabled;
+
+  /// On the dashboard this person is a manager, not HR (`dashboardScope`):
+  /// Suwi answers about their own team only, and offers a manager's questions.
+  final bool suwiTeamScope;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'email': email,
@@ -190,7 +203,8 @@ class AuthUser {
       'enrolled': faceIdEnrolled,
       'atPunch': faceIdAtPunch,
     },
-    'features': {'placements': placementsEnabled, 'payrollLock': payrollLockEnabled, 'sowakaLogo': sowakaDefaultLogo, 'homeActions': homeActionsFirst, 'correctionTimes': correctionTimesEnabled, 'feedback360': feedback360Enabled},
+    'features': {'placements': placementsEnabled, 'payrollLock': payrollLockEnabled, 'sowakaLogo': sowakaDefaultLogo, 'homeActions': homeActionsFirst, 'correctionTimes': correctionTimesEnabled, 'feedback360': feedback360Enabled, 'suwiApp': suwiEnabled},
+    if (suwiTeamScope) 'dashboardScope': 'team',
   };
 
   AuthUser copyWith({String? profilePhotoUrl, List<String>? interests}) => AuthUser(
@@ -224,6 +238,8 @@ class AuthUser {
     homeActionsFirst: homeActionsFirst,
     correctionTimesEnabled: correctionTimesEnabled,
     feedback360Enabled: feedback360Enabled,
+    suwiEnabled: suwiEnabled,
+    suwiTeamScope: suwiTeamScope,
   );
 }
 
