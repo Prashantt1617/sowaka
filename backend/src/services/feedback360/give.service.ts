@@ -80,6 +80,30 @@ async function setup(org: string) {
 const groupOn = (settings: Feedback360Settings, key: Feedback360Group) => settings.groups.some((g) => g.key === key && g.on);
 const namedOf = (settings: Feedback360Settings, key: Feedback360Group) => settings.groups.find((g) => g.key === key)?.named === true;
 
+/**
+ * A manager's own reports, each with what's still to do: a goal to review (any quarter), this window's
+ * feedback (only while one is open) and reviewers to pick for the next window.
+ */
+async function reportCards(org: string, viewer: User, settings: Feedback360Settings, reports: Awaited<ReturnType<typeof activeReports>>, period: string | null, now: Date): Promise<GivePerson[]> {
+  const ids = reports.map((r) => r.userId);
+  // Reviewers are picked for the next window, before it opens.
+  const pickFor = await pickWindow(org, now);
+  const [reviews, goals, reviewerDocs] = await Promise.all([
+    period ? feedbackRecords().find({ managerUserId: viewer.userId, employeeUserId: { $in: ids }, period, status: 'sent' }, { projection: { _id: 0, employeeUserId: 1 } }).toArray() : Promise.resolve([]),
+    growGoals().find({ org, userId: { $in: ids }, status: { $in: ['waiting', 'lookedBack'] } }, { projection: { _id: 0, userId: 1 } }).toArray(),
+    pickFor ? feedback360Reviewers().find({ org, period: pickFor.period, subjectUserId: { $in: ids } }, { projection: { _id: 0, subjectUserId: 1, group: 1 } }).toArray() : Promise.resolve([]),
+  ]);
+  const pickable = pickFor ? (['stakeholders', 'collaborators'] as const).filter((g) => groupOn(settings, g)) : [];
+  return Promise.all(reports.map(async (r) => {
+    const given = reviews.some((x) => x.employeeUserId === r.userId);
+    const todo: ('goal' | 'feedback' | 'reviewers')[] = [];
+    if (goals.some((g) => g.userId === r.userId)) todo.push('goal');
+    if (period && !given) todo.push('feedback');
+    if (pickable.some((g) => !reviewerDocs.some((d) => d.subjectUserId === r.userId && d.group === g))) todo.push('reviewers');
+    return { ...(await cardOf(r)), group: 'review' as const, given, last: null, todo };
+  }));
+}
+
 /** The viewer's Give list for the open window. */
 export async function giveFor(org: string, viewer: User, now = new Date()): Promise<GiveView> {
   const settings = await setup(org);
@@ -96,7 +120,12 @@ export async function giveFor(org: string, viewer: User, now = new Date()): Prom
     minReplies: Number(settings.minReplies) || 1,
   };
   const empty = { given: 0, total: 0, self: null, manager: null, team: { kind: 'peers' as const, named: namedOf(settings, 'team'), people: [] }, stakeholders: { named: namedOf(settings, 'stakeholders'), people: [] }, collaborators: { named: namedOf(settings, 'collaborators'), people: [] } };
-  if (!window) return { ...base, ...empty };
+  if (!window) {
+    // Between windows there's nothing to give, but a manager still sees every report: goals and reviewer
+    // picks don't wait for the feedback window.
+    const reports = await activeReports(org, viewer.userId);
+    return { ...base, ...empty, ...(reports.length ? { team: { kind: 'reports' as const, named: true, people: await reportCards(org, viewer, settings, reports, null, now) } } : {}) };
+  }
   const period = window.period;
 
   const [mine, picks, reports] = await Promise.all([
@@ -132,27 +161,7 @@ export async function giveFor(org: string, viewer: User, now = new Date()): Prom
   // Your team: a manager reviews their reports (the monthly review); anyone else, the peers they were picked for.
   let team: { kind: 'reports' | 'peers'; named: boolean; people: GivePerson[] };
   if (reports.length) {
-    const ids = reports.map((r) => r.userId);
-    // Reviewers are picked for the next window, before it opens.
-    const pickFor = await pickWindow(org, now);
-    const [reviews, goals, reviewerDocs] = await Promise.all([
-      feedbackRecords().find({ managerUserId: viewer.userId, employeeUserId: { $in: ids }, period, status: 'sent' }, { projection: { _id: 0, employeeUserId: 1 } }).toArray(),
-      growGoals().find({ org, userId: { $in: ids }, status: { $in: ['waiting', 'lookedBack'] } }, { projection: { _id: 0, userId: 1 } }).toArray(),
-      pickFor ? feedback360Reviewers().find({ org, period: pickFor.period, subjectUserId: { $in: ids } }, { projection: { _id: 0, subjectUserId: 1, group: 1 } }).toArray() : Promise.resolve([]),
-    ]);
-    const pickable = pickFor ? (['stakeholders', 'collaborators'] as const).filter((g) => groupOn(settings, g)) : [];
-    team = {
-      kind: 'reports',
-      named: true,
-      people: await Promise.all(reports.map(async (r) => {
-        const given = reviews.some((x) => x.employeeUserId === r.userId);
-        const todo: ('goal' | 'feedback' | 'reviewers')[] = [];
-        if (goals.some((g) => g.userId === r.userId)) todo.push('goal');
-        if (!given) todo.push('feedback');
-        if (pickable.some((g) => !reviewerDocs.some((d) => d.subjectUserId === r.userId && d.group === g))) todo.push('reviewers');
-        return { ...(await cardOf(r)), group: 'review' as const, given, last: null, todo };
-      })),
-    };
+    team = { kind: 'reports', named: true, people: await reportCards(org, viewer, settings, reports, period, now) };
   } else {
     team = { kind: 'peers', named: namedOf(settings, 'team'), people: groupOn(settings, 'team') ? await picked('team') : [] };
   }

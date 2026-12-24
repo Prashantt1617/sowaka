@@ -250,6 +250,25 @@ const on = (v: ReceivedView) => v as On;
   await users().updateOne({ userId: 'zoya' }, { $set: { joiningDate: new Date('2027-01-15T00:00:00Z') } });
   const zoyaG = (await goalsFor(ORG, await U('zoya'), late)) as GL;
   check('goals: joined mid-quarter, no goal this quarter', zoyaG.current.joiner && (await fails(sendGoal(ORG, await U('zoya'), { text: 'Ship 3 features by 31 Mar.' }, late), 409)), zoyaG.current);
+  check('goals: the joiner is told the day they joined', zoyaG.current.joinedOn === '2027-01-15', zoyaG.current);
+  const zoyaM = await personGoals(ORG, await U('riya'), 'zoya', late);
+  check('goals: her manager sees she joined mid-quarter, not a missing goal', zoyaM.current?.joiner === true && zoyaM.current.joinedOn === '2027-01-15' && !zoyaM.goal, zoyaM.current);
+  check('goals: once Meera has sent HR her review, Riya still sees only her own look-back sent', (g4 as GL).current.goal?.status === 'lookedBack', (g4 as GL).current.goal?.status);
+  check('goals: Suwi’s check speaks to the manager about Riya’s feedback', mg.goal?.check.fromFeedback?.startsWith('Matches Riya’s feedback: “') === true && !/\byour\b/i.test(mg.goal.check.fromFeedback), mg.goal?.check.fromFeedback);
+  // HR can open a person's goals but only their manager acts on them.
+  await users().insertOne({ ...person('hr', 'Hari HR'), dashboardAccess: true } as never);
+  check('goals: her manager can act on them', (await personGoals(ORG, await U('meera'), 'riya', late)).canAct === true);
+  check('goals: HR can look but not approve', (await personGoals(ORG, await U('hr'), 'riya', late)).canAct === false);
+  // Between feedback windows the manager still sees every report, with a goal to review.
+  await sendGoal(ORG, await U('rohan'), { text: 'Close 12 renewals by 31 Mar.' }, late);
+  await sendGoal(ORG, await U('vikram'), { text: 'Ship 4 client reports by 31 Mar.' }, late);
+  await users().updateOne({ userId: 'vikram' }, { $set: { lifecycleStatus: 'offboarded' } });
+  await users().insertOne({ ...person('ghost', 'Support login', 'meera'), hiddenFromDirectory: true } as never);
+  const between = (await giveFor(ORG, await U('meera'), late)) as GV;
+  const listed = between.team.people.map((p) => p.userId).sort().join();
+  check('give, no window open: the manager’s team still lists every current report', between.window === null && between.team.kind === 'reports' && listed === 'anita,neha,om,riya,rohan,solo', listed);
+  check('give, no window open: Rohan’s goal is a to-do, no feedback to-do', between.team.people.find((p) => p.userId === 'rohan')?.todo?.join() === 'goal', between.team.people.find((p) => p.userId === 'rohan'));
+  check('give, no window open: nothing to give, so nothing counted', between.total === 0 && between.given === 0, { total: between.total, given: between.given });
 
   // HR turns collaborators off: the group leaves the wheel and is listed as off.
   await feedback360Settings().updateOne({ org: ORG, 'groups.key': 'collaborators' }, { $set: { 'groups.$.on': false } });
