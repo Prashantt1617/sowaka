@@ -1,6 +1,5 @@
 // Suwi in the app: the switch, the client, files, the chat and the mascot.
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -567,7 +566,7 @@ void main() {
           findsOneWidget,
         );
 
-        // A tap is felt.
+        // A tap is felt, all the way in.
         final felt = <Object?>[];
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           SystemChannels.platform,
@@ -586,8 +585,10 @@ void main() {
         );
         await tester.tap(mascot);
         await tester.pump();
-        expect(felt, ['HapticFeedbackType.mediumImpact']);
+        // The first beat at once, the rest as the chat opens.
+        expect(felt, hasLength(1));
         await tester.pump(const Duration(milliseconds: 600));
+        expect(felt, hasLength(suwiOpenBeats.length));
         expect(find.byType(SuwiChatScreen), findsOneWidget);
         // Its own chat is on top: the mascot is inside it now.
         expect(mascot, findsNothing);
