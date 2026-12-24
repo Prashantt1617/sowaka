@@ -60,8 +60,9 @@ export async function usersById(org: string, ids: string[]): Promise<Map<string,
   return new Map(list.map((u) => [u.userId, u as UserLite]));
 }
 
+/** A manager's current direct reports: never people who left, nor hidden support logins. */
 export async function activeReports(org: string, managerUserId: string): Promise<UserLite[]> {
-  return (await users().find({ org, managerUserId, ...ACTIVE } as never, { projection: USER_FIELDS }).sort({ name: 1 }).toArray()) as UserLite[];
+  return (await users().find({ org, managerUserId, ...ACTIVE, hiddenFromDirectory: { $ne: true } } as never, { projection: USER_FIELDS }).sort({ name: 1 }).toArray()) as UserLite[];
 }
 
 /** HR: someone with the dashboard. */
