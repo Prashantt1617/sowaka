@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../grow_api.dart';
 import '../grow_kit.dart';
-import '../manage/person_screen.dart';
+import '../manage/team_screen.dart';
+import 'give_kit.dart';
 import 'grow_voice.dart';
 
 /// Opens a manager's own monthly review of a report (the existing review flow).
@@ -73,6 +74,37 @@ class _GiveTabState extends State<GiveTab> {
     onOpenReview: widget.onOpenReview,
   );
 
+  void _openGroup(GiveView v, GiveGroup group) {
+    final period = v.window?.period;
+    if (group == GiveGroup.team && v.teamKind == 'reports') {
+      _push(
+        TeamScreen(
+          ctx: _ctx,
+          people: v.team,
+          period: period,
+          named: v.teamNamed,
+          minReplies: v.minReplies,
+        ),
+      );
+      return;
+    }
+    final (people, named) = switch (group) {
+      GiveGroup.stakeholders => (v.stakeholders, v.stakeholdersNamed),
+      GiveGroup.collaborators => (v.collaborators, v.collaboratorsNamed),
+      _ => (v.team, v.teamNamed),
+    };
+    _push(
+      GiveGroupScreen(
+        ctx: _ctx,
+        group: group,
+        people: people,
+        named: named,
+        minReplies: v.minReplies,
+        period: period,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final v = _view;
@@ -85,9 +117,7 @@ class _GiveTabState extends State<GiveTab> {
                 body: 'Check your connection.',
                 onRetry: _load,
               )
-            : const Center(
-                child: CircularProgressIndicator(color: GrowColors.brand),
-              ),
+            : const _GiveSkeleton(),
       );
     }
     if (!v.enabled || !v.setUp) {
@@ -101,72 +131,38 @@ class _GiveTabState extends State<GiveTab> {
       );
     }
     final w = v.window;
+    Widget groupTile(GiveGroup group, String title, List<GivePerson> people) {
+      final done = people.where((p) => p.given).length;
+      return _GroupTile(
+        title: title,
+        sub: givePeople(people.length),
+        top: GrowAvatarStack(people: people, size: 26),
+        pill: GiveDotPill.progress(done, people.length),
+        semanticLabel:
+            '$title, ${givePeople(people.length)}. $done of ${people.length} given',
+        onTap: () => _openGroup(v, group),
+      );
+    }
+
     final tiles = <Widget>[
       if (v.manager case final m?)
         _GroupTile(
           title: 'Your manager',
           sub: m.name,
-          faces: [m],
-          status: m.given ? 'Given' : 'Pending',
-          done: m.given,
+          top: Image.asset(giveManagerIcon, width: 30, height: 30),
+          pill: GiveDotPill(
+            m.given ? 'Given' : 'Pending',
+            tone: m.given ? GiveTone.success : GiveTone.warning,
+          ),
+          semanticLabel:
+              'Your manager, ${m.name}. ${m.given ? 'Given' : 'Pending'}. Open profile',
           onTap: () => _push(GiveProfileScreen(ctx: _ctx, person: m)),
         ),
-      if (v.team.isNotEmpty)
-        _GroupTile(
-          title: 'Your team',
-          sub: '${v.team.length} ${v.team.length == 1 ? 'person' : 'people'}',
-          faces: v.team,
-          status: '${v.team.where((p) => p.given).length} of ${v.team.length}',
-          done: v.team.every((p) => p.given),
-          onTap: () => _push(
-            GiveGroupScreen(
-              ctx: _ctx,
-              title: 'Your team',
-              people: v.team,
-              reports: v.teamKind == 'reports',
-              named: v.teamKind == 'reports' || v.teamNamed,
-              minReplies: v.minReplies,
-            ),
-          ),
-        ),
+      if (v.team.isNotEmpty) groupTile(GiveGroup.team, 'Your team', v.team),
       if (v.stakeholders.isNotEmpty)
-        _GroupTile(
-          title: 'Stakeholders',
-          sub:
-              '${v.stakeholders.length} ${v.stakeholders.length == 1 ? 'person' : 'people'}',
-          faces: v.stakeholders,
-          status:
-              '${v.stakeholders.where((p) => p.given).length} of ${v.stakeholders.length}',
-          done: v.stakeholders.every((p) => p.given),
-          onTap: () => _push(
-            GiveGroupScreen(
-              ctx: _ctx,
-              title: 'Stakeholders',
-              people: v.stakeholders,
-              named: v.stakeholdersNamed,
-              minReplies: v.minReplies,
-            ),
-          ),
-        ),
+        groupTile(GiveGroup.stakeholders, 'Stakeholders', v.stakeholders),
       if (v.collaborators.isNotEmpty)
-        _GroupTile(
-          title: 'Collaborators',
-          sub:
-              '${v.collaborators.length} ${v.collaborators.length == 1 ? 'person' : 'people'}',
-          faces: v.collaborators,
-          status:
-              '${v.collaborators.where((p) => p.given).length} of ${v.collaborators.length}',
-          done: v.collaborators.every((p) => p.given),
-          onTap: () => _push(
-            GiveGroupScreen(
-              ctx: _ctx,
-              title: 'Collaborators',
-              people: v.collaborators,
-              named: v.collaboratorsNamed,
-              minReplies: v.minReplies,
-            ),
-          ),
-        ),
+        groupTile(GiveGroup.collaborators, 'Collaborators', v.collaborators),
     ];
     return ColoredBox(
       color: GrowColors.canvas,
@@ -176,58 +172,208 @@ class _GiveTabState extends State<GiveTab> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
-            GrowHeading('Who’s on your list'),
-            Text(
-              w == null
-                  ? (v.nextOpensOn == null
-                        ? 'Nothing open right now'
-                        : 'Opens on ${growDay(v.nextOpensOn!, weekday: true)}')
-                  : '${v.given} of ${v.total} given · by ${growDay(w.closesOn)}',
-              style: gt(13, FontWeight.w400, GrowColors.ink2, height: 18 / 13),
-            ),
-            const SizedBox(height: 16),
-            if (w == null) ...[
-              GrowNote(
-                icon: Icons.schedule_rounded,
-                title: 'Feedback isn’t open right now',
-                body: v.nextOpensOn == null
-                    ? 'Your HR team hasn’t set the next window yet.'
-                    : 'The next round opens on ${growDay(v.nextOpensOn!, year: true)}. You can look back at what you gave before.',
-              ),
-              const SizedBox(height: 16),
-            ],
-            if (v.self case final self?) ...[
-              _SelfTile(
-                initials: widget.viewerInitials,
-                photoUrl: widget.viewerPhotoUrl,
-                given: self.given,
-                onTap: () => _push(
-                  GiveFormScreen(
-                    ctx: _ctx,
-                    subject: GrowPerson(
-                      userId: '',
-                      name: widget.viewerName,
-                      initials: widget.viewerInitials,
-                      photoUrl: widget.viewerPhotoUrl,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Who’s on your list',
+                      style: gt(
+                        16,
+                        FontWeight.w600,
+                        GrowColors.ink,
+                        height: 22 / 16,
+                      ),
                     ),
-                    group: GiveGroup.self,
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
+                if (w != null)
+                  Text(
+                    '${v.given} of ${v.total} given · by ${growDay(w.closesOn)}',
+                    style: gt(12, FontWeight.w400, GrowColors.ink3),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (w == null)
+              _BetweenWindows(view: v)
+            else ...[
+              if (v.self case final self?) ...[
+                _SelfTile(
+                  initials: widget.viewerInitials,
+                  photoUrl: widget.viewerPhotoUrl,
+                  given: self.given,
+                  onTap: () => _push(
+                    GiveFormScreen(
+                      ctx: _ctx,
+                      subject: GrowPerson(
+                        userId: '',
+                        name: widget.viewerName,
+                        initials: widget.viewerInitials,
+                        photoUrl: widget.viewerPhotoUrl,
+                      ),
+                      group: GiveGroup.self,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (tiles.isEmpty && v.self == null)
+                const GrowMessage(
+                  title: 'No one on your list this round',
+                  body: 'Your manager or HR picks who you give feedback to.',
+                )
+              else
+                _Grid(children: tiles),
             ],
-            if (tiles.isEmpty && v.self == null)
-              const GrowMessage(
-                title: 'No one on your list this round',
-                body: 'Your manager or HR picks who you give feedback to.',
-              )
-            else
-              _Grid(children: tiles),
           ],
         ),
       ),
     );
   }
+}
+
+/// While the list loads: the shape of the real cards.
+class _GiveSkeleton extends StatelessWidget {
+  const _GiveSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tile() => GrowCard(
+      padding: const EdgeInsets.all(14),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GiveBone(width: 70, height: 30),
+          SizedBox(height: 12),
+          GiveBone(width: 90),
+          SizedBox(height: 6),
+          GiveBone(width: 60, height: 10),
+          SizedBox(height: 12),
+          GiveBone(width: 50, height: 18),
+        ],
+      ),
+    );
+    return Semantics(
+      label: 'Loading your list',
+      child: ExcludeSemantics(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                GiveBone(width: 140, height: 16),
+                GiveBone(width: 110),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const GiveBoneRow(),
+            const SizedBox(height: 12),
+            _Grid(children: [tile(), tile(), tile(), tile()]),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// No window open: either all caught up (with when the next one runs), or the
+/// last one closed with some left ungiven.
+class _BetweenWindows extends StatelessWidget {
+  const _BetweenWindows({required this.view});
+  final GiveView view;
+
+  @override
+  Widget build(BuildContext context) {
+    final closed = view.closed;
+    if (closed != null && closed.missed > 0) {
+      return GrowCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${growMonth(closed.period)} feedback',
+                    style: gt(15, FontWeight.w600, GrowColors.ink),
+                  ),
+                ),
+                const _ClosedPill(),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'The window closed on ${growDay(closed.closesOn, year: true)}. You didn’t give ${closed.missed} of your ${closed.total} ${closed.total == 1 ? 'review' : 'reviews'}. If you need more time, ask HR to reopen it for you.',
+              style: gt(13, FontWeight.w400, GrowColors.ink2, height: 19 / 13),
+            ),
+          ],
+        ),
+      );
+    }
+    final opens = view.nextOpensOn;
+    final closes = view.nextClosesOn;
+    return GrowCard(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+      child: Column(
+        children: [
+          Image.asset(giveStar, width: 48, height: 48),
+          const SizedBox(height: 12),
+          Text(
+            'You’re all caught up',
+            textAlign: TextAlign.center,
+            style: gt(16, FontWeight.w600, GrowColors.ink),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            opens == null
+                ? 'Your HR team hasn’t set the next feedback window yet.'
+                : closes == null
+                ? 'The next feedback window opens on ${growDay(opens, year: true)}.'
+                : 'The next feedback window runs from ${growDay(opens)} to ${growDay(closes, year: true)}.',
+            textAlign: TextAlign.center,
+            style: gt(13, FontWeight.w400, GrowColors.ink2, height: 19 / 13),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ClosedPill extends StatelessWidget {
+  const _ClosedPill();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: GrowColors.subtle,
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 6,
+          height: 6,
+          decoration: const BoxDecoration(
+            color: GrowColors.ink3,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          'Closed',
+          style: gt(11, FontWeight.w600, GrowColors.ink2, height: 16 / 11),
+        ),
+      ],
+    ),
+  );
 }
 
 /// What every Give screen needs: the client, who's giving, and how to open a monthly review.
@@ -290,10 +436,29 @@ class _SelfTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GrowCard(
     onTap: onTap,
-    semanticLabel: 'Yourself, self-review, ${given ? 'given' : 'pending'}',
+    padding: const EdgeInsets.all(14),
+    semanticLabel: 'Yourself. Self-review. ${given ? 'Given' : 'Pending'}',
     child: Row(
       children: [
-        GrowSelfFace(initials: initials, photoUrl: photoUrl, size: 40),
+        Container(
+          padding: const EdgeInsets.all(2),
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            color: GrowColors.brandSubtle,
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(2),
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white,
+            ),
+            child: GrowSelfFace(
+              initials: initials,
+              photoUrl: photoUrl,
+              size: 40,
+            ),
+          ),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -315,55 +480,58 @@ class _SelfTile extends StatelessWidget {
             ],
           ),
         ),
-        _Status(text: given ? 'Given' : 'Pending', done: given),
+        GiveDotPill(
+          given ? 'Given' : 'Pending',
+          tone: given ? GiveTone.success : GiveTone.warning,
+        ),
+        const SizedBox(width: 4),
+        const Icon(
+          Icons.chevron_right_rounded,
+          size: 18,
+          color: GrowColors.ink3,
+        ),
       ],
     ),
   );
-}
-
-class _Status extends StatelessWidget {
-  const _Status({required this.text, required this.done});
-  final String text;
-  final bool done;
-
-  @override
-  Widget build(BuildContext context) => done
-      ? GrowPill(
-          text,
-          bg: GrowColors.greenTint,
-          fg: GrowColors.green,
-          icon: Icons.check_rounded,
-        )
-      : GrowPill(text, bg: GrowColors.amberTint, fg: GrowColors.amber);
 }
 
 class _GroupTile extends StatelessWidget {
   const _GroupTile({
     required this.title,
     required this.sub,
-    required this.faces,
-    required this.status,
-    required this.done,
+    required this.top,
+    required this.pill,
+    required this.semanticLabel,
     required this.onTap,
   });
 
   final String title;
   final String sub;
-  final List<GrowPerson> faces;
-  final String status;
-  final bool done;
+  final Widget top;
+  final Widget pill;
+  final String semanticLabel;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => GrowCard(
     onTap: onTap,
-    semanticLabel: '$title, $sub, $status',
+    semanticLabel: semanticLabel,
     padding: const EdgeInsets.all(14),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        GrowAvatarStack(people: faces, size: 26),
-        const SizedBox(height: 12),
+        Row(
+          children: [
+            top,
+            const Spacer(),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: GrowColors.ink3,
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         Text(
           title,
           style: gt(15, FontWeight.w600, GrowColors.ink, height: 20 / 15),
@@ -375,31 +543,179 @@ class _GroupTile extends StatelessWidget {
           style: gt(12, FontWeight.w400, GrowColors.ink3, height: 16 / 12),
         ),
         const SizedBox(height: 10),
-        _Status(text: status, done: done),
+        pill,
       ],
     ),
   );
 }
 
-/// Give › a group: the people in it, given or pending. A manager's own
-/// reports show what's still to do for each, and open their page.
+/// One person you give feedback to: their face, name and role, then whether
+/// your feedback is given or pending.
+class GivePersonRow extends StatelessWidget {
+  const GivePersonRow({
+    super.key,
+    required this.person,
+    required this.seed,
+    required this.onTap,
+  });
+  final GivePerson person;
+  final int seed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = person;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: GrowCard(
+        onTap: onTap,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        semanticLabel:
+            '${[p.name, ?p.role].join(', ')}. Your feedback ${p.given ? 'given' : 'pending'}. Open profile',
+        child: Column(
+          children: [
+            Row(
+              children: [
+                GrowAvatar.of(p, size: 40, seed: seed),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        p.name,
+                        style: gt(
+                          15,
+                          FontWeight.w600,
+                          GrowColors.ink,
+                          height: 20 / 15,
+                        ),
+                      ),
+                      if (p.role != null)
+                        Text(
+                          p.role!,
+                          style: gt(
+                            12,
+                            FontWeight.w400,
+                            GrowColors.ink3,
+                            height: 16 / 12,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: GrowColors.ink3,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Divider(height: 1, color: GrowColors.subtle),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Container(
+                  width: 16,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: p.given
+                        ? GrowColors.greenTint
+                        : GrowColors.amberTint,
+                  ),
+                  child: Icon(
+                    p.given ? Icons.check_rounded : Icons.schedule_rounded,
+                    size: 11,
+                    color: p.given ? GrowColors.green : GrowColors.amber,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  p.given ? 'Your feedback given' : 'Your feedback pending',
+                  style: gt(12, FontWeight.w400, GrowColors.ink2),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "People you review" with how many are given, as a small heading.
+class GiveListHeading extends StatelessWidget {
+  const GiveListHeading({super.key, required this.title, this.trailing});
+  final String title;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(title, style: gt(13, FontWeight.w600, GrowColors.ink3)),
+          ),
+        ),
+        if (trailing != null)
+          Text(trailing!, style: gt(12, FontWeight.w400, GrowColors.ink3)),
+      ],
+    ),
+  );
+}
+
+/// Who sees the giver's name in a group, as the list's top note.
+Widget giveGroupNote(
+  GiveGroup group, {
+  required bool named,
+  required int minReplies,
+}) {
+  if (named) {
+    return GiveIconNote(
+      icon: giveGroupIcon(group),
+      title: 'They’ll see your name',
+      body: 'Your name shows with what you write.',
+    );
+  }
+  if (group == GiveGroup.team) {
+    return GrowNote(
+      icon: Icons.lock_outline_rounded,
+      title:
+          'Your name stays hidden. Each person sees only an average, once $minReplies people reply.',
+    );
+  }
+  return GiveIconNote(
+    icon: giveGroupIcon(group),
+    title: 'Your name stays hidden',
+    body: 'Each person sees an average once $minReplies people reply.',
+  );
+}
+
+/// Give › a group: the people in it, given or pending, in the order they came.
 class GiveGroupScreen extends StatefulWidget {
   const GiveGroupScreen({
     super.key,
     required this.ctx,
-    required this.title,
+    required this.group,
     required this.people,
     required this.named,
     required this.minReplies,
-    this.reports = false,
+    this.period,
   });
 
   final GiveContext ctx;
-  final String title;
+  final GiveGroup group;
   final List<GivePerson> people;
   final bool named;
   final int minReplies;
-  final bool reports;
+
+  /// The open window's month, for the subtitle.
+  final String? period;
 
   @override
   State<GiveGroupScreen> createState() => _GiveGroupScreenState();
@@ -409,26 +725,19 @@ class _GiveGroupScreenState extends State<GiveGroupScreen> {
   late List<GivePerson> _people = widget.people;
 
   Future<void> _open(GivePerson p) async {
-    if (widget.reports) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => PersonScreen(
-            api: widget.ctx.api,
-            person: p,
-            onOpenReview: widget.ctx.onOpenReview,
-          ),
-        ),
-      );
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => GiveProfileScreen(ctx: widget.ctx, person: p),
-        ),
-      );
-    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GiveProfileScreen(ctx: widget.ctx, person: p),
+      ),
+    );
     try {
       final v = await widget.ctx.api.give();
-      final all = [...v.team, ...v.stakeholders, ...v.collaborators];
+      final all = [
+        ?v.manager,
+        ...v.team,
+        ...v.stakeholders,
+        ...v.collaborators,
+      ];
       if (!mounted) return;
       setState(
         () => _people = [
@@ -442,122 +751,54 @@ class _GiveGroupScreenState extends State<GiveGroupScreen> {
     } catch (_) {}
   }
 
-  static String _todoLine(GivePerson p) {
-    final words = [
-      for (final t in p.todo)
-        switch (t) {
-          'goal' => 'Review goal',
-          'feedback' => 'Monthly review',
-          'reviewers' => 'Pick reviewers',
-          _ => t,
-        },
-    ];
-    if (words.isEmpty) return 'All done';
-    return words.length == 1
-        ? 'Next: ${words.first}'
-        : 'Next: ${words.first} · +${words.length - 1} more';
-  }
-
   @override
   Widget build(BuildContext context) {
-    final given = _people.where((p) => p.given).toList();
-    final pending = _people.where((p) => !p.given).toList();
-    Widget row(GivePerson p, int i) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GrowCard(
-        onTap: () => _open(p),
-        padding: const EdgeInsets.all(12),
-        semanticLabel: widget.reports
-            ? '${p.name}, ${p.todo.length} things to do'
-            : '${p.name}, ${p.given ? 'given' : 'pending'}',
-        child: Row(
-          children: [
-            GrowAvatar.of(p, size: 40, seed: i),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    p.name,
-                    style: gt(
-                      15,
-                      FontWeight.w600,
-                      GrowColors.ink,
-                      height: 20 / 15,
-                    ),
-                  ),
-                  Text(
-                    widget.reports ? _todoLine(p) : (p.role ?? ''),
-                    style: gt(
-                      12,
-                      FontWeight.w400,
-                      widget.reports && p.todo.isNotEmpty
-                          ? GrowColors.amber
-                          : GrowColors.ink3,
-                      height: 16 / 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (widget.reports && p.todo.isNotEmpty)
-              GrowPill(
-                '${p.todo.length} to do',
-                bg: GrowColors.amberTint,
-                fg: GrowColors.amber,
-              )
-            else if (p.last != null && !p.given)
-              Text(
-                'Last: ${p.last}',
-                style: gt(11, FontWeight.w400, GrowColors.ink3),
-              ),
-            const SizedBox(width: 4),
-            const Icon(Icons.chevron_right_rounded, color: GrowColors.ink3),
-          ],
-        ),
-      ),
-    );
+    final given = _people.where((p) => p.given).length;
+    final title = widget.group.title;
     return GrowScaffold(
-      title: widget.title,
-      subtitle:
-          '${_people.length} ${_people.length == 1 ? 'person' : 'people'}',
+      title: title,
+      subtitle: [
+        givePeople(_people.length),
+        if (widget.period != null) giveMonthYear(widget.period!),
+      ].join(' · '),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (!widget.named) ...[
-            GrowNote(
-              icon: Icons.lock_outline_rounded,
-              title: 'Your name stays hidden',
-              body:
-                  'They see an average once ${widget.minReplies} people have responded.',
+          giveGroupNote(
+            widget.group,
+            named: widget.named,
+            minReplies: widget.minReplies,
+          ),
+          const SizedBox(height: 16),
+          GiveListHeading(
+            title: 'People you review',
+            trailing: '$given of ${_people.length} given',
+          ),
+          for (var i = 0; i < _people.length; i++)
+            GivePersonRow(
+              person: _people[i],
+              seed: i,
+              onTap: () => _open(_people[i]),
             ),
-            const SizedBox(height: 16),
-          ],
-          if (widget.reports) ...[
-            for (var i = 0; i < _people.length; i++) row(_people[i], i),
-          ] else ...[
-            if (pending.isNotEmpty) ...[
-              const GrowHeading('Your feedback pending'),
-              for (var i = 0; i < pending.length; i++) row(pending[i], i),
-              const SizedBox(height: 8),
-            ],
-            if (given.isNotEmpty) ...[
-              const GrowHeading('Your feedback given'),
-              for (var i = 0; i < given.length; i++)
-                row(given[i], i + pending.length),
-            ],
-            const SizedBox(height: 8),
-            Text(
-              'Your manager picked these people for you. Open anyone to see what you gave them before.',
-              style: gt(12, FontWeight.w400, GrowColors.ink3, height: 17 / 12),
-            ),
-          ],
+          const SizedBox(height: 8),
+          Text(
+            'Your manager picked these people for you. Open anyone to see what you gave them before.',
+            style: gt(12, FontWeight.w400, GrowColors.ink3, height: 17 / 12),
+          ),
         ],
       ),
     );
   }
 }
+
+/// Who someone is to the viewer, after their role: "Your manager", "Your team".
+String giveRelation(String relation) => switch (relation) {
+  'manager' => 'Your manager',
+  'stakeholders' => 'Stakeholder',
+  'collaborators' => 'Collaborator',
+  'self' => 'Self-review',
+  _ => 'Your team',
+};
 
 /// A person you give feedback to: this window's state and what you gave them before.
 class GiveProfileScreen extends StatefulWidget {
@@ -612,131 +853,295 @@ class _GiveProfileScreenState extends State<GiveProfileScreen> {
     final person = widget.person;
     final p = _page;
     final first = person.firstName;
-    final body = p == null
-        ? (_error != null
-              ? GrowMessage(
-                  title: 'Couldn’t load',
-                  body: _error.toString(),
-                  onRetry: _load,
-                )
-              : const Center(
-                  child: CircularProgressIndicator(color: GrowColors.brand),
-                ))
-        : ListView(
-            padding: const EdgeInsets.all(16),
+    Widget body;
+    if (p == null) {
+      body = _error != null
+          ? GrowMessage(
+              title: 'Couldn’t load',
+              body: _error is GrowApiError
+                  ? (_error! as GrowApiError).message
+                  : 'Check your connection.',
+              onRetry: _load,
+            )
+          : const Center(
+              child: CircularProgressIndicator(color: GrowColors.brand),
+            );
+    } else {
+      final month = p.window == null ? null : growMonth(p.window!.period);
+      final joined = p.joinedOn == null
+          ? null
+          : 'joined ${giveMonthYear(p.joinedOn!.substring(0, 7))}';
+      final lock = p.toManager && !p.named
+          ? 'Only you see this page. $first never sees who said what, only an average once ${p.minReplies} people reply.'
+          : 'Only you see this page. It shows just the feedback you gave $first, not what others said or their score.';
+      final h = p.history.isEmpty
+          ? null
+          : p.history[_month.clamp(0, p.history.length - 1)];
+      body = ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Semantics(
+            container: true,
+            child: Column(
+              children: [
+                const SizedBox(height: 8),
+                GrowAvatar.of(person, size: 64),
+                const SizedBox(height: 8),
+                Text(
+                  person.name,
+                  textAlign: TextAlign.center,
+                  style: gt(18, FontWeight.w600, GrowColors.ink),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    ?p.subject.role,
+                    joined ?? giveRelation(p.relation),
+                  ].join(' · '),
+                  textAlign: TextAlign.center,
+                  style: gt(12, FontWeight.w400, GrowColors.ink3),
+                ),
+                const SizedBox(height: 4),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (p.canGive && p.window != null) ...[
+            _StatusBar(
+              bg: GrowColors.amberTint,
+              lead: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  _daysLeft(p.window!.closesOn),
+                  style: gt(11, FontWeight.w600, GrowColors.amber),
+                ),
+              ),
+              text: p.firstTime
+                  ? 'First feedback for $first'
+                  : '$month feedback pending',
+            ),
+            const SizedBox(height: 12),
+          ] else if (p.sentAt != null) ...[
+            _StatusBar(
+              bg: GrowColors.greenTint,
+              lead: Container(
+                width: 20,
+                height: 20,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.check_rounded,
+                  size: 13,
+                  color: GrowColors.green,
+                ),
+              ),
+              text: '$month feedback given',
+              after: ' · ${growDay(p.sentAt!)}',
+            ),
+            const SizedBox(height: 12),
+          ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (p.window != null && p.sentAt == null && p.canGive) ...[
-                GrowCard(
-                  color: GrowColors.amberTint,
-                  border: GrowColors.amberTint,
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.schedule_rounded,
-                        color: GrowColors.amber,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Your ${growMonth(p.window!.period)} feedback for $first is pending',
-                          style: gt(
-                            13,
-                            FontWeight.w600,
-                            GrowColors.ink,
-                            height: 18 / 13,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        _daysLeft(p.window!.closesOn),
-                        style: gt(12, FontWeight.w600, GrowColors.amber),
-                      ),
-                    ],
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(
+                  Icons.lock_outline_rounded,
+                  size: 14,
+                  color: GrowColors.ink3,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  lock,
+                  style: gt(
+                    12,
+                    FontWeight.w400,
+                    GrowColors.ink3,
+                    height: 17 / 12,
                   ),
                 ),
-                const SizedBox(height: 16),
-              ] else if (p.sentAt != null) ...[
-                GrowNote(
-                  icon: Icons.check_circle_outline_rounded,
-                  title: 'You gave $first feedback on ${growDay(p.sentAt!)}',
-                  bg: GrowColors.greenTint,
-                  fg: GrowColors.green,
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (!p.named) ...[
-                GrowNote(
-                  icon: Icons.lock_outline_rounded,
-                  title: 'Your name stays hidden',
-                  body:
-                      '$first sees an average once ${p.minReplies} people have responded.',
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (p.history.isEmpty)
-                GrowCard(
-                  child: Column(
-                    children: [
-                      const Icon(
-                        Icons.chat_bubble_outline_rounded,
-                        color: GrowColors.ink3,
-                        size: 28,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'First time giving $first feedback',
-                        textAlign: TextAlign.center,
-                        style: gt(15, FontWeight.w600, GrowColors.ink),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'What you give shows here, month by month, so you can look back before the next round.',
-                        textAlign: TextAlign.center,
-                        style: gt(
-                          12,
-                          FontWeight.w400,
-                          GrowColors.ink2,
-                          height: 17 / 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else ...[
-                GrowHeading(
-                  'What you gave $first',
-                  trailing: DropdownButton<int>(
-                    value: _month.clamp(0, p.history.length - 1),
-                    underline: const SizedBox(),
-                    borderRadius: BorderRadius.circular(12),
-                    style: gt(13, FontWeight.w600, GrowColors.brand),
-                    items: [
-                      for (var i = 0; i < p.history.length; i++)
-                        DropdownMenuItem(
-                          value: i,
-                          child: Text(growMonth(p.history[i].period)),
-                        ),
-                    ],
-                    onChanged: (i) => setState(() => _month = i ?? 0),
-                  ),
-                ),
-                _HistoryCard(
-                  h: p.history[_month.clamp(0, p.history.length - 1)],
-                ),
-              ],
+              ),
             ],
-          );
+          ),
+          const SizedBox(height: 16),
+          if (h == null)
+            _FirstTime(first: first, joinedOn: p.joinedOn)
+          else ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'What you gave $first',
+                      style: gt(13, FontWeight.w600, GrowColors.ink3),
+                    ),
+                  ),
+                ),
+                PopupMenuButton<int>(
+                  tooltip: 'Pick a month',
+                  initialValue: _month,
+                  onSelected: (i) => setState(() => _month = i),
+                  position: PopupMenuPosition.under,
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  itemBuilder: (_) => [
+                    for (var i = 0; i < p.history.length; i++)
+                      PopupMenuItem(
+                        value: i,
+                        child: Text(
+                          giveMonthYear(p.history[i].period, long: true),
+                          style: gt(13, FontWeight.w400, GrowColors.ink),
+                        ),
+                      ),
+                  ],
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: GrowColors.line),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          giveMonthYear(h.period, long: true),
+                          style: gt(13, FontWeight.w600, GrowColors.ink),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 18,
+                          color: GrowColors.ink2,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _HistoryCard(h: h),
+          ],
+        ],
+      );
+    }
     return GrowScaffold(
       title: person.name,
-      subtitle: person.role,
-      leading: GrowAvatar.of(person, size: 32),
       body: body,
       footer: p == null || !p.canGive || p.sentAt != null
           ? null
           : GrowButton(label: 'Give $first feedback', onPressed: _give),
     );
   }
+}
+
+class _StatusBar extends StatelessWidget {
+  const _StatusBar({
+    required this.bg,
+    required this.lead,
+    required this.text,
+    this.after,
+  });
+  final Color bg;
+  final Widget lead;
+  final String text;
+  final String? after;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 44),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    decoration: BoxDecoration(
+      color: bg,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(
+      children: [
+        lead,
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: text,
+                  style: gt(13, FontWeight.w600, GrowColors.ink),
+                ),
+                if (after != null)
+                  TextSpan(
+                    text: after,
+                    style: gt(13, FontWeight.w400, GrowColors.ink2),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _FirstTime extends StatelessWidget {
+  const _FirstTime({required this.first, this.joinedOn});
+  final String first;
+  final String? joinedOn;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: GrowColors.lineStrong),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
+      child: Column(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: const BoxDecoration(
+              color: GrowColors.brandSubtle,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.chat_bubble_outline_rounded,
+              color: GrowColors.brand,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Your first feedback for $first',
+            textAlign: TextAlign.center,
+            style: gt(15, FontWeight.w600, GrowColors.ink),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            [
+              if (joinedOn != null)
+                '$first joined in ${growMonth(joinedOn!.substring(0, 7))}.',
+              'Once you give feedback, it shows up here, month by month.',
+            ].join(' '),
+            textAlign: TextAlign.center,
+            style: gt(13, FontWeight.w400, GrowColors.ink2, height: 19 / 13),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 String _daysLeft(String closesOn) {
@@ -752,44 +1157,51 @@ class _HistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GrowCard(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+    semanticLabel: 'Your feedback for ${giveMonthYear(h.period, long: true)}',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Sent ${growDay(h.sentAt, year: true)}',
-          style: gt(12, FontWeight.w400, GrowColors.ink3),
+          giveMonthYear(h.period, long: true),
+          style: gt(12, FontWeight.w600, GrowColors.ink3),
         ),
-        for (final a in h.answers) ...[
-          const SizedBox(height: 12),
-          Text(
-            a.question,
-            style: gt(14, FontWeight.w600, GrowColors.ink, height: 20 / 14),
+        for (var i = 0; i < h.answers.length; i++) ...[
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 6 : 10),
+            child: i == 0
+                ? null
+                : const Divider(height: 1, color: GrowColors.subtle),
           ),
-          const SizedBox(height: 4),
+          if (i > 0) const SizedBox(height: 10),
           Row(
             children: [
-              for (var i = 1; i <= 5; i++)
-                Icon(
-                  i <= a.score
-                      ? Icons.star_rounded
-                      : Icons.star_outline_rounded,
-                  size: 18,
-                  color: i <= a.score ? GrowColors.star : GrowColors.lineStrong,
+              Expanded(
+                child: Text(
+                  h.answers[i].question,
+                  style: gt(
+                    14,
+                    FontWeight.w600,
+                    GrowColors.ink,
+                    height: 20 / 14,
+                  ),
                 ),
-              const SizedBox(width: 6),
-              Text(
-                _words[a.score.clamp(1, 5) - 1],
-                style: gt(12, FontWeight.w500, GrowColors.ink2),
               ),
+              const SizedBox(width: 8),
+              GiveDots(h.answers[i].score),
             ],
           ),
-          if (a.comment != null) ...[
-            const SizedBox(height: 4),
+          const SizedBox(height: 4),
+          if (h.answers[i].comment != null)
             Text(
-              '“${a.comment}”',
+              '“${h.answers[i].comment}”',
               style: gt(13, FontWeight.w400, GrowColors.ink2, height: 19 / 13),
+            )
+          else
+            Text(
+              'No comment on this one',
+              style: gt(12, FontWeight.w400, GrowColors.ink3),
             ),
-          ],
         ],
       ],
     ),
@@ -824,6 +1236,9 @@ class GiveFormScreen extends StatefulWidget {
 class _Answer {
   int score = 0;
   final comment = TextEditingController();
+
+  /// What was said, when the comment came from speaking (for Edit and "What you said").
+  String? said;
   List<String>? refinedChanges;
 }
 
@@ -871,12 +1286,43 @@ class _GiveFormScreenState extends State<GiveFormScreen> {
       api: widget.ctx.api,
       question: q.text,
       anonymous: !p.named,
-      seconds: p.voiceSeconds ?? 120,
+      seconds: p.voiceSeconds,
     );
     if (r == null || !mounted) return;
     setState(() {
       _a(q.id).comment.text = r.text;
+      _a(q.id).said = r.said;
       _a(q.id).refinedChanges = r.changes;
+    });
+  }
+
+  /// Edit Suwi's version on the check screen, as it was left.
+  Future<void> _edit(GiveQuestion q) async {
+    final p = _page!;
+    final a = _a(q.id);
+    final r = await Navigator.of(context).push<GrowSpoken>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => GrowCheckScreen(
+          api: widget.ctx.api,
+          question: q.text,
+          said: a.said ?? a.comment.text,
+          anonymous: !p.named,
+          seconds: p.voiceSeconds,
+          initial: Refined(
+            text: a.comment.text,
+            changes: a.refinedChanges ?? const [],
+            refined: true,
+          ),
+          startEditing: true,
+        ),
+      ),
+    );
+    if (r == null || !mounted) return;
+    setState(() {
+      a.comment.text = r.text;
+      a.said = r.said;
+      a.refinedChanges = r.changes;
     });
   }
 
@@ -919,11 +1365,13 @@ class _GiveFormScreenState extends State<GiveFormScreen> {
     final p = _page;
     if (p == null) {
       return GrowScaffold(
-        title: _self ? 'About you' : widget.subject.name,
+        title: _self ? 'About you' : widget.subject.firstName,
         body: _error != null
             ? GrowMessage(
                 title: 'Couldn’t load',
-                body: _error.toString(),
+                body: _error is GrowApiError
+                    ? (_error! as GrowApiError).message
+                    : 'Check your connection.',
                 onRetry: _load,
               )
             : const Center(
@@ -935,41 +1383,32 @@ class _GiveFormScreenState extends State<GiveFormScreen> {
     final manager = (p.managerName ?? 'Your manager').split(' ').first;
     final left = p.questions.where((q) => _a(q.id).score == 0).length;
     final lock = _self
-        ? GrowNote(
-            icon: Icons.visibility_outlined,
+        ? GiveIconNote(
+            icon: giveManagerIcon,
             title: '$manager will see this',
             body:
                 'They see it next to what others said. It doesn’t change your score.',
           )
         : p.named
-        ? GrowNote(
-            icon: Icons.person_outline_rounded,
+        ? GiveIconNote(
+            icon: giveGroupIcon(p.group),
             title: '$first sees your name',
-            body: 'With your answers, after the window closes.',
+            body: 'Your name shows with what you write.',
           )
-        : GrowNote(
-            icon: Icons.lock_outline_rounded,
+        : GiveIconNote(
+            icon: giveLock,
             title: 'Your name stays hidden',
             body:
                 '$first sees an average once ${p.minReplies} people have responded.',
           );
     return GrowScaffold(
-      title: _self ? 'About you' : p.subject.name,
+      title: _self ? 'About you' : first,
       subtitle: _self
-          ? 'Self-review${p.window == null ? '' : ' · ${growMonth(p.window!.period)}'}'
-          : p.group == GiveGroup.team &&
-                p.subject.userId.isNotEmpty &&
-                p.named &&
-                p.managerName == null
-          ? (p.subject.role ?? '')
-          : p.subject.role,
-      leading: _self
-          ? GrowSelfFace(
-              initials: widget.ctx.viewerInitials,
-              photoUrl: widget.ctx.viewerPhotoUrl,
-              size: 32,
-            )
-          : GrowAvatar.of(p.subject, size: 32),
+          ? [
+              'Self-review',
+              if (p.window != null) giveMonthYear(p.window!.period),
+            ].join(' · ')
+          : giveRelation(p.relation),
       body: !p.canGive
           ? GrowMessage(
               title: p.sentAt != null ? 'Already sent' : 'Not open right now',
@@ -990,6 +1429,7 @@ class _GiveFormScreenState extends State<GiveFormScreen> {
                     onScore: (s) =>
                         setState(() => _a(p.questions[i].id).score = s),
                     onSpeak: () => _speak(p.questions[i]),
+                    onEdit: () => _edit(p.questions[i]),
                     onChanged: () => setState(() {}),
                   ),
                   const SizedBox(height: 12),
@@ -1010,7 +1450,11 @@ class _GiveFormScreenState extends State<GiveFormScreen> {
       footer: !p.canGive
           ? null
           : GrowButton(
-              label: left == 0 ? 'Send feedback' : 'Rate $left more to send',
+              label: left > 0
+                  ? 'Rate $left more to send'
+                  : _self
+                  ? 'Send self-review'
+                  : 'Send feedback',
               busy: _sending,
               onPressed: left == 0 ? _send : null,
             ),
@@ -1025,6 +1469,7 @@ class _QuestionCard extends StatelessWidget {
     required this.answer,
     required this.onScore,
     required this.onSpeak,
+    required this.onEdit,
     required this.onChanged,
   });
 
@@ -1033,6 +1478,7 @@ class _QuestionCard extends StatelessWidget {
   final _Answer answer;
   final ValueChanged<int> onScore;
   final VoidCallback onSpeak;
+  final VoidCallback onEdit;
   final VoidCallback onChanged;
 
   @override
@@ -1095,7 +1541,7 @@ class _QuestionCard extends StatelessWidget {
                             : Icons.star_outline_rounded,
                         size: 32,
                         color: i <= answer.score
-                            ? GrowColors.star
+                            ? GrowColors.brand
                             : GrowColors.lineStrong,
                       ),
                     ),
@@ -1104,14 +1550,18 @@ class _QuestionCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  answer.score == 0 ? '' : _words[answer.score - 1],
-                  style: gt(13, FontWeight.w600, GrowColors.ink2),
+                  answer.score == 0 ? 'Tap to rate' : _words[answer.score - 1],
+                  style: gt(
+                    13,
+                    FontWeight.w600,
+                    answer.score == 0 ? GrowColors.ink3 : GrowColors.brand,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          if (refined) ...[
+          if (refined)
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -1141,18 +1591,6 @@ class _QuestionCard extends StatelessWidget {
                       height: 20 / 14,
                     ),
                   ),
-                  if (answer.refinedChanges!.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      answer.refinedChanges!.join(' · '),
-                      style: gt(
-                        11,
-                        FontWeight.w400,
-                        GrowColors.ink3,
-                        height: 16 / 11,
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 4),
                   Wrap(
                     spacing: 4,
@@ -1165,10 +1603,7 @@ class _QuestionCard extends StatelessWidget {
                         ),
                       ),
                       TextButton(
-                        onPressed: () {
-                          answer.refinedChanges = null;
-                          onChanged();
-                        },
+                        onPressed: onEdit,
                         child: Text(
                           'Edit',
                           style: gt(13, FontWeight.w600, GrowColors.brand),
@@ -1177,6 +1612,7 @@ class _QuestionCard extends StatelessWidget {
                       TextButton(
                         onPressed: () {
                           answer.comment.clear();
+                          answer.said = null;
                           answer.refinedChanges = null;
                           onChanged();
                         },
@@ -1189,8 +1625,8 @@ class _QuestionCard extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
-          ] else
+            )
+          else
             TextField(
               controller: answer.comment,
               minLines: 2,
@@ -1199,7 +1635,7 @@ class _QuestionCard extends StatelessWidget {
               onChanged: (_) => onChanged(),
               style: gt(14, FontWeight.w400, GrowColors.ink, height: 20 / 14),
               decoration: InputDecoration(
-                hintText: 'Add a comment (optional)',
+                hintText: 'Speak or type an example. Optional.',
                 hintStyle: gt(14, FontWeight.w400, GrowColors.ink3),
                 counterText: '',
                 filled: true,
@@ -1214,7 +1650,7 @@ class _QuestionCard extends StatelessWidget {
                   borderSide: const BorderSide(color: GrowColors.line),
                 ),
                 suffixIcon: IconButton(
-                  tooltip: 'Speak your comment',
+                  tooltip: 'Speak an example for ${question.text}',
                   onPressed: onSpeak,
                   icon: const Icon(
                     Icons.mic_none_rounded,
@@ -1253,16 +1689,56 @@ class GiveSentScreen extends StatelessWidget {
         ? 'Thanks, ${ctx.viewerFirst}. $manager will see it with the rest of your feedback after $when.'
         : page.named
         ? 'Thanks, ${ctx.viewerFirst}. $first will see it after the window closes on $when.'
+        : page.toManager
+        ? 'Thanks, ${ctx.viewerFirst}. $first will see it in the team’s average after the window closes on $when.'
         : 'Thanks, ${ctx.viewerFirst}. $first will see it in an average after the window closes on $when.';
     final a = after;
-    GivePerson? next;
+    // Who's next, in the list's order: the self-review, the manager, the team
+    // (a manager's monthly reviews too), stakeholders, collaborators.
+    String? nextLabel;
+    VoidCallback? openNext;
     if (a != null) {
-      next = [
-        ?a.manager,
-        ...a.team,
-        ...a.stakeholders,
-        ...a.collaborators,
-      ].where((p) => !p.given && p.group != GiveGroup.review).firstOrNull;
+      final nav = Navigator.of(context);
+      if (a.self != null && !a.self!.given && !self) {
+        nextLabel = 'Next: Your self-review';
+        openNext = () => nav.pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => GiveFormScreen(
+              ctx: ctx,
+              subject: GrowPerson(
+                userId: '',
+                name: ctx.viewerName,
+                initials: ctx.viewerInitials,
+                photoUrl: ctx.viewerPhotoUrl,
+              ),
+              group: GiveGroup.self,
+            ),
+          ),
+        );
+      } else {
+        final next =
+            [?a.manager, ...a.team, ...a.stakeholders, ...a.collaborators]
+                .where((p) => !p.given)
+                .where(
+                  (p) =>
+                      p.group != GiveGroup.review || ctx.onOpenReview != null,
+                )
+                .firstOrNull;
+        if (next != null && next.group == GiveGroup.review) {
+          nextLabel = 'Next: ${next.name}’s monthly review';
+          openNext = () {
+            nav.pop();
+            ctx.onOpenReview!(nav.context, next.userId);
+          };
+        } else if (next != null) {
+          nextLabel = 'Next: ${next.name}';
+          openNext = () => nav.pushReplacement(
+            MaterialPageRoute<void>(
+              builder: (_) => GiveProfileScreen(ctx: ctx, person: next),
+            ),
+          );
+        }
+      }
     }
     return Scaffold(
       backgroundColor: Colors.white,
@@ -1272,20 +1748,8 @@ class GiveSentScreen extends StatelessWidget {
           child: Column(
             children: [
               const Spacer(),
-              Container(
-                width: 72,
-                height: 72,
-                decoration: const BoxDecoration(
-                  color: GrowColors.greenTint,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.check_rounded,
-                  size: 40,
-                  color: GrowColors.green,
-                ),
-              ),
-              const SizedBox(height: 20),
+              Image.asset(giveStar, width: 64, height: 64),
+              const SizedBox(height: 16),
               Semantics(
                 header: true,
                 child: Text(
@@ -1304,40 +1768,24 @@ class GiveSentScreen extends StatelessWidget {
                   height: 20 / 14,
                 ),
               ),
-              if (a != null) ...[
-                const SizedBox(height: 24),
+              if (a != null && a.total > 0) ...[
+                const SizedBox(height: 16),
                 Text(
                   '${a.given} of ${a.total} given',
-                  style: gt(15, FontWeight.w600, GrowColors.ink),
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: a.total == 0 ? 0 : a.given / a.total,
-                    minHeight: 6,
-                    color: GrowColors.green,
-                    backgroundColor: GrowColors.subtle,
-                  ),
+                  style: gt(13, FontWeight.w600, GrowColors.ink3),
                 ),
               ],
               const Spacer(),
-              if (next != null) ...[
-                GrowButton(
-                  label: 'Next: ${next.name}',
-                  onPressed: () => Navigator.of(context).pushReplacement(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          GiveProfileScreen(ctx: ctx, person: next!),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
+              if (nextLabel != null) ...[
+                GrowButton(label: nextLabel, onPressed: openNext),
+                const SizedBox(height: 8),
               ],
-              GrowButton(
-                label: 'Back to Grow',
-                secondary: true,
+              TextButton(
                 onPressed: () => Navigator.of(context).pop(),
+                child: Text(
+                  'Back to Grow',
+                  style: gt(14, FontWeight.w600, GrowColors.brand),
+                ),
               ),
             ],
           ),

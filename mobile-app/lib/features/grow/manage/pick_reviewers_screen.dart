@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../give/give_kit.dart';
 import '../grow_api.dart';
 import '../grow_kit.dart';
 
 /// The manager picks who gives a report feedback in the next window: their
 /// team, stakeholders and collaborators. The report never sees who was picked.
+/// Pops with true once the picks are saved.
 class PickReviewersScreen extends StatefulWidget {
   const PickReviewersScreen({
     super.key,
@@ -20,13 +22,16 @@ class PickReviewersScreen extends StatefulWidget {
   State<PickReviewersScreen> createState() => _PickReviewersScreenState();
 }
 
+/// What a group is called in the picker.
+String pickGroupName(GiveGroup g) =>
+    g == GiveGroup.team ? 'Team members' : g.title;
+
 class _PickReviewersScreenState extends State<PickReviewersScreen> {
   ReviewerPicker? _picker;
   Object? _error;
 
   /// What the manager has picked, per group (starts from the saved picks).
   final _picks = <GiveGroup, List<GrowPerson>>{};
-  final _changed = <GiveGroup>{};
   bool _saving = false;
 
   @override
@@ -46,7 +51,6 @@ class _PickReviewersScreenState extends State<PickReviewersScreen> {
           ..addAll({
             for (final g in p.groups) g.key: [...g.picked],
           });
-        _changed.clear();
       });
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -59,35 +63,37 @@ class _PickReviewersScreenState extends State<PickReviewersScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => _PickSheet(
         api: widget.api,
         group: g,
-        subjectId: widget.person.userId,
+        subject: widget.person,
         picked: _picks[g.key] ?? const [],
       ),
     );
     if (result == null || !mounted) return;
-    setState(() {
-      _picks[g.key] = result;
-      _changed.add(g.key);
-    });
+    setState(() => _picks[g.key] = result);
   }
+
+  /// How many more a group needs before it can show.
+  int _short(ReviewerGroup g) =>
+      (g.needed - (_picks[g.key]?.length ?? 0)).clamp(0, 99);
 
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      final p = await widget.api.saveReviewers(widget.person.userId, {
-        for (final k in _changed)
-          k: [for (final x in _picks[k] ?? const <GrowPerson>[]) x.userId],
+      // Every group goes, so a team still on its automatic picks is saved as picked.
+      await widget.api.saveReviewers(widget.person.userId, {
+        for (final g in _picker!.groups)
+          g.key: [
+            for (final x in _picks[g.key] ?? const <GrowPerson>[]) x.userId,
+          ],
       });
       if (!mounted) return;
-      setState(() {
-        _picker = p;
-        _changed.clear();
-      });
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      Navigator.of(context).pop(true);
+      messenger?.showSnackBar(
         const SnackBar(
           content: Text('Picks saved'),
           behavior: SnackBarBehavior.floating,
@@ -100,33 +106,24 @@ class _PickReviewersScreenState extends State<PickReviewersScreen> {
     }
   }
 
-  String? _problem(ReviewerGroup g) {
-    final n = _picks[g.key]?.length ?? 0;
-    if (n > 0 && n < g.needed) {
-      return 'Pick at least ${g.needed} so no one can be singled out';
-    }
-    return null;
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = _picker;
     final first = widget.person.firstName;
-    final blocked =
-        p?.groups.any((g) => _changed.contains(g.key) && _problem(g) != null) ??
-        true;
+    final left = p == null
+        ? 0
+        : p.groups.fold<int>(0, (sum, g) => sum + _short(g));
     return GrowScaffold(
       title: p?.window == null
           ? 'Pick reviewers'
           : 'Reviewers for ${growMonth(p!.window!.period)}',
-      subtitle: p?.window == null
-          ? null
-          : 'You can change picks until ${growDay(p!.window!.pickBy ?? p.window!.opensOn)}',
       body: p == null
           ? (_error != null
                 ? GrowMessage(
                     title: 'Couldn’t load',
-                    body: _error.toString(),
+                    body: _error is GrowApiError
+                        ? (_error! as GrowApiError).message
+                        : 'Check your connection.',
                     onRetry: _load,
                   )
                 : const Center(
@@ -139,11 +136,11 @@ class _PickReviewersScreenState extends State<PickReviewersScreen> {
                   'HR sets when feedback opens. You can pick reviewers once a window is set.',
             )
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
               children: [
                 Row(
                   children: [
-                    GrowAvatar.of(p.subject, size: 44),
+                    GrowAvatar.of(p.subject, size: 48),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -154,16 +151,16 @@ class _PickReviewersScreenState extends State<PickReviewersScreen> {
                             child: Text(
                               'Who gives feedback to $first?',
                               style: gt(
-                                17,
+                                18,
                                 FontWeight.w600,
                                 GrowColors.ink,
-                                height: 23 / 17,
+                                height: 24 / 18,
                               ),
                             ),
                           ),
                           Text(
                             [p.subject.name, ?p.subject.role].join(' · '),
-                            style: gt(12, FontWeight.w400, GrowColors.ink3),
+                            style: gt(13, FontWeight.w400, GrowColors.ink3),
                           ),
                         ],
                       ),
@@ -175,29 +172,46 @@ class _PickReviewersScreenState extends State<PickReviewersScreen> {
                   _GroupRow(
                     group: g,
                     picked: _picks[g.key] ?? const [],
-                    auto: g.auto && !_changed.contains(g.key),
-                    problem: _problem(g),
+                    short: _short(g),
                     onTap: () => _edit(g),
                   ),
                   const SizedBox(height: 12),
                 ],
-                Text(
-                  '$first never sees who was picked. Names show only where HR has the group set to named.',
-                  style: gt(
-                    12,
-                    FontWeight.w400,
-                    GrowColors.ink3,
-                    height: 17 / 12,
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 1),
+                      child: Icon(
+                        Icons.lock_outline_rounded,
+                        size: 14,
+                        color: GrowColors.ink3,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '$first never sees who was picked. $first sees names only on groups HR sets to Named.',
+                        style: gt(
+                          12,
+                          FontWeight.w400,
+                          GrowColors.ink3,
+                          height: 17 / 12,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
       footer: p == null || p.window == null
           ? null
           : GrowButton(
-              label: 'Save picks',
+              label: left > 0
+                  ? 'Pick $left more to save'
+                  : 'Save $first’s reviewers',
               busy: _saving,
-              onPressed: _changed.isEmpty || blocked ? null : _save,
+              onPressed: left > 0 ? null : _save,
             ),
     );
   }
@@ -207,93 +221,83 @@ class _GroupRow extends StatelessWidget {
   const _GroupRow({
     required this.group,
     required this.picked,
-    required this.auto,
-    required this.problem,
+    required this.short,
     required this.onTap,
   });
   final ReviewerGroup group;
   final List<GrowPerson> picked;
-  final bool auto;
-  final String? problem;
+  final int short;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final n = picked.length;
-    final status = n == 0
-        ? GrowPill(
-            'None picked',
-            bg: GrowColors.amberTint,
-            fg: GrowColors.amber,
-          )
-        : problem != null
-        ? GrowPill('Too few', bg: GrowColors.amberTint, fg: GrowColors.amber)
-        : GrowPill(
-            auto ? 'Their reports' : 'Ready',
-            bg: GrowColors.greenTint,
-            fg: GrowColors.green,
-            icon: Icons.check_rounded,
-          );
+    final name = pickGroupName(group.key);
+    final vis = group.named ? 'Named' : 'Anonymous';
+    final status = short > 0 ? 'Pick $short more' : 'Ready';
     return GrowCard(
       onTap: onTap,
-      semanticLabel:
-          '${group.key.title}, $n picked, ${group.named ? 'named' : 'hidden'}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  group.key == GiveGroup.team ? 'Team' : group.key.title,
-                  style: gt(15, FontWeight.w600, GrowColors.ink),
-                ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      semanticLabel: '$name, $n picked, $vis. $status',
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 46),
+        child: Row(
+          children: [
+            Image.asset(giveGroupIcon(group.key), width: 36, height: 36),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: gt(15, FontWeight.w600, GrowColors.ink)),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      if (picked.isNotEmpty) ...[
+                        GrowAvatarStack(people: picked, size: 18, max: 4),
+                        const SizedBox(width: 6),
+                      ],
+                      Flexible(
+                        child: Text(
+                          '$n picked · $vis',
+                          overflow: TextOverflow.ellipsis,
+                          style: gt(12, FontWeight.w400, GrowColors.ink3),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              GrowPill(
-                group.named ? 'Named' : 'Hidden',
-                icon: group.named
-                    ? Icons.person_outline_rounded
-                    : Icons.lock_outline_rounded,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              if (picked.isNotEmpty) ...[
-                GrowAvatarStack(people: picked, size: 24, max: 4),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                child: Text(
-                  n == 0 ? 'Tap to pick' : '$n ${n == 1 ? 'person' : 'people'}',
-                  style: gt(13, FontWeight.w400, GrowColors.ink2),
-                ),
-              ),
+            ),
+            GiveDotPill(
               status,
-            ],
-          ),
-          if (problem != null) ...[
-            const SizedBox(height: 8),
-            Text(problem!, style: gt(12, FontWeight.w500, GrowColors.amber)),
+              tone: short > 0 ? GiveTone.warning : GiveTone.success,
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: GrowColors.ink3,
+            ),
           ],
-        ],
+        ),
       ),
     );
   }
 }
 
-/// Search and tick people for one group: suggestions first, then search results.
+/// Search and tick people for one group: who is picked and suggestions first,
+/// then anyone in the company by name, employee id, role or department.
 class _PickSheet extends StatefulWidget {
   const _PickSheet({
     required this.api,
     required this.group,
-    required this.subjectId,
+    required this.subject,
     required this.picked,
   });
   final GrowApi api;
   final ReviewerGroup group;
-  final String subjectId;
+  final GrowPerson subject;
   final List<GrowPerson> picked;
 
   @override
@@ -338,8 +342,9 @@ class _PickSheetState extends State<_PickSheet> {
   @override
   Widget build(BuildContext context) {
     final g = widget.group;
+    final first = widget.subject.firstName;
     final rows = <({GrowPerson person, String? reason})>[];
-    final seen = <String>{widget.subjectId};
+    final seen = <String>{widget.subject.userId};
     void add(GrowPerson p, String? reason) {
       if (seen.add(p.userId)) rows.add((person: p, reason: reason));
     }
@@ -350,12 +355,21 @@ class _PickSheetState extends State<_PickSheet> {
       }
     } else {
       for (final p in widget.picked) {
-        add(p, 'Picked');
+        add(p, g.auto ? 'Reports to $first' : 'Picked');
       }
       for (final s in g.suggested) {
         add(s.person, s.reason);
       }
     }
+    final short = (g.needed - _picked.length).clamp(0, 99);
+    // Names show on a named group, so only an anonymous one can be traced.
+    final hint = short > 0
+        ? (g.named
+              ? 'Pick $short more'
+              : 'Pick $short more so no one can be traced')
+        : g.named
+        ? '$first will see these names'
+        : 'Enough people to keep it anonymous';
     return Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -366,7 +380,7 @@ class _PickSheetState extends State<_PickSheet> {
           children: [
             const SizedBox(height: 8),
             Container(
-              width: 36,
+              width: 40,
               height: 4,
               decoration: BoxDecoration(
                 color: GrowColors.lineStrong,
@@ -374,47 +388,106 @@ class _PickSheetState extends State<_PickSheet> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 4, 4, 0),
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      g.key == GiveGroup.team ? 'Team' : g.key.title,
-                      style: gt(17, FontWeight.w600, GrowColors.ink),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        '${pickGroupName(g.key)} for $first',
+                        style: gt(17, FontWeight.w600, GrowColors.ink),
+                      ),
                     ),
                   ),
-                  if (!g.named)
-                    Text(
-                      'At least ${g.needed}',
-                      style: gt(12, FontWeight.w500, GrowColors.ink3),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: GrowColors.ink,
                     ),
+                  ),
                 ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TextField(
-                controller: _search,
-                onChanged: _onSearch,
-                style: gt(14, FontWeight.w400, GrowColors.ink),
-                decoration: InputDecoration(
-                  hintText: 'Search people',
-                  hintStyle: gt(14, FontWeight.w400, GrowColors.ink3),
-                  prefixIcon: const Icon(
-                    Icons.search_rounded,
-                    color: GrowColors.ink3,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Column(
+                children: [
+                  // Whether names show is HR's setting for the group.
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: GrowColors.line),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          g.named
+                              ? Icons.person_outline_rounded
+                              : Icons.lock_outline_rounded,
+                          size: 20,
+                          color: GrowColors.brand,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                g.named
+                                    ? '$first sees their names'
+                                    : '$first doesn’t see their names',
+                                style: gt(14, FontWeight.w600, GrowColors.ink),
+                              ),
+                              Text(
+                                g.named
+                                    ? 'Their names show next to what they say'
+                                    : 'Shown only as an average of ${g.needed} or more',
+                                style: gt(12, FontWeight.w400, GrowColors.ink3),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  filled: true,
-                  fillColor: GrowColors.canvas,
-                  isDense: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _search,
+                    onChanged: _onSearch,
+                    style: gt(14, FontWeight.w400, GrowColors.ink),
+                    decoration: InputDecoration(
+                      hintText: 'Search people',
+                      hintStyle: gt(14, FontWeight.w400, GrowColors.ink3),
+                      prefixIcon: const Icon(
+                        Icons.search_rounded,
+                        color: GrowColors.ink3,
+                      ),
+                      isDense: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(
+                          color: GrowColors.lineStrong,
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(
+                          color: GrowColors.lineStrong,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
             Expanded(
               child: rows.isEmpty
                   ? GrowMessage(
@@ -425,35 +498,116 @@ class _PickSheetState extends State<_PickSheet> {
                           ? 'Search for anyone in your company.'
                           : null,
                     )
-                  : ListView.builder(
+                  : ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                       itemCount: rows.length,
+                      separatorBuilder: (_, _) =>
+                          const Divider(height: 1, color: GrowColors.line),
                       itemBuilder: (_, i) {
                         final r = rows[i];
                         final on = _picked.containsKey(r.person.userId);
-                        return CheckboxListTile(
-                          value: on,
-                          onChanged: (_) => _toggle(r.person),
-                          activeColor: GrowColors.brand,
-                          controlAffinity: ListTileControlAffinity.trailing,
-                          secondary: GrowAvatar.of(r.person, size: 36, seed: i),
-                          title: Text(
+                        return Semantics(
+                          checked: on,
+                          button: true,
+                          label: [
                             r.person.name,
-                            style: gt(14, FontWeight.w600, GrowColors.ink),
-                          ),
-                          subtitle: Text(
-                            [?r.person.role, ?r.reason].join(' · '),
-                            style: gt(12, FontWeight.w400, GrowColors.ink3),
+                            ?r.person.role,
+                            ?r.reason,
+                          ].join(', '),
+                          excludeSemantics: true,
+                          child: InkWell(
+                            onTap: () => _toggle(r.person),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 60),
+                              child: Row(
+                                children: [
+                                  GrowAvatar.of(r.person, size: 36, seed: i),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          r.person.name,
+                                          style: gt(
+                                            14,
+                                            FontWeight.w600,
+                                            GrowColors.ink,
+                                          ),
+                                        ),
+                                        if (r.person.role != null ||
+                                            r.reason != null)
+                                          Text(
+                                            [
+                                              ?r.person.role,
+                                              ?r.reason,
+                                            ].join(' · '),
+                                            style: gt(
+                                              12,
+                                              FontWeight.w400,
+                                              GrowColors.ink3,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 120),
+                                    width: 24,
+                                    height: 24,
+                                    decoration: BoxDecoration(
+                                      color: on
+                                          ? GrowColors.brand
+                                          : Colors.white,
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color: on
+                                            ? GrowColors.brand
+                                            : GrowColors.lineStrong,
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child: on
+                                        ? const Icon(
+                                            Icons.check_rounded,
+                                            size: 16,
+                                            color: Colors.white,
+                                          )
+                                        : null,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         );
                       },
                     ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: GrowButton(
-                label: 'Done · ${_picked.length} picked',
-                onPressed: () =>
-                    Navigator.of(context).pop(_picked.values.toList()),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: GrowColors.line)),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    hint,
+                    textAlign: TextAlign.center,
+                    style: gt(
+                      12,
+                      FontWeight.w400,
+                      short > 0 ? GrowColors.amber : GrowColors.ink3,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  GrowButton(
+                    label: 'Done · ${_picked.length} picked',
+                    onPressed: () =>
+                        Navigator.of(context).pop(_picked.values.toList()),
+                  ),
+                ],
               ),
             ),
           ],
