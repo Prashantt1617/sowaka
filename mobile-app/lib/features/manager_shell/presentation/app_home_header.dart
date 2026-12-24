@@ -74,7 +74,8 @@ class AppHomeHeader extends StatelessWidget {
 /// Convrse logo the header has always worn. Listens, so the face changes the
 /// moment the org is known.
 ///
-/// Always 99 x 41, whatever the logo's shape: a wide wordmark or a tall crest
+/// 99 x 41 (wider only for a brand that asks, [OrgBranding.homeLogoWidth]),
+/// whatever the logo's shape: a wide wordmark or a tall crest
 /// is fitted inside, and one that fails to load gives way to the default logo
 /// (or to nothing, if even that fails), never to an error box.
 class _AppHeaderLogo extends StatelessWidget {
@@ -82,9 +83,15 @@ class _AppHeaderLogo extends StatelessWidget {
 
   static const _defaultLogo = 'assets/images/convrse_logo.png';
 
-  static Widget _logo(String asset, {required Widget fallback}) => Image.asset(
+  static const _width = 99.0;
+
+  static Widget _logo(
+    String asset, {
+    double width = _width,
+    required Widget fallback,
+  }) => Image.asset(
     asset,
-    width: 99,
+    width: width,
     height: 41,
     fit: BoxFit.contain,
     errorBuilder: (_, _, _) => fallback,
@@ -92,23 +99,29 @@ class _AppHeaderLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      key: const ValueKey('app-home-logo'),
-      width: 99,
-      height: 41,
-      child: ValueListenableBuilder<OrgBranding>(
-        valueListenable: OrgBranding.current,
-        builder: (context, branding, _) {
-          const none = SizedBox.shrink();
-          final asset = branding.homeLogoAsset ?? _defaultLogo;
-          return _logo(
+    return ValueListenableBuilder<OrgBranding>(
+      valueListenable: OrgBranding.current,
+      builder: (context, branding, _) {
+        const none = SizedBox.shrink();
+        final asset = branding.homeLogoAsset ?? _defaultLogo;
+        // A long logo may ask for more room; the row still caps it at what
+        // the bell and avatar leave.
+        final width = branding.homeLogoAsset == null
+            ? _width
+            : branding.homeLogoWidth ?? _width;
+        return SizedBox(
+          key: const ValueKey('app-home-logo'),
+          width: width,
+          height: 41,
+          child: _logo(
             asset,
+            width: width,
             fallback: asset == _defaultLogo
                 ? none
                 : _logo(_defaultLogo, fallback: none),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
