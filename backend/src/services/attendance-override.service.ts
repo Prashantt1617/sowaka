@@ -8,6 +8,7 @@
 import { ObjectId } from 'mongodb';
 import { attendanceMarkRemovals, attendanceOverrides, leaves, payrollRuns, users } from '../config/db';
 import { AttendanceOverride, HR_DAY_STATUSES, HrDayStatus } from '../models/attendance.model';
+import { leaveYearOf } from '../models/shift.model';
 import { invalidateAttendanceReport, joinedOn } from './attendance-report.service';
 import { payrollPeriodHolding } from './payroll-inputs.service';
 import { leaveTypeRulesFor, todayIso } from './shift.service';
@@ -167,7 +168,8 @@ async function leaveForMark(org: string, adminUserId: string, userId: string, wo
   }
   if (!rule.unpaid) {
     const { getMyLeaveBalance } = await import('./leave.service');
-    const balance = await getMyLeaveBalance(userId, Number(workDate.slice(0, 4)), day);
+    // The leave year the day is charged to: last year's, in the months that type's days run into.
+    const balance = await getMyLeaveBalance(userId, leaveYearOf(rule, day), day);
     const item = balance.types.find((t) => t.key === rule.key) as { remaining?: number } | undefined;
     // The day this mark took before is given back first, when it was the same type.
     const back = covering && String(covering._id) === prev?.leaveId && covering.type === rule.key ? 1 : 0;

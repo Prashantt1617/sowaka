@@ -7,7 +7,7 @@
 // leave_monthly_credit only answers what was or will be credited.
 import { ObjectId } from 'mongodb';
 import { companies, shiftTemplates, users } from '../../config/db';
-import { LeaveTypeRule, MAX_LEAVE_TYPES, ShiftLeaveRules, ShiftTemplate, creditedDays } from '../../models/shift.model';
+import { LeaveTypeRule, MAX_LEAVE_TYPES, ShiftLeaveRules, ShiftTemplate, creditedDays, graceMonthsOf } from '../../models/shift.model';
 import { getMyLeaveBalance } from '../../services/leave.service';
 import { leaveKeyFrom, policiesForUsers, updateShift } from '../../services/shift.service';
 import { defineTools, monthOf, str } from '../tools';
@@ -29,6 +29,8 @@ export const monthsWords = (n: number) => (n % 12 === 0 ? plural(n / 12, 'year')
 const daysAYear = (t: LeaveTypeRule) => t.perYear ?? r2(t.perMonth * 12);
 const YEAR_START: Record<LeaveTypeRule['resetOn'], string> = { calendar_year: '1 January', financial_year: '1 April', monthly: 'the 1st' };
 
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
 /** A leave type in one line, as HR reads it. */
 export function ruleWords(t: LeaveTypeRule): string {
   if (t.unpaid) return `${t.name}: leave without pay (no balance; every day is loss of pay)`;
@@ -39,7 +41,12 @@ export function ruleWords(t: LeaveTypeRule): string {
     : `${t.perMonth} a month (${year} a year)`;
   const wait = t.eligibleAfterMonths ? `, only after ${monthsWords(t.eligibleAfterMonths)} from joining (until then ${t.beforeEligible === 'apply' ? 'they can still apply, the manager decides' : t.beforeEligible === 'apply_unpaid' ? 'they can apply, but unpaid (loss of pay)' : 'they cannot apply'})` : '';
   const carry = t.carryForwardDays >= 365 ? 'never lapses' : `carry forward up to ${t.carryForwardDays}, encash ${t.encashment === 'all' ? 'the rest' : t.encashment === 'limit' ? `up to ${t.encashLimitDays}` : 'none'}`;
-  return `${t.name}: ${given}${wait}, ${t.resetOn === 'monthly' ? 'closes every month' : `closes at the end of the ${RESET_WORDS[t.resetOn]}`}, ${carry}; apply up to ${t.advanceDays} days ahead${t.allowBackdated ? `, ${t.backdatedDays} back` : ', not backdated'}`;
+  // A year's days that run into the next one: used by the end of that month, the new year's days after it.
+  const grace = graceMonthsOf(t);
+  const closes = grace > 0
+    ? `a year's days can be used until the end of ${MONTH_NAMES[grace - 1]} of the next year (the new year's days are for leave after that)`
+    : t.resetOn === 'monthly' ? 'closes every month' : `closes at the end of the ${RESET_WORDS[t.resetOn]}`;
+  return `${t.name}: ${given}${wait}, ${closes}, ${carry}; apply up to ${t.advanceDays} days ahead${t.allowBackdated ? `, ${t.backdatedDays} back` : ', not backdated'}`;
 }
 
 /** Whether this company may give leave at the year's start, by exact yearly figures, or after months of service. */

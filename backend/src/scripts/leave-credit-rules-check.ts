@@ -17,7 +17,7 @@ import { adminDecideLeave, applyForLeave, getAppLeaveBalance, getMyLeaveBalance,
 import { employeeDayStatuses, reportDaysOfPerson } from '../services/attendance-report.service';
 import { leaves } from '../config/db';
 import { closeYearForUser } from '../services/leave-year-end.service';
-import { creditedDays, LeaveTypeRule } from '../models/shift.model';
+import { creditedDays, leaveYearOf, leaveYearSpan, LeaveTypeRule } from '../models/shift.model';
 import type { User } from '../models/user.model';
 import '../suwi/registry';
 import { toolByName } from '../suwi/tools';
@@ -222,6 +222,80 @@ const refusedFor = async (run: () => Promise<unknown>) => { try { await run(); r
   ok('nothing said: the Default template\'s rules are copied and shown', (card5.lines ?? []).some((l) => /Earned Leave: 1.5 a month .*only after 1 year/.test(l.text)), card5.lines);
   const c6 = await create.run(offCtx as never, { name: 'Night', startTime: '20:00', endTime: '05:00', leaveTypes: [{ name: 'Earned Leave', perMonth: 1.5, eligibleAfterMonths: 12 }] }) as { say?: string };
   ok('switch off: needs customisation + ticket offer', /needs customisation/.test(c6.say ?? ''), c6);
+
+  console.log('a year\'s days usable into the next year (use by 31 January)');
+  const GRACE = 'graceco';
+  await companies().insertOne({ id: GRACE, name: 'Grace Co', features: { leaveCreditRules: true } } as never);
+  await users().insertMany([
+    person('ghr', '2020-01-01', { org: GRACE, dashboardAccess: true, dashboardAdmin: true } as never),
+    person('gv', '2019-03-01', { org: GRACE }), person('gw', '2019-03-01', { org: GRACE }),
+  ]);
+  const graceTypes = [
+    { key: 'casual', name: 'Casual Leave', perYear: 7, creditAt: 'year_start', graceMonths: 1, ...base },
+    { key: 'medical', name: 'Medical Leave', perYear: 7, creditAt: 'year_start', ...base },
+  ];
+  const gShift = await createShift('ghr', { name: 'General', punchFormat: 'In-app punch in', policy: leave(graceTypes) } as never) as { id: string };
+  await setDefaultShift('ghr', gShift.id);
+  const gSaved = (await db.collection('shift_templates').findOne({ org: GRACE }))!.policy.leave.types as LeaveTypeRule[];
+  ok('"use by the end of January" is saved on the type', gSaved[0].graceMonths === 1 && gSaved[1].graceMonths === undefined, gSaved);
+  ok('…only on a calendar-year balance', /calendar year/.test(await refusedFor(() => updateShift('ghr', gShift.id, { name: 'General', policy: leave([{ ...graceTypes[0], resetOn: 'financial_year' }]) } as never))));
+  ok('…and only where the switch is on', /not switched on/.test(await refusedFor(() => createShift('offhr', { name: 'Z', policy: leave([{ key: 'casual', name: 'Casual Leave', perMonth: 1, graceMonths: 1, ...base }]) } as never))));
+  const gRule = gSaved[0];
+  ok('a January day is charged to the year before, a February day to its own', leaveYearOf(gRule, d('2027-01-15')) === 2026 && leaveYearOf(gRule, d('2027-02-01')) === 2027 && leaveYearOf(gSaved[1], d('2027-01-15')) === 2027);
+  const span = leaveYearSpan(gRule, 2026);
+  ok('the year\'s days pay for 1 February to 31 January', span.start.toISOString().slice(0, 10) === '2026-02-01' && span.end.toISOString().slice(0, 10) === '2027-01-31', span);
+  // This year's casual: 7, with 5 taken before Sowaka, so 2 left to use by 31 January.
+  // The year whose January and February (of the year after) are within a year of today, either way.
+  const Y = new Date().getUTCMonth() >= 2 ? new Date().getUTCFullYear() : new Date().getUTCFullYear() - 1;
+  await leaveBalanceAdjustments().insertMany([
+    { org: GRACE, userId: 'gv', year: Y, type: 'casual', days: 0, takenBefore: 5, updatedAt: new Date(), updatedByUserId: 'check' },
+    { org: GRACE, userId: 'gw', year: Y, type: 'casual', days: 0, takenBefore: 3, updatedAt: new Date(), updatedByUserId: 'check' },
+  ] as never);
+  const tuesday = (month0: number, from: number) => { const t = new Date(Date.UTC(Y + 1, month0, from)); while (t.getUTCDay() !== 2) t.setUTCDate(t.getUTCDate() + 1); return t; };
+  const plus = (t: Date, n: number) => new Date(t.getTime() + n * 86_400_000);
+  const isoOf = (t: Date) => t.toISOString().slice(0, 10);
+  const janTue = tuesday(0, 10), febTue = tuesday(1, 8);
+  const gBal = async (u: string, year: number, at: Date, key = 'casual') => (await getMyLeaveBalance(u, year, at)).types.find((t) => t.key === key) as { total: number; used: number; remaining: number } | undefined;
+  const gApp = async (u: string, at: Date, key = 'casual') => (await getAppLeaveBalance(u, at)).types.find((t) => t.key === key) as { total: number; remaining: number; year?: number } | undefined;
+  ok('mid-January: last year\'s casual still reads 7 with 2 left', (await gBal('gv', Y, janTue))?.remaining === 2, await gBal('gv', Y, janTue));
+  const three = await refusedFor(() => applyForLeave('gv', { type: 'casual', startDate: isoOf(janTue), endDate: isoOf(plus(janTue, 2)), reason: 'x' } as never));
+  ok('3 days in January are refused against the 2 left of last year', new RegExp(`Only 2 day\\(s\\) of Casual Leave left in ${Y} \\(to use by 31 January ${Y + 1}\\)`).test(three), three);
+  const two = await refusedFor(() => applyForLeave('gv', { type: 'casual', startDate: isoOf(janTue), endDate: isoOf(plus(janTue, 1)), reason: 'x' } as never));
+  ok('2 days in January go in', two === '', two);
+  const janRow = await leaves().findOne({ userId: 'gv', startDate: new Date(`${isoOf(janTue)}T00:00:00.000Z`) });
+  await adminDecideLeave('ghr', String(janRow!._id), { decision: 'approved' });
+  const lastYear = await gBal('gv', Y, plus(janTue, 5));
+  ok('approved, they come out of last year: 7 taken, none left', lastYear?.used === 7 && lastYear.remaining === 0, lastYear);
+  const newYear = await gBal('gv', Y + 1, febTue);
+  ok('…and the new year\'s 7 are untouched', newYear?.total === 7 && newYear.used === 0 && newYear.remaining === 7, newYear);
+  const feb = await refusedFor(() => applyForLeave('gv', { type: 'casual', startDate: isoOf(febTue), endDate: isoOf(plus(febTue, 2)), reason: 'x' } as never));
+  ok('3 days in February go in, from the new year\'s 7', feb === '', feb);
+  const across = await refusedFor(() => applyForLeave('gv', { type: 'casual', startDate: `${Y + 1}-01-29`, endDate: `${Y + 1}-02-02`, reason: 'x' } as never));
+  ok('a leave across 31 January is checked against both years: none left of the old one', new RegExp(`left in ${Y} \\(to use by`).test(across), across);
+  const med = await refusedFor(() => applyForLeave('gw', { type: 'medical', startDate: isoOf(janTue), endDate: isoOf(janTue), reason: 'x' } as never));
+  ok('a type without the rule still charges January to the new year', med === '', med);
+  // What the app shows, with the usual 30 days ahead.
+  await updateShift('ghr', gShift.id, { name: 'General', policy: leave(graceTypes.map((t) => ({ ...t, advanceDays: 30 }))) } as never);
+  const utc = (iso: string) => new Date(`${iso}T06:00:00Z`);
+  const dec = await gApp('gw', utc(`${Y}-12-24`));
+  ok('app on 24 Dec: casual shows what is left of this year (4), not January\'s 7', dec?.remaining === 4 && dec.year === undefined, dec);
+  const decMed = await gApp('gw', utc(`${Y}-12-24`), 'medical');
+  ok('…while a type without the rule shows January\'s 7', decMed?.remaining === 7 && decMed.year === Y + 1, decMed);
+  const janLeft = await gApp('gw', utc(`${Y + 1}-01-20`));
+  ok('app on 20 Jan: still last year\'s 4, to use by 31 January', janLeft?.remaining === 4 && janLeft.year === Y, janLeft);
+  const janSpent = await gApp('gv', utc(`${Y + 1}-01-20`));
+  ok('…and for someone with none left, the new year\'s days (February is within the apply window)', janSpent?.total === 7 && janSpent.year === undefined, janSpent);
+  const febApp = await gApp('gw', utc(`${Y + 1}-02-01`));
+  ok('app on 1 Feb: the new year\'s 7', febApp?.total === 7 && febApp.remaining === 7 && febApp.year === undefined, febApp);
+  // The close: on 1 February, not 1 January.
+  const early = await closeYearForUser('gw', Y, utc(`${Y + 1}-01-01`));
+  ok('1 January closes the type without the rule, not the one with it', early.rows.some((r) => r.type === 'medical') && !early.rows.some((r) => r.type === 'casual'), early.rows);
+  await leaves().insertOne({ userId: 'gw', type: 'casual', startDate: new Date(`${isoOf(janTue)}T00:00:00.000Z`), endDate: new Date(`${isoOf(janTue)}T00:00:00.000Z`), days: 1, reason: 'x', status: 'approved', createdAt: Date.now() } as never);
+  const late = await closeYearForUser('gw', Y, utc(`${Y + 1}-02-01`));
+  const closedCasual = late.rows.find((r) => r.type === 'casual');
+  ok('1 February closes it: 7 − 3 before − 1 in January = 3, which lapse', closedCasual?.closing === 3 && closedCasual.lapsed === 3 && closedCasual.carried === 0, late.rows);
+  const afterClose = await gBal('gw', Y + 1, utc(`${Y + 1}-02-02`));
+  ok('…and February opens on the new 7', afterClose?.total === 7 && afterClose.used === 0, afterClose);
 
   console.log(failed ? `\n${failed} failed, ${passed} passed` : `\nall ${passed} passed`);
   process.exit(failed ? 1 : 0);

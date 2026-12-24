@@ -120,8 +120,6 @@ export async function recordPunch(
   faceToken?: string,
 ) {
   if (type !== 'in' && type !== 'out') throw new AttendanceError(400, 'type must be in or out');
-  // Narrowed once, for the closure below, which TypeScript does not narrow into.
-  const kind = type;
   // The person as the auth check read them, when the punch is their own.
   const found =
     requestViewer(userId) ?? (await users().findOne({ userId }, { projection: { profilePhotoUrl: 0 } }));
@@ -142,6 +140,9 @@ export async function recordPunch(
     org ? companies().findOne({ id: org }, { projection: { _id: 0, faceId: 1 } }) : Promise.resolve(null),
   ]);
   const preloaded = { workDate, record: today };
+  // Narrowed once, for the closure below, which TypeScript does not narrow into. A "punch in" on a
+  // day still open past midnight is its punch out (closesOpenDay).
+  const kind: 'in' | 'out' = type === 'in' && closesOpenDay(today, new Date()) ? 'out' : type;
   // No punch-out in the first half hour after the punch-in: checked before the
   // face check is spent, so an early try costs nothing but the answer.
   if (kind === 'out') await refuseEarlyPunchOut(userId, workDate, today);
@@ -160,7 +161,7 @@ export async function recordPunch(
   }
   let claimed: Awaited<ReturnType<typeof claimFaceToken>>;
   try {
-    claimed = await claimFaceToken(userId, faceToken, `punch-${type} ${workDate}`);
+    claimed = await claimFaceToken(userId, faceToken, `punch-${kind} ${workDate}`);
   } catch (error) {
     if (error instanceof FaceIdError) throw new AttendanceError(error.statusCode, error.message, error.details);
     throw error;
@@ -249,6 +250,25 @@ export async function recordPunch(
 }
 
 export { PUNCH_OUT_MIN_GAP_MINUTES };
+
+/**
+ * Whether a "punch in" made at `now` is really the punch out of the day it lands on.
+ *
+ * A punch is filed under the UTC date, 05:30 to 05:30 in India, so a shift that began in the
+ * evening is still open after midnight. App builds up to 1.4.5 (101) go by the phone's date and
+ * offer only Punch In from midnight, which was refused as "Already punched in today": night
+ * workers could not punch out (Maxima, December 2026). Between midnight and 05:30 a punch in on a
+ * day already punched in and not yet out is therefore taken as its punch out, which is what
+ * later builds send. A day the attendance machine is still filling is left to the machine.
+ */
+export function closesOpenDay(
+  today: Pick<AttendanceRecord, 'punchIn' | 'punchOut' | 'machineOutPending'> | null | undefined,
+  now: Date,
+): boolean {
+  if (!today?.punchIn || today.punchOut || today.machineOutPending) return false;
+  const phoneDate = new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+  return phoneDate !== now.toISOString().slice(0, 10);
+}
 
 /**
  * Refuses a punch-out that comes within [PUNCH_OUT_MIN_GAP_MINUTES] of the

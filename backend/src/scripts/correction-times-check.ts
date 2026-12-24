@@ -110,6 +110,15 @@ const main = async () => {
     && (await status(() => att.requestRegularization('a-2', { workDate: weekdayBack(14), dayType: 'full_day' }))) === 400);
   ok('nobody else got the grant', (await shiftPolicyFor('a-1')).correction.backdateDays === 7);
 
+  // A "punch in" after midnight on a day still open (app builds that go by the phone's date).
+  const utc = (iso: string) => new Date(iso);
+  const openDay = { punchIn: utc('2026-12-16T14:00:00.000Z') };
+  ok('04:30 on a day punched in at 19:30 the evening before: the punch in is its punch out', att.closesOpenDay(openDay, utc('2026-12-16T23:00:00.000Z')));
+  ok('before midnight a second punch in is still refused', !att.closesOpenDay(openDay, utc('2026-12-16T18:00:00.000Z')));
+  ok('a day already punched out stays closed', !att.closesOpenDay({ ...openDay, punchOut: utc('2026-12-16T22:00:00.000Z') }, utc('2026-12-16T23:00:00.000Z')));
+  ok('a day with no punch in takes the punch in', !att.closesOpenDay(null, utc('2026-12-16T23:00:00.000Z')));
+  ok('a day the machine is still filling is left to the machine', !att.closesOpenDay({ ...openDay, machineOutPending: true }, utc('2026-12-16T23:00:00.000Z')));
+
   await db.closeDb();
   console.log(failures ? `\n${failures} FAILED` : '\nall passed');
   process.exit(failures ? 1 : 0);

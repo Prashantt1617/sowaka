@@ -12,7 +12,7 @@
  * a restart or a second pass on the same day changes nothing.
  */
 import { leaveBalanceAdjustments, leaves, leaveYearEnds, users } from '../config/db';
-import { LeaveTypeKey, LeaveTypeRule, LeaveYearEnd, creditedDays, processYearEnd } from '../models/shift.model';
+import { LeaveTypeKey, LeaveTypeRule, LeaveYearEnd, creditedDays, graceMonthsOf, leaveYearSpan, processYearEnd } from '../models/shift.model';
 import { logger } from '../utils/logger';
 import { leaveTypeRulesFor } from './shift.service';
 
@@ -23,7 +23,8 @@ function closingYear(rule: LeaveTypeRule, now: Date): number | null {
   const month = now.getUTCMonth() + 1;
   const day = now.getUTCDate();
   if (rule.resetOn === 'calendar_year') {
-    return month === 1 && day === 1 ? now.getUTCFullYear() - 1 : null;
+    // Days that run into the next year (use by 31 January, say) close when those months end.
+    return month === 1 + graceMonthsOf(rule) && day === 1 ? now.getUTCFullYear() - 1 : null;
   }
   // The Indian financial year runs April to March, so 1 April closes the year
   // that began the previous April — keyed by the year it started in.
@@ -107,8 +108,10 @@ export async function closeYearForUser(
     // HR's change to this year's total (Leave balance on the dashboard) closes with it.
     const adjustment = await leaveBalanceAdjustments().findOne({ userId, year, type: rule.key });
     const adjusted = adjustment?.days ?? 0;
+    // The days the year's balance paid for: its own months, or moved on where they run into the next year.
+    const spent = rule.resetOn === 'calendar_year' ? leaveYearSpan(rule, year) : { start, end };
     // Less what was taken that year before the company moved to Sowaka (loaded with its history).
-    const closing = accrued + opening + adjusted - (await usedIn(userId, rule.key, start, end)) - (adjustment?.takenBefore ?? 0);
+    const closing = accrued + opening + adjusted - (await usedIn(userId, rule.key, spent.start, spent.end)) - (adjustment?.takenBefore ?? 0);
     const split = processYearEnd(closing, rule);
     const row: LeaveYearEnd = {
       org: user.org,
