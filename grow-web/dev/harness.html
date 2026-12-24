@@ -1,0 +1,111 @@
+<!doctype html>
+<!-- The test bench: a phone-sized box that plays the app's part for the Grow page.
+     ?fx=<fixture>            dev/fixtures/<fixture>.json: {today, user, routes: {"GET /grow/give": {...}}}
+     ?route=<route>           the screen to open ('' is the tab)
+     ?params=<json>           what it is opened with
+     ?chrome=shot|app|none    shot: a 59 pt white band on top, as the app's screenshot tests have (default);
+                              app: a stand-in for the app's header and bottom bar; none: the page alone
+     ?live=<api>&token=<t>    ask a real local backend instead of a fixture
+     ?w=393&h=852&ts=1        the phone's size and text size
+     The page under test is /page.html (built fresh on every load). -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Grow test bench</title>
+<style>
+  html, body { margin: 0; background: #fff; }
+  #phone { position: relative; overflow: hidden; background: #fff; }
+  #phone iframe { position: absolute; left: 0; width: 100%; border: 0; background: #fff; }
+  #phone iframe.sheet { background: transparent; }
+  .band { position: absolute; left: 0; right: 0; background: #fff; }
+  .fake { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font: 600 13px sans-serif; color: #6B7080; border-bottom: 1px solid #F3F4F6; }
+</style>
+</head>
+<body>
+<div id="phone"></div>
+<script>
+(async function () {
+  const q = new URLSearchParams(location.search);
+  const W = Number(q.get('w') || 393), H = Number(q.get('h') || 852);
+  const chrome = q.get('chrome') || 'shot';
+  const phone = document.getElementById('phone');
+  phone.style.width = W + 'px'; phone.style.height = H + 'px';
+  const statusBar = chrome === 'none' ? 0 : 59, homeBar = chrome === 'none' ? 0 : 34;
+  const fx = q.get('fx') ? await (await fetch('fixtures/' + q.get('fx') + '.json')).json() : { routes: {} };
+  const live = q.get('live'), token = q.get('token');
+  const page = await (await fetch('/page.html')).text();
+  const mock = await (await fetch('mock-bridge.js')).text();
+  const stack = [];
+  window.__growCalls = [];   // every call the page made to the server, for a test to read
+  window.__growReady = 0;    // goes up each time a screen says it is drawn
+
+  async function api(method, path, body) {
+    window.__growCalls.push({ method, path, body });
+    if (live) {
+      const res = await fetch(live + path, { method, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body || {}) });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw { message: (json && (json.error || json.message)) || 'Something went wrong. Try again.', status: res.status };
+      return json;
+    }
+    const routes = fx.routes || {};
+    const hit = routes[method + ' ' + path] ?? routes[method + ' ' + path.split('?')[0]];
+    if (hit === undefined) throw { message: 'No fixture for ' + method + ' ' + path, status: 404 };
+    if (hit && hit.__error) throw { message: hit.__error, status: hit.__status || 400 };
+    if (hit && hit.__delay) await new Promise((r) => setTimeout(r, hit.__delay));
+    return JSON.parse(JSON.stringify(hit && hit.__body !== undefined ? hit.__body : hit));
+  }
+
+  function push(route, params, sheet) {
+    return new Promise((resolve) => {
+      const isTab = route === '';
+      const frame = document.createElement('iframe');
+      const top = isTab && chrome === 'shot' ? statusBar : isTab && chrome === 'app' ? statusBar + 50 : 0;
+      const bottom = isTab && chrome === 'app' ? 64 + homeBar : 0;
+      frame.style.top = top + 'px'; frame.style.height = (H - top - bottom) + 'px';
+      if (sheet) frame.className = 'sheet';
+      frame.setAttribute('allowtransparency', 'true');
+      const entry = { frame, resolve, guard: false, route };
+      const config = {
+        route, params: params || {}, sheet: !!sheet, today: fx.today || null,
+        user: fx.user || { id: 'me', name: 'Aisha Sharma', photoUrl: '', org: 'sowaka' },
+        insets: isTab ? { top: 0, bottom: 0 } : { top: statusBar, bottom: homeBar },
+        textScale: Number(q.get('ts') || 1), reduceMotion: q.get('reduce') === '1', apiBase: live || '',
+        speech: fx.speech || 'I think she explains the plan clearly and checks that everyone has what they need',
+      };
+      frame.srcdoc = page.replace(/<head(\s[^>]*)?>/i, (m) => m + '\n<script>window.__MOCK = ' + JSON.stringify(config).replace(/</g, '\\u003c') + ';\n' + mock.replace(/<\/script/gi, '<\\/script') + '<\/script>');
+      stack.push(entry);
+      phone.appendChild(frame);
+      frame.addEventListener('load', () => {
+        const w = frame.contentWindow;
+        w.__host = {
+          api,
+          open: (r, p, s) => push(r, p, s),
+          close: (result) => { const i = stack.indexOf(entry); if (i < 0) return; stack.splice(i, 1); frame.remove(); resolve(result === undefined ? null : result); const below = stack[stack.length - 1]; if (below && below.route === '') below.frame.contentWindow.onSowakaGrow && below.frame.contentWindow.onSowakaGrow({ kind: 'refresh' }); },
+          guardBack: (on) => { entry.guard = on; },
+          ready: () => { window.__growReady += 1; },
+          log: (...a) => console.log('[page]', ...a),
+        };
+        w.dispatchEvent(new w.CustomEvent('mock-host'));
+      });
+    });
+  }
+
+  if (chrome === 'shot' || chrome === 'app') {
+    const band = document.createElement('div'); band.className = 'band'; band.style.top = '0'; band.style.height = statusBar + 'px'; phone.appendChild(band);
+  }
+  if (chrome === 'app') {
+    const head = document.createElement('div'); head.className = 'band fake'; head.style.top = statusBar + 'px'; head.style.height = '50px'; head.textContent = 'the app’s header'; phone.appendChild(head);
+    const bar = document.createElement('div'); bar.className = 'band fake'; bar.style.bottom = '0'; bar.style.height = (64 + homeBar) + 'px'; bar.style.borderTop = '1px solid #F3F4F6'; bar.textContent = 'the app’s bottom bar'; phone.appendChild(bar);
+  }
+  // The system's back, for a test: window.__growBack()
+  window.__growBack = () => { const top = stack[stack.length - 1]; if (!top || stack.length < 2) return; if (top.guard) top.frame.contentWindow.onSowakaGrow({ kind: 'back' }); else top.frame.contentWindow.__host.close(null); };
+  window.__growTop = () => stack[stack.length - 1].frame.contentWindow;
+  window.__growStack = stack;
+  let params = {};
+  try { params = JSON.parse(q.get('params') || '{}'); } catch (e) {}
+  const first = q.get('route') || '';
+  push(first, params, first.startsWith('sheet/'));
+})();
+</script>
+</body>
+</html>
