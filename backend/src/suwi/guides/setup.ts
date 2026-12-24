@@ -5,7 +5,7 @@ export const setup: FeatureGuide = {
   title: 'Setup, bulk assign and Suwi itself',
   area: 'settings',
   covers: 'the Setup page and the setup tracker, bulk assign (the same thing for many people at once), Suwi\'s own settings, activity, timings and lessons, where a page is or how something works',
-  views: ['overview', 'setup', 'bulkassign', 'suwi', 'suwitimings', 'suwilessons', 'suwimemory'],
+  views: ['overview', 'setup', 'bulkassign', 'suwi', 'suwitimings', 'suwilessons', 'suwimemory', 'app:suwi'],
   apis: [/^\/admin\/setup-tracker(\/|$)/, /^(\/admin)?\/suwi(\/|$)/],
   tools: ['prepare_bulk_assign'],
   how: [

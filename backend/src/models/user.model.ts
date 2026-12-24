@@ -302,6 +302,11 @@ export interface User {
    * The app shows the Announcement post type to role 'manager'; auth.service counts this grant as that.
    */
   canPostAnnouncements?: boolean;
+  /**
+   * Suwi in the app for this person, whatever their company's `features.suwiApp` says (services/suwi-app.ts).
+   * Only effective for someone who has Suwi on the dashboard. Absent: the company's switch decides.
+   */
+  suwiApp?: boolean;
   // Grants access to the HR dashboard (org-wide view + request overrides).
   // Independent of the reporting role — a manager/employee may or may not have it.
   dashboardAccess?: boolean;
