@@ -22,6 +22,7 @@ import { allTools, SUWI_AREAS } from './tools';
 import { INSIGHT_KINDS, INSIGHT_ROUTE, InsightKind, insightFor, mayRead } from './insight';
 import { feedbackStats, listLessons, reviewLesson } from './lessons';
 import { flagThumbsDown } from './misses';
+import { suwiAppOn } from '../services/suwi-app';
 
 export const suwiRouter = Router();
 // Managers (team scope) may ask and answer their own cards (25 Nov 2026, HR: "enable Suwi for the managers'
@@ -60,6 +61,12 @@ const failed = (e: unknown) => {
 
 suwiRouter.post('/ask', async (req, res, next) => {
   const u = me(req);
+  // Asked from the app (mobile-app/lib/features/suwi sends client: 'app'): only where Suwi in the app is on
+  // for this company or this person. One small read, on the app's questions alone.
+  if ((req.body as { client?: unknown } | undefined)?.client === 'app' && !(await suwiAppOn(u).catch(() => false))) {
+    res.status(403).json({ success: false, message: 'Suwi is not switched on in the app for you yet.' });
+    return;
+  }
   const job: AskJob = { userId: u.userId, at: Date.now() };
   // The asker's own sign-in goes along: dashboard_api (tools/guides.ts) reads the dashboard's data with it, so the API's access rules apply unchanged.
   const run = askSuwi(u, req.body ?? {}, (checking) => { job.checking = checking; }, (partial) => { job.partial = partial; }, { apiAuth: req.header('authorization') ?? undefined }).then(

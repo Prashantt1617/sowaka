@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { suwiAppFor } from './suwi-app';
 import { forgetAuthToken, rememberAuth } from './auth-cache';
 import type { Filter } from 'mongodb';
 import { env } from '../config/env';
@@ -640,6 +641,9 @@ async function toAuthUser(
       payrollChecks: company?.features?.payrollChecks === true,
       // Grow › Received in the app (feedback from the manager, team, stakeholders and collaborators): only where switched on.
       feedback360: company?.features?.feedback360 === true,
+      // Suwi in the app (the floating orb and its chat): the company's switch or this person's own, and only
+      // for someone who has Suwi on the dashboard.
+      suwiApp: suwiAppFor(user, company, grant.access),
     },
   };
 }

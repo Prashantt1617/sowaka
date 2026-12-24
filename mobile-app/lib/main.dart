@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'features/manager_shell/presentation/tablet_shell.dart';
 import 'features/auth/presentation/auth_gate.dart';
 import 'features/shared/app_update.dart';
+import 'features/suwi/suwi_launcher.dart';
 import 'routes/app_routes.dart';
 import 'services/app_link_service.dart';
 import 'services/notification_service.dart';
@@ -100,6 +101,8 @@ class HrmsMobileApp extends StatelessWidget {
     return MaterialApp(
       title: 'Sowaka',
       navigatorKey: appNavigatorKey,
+      // So the mascot knows when a sheet, a dialog or its own chat is on top.
+      navigatorObservers: [suwiRouteWatch],
       debugShowCheckedModeBanner: false,
       theme: sowakaTheme(),
       // App-wide tap-to-dismiss: touching anywhere outside the focused field
@@ -117,7 +120,10 @@ class HrmsMobileApp extends StatelessWidget {
         // screens pushed over the shell too.
         // Above everything, so the update screens cover any screen at all.
         child: AppUpdateGate(
-          child: TabletShell(child: child ?? const SizedBox()),
+          // Suwi's mascot floats over every screen, for whoever has Suwi in the app.
+          child: SuwiLayer(
+            child: TabletShell(child: child ?? const SizedBox()),
+          ),
         ),
       ),
       home: const AuthGate(),

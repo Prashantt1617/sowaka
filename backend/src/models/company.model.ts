@@ -304,6 +304,13 @@ export interface CompanyFeatures {
    */
   hiring?: boolean;
   /**
+   * Suwi in the app (24 Dec 2026): a floating orb on every app screen that opens the dashboard's Suwi
+   * chat full screen, for everyone at the company who has Suwi on the dashboard (HR, and managers where
+   * the manager dashboard is on). The same /suwi routes, the same access. One person alone gets it with
+   * `users.suwiApp` (services/suwi-app.ts). Off: no orb, and a question sent from the app answers 403.
+   */
+  suwiApp?: boolean;
+  /**
    * Feedback from everyone around a person (22 Dec 2026): the app's Grow › Received screen with the
    * manager's review, the team's, stakeholders' and collaborators' feedback, an overall score and
    * Suwi's summaries (models/feedback360.model.ts, services/feedback360/received.service.ts).

@@ -9,6 +9,7 @@ import '../../shared/face_photo.dart';
 
 import '../../../services/api_config.dart';
 import '../../auth/data/auth_models.dart';
+import '../../suwi/suwi_launcher.dart';
 
 class GamePlayScreen extends StatefulWidget {
   const GamePlayScreen({
@@ -28,7 +29,8 @@ class GamePlayScreen extends StatefulWidget {
   State<GamePlayScreen> createState() => _GamePlayScreenState();
 }
 
-class _GamePlayScreenState extends State<GamePlayScreen> {
+class _GamePlayScreenState extends State<GamePlayScreen>
+    with SuwiQuietWhileMounted<GamePlayScreen> {
   late final WebViewController _controller;
   List<Map<String, dynamic>> _leaders = const [];
   bool _loading = true;
