@@ -20,6 +20,7 @@ sale, change its word to `live`.
 
 | version | build | commit | branch | status | notes |
 |---|---|---|---|---|---|
+| 1.4.8 | 119 | 45b25b1b | release-1.4.8-119 | built | IPA only (AAB after the IPA is approved). 118's code + Grow from a server-held page (PR #626, shell v2) + Suwi chat in the app (PR #627). Page not uploaded, switches off: Grow shows native until the page is enabled. |
 | 1.4.7 | 118 | f49acf82 | release-1.4.7-118 | built | 117's code as 1.4.7: App Store refused 117 (train 1.4.6 closed, a 1.4.6 build was approved). 116 + main f1285b1a: Grow team questions, Give/Goals screens to the design, softer dial sound on the wheel (#623, #625; needs backend 7dbe1362+), Purshotam logo; IPA ~/Downloads/Sowaka-1.4.7-118.ipa; AAB not built yet (waits for the IPA's approval) |
 | 1.4.6 | 117 | 1b9c42e7 | release-1.4.6-117 | superseded | App Store refused (1.4.6 train closed), rebuilt as 1.4.7 (118); Android 117 AAB/APK were built but never handed over |
 | 1.4.6 | 116 | 3718a04e | release-1.4.6-116 | built | 115 + main e3356108 (Grow › Received, #604) + grow-received 0cf85d70 (Give, Goals, manager view of a person, reviewer picker, real faces in Grow; PR #605): Give/Goals need that backend deployed and features.feedback360; IPA ~/Downloads/Sowaka-1.4.6-116.ipa; APK ~/Downloads/Sowaka-1.4.6-116.apk (signed with the new upload key, 22 Dec) |
