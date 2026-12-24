@@ -25,6 +25,7 @@ import 'package:mobile_app/features/grow/goals/goals_screens.dart';
 import 'package:mobile_app/features/grow/grow_api.dart';
 import 'package:mobile_app/features/grow/manage/person_screen.dart';
 import 'package:mobile_app/features/grow/manage/pick_reviewers_screen.dart';
+import 'package:mobile_app/features/grow/manage/team_screen.dart';
 import 'package:mobile_app/main.dart' show sowakaTheme;
 
 const _out = String.fromEnvironment('SCREENS_OUT');
@@ -60,6 +61,8 @@ GrowApi _api(String viewer, {String? goalsOf}) {
     } else if (parts.first == 'give') {
       final id = parts[1] == 'me' ? viewer : parts[1];
       body = _read('$viewer.page.$id.${q['group']}');
+    } else if (path == '/team') {
+      body = _read('$viewer.team');
     } else if (path == '/goals') {
       body = _read('${goalsOf ?? viewer}.goals');
     } else if (path == '/people/search') {
@@ -179,17 +182,17 @@ void main() {
     await show(tab(GiveTab(api: aarav, viewerName: 'Aarav Sharma', viewerInitials: 'AS')));
     await save('01-give-list');
 
-    await show(GiveGroupScreen(ctx: ctx, title: 'Your team', people: give.team, named: give.teamNamed, minReplies: give.minReplies));
+    await show(GiveGroupScreen(ctx: ctx, group: GiveGroup.team, people: give.team, named: give.teamNamed, minReplies: give.minReplies, period: give.window?.period));
     await save('02-give-your-team-peers');
-    await show(GiveGroupScreen(ctx: ctx, title: 'Stakeholders', people: give.stakeholders, named: give.stakeholdersNamed, minReplies: give.minReplies));
+    await show(GiveGroupScreen(ctx: ctx, group: GiveGroup.stakeholders, people: give.stakeholders, named: give.stakeholdersNamed, minReplies: give.minReplies, period: give.window?.period));
     await save('03-give-stakeholders');
-    await show(GiveGroupScreen(ctx: ctx, title: 'Collaborators', people: give.collaborators, named: give.collaboratorsNamed, minReplies: give.minReplies));
+    await show(GiveGroupScreen(ctx: ctx, group: GiveGroup.collaborators, people: give.collaborators, named: give.collaboratorsNamed, minReplies: give.minReplies, period: give.window?.period));
     await save('04-give-collaborators-one-given');
 
     final arjun = give.team.firstWhere((p) => p.userId == 'arjun');
     await show(GiveProfileScreen(ctx: ctx, person: arjun));
     await save('05-profile-pending-with-history');
-    await tap(find.byType(DropdownButton<int>));
+    await tap(find.byType(PopupMenuButton<int>));
     await save('06-profile-month-dropdown');
 
     final riya = give.team.firstWhere((p) => p.userId == 'riya');
@@ -247,7 +250,7 @@ void main() {
     await show(tab(GiveTab(api: meera, viewerName: 'Meera Iyer', viewerInitials: 'MI')));
     await save('22-manager-give-list');
     final mgive = GiveView.fromJson(_read('meera.give'));
-    await show(GiveGroupScreen(ctx: mctx, title: 'Your team', people: mgive.team, named: true, minReplies: mgive.minReplies, reports: true));
+    await show(TeamScreen(ctx: mctx, people: mgive.team, period: mgive.window?.period, named: mgive.teamNamed, minReplies: mgive.minReplies));
     await save('23-manager-your-team-todo');
 
     GrowPerson person(String id) => mgive.team.firstWhere((p) => p.userId == id);
