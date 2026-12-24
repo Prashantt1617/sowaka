@@ -252,11 +252,37 @@ export interface LeaveTypeRule {
    * days for them.
    */
   beforeEligible?: 'apply' | 'apply_unpaid' | 'cannot_apply';
+  /**
+   * Months of the next year in which a year's days can still be taken (company feature
+   * `leaveCreditRules`): 1 = "until 31 January". A day of leave in those months is charged to the
+   * year before, which closes when they end; the new year's days are for leave after them. Credits
+   * stay by calendar year. Absent or 0: the year's days end with December. Calendar-year types only.
+   */
+  graceMonths?: number;
 }
 
 /** Whether a type uses any rule only the `leaveCreditRules` feature allows. */
-export function usesLeaveCreditRules(rule: Pick<LeaveTypeRule, 'perYear' | 'creditAt' | 'eligibleAfterMonths'>): boolean {
-  return rule.perYear != null || rule.creditAt === 'year_start' || (rule.eligibleAfterMonths ?? 0) > 0;
+export function usesLeaveCreditRules(rule: Pick<LeaveTypeRule, 'perYear' | 'creditAt' | 'eligibleAfterMonths' | 'graceMonths'>): boolean {
+  return rule.perYear != null || rule.creditAt === 'year_start' || (rule.eligibleAfterMonths ?? 0) > 0 || (rule.graceMonths ?? 0) > 0;
+}
+
+/** The months of the next year a type's days run into: 0 when its year ends with December. */
+export function graceMonthsOf(rule: Pick<LeaveTypeRule, 'graceMonths' | 'resetOn'>): number {
+  return rule.resetOn === 'calendar_year' && rule.graceMonths && rule.graceMonths > 0 ? Math.min(11, Math.floor(rule.graceMonths)) : 0;
+}
+
+/** The leave year a day of this type is charged to: the year before, in the months its days run into. */
+export function leaveYearOf(rule: Pick<LeaveTypeRule, 'graceMonths' | 'resetOn'>, day: Date): number {
+  return day.getUTCMonth() < graceMonthsOf(rule) ? day.getUTCFullYear() - 1 : day.getUTCFullYear();
+}
+
+/**
+ * The days a leave year's balance of this type pays for: January to December, or moved on by the
+ * months its days run into the next year (February to the following January for one month).
+ */
+export function leaveYearSpan(rule: Pick<LeaveTypeRule, 'graceMonths' | 'resetOn'>, year: number): { start: Date; end: Date } {
+  const grace = graceMonthsOf(rule);
+  return { start: new Date(Date.UTC(year, grace, 1)), end: new Date(Date.UTC(year + 1, grace, 0)) };
 }
 
 /** The day credits for this type start for someone: their joining day, or N months after it. */

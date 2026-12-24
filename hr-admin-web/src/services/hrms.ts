@@ -688,6 +688,8 @@ export type LeaveTypeRule = {
   eligibleAfterMonths?: number;
   /** Until then: 'apply' they can still apply (manager decides), 'apply_unpaid' they can apply but it is loss of pay, else they cannot. */
   beforeEligible?: 'apply' | 'apply_unpaid' | 'cannot_apply';
+  /** Months of the next year in which a year's days can still be taken (1 = until 31 January); the new year's days are for leave after them. Calendar-year types. */
+  graceMonths?: number;
   /** Off means nobody can apply for it; leave already taken keeps reading. */
   active: boolean;
 };

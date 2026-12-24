@@ -258,6 +258,14 @@ function creditFields(source: Record<string, unknown>, resetOn: LeaveTypeRule['r
     if (!Number.isInteger(after) || after < 0 || after > 120) throw new ShiftError(400, 'Months after joining must be a whole number up to 120');
     if (after > 0) out.eligibleAfterMonths = after;
   }
+  if (source.graceMonths !== undefined && source.graceMonths !== null && source.graceMonths !== '') {
+    const grace = Number(source.graceMonths);
+    if (!Number.isInteger(grace) || grace < 0 || grace > 11) throw new ShiftError(400, 'A year\'s days can run up to 11 months into the next year');
+    if (grace > 0) {
+      if (resetOn !== 'calendar_year') throw new ShiftError(400, 'Only a balance processed on the calendar year can be used into the next year');
+      out.graceMonths = grace;
+    }
+  }
   if (out.eligibleAfterMonths) {
     const before = String(source.beforeEligible ?? 'cannot_apply').trim();
     if (!['apply', 'apply_unpaid', 'cannot_apply'].includes(before)) throw new ShiftError(400, 'Until then they can still apply, can apply unpaid, or cannot apply');
@@ -271,7 +279,7 @@ async function assertLeaveCreditRules(org: string, leave: ShiftLeaveRules | unde
   if (!leave?.types?.some(usesLeaveCreditRules)) return;
   const company = await companies().findOne({ id: org }, { projection: { _id: 0, features: 1 } });
   if (company?.features?.leaveCreditRules !== true) {
-    throw new ShiftError(403, 'Giving leave at the start of the year, a set number of days a year, or only after some months of service is not switched on for your company');
+    throw new ShiftError(403, 'Giving leave at the start of the year, a set number of days a year, only after some months of service, or usable into the next year is not switched on for your company');
   }
 }
 

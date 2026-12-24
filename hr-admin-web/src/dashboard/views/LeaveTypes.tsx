@@ -102,6 +102,10 @@ export function AddLeaveType({ existing, onAdd }: { existing: LeaveTypeRule[]; o
   );
 }
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** "31 December", or the end of a month of the next year, for the months a year's days run into it. */
+const useByLabel = (months: number) => (months <= 0 ? '31 December, the end of the year' : `The end of ${MONTHS[months - 1]} of the next year`);
+
 /** Closed by default: the header is the summary, the chevron opens it for editing. */
 export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule; onChange: (patch: Partial<LeaveTypeRule>) => void; onRemove?: () => void }) {
   const isCompOff = row.key === 'comp_off';
@@ -114,6 +118,7 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
   const creditRules = useAuth().user?.features?.leaveCreditRules === true;
   const upFront = row.creditAt === 'year_start' && !monthly;
   const waitMonths = row.eligibleAfterMonths ?? 0;
+  const graceMonths = row.resetOn === 'calendar_year' ? row.graceMonths ?? 0 : 0;
   const [waitUnit, setWaitUnit] = useState<'months' | 'years'>(waitMonths > 0 && waitMonths % 12 === 0 ? 'years' : 'months');
   // What is being typed in the wait box, so it can be emptied and retyped: the saved figure only moves
   // on a real number, and an empty box goes back to it on leaving the field.
@@ -121,7 +126,7 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
   const waitText = `${waitMonths} ${waitMonths === 1 ? 'month' : 'months'}`;
   const startWord = row.resetOn === 'financial_year' ? '1 April' : '1 January';
   const pill = isCompOff ? 'earned from overtime' : unpaid ? 'Unlimited · unpaid'
-    : `${upFront ? `${annual} days / year · given on ${row.resetOn === 'financial_year' ? '1 Apr' : '1 Jan'}` : monthly ? `${row.perMonth} ${row.perMonth === 1 ? 'day' : 'days'} / month` : creditRules && row.perYear == null ? `${row.perMonth} days / month` : `${annual} days / year`}${waitMonths > 0 ? ` · after ${waitText}` : ''}`;
+    : `${upFront ? `${annual} days / year · given on ${row.resetOn === 'financial_year' ? '1 Apr' : '1 Jan'}` : monthly ? `${row.perMonth} ${row.perMonth === 1 ? 'day' : 'days'} / month` : creditRules && row.perYear == null ? `${row.perMonth} days / month` : `${annual} days / year`}${waitMonths > 0 ? ` · after ${waitText}` : ''}${graceMonths > 0 ? ` · use by end of ${MONTHS[graceMonths - 1].slice(0, 3)}` : ''}`;
   /** Days a year typed: kept exactly, with its twelfth as the monthly figure. */
   const setPerYear = (v: string) => {
     const year = Math.max(0, Number(v) || 0);
@@ -233,9 +238,19 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
             )}
 
             <MiniLabel>When is the balance processed?</MiniLabel>
-            <select value={row.resetOn} onChange={(e) => onChange({ resetOn: e.target.value as LeaveTypeRule['resetOn'], ...(e.target.value === 'monthly' ? { creditAt: undefined } : {}) })} style={{ ...input, width: 'auto', cursor: 'pointer' }}>
+            <select value={row.resetOn} onChange={(e) => onChange({ resetOn: e.target.value as LeaveTypeRule['resetOn'], ...(e.target.value === 'monthly' ? { creditAt: undefined } : {}), ...(e.target.value !== 'calendar_year' ? { graceMonths: undefined } : {}) })} style={{ ...input, width: 'auto', cursor: 'pointer' }}>
               {RESET_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
+
+            {/* A year's days that run into the next year: January's leave still comes out of last year's balance. */}
+            {creditRules && !isCompOff && row.resetOn === 'calendar_year' && (
+              <>
+                <MiniLabel>Until when can a year's days be taken?</MiniLabel>
+                <select value={String(graceMonths)} onChange={(e) => onChange({ graceMonths: Number(e.target.value) || undefined })} style={{ ...input, width: 'auto', cursor: 'pointer' }}>
+                  {[0, 1, 2, 3, ...(graceMonths > 3 ? [graceMonths] : [])].map((m) => <option key={m} value={m}>{useByLabel(m)}</option>)}
+                </select>
+              </>
+            )}
 
             <MiniLabel>{row.resetOn === 'monthly' ? 'How many unused days can be carried into the next month?' : 'How many unused days can be carried forward?'}</MiniLabel>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
