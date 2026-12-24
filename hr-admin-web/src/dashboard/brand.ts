@@ -112,7 +112,8 @@ const BRANDS: Record<string, Brand> = {
     logoHeight: 56,
     sideLogo: '/brand/purshotam-lockup.png',
     // Solar panels at sunset filling the page, their blue logo on a see-through card with a blue button (23 Dec 2026, the owner).
-    splash: { image: '/backgrounds/purshotam.jpg', background: '#000000', fill: true, cardLogo: '/brand/purshotam-lockup.png', clear: true, button: '#0A64B0' },
+    // The card is dark glass, so its copy of the logo has the PROFILES line in white: black there cannot be read.
+    splash: { image: '/backgrounds/purshotam.jpg', background: '#000000', fill: true, cardLogo: '/brand/purshotam-lockup-dark.png', clear: true, button: '#0A64B0' },
   },
   hrorgsol: {
     name: "HR Organization's Solutions",
