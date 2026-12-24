@@ -70,6 +70,8 @@ const PERFORMANCE: NavItem[] = [
   // Only where the company has features.appraisals (canOpen hides it elsewhere).
   { key: 'appraisals', label: 'Appraisals' },
   { key: 'appraisalmonths', label: 'Appraisal months', hidden: true },
+  // Only where the company has features.feedback360 (canOpen hides it elsewhere).
+  { key: 'feedback360setup', label: '360 feedback', hidden: true },
   { key: 'cycle', label: 'Cycle', hidden: true },
 ];
 const SHIFTS: NavItem[] = [

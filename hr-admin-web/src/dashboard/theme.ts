@@ -18,6 +18,7 @@ export type View =
   // Appraisals (behind companies.features.appraisals): the cycle page, and its months under Setup.
   | 'appraisals'
   | 'appraisalmonths'
+  | 'feedback360setup'
   | 'kpibulk'
   | 'shifttypes'
   | 'holidaybank'
@@ -205,6 +206,7 @@ export const TITLES: Record<View, [string, string]> = {
   perftemplates: ['Templates', 'Performance · review templates and feedback methods'],
   appraisals: ['Appraisals', 'Performance · appraisals'],
   appraisalmonths: ['Appraisal months', 'Setup · Performance'],
+  feedback360setup: ['360 feedback', 'Setup · Performance'],
   kpibulk: ['Bulk Assign', 'Performance · through Suwi'],
   shifttypes: ['Templates', 'Shifts · timings, breaks, segmentation & grace rules'],
   holidaybank: ['Holiday Bank', 'Shifts · master list of holidays, applied by location'],
