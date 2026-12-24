@@ -194,6 +194,31 @@ void main() {
     expect((logo.image as AssetImage).assetName, 'assets/images/convrse_logo.png');
   });
 
+  testWidgets('a long logo that asks for more room gets it, and no more', (
+    tester,
+  ) async {
+    await _pumpHeader(tester, branding: OrgBranding.of('purshotam'));
+    expect(tester.takeException(), isNull);
+    // Purshotam's sphere and name, at the 150 its guide sets as the smallest.
+    expect(_rectOf(tester, _logo), const Rect.fromLTWH(16, 75.5, 150, 41));
+    expect(_rectOf(tester, _bell), const Rect.fromLTWH(283, 76, 40, 40));
+
+    // Far wider than the row has: capped at what the bell and avatar leave.
+    await _pumpHeader(
+      tester,
+      branding: const OrgBranding(
+        org: 'x',
+        wordmark: 'x',
+        tagline: '',
+        homeLogoAsset: _wideLogo,
+        homeLogoWidth: 900,
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(_rectOf(tester, _logo), const Rect.fromLTWH(16, 75.5, 267, 41));
+    expect(_rectOf(tester, _bell), const Rect.fromLTWH(283, 76, 40, 40));
+  });
+
   testWidgets('a logo that fails to load leaves the slot as it was', (
     tester,
   ) async {

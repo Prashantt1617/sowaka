@@ -17,6 +17,7 @@ class OrgBranding {
     this.iosIconName,
     this.light = false,
     this.homeLogoAsset,
+    this.homeLogoWidth,
     this.poweredByLogoAsset,
   });
 
@@ -39,6 +40,10 @@ class OrgBranding {
 
   /// The logo the home header wears; Sowaka's own when null.
   final String? homeLogoAsset;
+
+  /// How wide the home header draws [homeLogoAsset], for a long logo that the
+  /// usual 99 would shrink past reading; the usual width when null.
+  final double? homeLogoWidth;
 
   /// Sowaka's logo drawn under "powered by" instead of the Anton wordmark.
   final String? poweredByLogoAsset;
@@ -139,9 +144,10 @@ class OrgBranding {
       homeLogoAsset: 'assets/images/maxima_logo.png',
       iosIconName: 'AppIconMaxima',
     ),
-    // Purshotam Profiles Pvt. Ltd. (23 Dec 2026): the blue globe and name
-    // from purshotamgroup.com, drawn for a white ground. The icon on the
-    // phone stays Sowaka's.
+    // Purshotam Profiles Pvt. Ltd.: their primary logo, the banded sphere
+    // beside PURSHOTAM PROFILES, from their own logo files (24 Dec 2026) and
+    // drawn for a white ground. It is long, so the header gives it the 150
+    // their guide sets as its smallest. The icon on the phone stays Sowaka's.
     'purshotam': OrgBranding(
       org: 'purshotam',
       wordmark: 'Purshotam',
@@ -149,6 +155,7 @@ class OrgBranding {
       logoAsset: 'assets/images/purshotam_logo.png',
       light: true,
       homeLogoAsset: 'assets/images/purshotam_logo.png',
+      homeLogoWidth: 150,
       iosIconName: null,
     ),
     'hrorgsol': OrgBranding(
