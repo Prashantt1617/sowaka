@@ -1,0 +1,370 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "meera",
+  "name": "Meera Iyer",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/team": {
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "people": [
+    {
+     "userId": "aarav",
+     "name": "Aarav Sharma",
+     "initials": "AS",
+     "photoUrl": null,
+     "role": "Product designer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ],
+     "score": 3.9,
+     "self": 4
+    },
+    {
+     "userId": "arjun",
+     "name": "Arjun Nair",
+     "initials": "AN",
+     "photoUrl": null,
+     "role": "UX researcher",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ],
+     "score": null,
+     "self": null
+    },
+    {
+     "userId": "t2",
+     "name": "Dev Rao",
+     "initials": "DR",
+     "photoUrl": null,
+     "role": "Content writer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "goal",
+      "feedback",
+      "reviewers"
+     ],
+     "score": null,
+     "self": 4.3
+    },
+    {
+     "userId": "t4",
+     "name": "Ishaan Mehta",
+     "initials": "IM",
+     "photoUrl": null,
+     "role": "QA engineer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ],
+     "score": null,
+     "self": 4
+    },
+    {
+     "userId": "kabir",
+     "name": "Kabir Singh",
+     "initials": "KS",
+     "photoUrl": null,
+     "role": "Designer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ],
+     "score": null,
+     "self": null
+    },
+    {
+     "userId": "t3",
+     "name": "Nisha Pillai",
+     "initials": "NP",
+     "photoUrl": null,
+     "role": "Support lead",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "goal",
+      "feedback",
+      "reviewers"
+     ],
+     "score": null,
+     "self": 4.3
+    },
+    {
+     "userId": "riya",
+     "name": "Riya Kapoor",
+     "initials": "RK",
+     "photoUrl": null,
+     "role": "Product designer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ],
+     "score": null,
+     "self": null
+    },
+    {
+     "userId": "t1",
+     "name": "Sara Thomas",
+     "initials": "ST",
+     "photoUrl": null,
+     "role": "Engineer",
+     "group": "review",
+     "given": false,
+     "last": null,
+     "todo": [
+      "feedback",
+      "reviewers"
+     ],
+     "score": null,
+     "self": null
+    }
+   ],
+   "months": [
+    {
+     "period": "2026-07",
+     "score": 3.6
+    },
+    {
+     "period": "2026-08",
+     "score": 3.7
+    },
+    {
+     "period": "2026-09",
+     "score": 3.8
+    },
+    {
+     "period": "2026-10",
+     "score": 3.8
+    },
+    {
+     "period": "2026-11",
+     "score": 3.9
+    }
+   ]
+  },
+  "GET /grow/give": {
+   "enabled": true,
+   "setUp": true,
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "nextOpensOn": null,
+   "nextClosesOn": null,
+   "voiceSeconds": 120,
+   "minReplies": 3,
+   "closed": null,
+   "given": 0,
+   "total": 13,
+   "self": null,
+   "manager": null,
+   "team": {
+    "kind": "reports",
+    "named": false,
+    "people": [
+     {
+      "userId": "aarav",
+      "name": "Aarav Sharma",
+      "initials": "AS",
+      "photoUrl": null,
+      "role": "Product designer",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "arjun",
+      "name": "Arjun Nair",
+      "initials": "AN",
+      "photoUrl": null,
+      "role": "UX researcher",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "t2",
+      "name": "Dev Rao",
+      "initials": "DR",
+      "photoUrl": null,
+      "role": "Content writer",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "goal",
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "t4",
+      "name": "Ishaan Mehta",
+      "initials": "IM",
+      "photoUrl": null,
+      "role": "QA engineer",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "kabir",
+      "name": "Kabir Singh",
+      "initials": "KS",
+      "photoUrl": null,
+      "role": "Designer",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "t3",
+      "name": "Nisha Pillai",
+      "initials": "NP",
+      "photoUrl": null,
+      "role": "Support lead",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "goal",
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "riya",
+      "name": "Riya Kapoor",
+      "initials": "RK",
+      "photoUrl": null,
+      "role": "Product designer",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "t1",
+      "name": "Sara Thomas",
+      "initials": "ST",
+      "photoUrl": null,
+      "role": "Engineer",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "feedback",
+       "reviewers"
+      ]
+     }
+    ]
+   },
+   "stakeholders": {
+    "named": true,
+    "people": [
+     {
+      "userId": "o9",
+      "name": "Pooja Rao",
+      "initials": "PR",
+      "photoUrl": null,
+      "role": "Operations",
+      "group": "stakeholders",
+      "given": false,
+      "last": "Nov"
+     },
+     {
+      "userId": "boss",
+      "name": "Raghav Jain",
+      "initials": "RJ",
+      "photoUrl": null,
+      "role": "Head of sales",
+      "group": "stakeholders",
+      "given": false,
+      "last": null
+     }
+    ]
+   },
+   "collaborators": {
+    "named": false,
+    "people": [
+     {
+      "userId": "o1",
+      "name": "Rohan Gupta",
+      "initials": "RG",
+      "photoUrl": null,
+      "role": "Sales lead",
+      "group": "collaborators",
+      "given": false,
+      "last": "Nov"
+     },
+     {
+      "userId": "o5",
+      "name": "Tara Das",
+      "initials": "TD",
+      "photoUrl": null,
+      "role": "Marketing",
+      "group": "collaborators",
+      "given": false,
+      "last": null
+     },
+     {
+      "userId": "o4",
+      "name": "Vikram Shah",
+      "initials": "VS",
+      "photoUrl": null,
+      "role": "Engineer",
+      "group": "collaborators",
+      "given": false,
+      "last": null
+     }
+    ]
+   }
+  }
+ }
+}

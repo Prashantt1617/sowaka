@@ -1,0 +1,14 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "aarav",
+  "name": "Aarav Sharma",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/give": {
+   "enabled": false
+  }
+ }
+}

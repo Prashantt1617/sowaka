@@ -1,0 +1,40 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "varun",
+  "name": "Varun Malhotra",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/received": {
+   "enabled": true,
+   "setUp": true,
+   "groups": [
+    {
+     "key": "manager",
+     "named": true,
+     "weight": 35
+    },
+    {
+     "key": "team",
+     "named": false,
+     "weight": 35
+    },
+    {
+     "key": "stakeholders",
+     "named": true,
+     "weight": 30
+    },
+    {
+     "key": "collaborators",
+     "named": false,
+     "weight": 20
+    }
+   ],
+   "off": [],
+   "months": [],
+   "firstClosesOn": "2026-12-31"
+  }
+ }
+}

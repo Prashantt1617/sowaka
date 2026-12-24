@@ -1,0 +1,1047 @@
+[
+ {
+  "name": "01-give-list-open",
+  "fx": "give-open",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "02-give-list-closed-some-missed",
+  "fx": "give-closed",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "03-give-list-all-caught-up",
+  "fx": "give-caught-up",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "04-group-your-team",
+  "fx": "give-open",
+  "route": "give/group",
+  "params": {
+   "group": "team",
+   "people": [
+    {
+     "userId": "arjun",
+     "name": "Arjun Nair",
+     "initials": "AN",
+     "photoUrl": null,
+     "role": "UX researcher",
+     "group": "team",
+     "given": false,
+     "last": "Nov"
+    },
+    {
+     "userId": "kabir",
+     "name": "Kabir Singh",
+     "initials": "KS",
+     "photoUrl": null,
+     "role": "Designer",
+     "group": "team",
+     "given": false,
+     "last": null
+    },
+    {
+     "userId": "riya",
+     "name": "Riya Kapoor",
+     "initials": "RK",
+     "photoUrl": null,
+     "role": "Product designer",
+     "group": "team",
+     "given": false,
+     "last": null
+    }
+   ],
+   "named": false,
+   "minReplies": 3,
+   "period": "2026-12"
+  }
+ },
+ {
+  "name": "05-group-stakeholders-named",
+  "fx": "give-open",
+  "route": "give/group",
+  "params": {
+   "group": "stakeholders",
+   "people": [
+    {
+     "userId": "o2",
+     "name": "Ananya Bisht",
+     "initials": "AB",
+     "photoUrl": null,
+     "role": "Client success",
+     "group": "stakeholders",
+     "given": false,
+     "last": "Nov"
+    },
+    {
+     "userId": "o6",
+     "name": "Kunal Bose",
+     "initials": "KB",
+     "photoUrl": null,
+     "role": "Finance",
+     "group": "stakeholders",
+     "given": false,
+     "last": "Nov"
+    }
+   ],
+   "named": true,
+   "minReplies": 3,
+   "period": "2026-12"
+  }
+ },
+ {
+  "name": "06-group-collaborators-one-given",
+  "fx": "give-open",
+  "route": "give/group",
+  "params": {
+   "group": "collaborators",
+   "people": [
+    {
+     "userId": "o3",
+     "name": "Leela Kumar",
+     "initials": "LK",
+     "photoUrl": null,
+     "role": "Engineer",
+     "group": "collaborators",
+     "given": true,
+     "last": "Nov"
+    },
+    {
+     "userId": "o8",
+     "name": "Om Prakash",
+     "initials": "OP",
+     "photoUrl": null,
+     "role": "Engineer",
+     "group": "collaborators",
+     "given": false,
+     "last": "Nov"
+    },
+    {
+     "userId": "t1",
+     "name": "Sara Thomas",
+     "initials": "ST",
+     "photoUrl": null,
+     "role": "Engineer",
+     "group": "collaborators",
+     "given": false,
+     "last": null
+    }
+   ],
+   "named": false,
+   "minReplies": 3,
+   "period": "2026-12"
+  }
+ },
+ {
+  "name": "07-profile-pending-with-history",
+  "fx": "give-open",
+  "route": "give/person",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  }
+ },
+ {
+  "name": "08-profile-month-picker",
+  "fx": "give-open",
+  "route": "give/person",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { await top().locator('.gv-month').click(); }"
+ },
+ {
+  "name": "09-profile-new-joiner",
+  "fx": "give-open",
+  "route": "give/person",
+  "params": {
+   "userId": "riya",
+   "group": "team",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "photoUrl": null,
+   "role": "Product designer"
+  }
+ },
+ {
+  "name": "10-profile-already-given",
+  "fx": "give-open",
+  "route": "give/person",
+  "params": {
+   "userId": "o3",
+   "group": "collaborators",
+   "name": "Leela Kumar",
+   "initials": "LK",
+   "photoUrl": null,
+   "role": "Engineer"
+  }
+ },
+ {
+  "name": "11-profile-your-manager",
+  "fx": "give-open",
+  "route": "give/person",
+  "params": {
+   "userId": "meera",
+   "group": "team",
+   "name": "Meera Iyer",
+   "initials": "MI",
+   "photoUrl": null,
+   "role": "Design lead"
+  }
+ },
+ {
+  "name": "12-form-empty",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  }
+ },
+ {
+  "name": "13-form-two-rated",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { await top().getByLabel('4 of 5, Very good').first().click(); await top().getByLabel('5 of 5, Excellent').first().click(); await top().evaluate(() => { document.querySelector('.g-scroll').scrollTop = 161; }); }"
+ },
+ {
+  "name": "14-form-whole-page",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "full": true,
+  "steps": "async (page, top) => { await top().getByLabel('4 of 5, Very good').first().click(); await top().getByLabel('5 of 5, Excellent').first().click(); }"
+ },
+ {
+  "name": "15-self-review-form",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "",
+   "group": "self"
+  }
+ },
+ {
+  "name": "16-voice-check-suwis-version",
+  "fx": "give-open",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": true,
+   "seconds": 120,
+   "said": "So, um, the design reviews were really useful this month, like really, but sometimes priorities change, like last Tuesday’s client review, and we only find out the same day…"
+  }
+ },
+ {
+  "name": "17-voice-check-what-you-said",
+  "fx": "give-open",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": true,
+   "seconds": 120,
+   "said": "So, um, the design reviews were really useful this month, like really, but sometimes priorities change, like last Tuesday’s client review, and we only find out the same day…"
+  },
+  "steps": "async (page, top) => { await top().getByText('What you said').click(); }"
+ },
+ {
+  "name": "18-voice-check-editing",
+  "fx": "give-open",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": true,
+   "seconds": 120,
+   "said": "So, um, the design reviews were really useful this month, like really, but sometimes priorities change, like last Tuesday’s client review, and we only find out the same day…"
+  },
+  "steps": "async (page, top) => { await top().getByText('What you said').click(); await top().getByText('Edit', { exact: true }).click(); }"
+ },
+ {
+  "name": "19-sent-next-person",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click(); await top().locator('.g-footer .g-btn').click(); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "20-sent-to-manager",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "meera",
+   "group": "team",
+   "name": "Meera Iyer",
+   "initials": "MI",
+   "photoUrl": null,
+   "role": "Design lead"
+  },
+  "steps": "async (page, top) => { for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click(); await top().locator('.g-footer .g-btn').click(); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "21-manager-give-list",
+  "fx": "give-manager",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "24-manager-sent-next-monthly-review",
+  "fx": "give-manager",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click(); await top().locator('.g-footer .g-btn').click(); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "x-tab-loading",
+  "fx": "give-slow",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "x-tab-error",
+  "fx": "give-error",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "x-tab-off",
+  "fx": "give-off",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "x-tab-not-set-up",
+  "fx": "give-not-set-up",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "x-tab-empty",
+  "fx": "give-empty",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "x-tab-closed-one",
+  "fx": "give-closed-one",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "x-tab-caught-up-opens",
+  "fx": "give-caught-up-opens",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "x-tab-caught-up-not-set",
+  "fx": "give-caught-up-not-set",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "x-tab-all-given",
+  "fx": "give-all-given",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "x-tab-named-long",
+  "fx": "give-named",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "x-tab-app-badge",
+  "fx": "give-open",
+  "chrome": "app",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "x-tab-big-text",
+  "fx": "give-open",
+  "ts": 1.3,
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click(); }"
+ },
+ {
+  "name": "x-flow-1-group",
+  "fx": "give-open",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click();await top().getByLabel(/^Your team, 3 people/).click();await page.waitForTimeout(400); }"
+ },
+ {
+  "name": "x-flow-2-person",
+  "fx": "give-open",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click();await top().getByLabel(/^Your team, 3 people/).click();await page.waitForTimeout(400);await top().getByLabel(/^Arjun Nair/).click();await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "x-flow-3-form",
+  "fx": "give-open",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click();await top().getByLabel(/^Your team, 3 people/).click();await page.waitForTimeout(400);await top().getByLabel(/^Arjun Nair/).click();await page.waitForTimeout(500);await top().getByText('Give Arjun feedback').click();await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "x-flow-4-sent-self-form",
+  "fx": "give-open",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click();await top().getByLabel(/^Your team, 3 people/).click();await page.waitForTimeout(400);await top().getByLabel(/^Arjun Nair/).click();await page.waitForTimeout(500);await top().getByText('Give Arjun feedback').click();await page.waitForTimeout(500);for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click();await top().locator('.gv-comment textarea').first().fill('  Clear notes after every review.  '); await top().locator('.g-footer .g-btn').click();await page.waitForTimeout(500);await top().getByText('Next: Your self-review').click();await page.waitForTimeout(500);require('fs').writeFileSync(require('os').tmpdir() + '/grow-give-calls-flow4.json', JSON.stringify(await page.evaluate(() => window.__growCalls), null, 1)); }"
+ },
+ {
+  "name": "x-flow-5-self-sent-back",
+  "fx": "give-open",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click();await top().getByLabel(/^Yourself/).click();await page.waitForTimeout(500);for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click(); await top().locator('.g-footer .g-btn').click(); await page.waitForTimeout(500);require('fs').writeFileSync(require('os').tmpdir() + '/grow-give-calls-flow5.json', JSON.stringify(await page.evaluate(() => window.__growCalls), null, 1)); }"
+ },
+ {
+  "name": "x-flow-6-back-to-grow",
+  "fx": "give-open",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click();await top().getByLabel(/^Yourself/).click();await page.waitForTimeout(500);for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click(); await top().locator('.g-footer .g-btn').click(); await page.waitForTimeout(500);await top().getByText('Back to Grow').click();await page.waitForTimeout(600);require('fs').writeFileSync(require('os').tmpdir() + '/grow-give-calls-flow6.json', JSON.stringify(await page.evaluate(() => window.__growCalls), null, 1)); }"
+ },
+ {
+  "name": "x-flow-7-manager-tile",
+  "fx": "give-open",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click();await top().getByLabel(/^Your manager, Meera/).click();await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "x-flow-8-manager-team",
+  "fx": "give-manager",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click();await top().getByLabel(/^Your team, 8 people/).click();await page.waitForTimeout(500);require('fs').writeFileSync(require('os').tmpdir() + '/grow-give-calls-flow8.json', JSON.stringify(await page.evaluate(() => window.__growCalls), null, 1)); }"
+ },
+ {
+  "name": "x-form-loading",
+  "fx": "give-slow",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  }
+ },
+ {
+  "name": "x-form-error",
+  "fx": "give-error",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  }
+ },
+ {
+  "name": "x-self-form-error",
+  "fx": "give-error",
+  "route": "give/form",
+  "params": {
+   "userId": "",
+   "group": "self"
+  }
+ },
+ {
+  "name": "x-form-not-open",
+  "fx": "give-not-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  }
+ },
+ {
+  "name": "x-form-already-sent",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "o3",
+   "group": "collaborators",
+   "name": "Leela Kumar",
+   "initials": "LK",
+   "photoUrl": null,
+   "role": "Engineer"
+  }
+ },
+ {
+  "name": "x-form-named",
+  "fx": "give-named",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  }
+ },
+ {
+  "name": "x-form-typed",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { await top().locator('.gv-comment textarea').first().click(); await page.keyboard.type('Arjun wrote up the research after every round, shared it the same day and walked the team through what it meant for the next sprint, which saved us a week.'); }"
+ },
+ {
+  "name": "x-form-typed-max",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { await top().locator('.gv-comment textarea').first().fill(Array(60).fill('line of words').join('\\n')); await top().locator('.gv-comment textarea').nth(1).fill('x'.repeat(1600)); await top().locator('.gv-num').first().click();const n = await top().locator('.gv-comment textarea').nth(1).evaluate((t) => t.value.length); if (n !== 1500) throw new Error('length ' + n); }"
+ },
+ {
+  "name": "x-form-sending",
+  "fx": "give-slow",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher",
+   "page": {
+    "subject": {
+     "userId": "arjun",
+     "name": "Arjun Nair",
+     "initials": "AN",
+     "photoUrl": null,
+     "role": "UX researcher"
+    },
+    "group": "team",
+    "named": false,
+    "minReplies": 3,
+    "managerName": null,
+    "questions": [
+     {
+      "id": "team-direction",
+      "text": "Gives clear direction"
+     },
+     {
+      "id": "team-recognition",
+      "text": "Recognises good work"
+     },
+     {
+      "id": "team-help",
+      "text": "Is there when I need help"
+     },
+     {
+      "id": "team-growth",
+      "text": "Helps me grow"
+     }
+    ],
+    "window": {
+     "period": "2026-12",
+     "opensOn": "2026-12-20",
+     "closesOn": "2026-12-31"
+    },
+    "voiceSeconds": 120,
+    "canGive": true,
+    "sentAt": null,
+    "history": [
+     {
+      "period": "2026-11",
+      "sentAt": "2026-11-26T06:30:00.000Z",
+      "answers": [
+       {
+        "question": "Gives clear direction",
+        "score": 3,
+        "comment": "Calls out good work in the team channel."
+       },
+       {
+        "question": "Recognises good work",
+        "score": 4,
+        "comment": null
+       },
+       {
+        "question": "Is there when I need help",
+        "score": 5,
+        "comment": "Always makes time to talk a problem through."
+       },
+       {
+        "question": "Helps me grow",
+        "score": 4,
+        "comment": null
+       }
+      ]
+     },
+     {
+      "period": "2026-10",
+      "sentAt": "2026-10-26T06:30:00.000Z",
+      "answers": [
+       {
+        "question": "Gives clear direction",
+        "score": 5,
+        "comment": null
+       },
+       {
+        "question": "Recognises good work",
+        "score": 3,
+        "comment": "Calls out good work in the team channel."
+       },
+       {
+        "question": "Is there when I need help",
+        "score": 4,
+        "comment": null
+       },
+       {
+        "question": "Helps me grow",
+        "score": 5,
+        "comment": "Always makes time to talk a problem through."
+       }
+      ]
+     }
+    ],
+    "firstTime": false,
+    "relation": "team",
+    "joinedOn": null
+   }
+  },
+  "steps": "async (page, top) => { for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click();await top().locator('.g-footer .g-btn').click();await page.waitForTimeout(300); }"
+ },
+ {
+  "name": "x-form-send-fails",
+  "fx": "give-send-fails",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click();await top().locator('.g-footer .g-btn').click();await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "x-rec",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { await top().locator('.gv-mic').first().click();await page.waitForTimeout(2600); }"
+ },
+ {
+  "name": "x-rec-first",
+  "fx": "give-open",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": false,
+   "seconds": null
+  },
+  "wait": 80
+ },
+ {
+  "name": "x-rec-failed",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { await page.addInitScript(() => { let s; Object.defineProperty(window, 'Sowaka', { configurable: true, get: () => s, set: (v) => { v.listenStart = () => Promise.reject(new Error('Voice typing isn’t available, or the microphone is off for Sowaka.')); s = v; } }); });await top().locator('.gv-mic').first().click();await page.waitForTimeout(800); }"
+ },
+ {
+  "name": "x-rec-done-check",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { await top().locator('.gv-mic').first().click();await page.waitForTimeout(1500);await top().getByLabel('Done speaking').click();await page.waitForTimeout(600); }"
+ },
+ {
+  "name": "x-rec-refined-in-form",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { await top().locator('.gv-mic').first().click();await page.waitForTimeout(1500);await top().getByLabel('Done speaking').click();await page.waitForTimeout(600);await top().getByText('Use this comment').click();await page.waitForTimeout(500);require('fs').writeFileSync(require('os').tmpdir() + '/grow-give-calls-refined.json', JSON.stringify(await page.evaluate(() => window.__growCalls), null, 1)); }"
+ },
+ {
+  "name": "x-rec-refined-edit",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { await top().locator('.gv-mic').first().click();await page.waitForTimeout(1500);await top().getByLabel('Done speaking').click();await page.waitForTimeout(600);await top().getByText('Use this comment').click();await page.waitForTimeout(500);await top().getByText('Edit', { exact: true }).click();await page.waitForTimeout(600);const f = await top().evaluate(() => document.activeElement && document.activeElement.tagName); if (f !== 'TEXTAREA') throw new Error('not focused: ' + f); }"
+ },
+ {
+  "name": "x-rec-refined-remove",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { await top().locator('.gv-mic').first().click();await page.waitForTimeout(1500);await top().getByLabel('Done speaking').click();await page.waitForTimeout(600);await top().getByText('Use this comment').click();await page.waitForTimeout(500);await top().getByText('Remove').click(); }"
+ },
+ {
+  "name": "x-rec-cancel",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { await top().locator('.gv-mic').first().click();await page.waitForTimeout(900);await top().getByLabel('Cancel recording').click();await page.waitForTimeout(500);require('fs').writeFileSync(require('os').tmpdir() + '/grow-give-calls-cancel.json', JSON.stringify(await page.evaluate(() => window.__growCalls), null, 1)); }"
+ },
+ {
+  "name": "x-rec-again",
+  "fx": "give-open",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": true,
+   "seconds": 120,
+   "said": "So, um, the design reviews were really useful this month, like really, but sometimes priorities change, like last Tuesday’s client review, and we only find out the same day…"
+  },
+  "steps": "async (page, top) => { await top().getByText('Say it again').click();await page.waitForTimeout(1200); }"
+ },
+ {
+  "name": "x-rec-again-back",
+  "fx": "give-open",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": true,
+   "seconds": 120,
+   "said": "So, um, the design reviews were really useful this month, like really, but sometimes priorities change, like last Tuesday’s client review, and we only find out the same day…"
+  },
+  "steps": "async (page, top) => { await top().getByText('Say it again').click();await page.waitForTimeout(1200);await top().getByLabel('Back').click();await page.waitForTimeout(300); }"
+ },
+ {
+  "name": "x-rec-again-done",
+  "fx": "give-open",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": true,
+   "seconds": 120,
+   "said": "So, um, the design reviews were really useful this month, like really, but sometimes priorities change, like last Tuesday’s client review, and we only find out the same day…"
+  },
+  "steps": "async (page, top) => { await top().getByText('Say it again').click();await page.waitForTimeout(1200);await top().getByLabel('Done speaking').click();await page.waitForTimeout(500);await top().getByText('What you said').click();require('fs').writeFileSync(require('os').tmpdir() + '/grow-give-calls-again.json', JSON.stringify(await page.evaluate(() => window.__growCalls), null, 1)); }"
+ },
+ {
+  "name": "x-rec-limit",
+  "fx": "give-open",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": true,
+   "seconds": 2
+  },
+  "wait": 3200
+ },
+ {
+  "name": "x-check-loading",
+  "fx": "give-slow",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": true,
+   "seconds": 120,
+   "said": "So, um, the design reviews were really useful this month, like really, but sometimes priorities change, like last Tuesday’s client review, and we only find out the same day…"
+  }
+ },
+ {
+  "name": "x-check-refine-fails",
+  "fx": "give-send-fails",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": true,
+   "seconds": 120,
+   "said": "So, um, the design reviews were really useful this month, like really, but sometimes priorities change, like last Tuesday’s client review, and we only find out the same day…"
+  }
+ },
+ {
+  "name": "x-check-edit-done-anonymous",
+  "fx": "give-open",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": true,
+   "seconds": 120,
+   "said": "So, um, the design reviews were really useful this month, like really, but sometimes priorities change, like last Tuesday’s client review, and we only find out the same day…"
+  },
+  "steps": "async (page, top) => { await top().getByText('Edit', { exact: true }).click(); await page.keyboard.type(' Thanks.'); await top().getByText('Done editing').click();await page.waitForTimeout(400);require('fs').writeFileSync(require('os').tmpdir() + '/grow-give-calls-editdone.json', JSON.stringify(await page.evaluate(() => window.__growCalls), null, 1)); }"
+ },
+ {
+  "name": "x-check-edit-named",
+  "fx": "give-open",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": false,
+   "seconds": 120,
+   "said": "So, um, the design reviews were really useful this month, like really, but sometimes priorities change, like last Tuesday’s client review, and we only find out the same day…"
+  },
+  "steps": "async (page, top) => { await top().getByText('Edit', { exact: true }).click(); await page.keyboard.type(' Thanks.'); }"
+ },
+ {
+  "name": "x-check-edit-named-done",
+  "fx": "give-open",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": false,
+   "seconds": 120,
+   "said": "So, um, the design reviews were really useful this month, like really, but sometimes priorities change, like last Tuesday’s client review, and we only find out the same day…"
+  },
+  "steps": "async (page, top) => { await top().getByText('Edit', { exact: true }).click(); await page.keyboard.type(' Thanks.'); await top().getByText('Done editing').click();await page.waitForTimeout(300);require('fs').writeFileSync(require('os').tmpdir() + '/grow-give-calls-editnamed.json', JSON.stringify(await page.evaluate(() => window.__growCalls), null, 1)); }"
+ },
+ {
+  "name": "x-check-edit-empty",
+  "fx": "give-open",
+  "route": "speak",
+  "params": {
+   "question": "Gives clear direction",
+   "anonymous": false,
+   "seconds": 120,
+   "said": "So, um, the design reviews were really useful this month, like really, but sometimes priorities change, like last Tuesday’s client review, and we only find out the same day…"
+  },
+  "steps": "async (page, top) => { await top().getByText('Edit', { exact: true }).click(); await top().locator('.gv-edit textarea').fill(''); await top().getByText('Done editing').click();await page.waitForTimeout(300); }"
+ },
+ {
+  "name": "x-sent-self",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "",
+   "group": "self"
+  },
+  "steps": "async (page, top) => { for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click(); await top().locator('.g-footer .g-btn').click(); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "x-sent-next-name",
+  "fx": "give-self-given",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click(); await top().locator('.g-footer .g-btn').click(); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "x-sent-next-name-open",
+  "fx": "give-self-given",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click(); await top().locator('.g-footer .g-btn').click(); await page.waitForTimeout(500);await top().getByText('Next: Meera Iyer').click();await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "x-sent-none-left",
+  "fx": "give-all-given",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click(); await top().locator('.g-footer .g-btn').click(); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "x-sent-named",
+  "fx": "give-named",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click(); await top().locator('.g-footer .g-btn').click(); await page.waitForTimeout(500); }"
+ },
+ {
+  "name": "x-sent-review-open",
+  "fx": "give-manager",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => logs.push(m.text()));for (const card of await top().locator('.gv-q').all()) await card.locator('.gv-star').nth(3).click(); await top().locator('.g-footer .g-btn').click(); await page.waitForTimeout(500);await top().getByText(/monthly review/).click();await page.waitForTimeout(400);if (!logs.some((l) => l.includes('openNative review') && l.includes('aarav'))) throw new Error('no review: ' + logs.join(' | ')); }"
+ },
+ {
+  "name": "x-person-october",
+  "fx": "give-open",
+  "route": "give/person",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "steps": "async (page, top) => { await top().locator('.gv-month').click(); await top().getByRole('menuitem', { name: 'October 2026' }).click(); }"
+ },
+ {
+  "name": "x-person-error",
+  "fx": "give-error",
+  "route": "give/person",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  }
+ },
+ {
+  "name": "x-person-loading",
+  "fx": "give-slow",
+  "route": "give/person",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  }
+ },
+ {
+  "name": "x-person-no-name",
+  "fx": "give-open",
+  "route": "give/person",
+  "params": {
+   "userId": "arjun",
+   "group": "team"
+  }
+ },
+ {
+  "name": "x-form-big-text",
+  "fx": "give-open",
+  "route": "give/form",
+  "params": {
+   "userId": "arjun",
+   "group": "team",
+   "name": "Arjun Nair",
+   "initials": "AN",
+   "photoUrl": null,
+   "role": "UX researcher"
+  },
+  "ts": 1.3
+ },
+ {
+  "name": "x-tab-pull",
+  "fx": "give-open",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click();await page.waitForTimeout(300);await top().evaluate(() => { const s = document.querySelector('.gv-list'); const r = s.getBoundingClientRect(); const t = (y) => new Touch({ identifier: 1, target: s, clientX: r.left + 100, clientY: r.top + 20 + y }); const fire = (type, y, none) => s.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: none ? [] : [t(y)], targetTouches: none ? [] : [t(y)], changedTouches: [t(y)] })); fire('touchstart', 0); for (let y = 10; y <= 120; y += 10) fire('touchmove', y); if (false) fire('touchend', 0, true); }); }"
+ },
+ {
+  "name": "x-tab-pull-short-let-go",
+  "fx": "give-open",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click();await page.waitForTimeout(300);await top().evaluate(() => { const s = document.querySelector('.gv-list'); const r = s.getBoundingClientRect(); const t = (y) => new Touch({ identifier: 1, target: s, clientX: r.left + 100, clientY: r.top + 20 + y }); const fire = (type, y, none) => s.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: none ? [] : [t(y)], targetTouches: none ? [] : [t(y)], changedTouches: [t(y)] })); fire('touchstart', 0); for (let y = 10; y <= 60; y += 10) fire('touchmove', y); if (true) fire('touchend', 0, true); });await page.waitForTimeout(400);const n = (await page.evaluate(() => window.__growCalls)).filter((c) => c.path === '/grow/give').length; if (n !== 1) throw new Error('short pull asked again: ' + n); }"
+ },
+ {
+  "name": "x-tab-pull-refreshing",
+  "fx": "give-slow",
+  "steps": "async (page, top) => { await top().getByRole('tab', { name: /^Give/ }).click();await page.waitForTimeout(4600);await top().evaluate(() => { const s = document.querySelector('.gv-list'); const r = s.getBoundingClientRect(); const t = (y) => new Touch({ identifier: 1, target: s, clientX: r.left + 100, clientY: r.top + 20 + y }); const fire = (type, y, none) => s.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: none ? [] : [t(y)], targetTouches: none ? [] : [t(y)], changedTouches: [t(y)] })); fire('touchstart', 0); for (let y = 10; y <= 200; y += 10) fire('touchmove', y); if (true) fire('touchend', 0, true); });await page.waitForTimeout(600);const n = (await page.evaluate(() => window.__growCalls)).filter((c) => c.path === '/grow/give').length; if (n !== 2) throw new Error('pull did not ask once more: ' + n); }"
+ }
+]

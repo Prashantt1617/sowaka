@@ -13,6 +13,7 @@ an org (`org` field); several real companies run on the same production database
 | `mobile-app/` | Flutter app (iOS + Android) | `flutter test`, `flutter analyze`; release ledger `RELEASES.md` |
 | `preboarding-web/` | Candidate pre-boarding portal (Vite) | own `package.json` |
 | `games-web/` | Sources for web games (`src.html` → `build.py`) | pages served from `backend/game-pages/` via the game catalog |
+| `grow-web/` | Source of the app's Grow tab as a web page (`node grow-web/build.mjs` → `backend/app-pages/grow-home.html`) | test bench `node grow-web/dev/serve.mjs`; uploaded with `app-pages.ts`, key `grow-home` |
 | `deploy/bluegreen/` | Zero-downtime backend deploy (`bluegreen.sh`) | runs on the server only |
 | `docs/` | Architecture and feature specs (payroll, lifecycle, notifications…) | read the relevant one before changing an area |
 

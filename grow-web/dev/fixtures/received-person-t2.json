@@ -1,0 +1,141 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "meera",
+  "name": "Meera Iyer",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/people/t2": {
+   "person": {
+    "userId": "t2",
+    "name": "Dev Rao",
+    "initials": "DR",
+    "photoUrl": null,
+    "role": "Content writer",
+    "reportsToViewer": true
+   },
+   "todo": {
+    "goal": {
+     "quarter": "2027-Q1",
+     "kind": "review"
+    },
+    "reviewers": {
+     "period": "2027-01",
+     "pickBy": "2027-01-19"
+    }
+   },
+   "received": {
+    "enabled": true,
+    "setUp": true,
+    "groups": [
+     {
+      "key": "self",
+      "named": true,
+      "weight": 0
+     },
+     {
+      "key": "manager",
+      "named": true,
+      "weight": 35
+     }
+    ],
+    "off": [],
+    "months": [
+     {
+      "period": "2026-11",
+      "overall": null,
+      "shares": [],
+      "groups": [
+       {
+        "key": "self",
+        "status": "ready",
+        "replies": 1,
+        "asked": null,
+        "needed": 1,
+        "score": 4.3,
+        "questions": [
+         {
+          "id": "self-quality",
+          "text": "Quality of my work",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "self-ownership",
+          "text": "Owning my work end to end",
+          "score": 3,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "self-together",
+          "text": "Working with others",
+          "score": 4,
+          "tag": "well",
+          "summary": null
+         },
+         {
+          "id": "self-growth",
+          "text": "Learning and growing",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Dev Rao",
+          "initials": "DR",
+          "photoUrl": null,
+          "role": "Content writer",
+          "anonymous": false,
+          "index": 1,
+          "of": 1,
+          "answers": [
+           {
+            "question": "Quality of my work",
+            "score": 5,
+            "comment": null
+           },
+           {
+            "question": "Owning my work end to end",
+            "score": 3,
+            "comment": "I want to speak up earlier in reviews."
+           },
+           {
+            "question": "Working with others",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Learning and growing",
+            "score": 5,
+            "comment": "I shipped the release with no open defects."
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "manager",
+        "status": "none",
+        "replies": 0,
+        "asked": null,
+        "needed": 1,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       }
+      ]
+     }
+    ],
+    "firstClosesOn": null
+   }
+  }
+ }
+}

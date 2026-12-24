@@ -1,0 +1,150 @@
+/* Grow › Manage: a manager's team (team_screen.dart) and the reviewer picker (pick_reviewers_screen.dart).
+   Sizes are the app's points. A text the Dart gives no line height takes Material's own for a screen's
+   body, as it does in the app: 20/14 of its size, to the whole point, and letters .25 apart. */
+
+/* The app's scaffold stops above the home indicator, the screen's ground showing under it. */
+.mg-body { margin-bottom: var(--inset-bottom); }
+.mg-body.has-foot { margin-bottom: 0; }
+.g-footer.mg-foot { padding-bottom: 12px; margin-bottom: var(--inset-bottom); }
+.g-kb-open .mg-body, .g-kb-open .g-footer.mg-foot { margin-bottom: 0; }
+.mg-body, .mg-sheet { letter-spacing: .25px; }
+.mg-body button, .mg-sheet button { letter-spacing: inherit; }
+.mg-foot .g-btn, .mg-sheet .g-btn, .mg-body .g-message-retry { letter-spacing: .1px; }
+/* A message or the turning ring sits in the middle of the body. */
+.mg-fill { display: flex; flex-direction: column; }
+.mg-waiting { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 120px; }
+.mg-waiting .g-spin { border-width: 4px; }
+
+/* ---- Your team ---- */
+.mg-list { padding: 16px; }
+
+/* Pulled down from the top: the turning disc of the app's RefreshIndicator. */
+.mg-pull { position: sticky; top: 0; height: 0; z-index: 3; pointer-events: none; }
+.mg-pull-disc { --mg-pulled: 0; position: absolute; left: 50%; top: -40px; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3), 0 2px 6px 2px rgba(0, 0, 0, .15); opacity: 0; }
+.mg-pull-disc svg { display: block; transform: rotate(calc(-90deg + var(--mg-pulled) * 270deg)); }
+.mg-pull-disc circle { fill: none; stroke: var(--brand); stroke-width: 2.5; stroke-linecap: butt; stroke-dasharray: calc(var(--mg-pulled) * 75) 100; opacity: var(--mg-pulled); }
+.mg-pull-disc.is-turning svg { animation: g-spin .9s linear infinite; }
+.mg-pull-disc.is-turning circle { stroke-dasharray: 75 100; opacity: 1; }
+
+/* The team's overall, month by month. */
+.mg-overall { padding: 16px; border: 1px solid var(--line); border-radius: 16px; margin-bottom: 16px; }
+.mg-overall-row { display: flex; align-items: center; }
+.mg-overall-row > img { width: 40px; height: 40px; flex: none; }
+.mg-overall-title { flex: 1 1 0; min-width: 0; margin-left: 12px; font-size: calc(15px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(21px * var(--ts)); }
+.mg-overall-score { font-size: calc(32px * var(--ts)); font-weight: 700; color: var(--ink); line-height: calc(36px * var(--ts)); letter-spacing: -1px; white-space: nowrap; }
+.mg-overall-of { font-size: calc(13px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(19px * var(--ts)); white-space: nowrap; }
+.mg-overall-arrow { width: 24px; height: 24px; margin-left: 8px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; }
+.mg-line { margin-top: 10px; height: 48px; padding: 0 8px; }
+.mg-line svg { display: block; overflow: visible; }
+.mg-line line { stroke: var(--brand); stroke-width: 2.5; stroke-linecap: round; }
+.mg-line circle { fill: var(--brand); }
+.mg-overall-months { margin-top: 6px; display: flex; justify-content: space-between; font-size: calc(11px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(16px * var(--ts)); }
+.mg-overall-months .is-last { font-weight: 600; color: var(--brand); }
+
+/* "Your people" with the bar's key; "People you review" with how many are given. */
+.mg-people-head { display: flex; align-items: center; padding-bottom: 8px; }
+.mg-people-title { flex: 1 1 0; min-width: 0; font-size: calc(13px * var(--ts)); font-weight: 600; color: var(--ink3); line-height: calc(19px * var(--ts)); }
+.mg-people-count { font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(17px * var(--ts)); }
+.mg-legend { display: flex; align-items: center; flex: none; }
+.mg-legend-others { width: 12px; height: 5px; border-radius: 3px; background: var(--brand); margin-right: 5px; }
+.mg-legend-self { width: 3px; height: 11px; border-radius: 2px; background: var(--ink); margin: 0 5px 0 12px; }
+.mg-legend-word { font-size: calc(11px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(16px * var(--ts)); }
+
+/* One report. */
+.mg-row { padding-bottom: 8px; }
+.mg-report { display: flex; align-items: center; }
+.mg-report-face { width: 44px; height: 44px; position: relative; flex: none; }
+.mg-report-badge { position: absolute; right: -2px; bottom: -2px; min-width: 20px; height: 20px; padding: 0 5px; border: 2px solid #fff; border-radius: 10px; background: #D97706; color: #fff; display: flex; align-items: center; justify-content: center; font-size: calc(10px * var(--ts)); font-weight: 600; line-height: calc(14px * var(--ts)); white-space: nowrap; }
+.mg-report-badge.is-done { background: var(--green); }
+.mg-report-main { flex: 1 1 0; min-width: 0; margin: 0 4px 0 12px; }
+.mg-report-top { display: flex; align-items: center; }
+.mg-report-name { flex: 1 1 0; min-width: 0; font-size: calc(15px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(21px * var(--ts)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-report-score { flex: none; font-size: calc(15px * var(--ts)); font-weight: 700; color: var(--ink); line-height: calc(21px * var(--ts)); }
+.mg-report-self { margin-top: 4px; font-size: calc(11px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(16px * var(--ts)); }
+.mg-report-role { font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(17px * var(--ts)); }
+.mg-bar { position: relative; height: 14px; margin-top: 6px; }
+.mg-bar-track, .mg-bar-fill { position: absolute; left: 0; top: 4px; height: 6px; border-radius: 6px; }
+.mg-bar-track { right: 0; background: var(--subtle); }
+.mg-bar-fill { background: var(--brand); }
+.mg-bar-self { position: absolute; top: 0; width: 3px; height: 14px; border-radius: 2px; background: var(--ink); }
+.mg-divider { height: 1px; background: var(--subtle); margin: 10px 0; }
+.mg-divider.is-peer { margin: 8px 0; }
+.mg-report-next { font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink2); line-height: calc(17px * var(--ts)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-report-next .is-todo { font-weight: 600; color: var(--amber); }
+.mg-report-next .is-done { font-weight: 600; color: var(--green); }
+
+/* The people the manager was picked to review. */
+.mg-peers-note { padding: 16px 0; }
+.mg-iconnote { padding: 12px; border-radius: 14px; background: var(--brand-subtle); display: flex; align-items: center; }
+.mg-iconnote > img { width: 32px; height: 32px; flex: none; }
+.mg-iconnote-text { flex: 1 1 0; min-width: 0; margin-left: 12px; }
+.mg-iconnote-title { font-size: calc(13px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(18px * var(--ts)); }
+.mg-iconnote-body { margin-top: 2px; font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink2); line-height: calc(17px * var(--ts)); }
+.mg-peer { display: flex; align-items: center; }
+.mg-peer-main { flex: 1 1 0; min-width: 0; margin-left: 12px; }
+.mg-peer-name { font-size: calc(15px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(20px * var(--ts)); }
+.mg-peer-role { font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(16px * var(--ts)); }
+.mg-peer-state { display: flex; align-items: center; }
+.mg-peer-mark { width: 16px; height: 16px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; }
+.mg-peer-word { margin-left: 6px; font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink2); line-height: calc(17px * var(--ts)); }
+
+/* GiveDotPill */
+.mg-dotpill { display: inline-flex; align-items: center; flex: none; padding: 3px 8px; border-radius: 999px; font-size: calc(11px * var(--ts)); font-weight: 600; line-height: calc(16px * var(--ts)); white-space: nowrap; }
+.mg-dotpill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 5px; flex: none; }
+.mg-dotpill.is-warning { background: var(--amber-tint); color: var(--amber); }
+.mg-dotpill.is-info { background: var(--brand-subtle); color: var(--brand); }
+.mg-dotpill.is-success { background: var(--green-tint); color: var(--green); }
+
+/* ---- Pick reviewers ---- */
+.mg-pick { padding: 20px 16px 16px; }
+.mg-pick-who { display: flex; align-items: center; margin-bottom: 16px; }
+.mg-pick-who-text { flex: 1 1 0; min-width: 0; margin-left: 12px; }
+.mg-pick-ask { font-size: calc(18px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(24px * var(--ts)); }
+.mg-pick-sub { font-size: calc(13px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(19px * var(--ts)); }
+.mg-group { padding-bottom: 12px; }
+.mg-group-row { display: flex; align-items: center; min-height: 46px; }
+.mg-group-row > img { width: 36px; height: 36px; flex: none; }
+.mg-group-main { flex: 1 1 0; min-width: 0; margin-left: 12px; }
+.mg-group-name { font-size: calc(15px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(21px * var(--ts)); }
+.mg-group-picked { margin-top: 4px; display: flex; align-items: center; }
+.mg-group-picked > .g-faces { margin-right: 6px; }
+.mg-group-count { flex: 0 1 auto; min-width: 0; font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(17px * var(--ts)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-group-row > .g-icon { margin-left: 4px; }
+.mg-pick-lock { display: flex; align-items: flex-start; }
+.mg-pick-lock > .g-icon { margin-top: 1px; }
+.mg-pick-lock-text { flex: 1 1 0; min-width: 0; margin-left: 6px; font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(17px * var(--ts)); }
+
+/* ---- The pick sheet: four fifths of the screen, 24 pt corners, down to the screen's edge ---- */
+.g-sheet-panel.mg-sheet-panel { border-radius: 24px 24px 0 0; padding-bottom: 0; max-height: 100%; }
+.mg-sheet { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; background: #fff; }
+.mg-sheet-grab { flex: none; padding-top: 8px; touch-action: none; }
+.mg-sheet-handle { width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 0 auto; }
+.mg-sheet-head { display: flex; align-items: center; padding: 4px 4px 0 16px; }
+.mg-sheet-title { flex: 1 1 0; min-width: 0; font-size: calc(17px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(24px * var(--ts)); }
+.mg-sheet-close { width: 48px; height: 48px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; }
+.mg-sheet-close:active { background: rgba(22, 24, 29, .08); }
+.mg-sheet-top { flex: none; padding: 4px 16px 8px; }
+.mg-sheet-vis { display: flex; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.mg-sheet-vis-text { flex: 1 1 0; min-width: 0; margin-left: 10px; }
+.mg-sheet-vis-title { font-size: calc(14px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(20px * var(--ts)); }
+.mg-sheet-vis-sub { font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(17px * var(--ts)); }
+/* The search field: Material's dense outlined field with an icon in front, filled white as the app's
+   fields are; in use it takes the app's own focused outline (16 pt corners, 1.5 of brand). */
+.mg-search { margin-top: 10px; display: flex; align-items: center; min-height: 48px; background: #fff; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line-strong); cursor: text; transition: border-radius .167s cubic-bezier(.4, 0, .2, 1), box-shadow .167s cubic-bezier(.4, 0, .2, 1); }
+.mg-search:focus-within { border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--brand); }
+.mg-search-icon { width: 48px; height: 48px; flex: none; display: flex; align-items: center; justify-content: center; }
+.mg-search-input { flex: 1 1 0; min-width: 0; margin: 0; padding: 0 12px 1.5px 4px; height: 48px; border: 0; outline: 0; background: none; border-radius: 0; -webkit-appearance: none; appearance: none; font-size: calc(14px * var(--ts)); font-weight: 400; color: var(--ink); letter-spacing: .5px; caret-color: var(--brand); }
+.mg-search-input::placeholder { color: var(--ink3); opacity: 1; }
+.mg-search-input::selection { background: rgba(5, 113, 166, .2); }
+.mg-sheet-list { flex: 1 1 0; min-height: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding: 0 16px; }
+.mg-sheet-none { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.mg-pick-rule { height: 1px; background: var(--line); }
+.mg-pick-row { display: flex; align-items: center; width: 100%; min-height: 60px; }
+.mg-pick-row-text { flex: 1 1 0; min-width: 0; margin-left: 12px; display: flex; flex-direction: column; align-items: flex-start; }
+.mg-pick-row-name { font-size: calc(14px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(20px * var(--ts)); }
+.mg-pick-row-sub { font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(17px * var(--ts)); }
+.mg-tick { width: 24px; height: 24px; flex: none; border-radius: 6px; border: 2px solid var(--line-strong); background: #fff; display: flex; align-items: center; justify-content: center; transition: background-color .12s linear, border-color .12s linear; }
+.mg-tick.is-on { background: var(--brand); border-color: var(--brand); }
+.mg-sheet-foot { flex: none; padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+.mg-sheet-hint { margin-bottom: 8px; text-align: center; font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(17px * var(--ts)); }
+.mg-sheet-hint.is-short { color: var(--amber); }

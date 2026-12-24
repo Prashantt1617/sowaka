@@ -1,0 +1,814 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "aarav",
+  "name": "Aarav Sharma",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/give": {
+   "enabled": true,
+   "setUp": true,
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "nextOpensOn": null,
+   "nextClosesOn": null,
+   "voiceSeconds": 120,
+   "minReplies": 3,
+   "closed": null,
+   "given": 1,
+   "total": 10,
+   "self": {
+    "given": false,
+    "managerName": "Meera Iyer"
+   },
+   "manager": {
+    "userId": "meera",
+    "name": "Meera Iyer",
+    "initials": "MI",
+    "photoUrl": null,
+    "role": "Design lead",
+    "group": "team",
+    "given": false,
+    "last": null
+   },
+   "team": {
+    "kind": "peers",
+    "named": false,
+    "people": [
+     {
+      "userId": "arjun",
+      "name": "Arjun Nair",
+      "initials": "AN",
+      "photoUrl": null,
+      "role": "UX researcher",
+      "group": "team",
+      "given": false,
+      "last": "Nov"
+     },
+     {
+      "userId": "kabir",
+      "name": "Kabir Singh",
+      "initials": "KS",
+      "photoUrl": null,
+      "role": "Designer",
+      "group": "team",
+      "given": false,
+      "last": null
+     },
+     {
+      "userId": "riya",
+      "name": "Riya Kapoor",
+      "initials": "RK",
+      "photoUrl": null,
+      "role": "Product designer",
+      "group": "team",
+      "given": false,
+      "last": null
+     }
+    ]
+   },
+   "stakeholders": {
+    "named": true,
+    "people": [
+     {
+      "userId": "o2",
+      "name": "Ananya Bisht",
+      "initials": "AB",
+      "photoUrl": null,
+      "role": "Client success",
+      "group": "stakeholders",
+      "given": false,
+      "last": "Nov"
+     },
+     {
+      "userId": "o6",
+      "name": "Kunal Bose",
+      "initials": "KB",
+      "photoUrl": null,
+      "role": "Finance",
+      "group": "stakeholders",
+      "given": false,
+      "last": "Nov"
+     }
+    ]
+   },
+   "collaborators": {
+    "named": false,
+    "people": [
+     {
+      "userId": "o3",
+      "name": "Leela Kumar",
+      "initials": "LK",
+      "photoUrl": null,
+      "role": "Engineer",
+      "group": "collaborators",
+      "given": true,
+      "last": "Nov"
+     },
+     {
+      "userId": "o8",
+      "name": "Om Prakash",
+      "initials": "OP",
+      "photoUrl": null,
+      "role": "Engineer",
+      "group": "collaborators",
+      "given": false,
+      "last": "Nov"
+     },
+     {
+      "userId": "t1",
+      "name": "Sara Thomas",
+      "initials": "ST",
+      "photoUrl": null,
+      "role": "Engineer",
+      "group": "collaborators",
+      "given": false,
+      "last": null
+     }
+    ]
+   }
+  },
+  "POST /grow/refine": {
+   "text": "The design reviews were really useful this month. Sometimes priorities change late and we only hear the same day; a short note when they do would help.",
+   "changes": [
+    "Took out filler words",
+    "Removed “last Tuesday’s client review”: it could identify you"
+   ],
+   "refined": true
+  },
+  "GET /grow/give/arjun?group=team": {
+   "subject": {
+    "userId": "arjun",
+    "name": "Arjun Nair",
+    "initials": "AN",
+    "photoUrl": null,
+    "role": "UX researcher"
+   },
+   "group": "team",
+   "named": false,
+   "minReplies": 3,
+   "managerName": null,
+   "questions": [
+    {
+     "id": "team-direction",
+     "text": "Gives clear direction"
+    },
+    {
+     "id": "team-recognition",
+     "text": "Recognises good work"
+    },
+    {
+     "id": "team-help",
+     "text": "Is there when I need help"
+    },
+    {
+     "id": "team-growth",
+     "text": "Helps me grow"
+    }
+   ],
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "voiceSeconds": 120,
+   "canGive": true,
+   "sentAt": null,
+   "history": [
+    {
+     "period": "2026-11",
+     "sentAt": "2026-11-26T06:30:00.000Z",
+     "answers": [
+      {
+       "question": "Gives clear direction",
+       "score": 3,
+       "comment": "Calls out good work in the team channel."
+      },
+      {
+       "question": "Recognises good work",
+       "score": 4,
+       "comment": null
+      },
+      {
+       "question": "Is there when I need help",
+       "score": 5,
+       "comment": "Always makes time to talk a problem through."
+      },
+      {
+       "question": "Helps me grow",
+       "score": 4,
+       "comment": null
+      }
+     ]
+    },
+    {
+     "period": "2026-10",
+     "sentAt": "2026-10-26T06:30:00.000Z",
+     "answers": [
+      {
+       "question": "Gives clear direction",
+       "score": 5,
+       "comment": null
+      },
+      {
+       "question": "Recognises good work",
+       "score": 3,
+       "comment": "Calls out good work in the team channel."
+      },
+      {
+       "question": "Is there when I need help",
+       "score": 4,
+       "comment": null
+      },
+      {
+       "question": "Helps me grow",
+       "score": 5,
+       "comment": "Always makes time to talk a problem through."
+      }
+     ]
+    }
+   ],
+   "firstTime": false,
+   "relation": "team",
+   "joinedOn": null
+  },
+  "GET /grow/give/riya?group=team": {
+   "subject": {
+    "userId": "riya",
+    "name": "Riya Kapoor",
+    "initials": "RK",
+    "photoUrl": null,
+    "role": "Product designer"
+   },
+   "group": "team",
+   "named": false,
+   "minReplies": 3,
+   "managerName": null,
+   "questions": [
+    {
+     "id": "team-direction",
+     "text": "Gives clear direction"
+    },
+    {
+     "id": "team-recognition",
+     "text": "Recognises good work"
+    },
+    {
+     "id": "team-help",
+     "text": "Is there when I need help"
+    },
+    {
+     "id": "team-growth",
+     "text": "Helps me grow"
+    }
+   ],
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "voiceSeconds": 120,
+   "canGive": true,
+   "sentAt": null,
+   "history": [],
+   "firstTime": true,
+   "relation": "team",
+   "joinedOn": "2026-12-01"
+  },
+  "GET /grow/give/meera?group=team": {
+   "subject": {
+    "userId": "meera",
+    "name": "Meera Iyer",
+    "initials": "MI",
+    "photoUrl": null,
+    "role": "Design lead"
+   },
+   "group": "team",
+   "named": false,
+   "minReplies": 3,
+   "managerName": null,
+   "questions": [
+    {
+     "id": "team-direction",
+     "text": "Gives clear direction"
+    },
+    {
+     "id": "team-recognition",
+     "text": "Recognises good work"
+    },
+    {
+     "id": "team-help",
+     "text": "Is there when I need help"
+    },
+    {
+     "id": "team-growth",
+     "text": "Helps me grow"
+    }
+   ],
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "voiceSeconds": 120,
+   "canGive": true,
+   "sentAt": null,
+   "history": [],
+   "firstTime": true,
+   "relation": "manager",
+   "joinedOn": null
+  },
+  "GET /grow/give/o2?group=stakeholders": {
+   "subject": {
+    "userId": "o2",
+    "name": "Ananya Bisht",
+    "initials": "AB",
+    "photoUrl": null,
+    "role": "Client success"
+   },
+   "group": "stakeholders",
+   "named": true,
+   "minReplies": 3,
+   "managerName": null,
+   "questions": [
+    {
+     "id": "stake-delivers",
+     "text": "Delivers what was agreed"
+    },
+    {
+     "id": "stake-loop",
+     "text": "Keeps me in the loop"
+    },
+    {
+     "id": "stake-needs",
+     "text": "Understands what I need"
+    }
+   ],
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "voiceSeconds": 120,
+   "canGive": true,
+   "sentAt": null,
+   "history": [
+    {
+     "period": "2026-11",
+     "sentAt": "2026-11-26T06:30:00.000Z",
+     "answers": [
+      {
+       "question": "Delivers what was agreed",
+       "score": 5,
+       "comment": "Delivered the release on the date we agreed."
+      },
+      {
+       "question": "Keeps me in the loop",
+       "score": 4,
+       "comment": null
+      },
+      {
+       "question": "Understands what I need",
+       "score": 4,
+       "comment": "Took time to understand what our customers need."
+      }
+     ]
+    },
+    {
+     "period": "2026-10",
+     "sentAt": "2026-10-26T06:30:00.000Z",
+     "answers": [
+      {
+       "question": "Delivers what was agreed",
+       "score": 4,
+       "comment": null
+      },
+      {
+       "question": "Keeps me in the loop",
+       "score": 5,
+       "comment": "Delivered the release on the date we agreed."
+      },
+      {
+       "question": "Understands what I need",
+       "score": 4,
+       "comment": null
+      }
+     ]
+    }
+   ],
+   "firstTime": false,
+   "relation": "stakeholders",
+   "joinedOn": null
+  },
+  "GET /grow/give/o6?group=stakeholders": {
+   "subject": {
+    "userId": "o6",
+    "name": "Kunal Bose",
+    "initials": "KB",
+    "photoUrl": null,
+    "role": "Finance"
+   },
+   "group": "stakeholders",
+   "named": true,
+   "minReplies": 3,
+   "managerName": null,
+   "questions": [
+    {
+     "id": "stake-delivers",
+     "text": "Delivers what was agreed"
+    },
+    {
+     "id": "stake-loop",
+     "text": "Keeps me in the loop"
+    },
+    {
+     "id": "stake-needs",
+     "text": "Understands what I need"
+    }
+   ],
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "voiceSeconds": 120,
+   "canGive": true,
+   "sentAt": null,
+   "history": [
+    {
+     "period": "2026-11",
+     "sentAt": "2026-11-26T06:30:00.000Z",
+     "answers": [
+      {
+       "question": "Delivers what was agreed",
+       "score": 4,
+       "comment": null
+      },
+      {
+       "question": "Keeps me in the loop",
+       "score": 4,
+       "comment": "Took time to understand what our customers need."
+      },
+      {
+       "question": "Understands what I need",
+       "score": 5,
+       "comment": null
+      }
+     ]
+    }
+   ],
+   "firstTime": false,
+   "relation": "stakeholders",
+   "joinedOn": null
+  },
+  "GET /grow/give/o3?group=collaborators": {
+   "subject": {
+    "userId": "o3",
+    "name": "Leela Kumar",
+    "initials": "LK",
+    "photoUrl": null,
+    "role": "Engineer"
+   },
+   "group": "collaborators",
+   "named": false,
+   "minReplies": 3,
+   "managerName": null,
+   "questions": [
+    {
+     "id": "collab-easy",
+     "text": "Easy to work with"
+    },
+    {
+     "id": "collab-shares",
+     "text": "Shares what they know"
+    },
+    {
+     "id": "collab-follows",
+     "text": "Follows through"
+    }
+   ],
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "voiceSeconds": 120,
+   "canGive": false,
+   "sentAt": "2026-12-26T06:30:00.000Z",
+   "history": [
+    {
+     "period": "2026-12",
+     "sentAt": "2026-12-26T06:30:00.000Z",
+     "answers": [
+      {
+       "question": "Easy to work with",
+       "score": 4,
+       "comment": null
+      },
+      {
+       "question": "Shares what they know",
+       "score": 5,
+       "comment": "Follows through on what was agreed in reviews."
+      },
+      {
+       "question": "Follows through",
+       "score": 4,
+       "comment": null
+      }
+     ]
+    },
+    {
+     "period": "2026-11",
+     "sentAt": "2026-11-26T06:30:00.000Z",
+     "answers": [
+      {
+       "question": "Easy to work with",
+       "score": 5,
+       "comment": null
+      },
+      {
+       "question": "Shares what they know",
+       "score": 3,
+       "comment": "Easy to pair with and quick to unblock."
+      },
+      {
+       "question": "Follows through",
+       "score": 4,
+       "comment": null
+      }
+     ]
+    },
+    {
+     "period": "2026-10",
+     "sentAt": "2026-10-26T06:30:00.000Z",
+     "answers": [
+      {
+       "question": "Easy to work with",
+       "score": 4,
+       "comment": "Follows through on what was agreed in reviews."
+      },
+      {
+       "question": "Shares what they know",
+       "score": 5,
+       "comment": null
+      },
+      {
+       "question": "Follows through",
+       "score": 3,
+       "comment": "Easy to pair with and quick to unblock."
+      }
+     ]
+    }
+   ],
+   "firstTime": false,
+   "relation": "collaborators",
+   "joinedOn": null
+  },
+  "GET /grow/give/t1?group=collaborators": {
+   "subject": {
+    "userId": "t1",
+    "name": "Sara Thomas",
+    "initials": "ST",
+    "photoUrl": null,
+    "role": "Engineer"
+   },
+   "group": "collaborators",
+   "named": false,
+   "minReplies": 3,
+   "managerName": null,
+   "questions": [
+    {
+     "id": "collab-easy",
+     "text": "Easy to work with"
+    },
+    {
+     "id": "collab-shares",
+     "text": "Shares what they know"
+    },
+    {
+     "id": "collab-follows",
+     "text": "Follows through"
+    }
+   ],
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "voiceSeconds": 120,
+   "canGive": true,
+   "sentAt": null,
+   "history": [],
+   "firstTime": true,
+   "relation": "collaborators",
+   "joinedOn": null
+  },
+  "GET /grow/give/me?group=self": {
+   "subject": {
+    "userId": "aarav",
+    "name": "Aarav Sharma",
+    "initials": "AS",
+    "photoUrl": null,
+    "role": "Product designer"
+   },
+   "group": "self",
+   "named": true,
+   "minReplies": 3,
+   "managerName": "Meera Iyer",
+   "questions": [
+    {
+     "id": "self-quality",
+     "text": "Quality of my work"
+    },
+    {
+     "id": "self-ownership",
+     "text": "Owning my work end to end"
+    },
+    {
+     "id": "self-together",
+     "text": "Working with others"
+    },
+    {
+     "id": "self-growth",
+     "text": "Learning and growing"
+    }
+   ],
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "voiceSeconds": 120,
+   "canGive": true,
+   "sentAt": null,
+   "history": [
+    {
+     "period": "2026-11",
+     "sentAt": "2026-11-26T06:30:00.000Z",
+     "answers": [
+      {
+       "question": "Quality of my work",
+       "score": 4,
+       "comment": "I shipped the release with no open defects."
+      },
+      {
+       "question": "Owning my work end to end",
+       "score": 5,
+       "comment": null
+      },
+      {
+       "question": "Working with others",
+       "score": 3,
+       "comment": "I want to speak up earlier in reviews."
+      },
+      {
+       "question": "Learning and growing",
+       "score": 4,
+       "comment": null
+      }
+     ]
+    }
+   ],
+   "firstTime": false,
+   "relation": "self",
+   "joinedOn": null
+  },
+  "GET /grow/give/kabir?group=team": {
+   "subject": {
+    "userId": "kabir",
+    "name": "Kabir Singh",
+    "initials": "KS",
+    "photoUrl": null,
+    "role": "Designer"
+   },
+   "group": "team",
+   "named": false,
+   "minReplies": 3,
+   "managerName": null,
+   "questions": [
+    {
+     "id": "team-direction",
+     "text": "Gives clear direction"
+    },
+    {
+     "id": "team-recognition",
+     "text": "Recognises good work"
+    },
+    {
+     "id": "team-help",
+     "text": "Is there when I need help"
+    },
+    {
+     "id": "team-growth",
+     "text": "Helps me grow"
+    }
+   ],
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "voiceSeconds": 120,
+   "canGive": true,
+   "sentAt": null,
+   "history": [],
+   "firstTime": true,
+   "relation": "team",
+   "joinedOn": null
+  },
+  "GET /grow/give/o8?group=collaborators": {
+   "subject": {
+    "userId": "o8",
+    "name": "Om Prakash",
+    "initials": "OP",
+    "photoUrl": null,
+    "role": "Engineer"
+   },
+   "group": "collaborators",
+   "named": false,
+   "minReplies": 3,
+   "managerName": null,
+   "questions": [
+    {
+     "id": "collab-easy",
+     "text": "Easy to work with"
+    },
+    {
+     "id": "collab-shares",
+     "text": "Shares what they know"
+    },
+    {
+     "id": "collab-follows",
+     "text": "Follows through"
+    }
+   ],
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "voiceSeconds": 120,
+   "canGive": true,
+   "sentAt": null,
+   "history": [],
+   "firstTime": true,
+   "relation": "collaborators",
+   "joinedOn": null
+  },
+  "POST /grow/give/arjun": {
+   "sent": true,
+   "period": "2026-12",
+   "closesOn": "2026-12-31"
+  },
+  "POST /grow/give/riya": {
+   "sent": true,
+   "period": "2026-12",
+   "closesOn": "2026-12-31"
+  },
+  "POST /grow/give/meera": {
+   "sent": true,
+   "period": "2026-12",
+   "closesOn": "2026-12-31"
+  },
+  "POST /grow/give/o2": {
+   "sent": true,
+   "period": "2026-12",
+   "closesOn": "2026-12-31"
+  },
+  "POST /grow/give/o6": {
+   "sent": true,
+   "period": "2026-12",
+   "closesOn": "2026-12-31"
+  },
+  "POST /grow/give/o3": {
+   "sent": true,
+   "period": "2026-12",
+   "closesOn": "2026-12-31"
+  },
+  "POST /grow/give/t1": {
+   "sent": true,
+   "period": "2026-12",
+   "closesOn": "2026-12-31"
+  },
+  "POST /grow/give/kabir": {
+   "sent": true,
+   "period": "2026-12",
+   "closesOn": "2026-12-31"
+  },
+  "POST /grow/give/o8": {
+   "sent": true,
+   "period": "2026-12",
+   "closesOn": "2026-12-31"
+  },
+  "POST /grow/give/aarav": {
+   "sent": true,
+   "period": "2026-12",
+   "closesOn": "2026-12-31"
+  }
+ }
+}

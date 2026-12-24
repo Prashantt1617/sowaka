@@ -6,7 +6,7 @@ import type { AppPage } from '../models/app-page.model';
  */
 
 /** The pages the app knows how to show. Anything else is never served. */
-export const APP_PAGE_KEYS = ['games-home'] as const;
+export const APP_PAGE_KEYS = ['games-home', 'grow-home'] as const;
 export type AppPageKey = (typeof APP_PAGE_KEYS)[number];
 
 export function isAppPageKey(key: unknown): key is AppPageKey {

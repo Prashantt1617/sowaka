@@ -1,0 +1,32 @@
+{
+ "today": "2026-12-23",
+ "user": {
+  "id": "meera",
+  "name": "Meera Iyer",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/people/riya/goals": {
+   "__error": "Only their manager or HR sees someone’s goals",
+   "__status": 403
+  },
+  "GET /grow/people/riya": {
+   "person": {
+    "userId": "riya",
+    "name": "Riya Kapoor",
+    "initials": "RK",
+    "photoUrl": null,
+    "role": "Product designer",
+    "reportsToViewer": true
+   },
+   "todo": {
+    "goal": null,
+    "reviewers": null
+   },
+   "received": {
+    "enabled": false
+   }
+  }
+ }
+}

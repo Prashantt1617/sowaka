@@ -1,0 +1,47 @@
+{
+ "today": "2027-03-31",
+ "user": {
+  "id": "riya",
+  "name": "Riya Kapoor",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/goals": {
+   "enabled": true,
+   "setUp": true,
+   "today": "2027-03-31",
+   "managerName": "Meera Iyer",
+   "current": {
+    "quarter": "2027-Q1",
+    "label": "Jan – Mar 2027",
+    "startsOn": "2027-01-01",
+    "endsOn": "2027-03-31",
+    "setBy": "2027-01-10",
+    "lookBackOpensOn": "2027-03-25",
+    "lookBackOpen": true,
+    "ended": false,
+    "canWrite": false,
+    "joiner": false,
+    "joinedOn": null,
+    "goal": {
+     "id": "g-2027-Q1",
+     "quarter": "2027-Q1",
+     "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+     "fromIdea": null,
+     "status": "approved",
+     "sentAt": "2026-12-22",
+     "suggestion": null,
+     "previousText": null,
+     "approvedAt": "2026-12-23",
+     "myNotes": [],
+     "lookBack": null
+    }
+   },
+   "lookBackDue": null,
+   "next": null,
+   "ideas": [],
+   "past": []
+  }
+ }
+}

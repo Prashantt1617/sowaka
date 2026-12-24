@@ -1,7 +1,7 @@
 /**
  * A page the app shows inside one of its own tabs, kept in the database so it
- * changes without an app release: today only the Games tab's home
- * ('games-home'). The app fetches it with the person's session
+ * changes without an app release: the Games tab's home ('games-home') and
+ * the Grow tab ('grow-home'). The app fetches it with the person's session
  * (`GET /app-pages/:key`) and falls back to its own native screen whenever
  * the page is not on for their company.
  *

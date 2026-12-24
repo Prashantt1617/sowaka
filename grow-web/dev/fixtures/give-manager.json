@@ -1,0 +1,318 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "meera",
+  "name": "Meera Iyer",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/give": {
+   "enabled": true,
+   "setUp": true,
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "nextOpensOn": null,
+   "nextClosesOn": null,
+   "voiceSeconds": 120,
+   "minReplies": 3,
+   "closed": null,
+   "given": 0,
+   "total": 13,
+   "self": null,
+   "manager": null,
+   "team": {
+    "kind": "reports",
+    "named": false,
+    "people": [
+     {
+      "userId": "aarav",
+      "name": "Aarav Sharma",
+      "initials": "AS",
+      "photoUrl": null,
+      "role": "Product designer",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "arjun",
+      "name": "Arjun Nair",
+      "initials": "AN",
+      "photoUrl": null,
+      "role": "UX researcher",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "t2",
+      "name": "Dev Rao",
+      "initials": "DR",
+      "photoUrl": null,
+      "role": "Content writer",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "goal",
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "t4",
+      "name": "Ishaan Mehta",
+      "initials": "IM",
+      "photoUrl": null,
+      "role": "QA engineer",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "kabir",
+      "name": "Kabir Singh",
+      "initials": "KS",
+      "photoUrl": null,
+      "role": "Designer",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "t3",
+      "name": "Nisha Pillai",
+      "initials": "NP",
+      "photoUrl": null,
+      "role": "Support lead",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "goal",
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "riya",
+      "name": "Riya Kapoor",
+      "initials": "RK",
+      "photoUrl": null,
+      "role": "Product designer",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "feedback",
+       "reviewers"
+      ]
+     },
+     {
+      "userId": "t1",
+      "name": "Sara Thomas",
+      "initials": "ST",
+      "photoUrl": null,
+      "role": "Engineer",
+      "group": "review",
+      "given": false,
+      "last": null,
+      "todo": [
+       "feedback",
+       "reviewers"
+      ]
+     }
+    ]
+   },
+   "stakeholders": {
+    "named": true,
+    "people": [
+     {
+      "userId": "o9",
+      "name": "Pooja Rao",
+      "initials": "PR",
+      "photoUrl": null,
+      "role": "Operations",
+      "group": "stakeholders",
+      "given": false,
+      "last": "Nov"
+     },
+     {
+      "userId": "boss",
+      "name": "Raghav Jain",
+      "initials": "RJ",
+      "photoUrl": null,
+      "role": "Head of sales",
+      "group": "stakeholders",
+      "given": false,
+      "last": null
+     }
+    ]
+   },
+   "collaborators": {
+    "named": false,
+    "people": [
+     {
+      "userId": "o1",
+      "name": "Rohan Gupta",
+      "initials": "RG",
+      "photoUrl": null,
+      "role": "Sales lead",
+      "group": "collaborators",
+      "given": false,
+      "last": "Nov"
+     },
+     {
+      "userId": "o5",
+      "name": "Tara Das",
+      "initials": "TD",
+      "photoUrl": null,
+      "role": "Marketing",
+      "group": "collaborators",
+      "given": false,
+      "last": null
+     },
+     {
+      "userId": "o4",
+      "name": "Vikram Shah",
+      "initials": "VS",
+      "photoUrl": null,
+      "role": "Engineer",
+      "group": "collaborators",
+      "given": false,
+      "last": null
+     }
+    ]
+   }
+  },
+  "POST /grow/refine": {
+   "text": "The design reviews were really useful this month. Sometimes priorities change late and we only hear the same day; a short note when they do would help.",
+   "changes": [
+    "Took out filler words",
+    "Removed “last Tuesday’s client review”: it could identify you"
+   ],
+   "refined": true
+  },
+  "GET /grow/give/arjun?group=team": {
+   "subject": {
+    "userId": "arjun",
+    "name": "Arjun Nair",
+    "initials": "AN",
+    "photoUrl": null,
+    "role": "UX researcher"
+   },
+   "group": "team",
+   "named": false,
+   "minReplies": 3,
+   "managerName": null,
+   "questions": [
+    {
+     "id": "team-direction",
+     "text": "Gives clear direction"
+    },
+    {
+     "id": "team-recognition",
+     "text": "Recognises good work"
+    },
+    {
+     "id": "team-help",
+     "text": "Is there when I need help"
+    },
+    {
+     "id": "team-growth",
+     "text": "Helps me grow"
+    }
+   ],
+   "window": {
+    "period": "2026-12",
+    "opensOn": "2026-12-20",
+    "closesOn": "2026-12-31"
+   },
+   "voiceSeconds": 120,
+   "canGive": true,
+   "sentAt": null,
+   "history": [
+    {
+     "period": "2026-11",
+     "sentAt": "2026-11-26T06:30:00.000Z",
+     "answers": [
+      {
+       "question": "Gives clear direction",
+       "score": 3,
+       "comment": "Calls out good work in the team channel."
+      },
+      {
+       "question": "Recognises good work",
+       "score": 4,
+       "comment": null
+      },
+      {
+       "question": "Is there when I need help",
+       "score": 5,
+       "comment": "Always makes time to talk a problem through."
+      },
+      {
+       "question": "Helps me grow",
+       "score": 4,
+       "comment": null
+      }
+     ]
+    },
+    {
+     "period": "2026-10",
+     "sentAt": "2026-10-26T06:30:00.000Z",
+     "answers": [
+      {
+       "question": "Gives clear direction",
+       "score": 5,
+       "comment": null
+      },
+      {
+       "question": "Recognises good work",
+       "score": 3,
+       "comment": "Calls out good work in the team channel."
+      },
+      {
+       "question": "Is there when I need help",
+       "score": 4,
+       "comment": null
+      },
+      {
+       "question": "Helps me grow",
+       "score": 5,
+       "comment": "Always makes time to talk a problem through."
+      }
+     ]
+    }
+   ],
+   "firstTime": false,
+   "relation": "team",
+   "joinedOn": null
+  },
+  "POST /grow/give/arjun": {
+   "sent": true,
+   "period": "2026-12",
+   "closesOn": "2026-12-31"
+  }
+ }
+}

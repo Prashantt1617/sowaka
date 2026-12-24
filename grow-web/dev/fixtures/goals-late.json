@@ -1,0 +1,130 @@
+{
+ "today": "2027-01-12",
+ "user": {
+  "id": "riya",
+  "name": "Riya Kapoor",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/goals": {
+   "enabled": true,
+   "setUp": true,
+   "today": "2027-01-12",
+   "managerName": "Meera Iyer",
+   "current": {
+    "quarter": "2027-Q1",
+    "label": "Jan – Mar 2027",
+    "startsOn": "2027-01-01",
+    "endsOn": "2027-03-31",
+    "setBy": "2027-01-10",
+    "lookBackOpensOn": "2027-03-25",
+    "lookBackOpen": false,
+    "ended": false,
+    "canWrite": true,
+    "joiner": false,
+    "joinedOn": null,
+    "goal": null
+   },
+   "lookBackDue": null,
+   "next": null,
+   "ideas": [
+    {
+     "title": "Reply to design review requests within 1 working day",
+     "from": "your team"
+    },
+    {
+     "title": "Run 3 research sessions before each big feature",
+     "from": "collaborators"
+    },
+    {
+     "title": "Lead 2 design crits for the wider team",
+     "from": "your team"
+    }
+   ],
+   "past": [
+    {
+     "quarter": "2026-Q4",
+     "label": "Oct – Dec 2026",
+     "startsOn": "2026-10-01",
+     "endsOn": "2026-12-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": true,
+     "ended": true,
+     "goal": {
+      "id": "g-2026-Q4",
+      "quarter": "2026-Q4",
+      "text": "Post one work-in-progress update in the design channel every week, at least 11 of 13 weeks.",
+      "fromIdea": null,
+      "status": "lookedBack",
+      "sentAt": "2026-12-22",
+      "suggestion": null,
+      "previousText": null,
+      "approvedAt": "2026-12-23",
+      "myNotes": [],
+      "lookBack": {
+       "rating": "met",
+       "text": "Posted 12 of 13 weeks. People started commenting earlier, which cut a round of changes on checkout.",
+       "sentAt": "2026-12-29"
+      }
+     }
+    },
+    {
+     "quarter": "2026-Q3",
+     "label": "Jul – Sep 2026",
+     "startsOn": "2026-07-01",
+     "endsOn": "2026-09-30",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": true,
+     "ended": true,
+     "goal": {
+      "id": "g-2026-Q3",
+      "quarter": "2026-Q3",
+      "text": "Build 3 flows in the new prototyping tool and teach it in 1 team session by 30 Sep.",
+      "fromIdea": null,
+      "status": "lookedBack",
+      "sentAt": "2026-12-22",
+      "suggestion": null,
+      "previousText": null,
+      "approvedAt": "2026-12-23",
+      "myNotes": [],
+      "lookBack": {
+       "rating": "exceeded",
+       "text": "Built 4 flows and ran 2 sessions.",
+       "sentAt": "2026-09-28"
+      }
+     }
+    },
+    {
+     "quarter": "2026-Q2",
+     "label": "Apr – Jun 2026",
+     "startsOn": "2026-04-01",
+     "endsOn": "2026-06-30",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": true,
+     "ended": true,
+     "goal": {
+      "id": "g-2026-Q2",
+      "quarter": "2026-Q2",
+      "text": "Run at least 3 user sessions before design starts on each of the 3 Q2 features.",
+      "fromIdea": null,
+      "status": "lookedBack",
+      "sentAt": "2026-12-22",
+      "suggestion": null,
+      "previousText": null,
+      "approvedAt": "2026-12-23",
+      "myNotes": [],
+      "lookBack": {
+       "rating": "partly",
+       "text": "Did it for 2 of 3 features.",
+       "sentAt": "2026-06-29"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

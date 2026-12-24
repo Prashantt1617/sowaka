@@ -8,6 +8,7 @@ class _GrowTab extends StatefulWidget {
     required this.onOpenProfile,
     required this.onNotifications,
     required this.onOpenComposer,
+    this.resets = 0,
   });
 
   final ManagerState state;
@@ -15,6 +16,10 @@ class _GrowTab extends StatefulWidget {
   final VoidCallback onOpenProfile;
   final VoidCallback onNotifications;
   final VoidCallback onOpenComposer;
+
+  /// How many times the tab has been picked fresh from the bar: the native
+  /// Grow starts over each time; the web page is told to, in place.
+  final int resets;
 
   @override
   State<_GrowTab> createState() => _GrowTabState();
@@ -35,6 +40,29 @@ class _GrowTabState extends State<_GrowTab> {
   /// What's waiting in Give and Goals, for the section badges.
   int _giveBadge = 0;
   int _goalsBadge = 0;
+
+  @override
+  void didUpdateWidget(covariant _GrowTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.resets != oldWidget.resets) _section = 0;
+  }
+
+  /// One of the app's own screens, for Grow's web page.
+  void _openNative(
+    BuildContext context,
+    String name,
+    Map<String, dynamic> data,
+  ) {
+    switch (name) {
+      case 'review':
+        final userId = data['userId'];
+        if (userId is String) _openReview(context, userId);
+      case 'profile':
+        widget.onOpenProfile();
+      case 'notifications':
+        widget.onNotifications();
+    }
+  }
 
   /// A manager's monthly review of one of their reports (the existing review flow).
   void _openReview(BuildContext context, String userId) {
@@ -88,48 +116,99 @@ class _GrowTabState extends State<_GrowTab> {
             onNotifications: widget.onNotifications,
             onQuickCreate: widget.onOpenComposer,
           ),
-          _GrowSections(
-            labels: const ['Received', 'Give', 'Goals'],
-            badges: [0, _giveBadge, _goalsBadge],
-            selected: _section,
-            onSelect: (i) => setState(() => _section = i),
-          ),
+          // The server's Grow page where the company has it; this native
+          // Grow otherwise, and whenever the page cannot be had.
           Expanded(
-            child: IndexedStack(
-              index: _section,
-              children: [
-                ReceivedTab(api: _receivedApi),
-                GiveTab(
-                  api: _growApi,
-                  viewerName: user.name,
-                  viewerInitials: initials.isEmpty ? '?' : initials,
-                  viewerPhotoUrl: user.profilePhotoUrl,
-                  onOpenReview: _openReview,
-                  onBadge: (n) {
-                    if (mounted && n != _giveBadge) {
-                      setState(() => _giveBadge = n);
-                    }
-                  },
+            child: WebGrowHome(
+              session: widget.bloc.session,
+              visible: widget.state.tab == ManagerTab.grow,
+              resets: widget.resets,
+              onOpenNative: _openNative,
+              about: _about(data),
+              nativeHome: (context) => KeyedSubtree(
+                key: ValueKey('grow-native-${widget.resets}'),
+                child: Column(
+                  children: [
+                    _GrowSections(
+                      labels: const ['Received', 'Give', 'Goals'],
+                      badges: [0, _giveBadge, _goalsBadge],
+                      selected: _section,
+                      onSelect: (i) => setState(() => _section = i),
+                    ),
+                    Expanded(
+                      child: IndexedStack(
+                        index: _section,
+                        children: [
+                          ReceivedTab(api: _receivedApi),
+                          GiveTab(
+                            api: _growApi,
+                            viewerName: user.name,
+                            viewerInitials: initials.isEmpty ? '?' : initials,
+                            viewerPhotoUrl: user.profilePhotoUrl,
+                            onOpenReview: _openReview,
+                            onBadge: (n) {
+                              if (mounted && n != _giveBadge) {
+                                setState(() => _giveBadge = n);
+                              }
+                            },
+                          ),
+                          GoalsTab(
+                            api: _growApi,
+                            onBadge: (n) {
+                              if (mounted && n != _goalsBadge) {
+                                setState(() => _goalsBadge = n);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                GoalsTab(
-                  api: _growApi,
-                  onBadge: (n) {
-                    if (mounted && n != _goalsBadge) {
-                      setState(() => _goalsBadge = n);
-                    }
-                  },
-                ),
-              ],
+              ),
             ),
           ),
         ],
       );
     }
 
+    // Every other company's Grow: the server's page where the company has it
+    // (under the app's header), the app's own otherwise.
+    return WebGrowHome(
+      key: const ValueKey('grow-web'),
+      session: widget.bloc.session,
+      visible: widget.state.tab == ManagerTab.grow,
+      resets: widget.resets,
+      onOpenNative: _openNative,
+      about: _about(data),
+      header: AppHomeHeader(
+        profileAction: _ProfileAvatarAction(
+          initial: data.managerInitial,
+          photoUrl: data.managerPhotoUrl,
+          onTap: widget.onOpenProfile,
+          size: 30,
+        ),
+        onNotifications: widget.onNotifications,
+        onQuickCreate: widget.onOpenComposer,
+      ),
+      nativeHome: _nativeGrow,
+    );
+  }
+
+  /// What the page is told about the person, beyond who they are.
+  Map<String, dynamic> _about(ManagerDashboard data) => {
+    'canManage': widget.state.canManage,
+    'hasManager': data.hasManager,
+  };
+
+  /// The app's own Grow where the company has no feedback from all round.
+  Widget _nativeGrow(BuildContext context) {
+    final data = widget.state.dashboard!;
     // An individual contributor can't give feedback, so Grow is simply their
     // own growth screen (node 1498:5847) — no team list, search or progress.
     if (!widget.state.canManage) {
       return _EmployeeGrowthPage(
+        key: ValueKey('grow-own-${widget.resets}'),
         name: data.managerName,
         designation: data.managerTeam,
         history: data.growthHistory,
@@ -143,7 +222,7 @@ class _GrowTabState extends State<_GrowTab> {
     }
 
     return Column(
-      key: const ValueKey('grow'),
+      key: ValueKey('grow-${widget.resets}'),
       children: [
         AppHomeHeader(
           profileAction: _ProfileAvatarAction(
