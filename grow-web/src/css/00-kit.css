@@ -1,0 +1,121 @@
+/* The look Grow's screens share: the same tokens as the app's GrowColors and
+   the shared pieces of grow_kit.dart. Sizes are the app's logical points, as
+   px. Text sizes go through --ts (the phone's text size), as the app's do:
+   write `font-size: calc(14px * var(--ts))`, or use G.gt().
+   The app's texts take what they do not set from Material's body style: letter-spacing .25 (a button's
+   label .1, a text field .5, a bar's title 0) and a line 1.43 times the size. The letter-spacing is set
+   here; give a text with no height of its own `line-height` yourself. */
+:root {
+  --brand: #0571A6; --brand-subtle: #E8F2F8;
+  --ink: #16181D; --ink2: #4A4E5A; --ink3: #6B7080;
+  --canvas: #F7F7F9; --line: #E2E3E8; --line-strong: #CDD0D7; --subtle: #EFEFF2;
+  --green: #15803D; --green-tint: #E8F7EE;
+  --amber: #B45309; --amber-tint: #FEF4E2;
+  --clay: #A13A18; --peach: #FDE7D9; --star: #E8913A; --red: #B42318;
+  --ts: 1; --inset-top: 0px; --inset-bottom: 0px; --kb: 0px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: var(--canvas); color: var(--ink);
+  font-family: 'Sora', -apple-system, 'Roboto', sans-serif; font-size: calc(14px * var(--ts));
+  line-height: normal; letter-spacing: .25px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+body.g-sheet-route, html.g-sheet-route { background: transparent; }
+input, textarea { -webkit-user-select: text; user-select: text; font: inherit; color: inherit; }
+button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: inherit; cursor: pointer; }
+img { display: block; -webkit-user-drag: none; }
+#app { position: fixed; inset: 0; }
+
+/* An icon from the app's own icon font (Material Icons), by Flutter's name: G.icon('mic_rounded', 24). */
+.g-icon { font-family: 'GrowIcons'; font-weight: 400; font-style: normal; line-height: 1; display: inline-block; flex: none; white-space: nowrap; direction: ltr; -webkit-font-feature-settings: 'liga'; }
+
+/* A screen: fills the view; .g-scroll is the part that scrolls. */
+.g-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); }
+.g-scroll { flex: 1 1 0; min-height: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+
+/* GrowScaffold: back arrow, title (and a line under it), the body, a footer above the keyboard. */
+.g-bar { flex: none; background: #fff; border-bottom: 1px solid var(--line); padding-top: var(--inset-top); }
+.g-bar-row { height: 56px; display: flex; align-items: center; }
+.g-bar-back { width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; flex: none; border-radius: 50%; }
+.g-bar-back:active { background: rgba(22, 24, 29, .06); }
+.g-bar-leading { margin-right: 10px; flex: none; }
+.g-bar-titles { flex: 1 1 0; min-width: 0; }
+.g-bar { letter-spacing: 0; }
+.g-bar-title { font-size: calc(16px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(22px * var(--ts)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-bar-sub { font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink3); line-height: calc(16px * var(--ts)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-bar-actions { flex: none; display: flex; align-items: center; padding-right: 4px; }
+.g-footer { flex: none; background: #fff; border-top: 1px solid var(--line); padding: 12px 16px calc(12px + var(--inset-bottom)); }
+.g-kb-open .g-footer { padding-bottom: 12px; }
+
+/* GrowCard */
+.g-card { display: block; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px; position: relative; overflow: hidden; }
+button.g-card:active::after, .g-tap:active::after { content: ''; position: absolute; inset: 0; background: rgba(22, 24, 29, .05); border-radius: inherit; pointer-events: none; }
+.g-tap { position: relative; }
+
+/* GrowButton */
+.g-btn { letter-spacing: .1px; height: 48px; width: 100%; border-radius: 12px; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: calc(15px * var(--ts)); font-weight: 600; padding: 0 24px; position: relative; overflow: hidden; }
+.g-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-btn:active:not(:disabled)::after { content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, .12); }
+.g-btn:disabled { background: var(--subtle); color: var(--ink3); cursor: default; }
+.g-btn.is-busy, .g-btn.is-busy:disabled { background: var(--brand); color: #fff; }
+.g-btn.is-secondary { background: #fff; color: var(--brand); border: 1px solid var(--line-strong); }
+.g-btn.is-secondary:active:not(:disabled)::after { background: rgba(5, 113, 166, .08); }
+.g-btn.is-secondary:disabled { color: var(--ink3); background: #fff; }
+.g-btn.is-secondary.is-busy { background: #fff; color: var(--brand); }
+
+/* A turning ring: CircularProgressIndicator */
+.g-spin { display: inline-block; border-radius: 50%; border: 2.2px solid currentColor; border-right-color: transparent; animation: g-spin .9s linear infinite; flex: none; }
+@keyframes g-spin { to { transform: rotate(360deg); } }
+.g-loading { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--brand); min-height: 120px; }
+
+/* GrowAvatar, GrowSelfFace, GrowAvatarStack */
+.g-face { border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; flex: none; position: relative; font-weight: 600; }
+.g-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.g-face.has-ring { border: 2px solid #fff; }
+.g-faces { position: relative; flex: none; }
+.g-faces > * { position: absolute; top: 0; }
+
+/* GrowNote */
+.g-note { padding: 12px; border-radius: 12px; display: flex; align-items: flex-start; gap: 10px; }
+.g-note-title { font-size: calc(13px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(18px * var(--ts)); }
+.g-note-body { margin-top: 2px; font-size: calc(12px * var(--ts)); font-weight: 400; color: var(--ink2); line-height: calc(17px * var(--ts)); }
+
+/* GrowMessage */
+.g-message { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px; text-align: center; min-height: 200px; }
+.g-message-title { font-size: calc(16px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(22px * var(--ts)); }
+.g-message-body { margin-top: 6px; font-size: calc(13px * var(--ts)); font-weight: 400; color: var(--ink2); line-height: calc(19px * var(--ts)); }
+.g-message-retry { margin-top: 16px; padding: 10px 12px; border-radius: 20px; font-size: calc(14px * var(--ts)); font-weight: 600; color: var(--brand); }
+.g-message-retry:active { background: rgba(5, 113, 166, .08); }
+
+/* GrowHeading, GrowPill */
+.g-heading { display: flex; align-items: center; padding-bottom: 8px; }
+.g-heading > .g-heading-text { flex: 1; font-size: calc(16px * var(--ts)); font-weight: 600; color: var(--ink); line-height: calc(22px * var(--ts)); }
+.g-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: calc(11px * var(--ts)); font-weight: 600; line-height: calc(16px * var(--ts)); white-space: nowrap; }
+
+/* A sheet over the screen: the dimming, then the panel sliding up. */
+.g-sheet-layer { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; justify-content: flex-end; }
+.g-sheet-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .54); opacity: 0; transition: opacity .25s ease; }
+.g-sheet-panel { position: relative; background: #fff; border-radius: 28px 28px 0 0; max-height: calc(100% - var(--inset-top) - 56px); display: flex; flex-direction: column; transform: translateY(100%); transition: transform .25s cubic-bezier(.2, 0, 0, 1); padding-bottom: calc(var(--inset-bottom) + var(--kb)); overflow: hidden; }
+.g-sheet-layer.is-open .g-sheet-dim { opacity: 1; }
+.g-sheet-layer.is-open .g-sheet-panel { transform: translateY(0); }
+.g-sheet-handle { width: 32px; height: 4px; border-radius: 2px; background: #79747E; opacity: .4; margin: 16px auto 16px; flex: none; }
+.g-reduce .g-sheet-dim, .g-reduce .g-sheet-panel { transition: none; }
+
+/* The tab: Received / Give / Goals, then the section on show. */
+.g-sections { flex: none; background: #fff; padding: 0 4px; display: flex; }
+.g-section { flex: 1 1 0; height: 44px; display: flex; align-items: center; justify-content: center; position: relative; font-size: calc(14px * var(--ts)); line-height: calc(20px * var(--ts)); font-weight: 600; color: #6B7080; }
+.g-section:active { background: rgba(22, 24, 29, .05); }
+.g-section.is-on { color: #0571A6; }
+.g-section::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; background: transparent; }
+.g-section.is-on::after { background: #0571A6; }
+.g-section-badge { margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #EFEFF2; color: #4A4E5A; font-size: calc(11px * var(--ts)); font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.g-section.is-on .g-section-badge { background: #0571A6; color: #fff; }
+.g-panes { flex: 1 1 0; min-height: 0; position: relative; }
+.g-pane { position: absolute; inset: 0; display: flex; flex-direction: column; visibility: hidden; }
+.g-pane.is-on { visibility: visible; }
+
+/* A floating message, as the app's snack bar. */
+.g-toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + var(--inset-bottom) + var(--kb)); z-index: 80; background: #322F35; color: #F5EFF7; border-radius: 4px; padding: 14px 16px; font-size: calc(14px * var(--ts)); line-height: calc(20px * var(--ts)); box-shadow: 0 3px 8px rgba(0, 0, 0, .3); opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; pointer-events: none; }
+.g-toast.is-on { opacity: 1; transform: none; }

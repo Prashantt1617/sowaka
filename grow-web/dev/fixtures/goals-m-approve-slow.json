@@ -1,0 +1,138 @@
+{
+ "today": "2026-12-23",
+ "user": {
+  "id": "meera",
+  "name": "Meera Iyer",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/people/riya/goals": {
+   "person": {
+    "userId": "riya",
+    "name": "Riya Kapoor",
+    "initials": "RK",
+    "photoUrl": null,
+    "role": "Product designer"
+   },
+   "canAct": true,
+   "today": "2026-12-23",
+   "current": {
+    "quarter": "2027-Q1",
+    "label": "Jan – Mar 2027",
+    "startsOn": "2027-01-01",
+    "endsOn": "2027-03-31",
+    "setBy": "2027-01-10",
+    "lookBackOpensOn": "2027-03-25",
+    "lookBackOpen": false,
+    "ended": false,
+    "joiner": false,
+    "joinedOn": null
+   },
+   "goal": {
+    "id": "g-2027-Q1",
+    "quarter": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false
+    },
+    "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+    "fromIdea": null,
+    "status": "waiting",
+    "sentAt": "2026-12-22",
+    "suggestion": null,
+    "previousText": null,
+    "approvedAt": null,
+    "myNotes": [],
+    "lookBack": null,
+    "managerNotes": [],
+    "managerReview": null,
+    "check": {
+     "hasNumber": true,
+     "fromFeedback": "Matches Riya’s feedback: “Is there when I need help” is room to grow"
+    }
+   },
+   "others": []
+  },
+  "GET /grow/people/riya": {
+   "person": {
+    "userId": "riya",
+    "name": "Riya Kapoor",
+    "initials": "RK",
+    "photoUrl": null,
+    "role": "Product designer",
+    "reportsToViewer": true
+   },
+   "todo": {
+    "goal": {
+     "quarter": "2027-Q1",
+     "kind": "review"
+    },
+    "reviewers": null
+   },
+   "received": {
+    "enabled": false
+   }
+  },
+  "POST /grow/people/riya/goals/g-2027-Q1/approve": {
+   "__delay": 3000,
+   "__body": {
+    "person": {
+     "userId": "riya",
+     "name": "Riya Kapoor",
+     "initials": "RK",
+     "photoUrl": null,
+     "role": "Product designer"
+    },
+    "canAct": true,
+    "today": "2026-12-23",
+    "current": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false,
+     "joiner": false,
+     "joinedOn": null
+    },
+    "goal": {
+     "id": "g-2027-Q1",
+     "quarter": {
+      "quarter": "2027-Q1",
+      "label": "Jan – Mar 2027",
+      "startsOn": "2027-01-01",
+      "endsOn": "2027-03-31",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": false,
+      "ended": false
+     },
+     "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+     "fromIdea": null,
+     "status": "approved",
+     "sentAt": "2026-12-22",
+     "suggestion": null,
+     "previousText": null,
+     "approvedAt": "2026-12-23",
+     "myNotes": [],
+     "lookBack": null,
+     "managerNotes": [],
+     "managerReview": null,
+     "check": {
+      "hasNumber": true,
+      "fromFeedback": "Matches Riya’s feedback: “Is there when I need help” is room to grow"
+     }
+    },
+    "others": []
+   }
+  }
+ }
+}

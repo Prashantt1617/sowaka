@@ -1,0 +1,1437 @@
+[
+ {
+  "name": "f-01-write-typed",
+  "fx": "goals-empty",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-own'); await page.waitForTimeout(500); await top().fill('textarea', 'Reply to design review requests within 1 working day, in 10 of 12 weeks.'); await page.waitForTimeout(250); console.log('   calls 01-write-typed: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 01-write-typed: ' + JSON.stringify(logs)); console.log('   stack 01-write-typed: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-02-write-sent",
+  "fx": "goals-empty",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-own'); await page.waitForTimeout(500); await top().fill('textarea', 'Reply to design review requests within 1 working day, in 10 of 12 weeks.'); await top().click('text=Send to Meera'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 02-write-sent: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 02-write-sent: ' + JSON.stringify(logs)); console.log('   stack 02-write-sent: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-03-idea-opened",
+  "fx": "goals-empty",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-idea >> nth=1'); await page.waitForTimeout(500); await page.waitForTimeout(250); console.log('   calls 03-idea-opened: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 03-idea-opened: ' + JSON.stringify(logs)); console.log('   stack 03-idea-opened: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-04-idea-sent",
+  "fx": "goals-empty",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-idea >> nth=0'); await page.waitForTimeout(500); await top().click('text=Send to Meera'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 04-idea-sent: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 04-idea-sent: ' + JSON.stringify(logs)); console.log('   stack 04-idea-sent: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-05-idea-change",
+  "fx": "goals-empty",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-idea >> nth=0'); await page.waitForTimeout(500); await top().click('.gl-from-change'); await page.waitForTimeout(500); await page.waitForTimeout(250); console.log('   calls 05-idea-change: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 05-idea-change: ' + JSON.stringify(logs)); console.log('   stack 05-idea-change: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-06-send-fails",
+  "fx": "goals-send-fails",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-own'); await page.waitForTimeout(500); await top().fill('textarea', 'Reply to design review requests within 1 working day, in 10 of 12 weeks.'); await top().click('text=Send to Meera'); await page.waitForTimeout(500); await page.waitForTimeout(250); console.log('   calls 06-send-fails: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 06-send-fails: ' + JSON.stringify(logs)); console.log('   stack 06-send-fails: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-07-send-slow",
+  "fx": "goals-send-slow",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-own'); await page.waitForTimeout(500); await top().fill('textarea', 'Reply to design review requests within 1 working day, in 10 of 12 weeks.'); await top().click('text=Send to Meera'); await page.waitForTimeout(300); await page.waitForTimeout(250); console.log('   calls 07-send-slow: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 07-send-slow: ' + JSON.stringify(logs)); console.log('   stack 07-send-slow: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-08-edit-waiting",
+  "fx": "goals-waiting",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('text=Edit goal'); await page.waitForTimeout(500); await page.waitForTimeout(250); console.log('   calls 08-edit-waiting: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 08-edit-waiting: ' + JSON.stringify(logs)); console.log('   stack 08-edit-waiting: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-09-edit-changes-sent",
+  "fx": "goals-changes",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('text=Edit and send again'); await page.waitForTimeout(500); await top().fill('textarea', 'Reply to design review requests within 1 working day, in 10 of 12 weeks. Find me in the design channel, 10 to 11.'); await top().click('text=Send to Meera'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 09-edit-changes-sent: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 09-edit-changes-sent: ' + JSON.stringify(logs)); console.log('   stack 09-edit-changes-sent: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-10a-edit-idea-tag",
+  "fx": "goals-changes",
+  "route": "goals/write",
+  "params": {
+   "view": {
+    "enabled": true,
+    "setUp": true,
+    "today": "2026-12-23",
+    "managerName": "Meera Iyer",
+    "current": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false,
+     "canWrite": true,
+     "joiner": false,
+     "joinedOn": null,
+     "goal": {
+      "id": "g-2027-Q1",
+      "quarter": "2027-Q1",
+      "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+      "fromIdea": {
+       "title": "Reply to design review requests within 1 working day",
+       "from": "your team"
+      },
+      "status": "changes",
+      "sentAt": "2026-12-22",
+      "suggestion": {
+       "note": "Good one. Add when people can find you for reviews, so the team knows.",
+       "at": "2026-12-23"
+      },
+      "previousText": null,
+      "approvedAt": null,
+      "myNotes": [],
+      "lookBack": null
+     }
+    },
+    "lookBackDue": null,
+    "next": null,
+    "ideas": [],
+    "past": [
+     {
+      "quarter": "2026-Q4",
+      "label": "Oct – Dec 2026",
+      "startsOn": "2026-10-01",
+      "endsOn": "2026-12-31",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q4",
+       "quarter": "2026-Q4",
+       "text": "Post one work-in-progress update in the design channel every week, at least 11 of 13 weeks.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "met",
+        "text": "Posted 12 of 13 weeks. People started commenting earlier, which cut a round of changes on checkout.",
+        "sentAt": "2026-12-29"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q3",
+      "label": "Jul – Sep 2026",
+      "startsOn": "2026-07-01",
+      "endsOn": "2026-09-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q3",
+       "quarter": "2026-Q3",
+       "text": "Build 3 flows in the new prototyping tool and teach it in 1 team session by 30 Sep.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "exceeded",
+        "text": "Built 4 flows and ran 2 sessions.",
+        "sentAt": "2026-09-28"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q2",
+      "label": "Apr – Jun 2026",
+      "startsOn": "2026-04-01",
+      "endsOn": "2026-06-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q2",
+       "quarter": "2026-Q2",
+       "text": "Run at least 3 user sessions before design starts on each of the 3 Q2 features.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "partly",
+        "text": "Did it for 2 of 3 features.",
+        "sentAt": "2026-06-29"
+       }
+      }
+     }
+    ]
+   },
+   "idea": {
+    "title": "Reply to design review requests within 1 working day",
+    "from": "your team"
+   }
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); });  await page.waitForTimeout(250); console.log('   calls 10a-edit-idea-tag: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 10a-edit-idea-tag: ' + JSON.stringify(logs)); console.log('   stack 10a-edit-idea-tag: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-10-edit-idea-change",
+  "fx": "goals-changes",
+  "route": "goals/write",
+  "params": {
+   "view": {
+    "enabled": true,
+    "setUp": true,
+    "today": "2026-12-23",
+    "managerName": "Meera Iyer",
+    "current": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false,
+     "canWrite": true,
+     "joiner": false,
+     "joinedOn": null,
+     "goal": {
+      "id": "g-2027-Q1",
+      "quarter": "2027-Q1",
+      "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+      "fromIdea": {
+       "title": "Reply to design review requests within 1 working day",
+       "from": "your team"
+      },
+      "status": "changes",
+      "sentAt": "2026-12-22",
+      "suggestion": {
+       "note": "Good one. Add when people can find you for reviews, so the team knows.",
+       "at": "2026-12-23"
+      },
+      "previousText": null,
+      "approvedAt": null,
+      "myNotes": [],
+      "lookBack": null
+     }
+    },
+    "lookBackDue": null,
+    "next": null,
+    "ideas": [],
+    "past": [
+     {
+      "quarter": "2026-Q4",
+      "label": "Oct – Dec 2026",
+      "startsOn": "2026-10-01",
+      "endsOn": "2026-12-31",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q4",
+       "quarter": "2026-Q4",
+       "text": "Post one work-in-progress update in the design channel every week, at least 11 of 13 weeks.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "met",
+        "text": "Posted 12 of 13 weeks. People started commenting earlier, which cut a round of changes on checkout.",
+        "sentAt": "2026-12-29"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q3",
+      "label": "Jul – Sep 2026",
+      "startsOn": "2026-07-01",
+      "endsOn": "2026-09-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q3",
+       "quarter": "2026-Q3",
+       "text": "Build 3 flows in the new prototyping tool and teach it in 1 team session by 30 Sep.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "exceeded",
+        "text": "Built 4 flows and ran 2 sessions.",
+        "sentAt": "2026-09-28"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q2",
+      "label": "Apr – Jun 2026",
+      "startsOn": "2026-04-01",
+      "endsOn": "2026-06-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q2",
+       "quarter": "2026-Q2",
+       "text": "Run at least 3 user sessions before design starts on each of the 3 Q2 features.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "partly",
+        "text": "Did it for 2 of 3 features.",
+        "sentAt": "2026-06-29"
+       }
+      }
+     }
+    ]
+   },
+   "idea": {
+    "title": "Reply to design review requests within 1 working day",
+    "from": "your team"
+   }
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.gl-from-change'); await page.waitForTimeout(300); await top().click('text=Send to Meera'); await page.waitForTimeout(400); await page.waitForTimeout(250); console.log('   calls 10-edit-idea-change: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 10-edit-idea-change: ' + JSON.stringify(logs)); console.log('   stack 10-edit-idea-change: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-10b-edit-idea-kept",
+  "fx": "goals-changes",
+  "route": "goals/write",
+  "params": {
+   "view": {
+    "enabled": true,
+    "setUp": true,
+    "today": "2026-12-23",
+    "managerName": "Meera Iyer",
+    "current": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false,
+     "canWrite": true,
+     "joiner": false,
+     "joinedOn": null,
+     "goal": {
+      "id": "g-2027-Q1",
+      "quarter": "2027-Q1",
+      "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+      "fromIdea": {
+       "title": "Reply to design review requests within 1 working day",
+       "from": "your team"
+      },
+      "status": "changes",
+      "sentAt": "2026-12-22",
+      "suggestion": {
+       "note": "Good one. Add when people can find you for reviews, so the team knows.",
+       "at": "2026-12-23"
+      },
+      "previousText": null,
+      "approvedAt": null,
+      "myNotes": [],
+      "lookBack": null
+     }
+    },
+    "lookBackDue": null,
+    "next": null,
+    "ideas": [],
+    "past": [
+     {
+      "quarter": "2026-Q4",
+      "label": "Oct – Dec 2026",
+      "startsOn": "2026-10-01",
+      "endsOn": "2026-12-31",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q4",
+       "quarter": "2026-Q4",
+       "text": "Post one work-in-progress update in the design channel every week, at least 11 of 13 weeks.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "met",
+        "text": "Posted 12 of 13 weeks. People started commenting earlier, which cut a round of changes on checkout.",
+        "sentAt": "2026-12-29"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q3",
+      "label": "Jul – Sep 2026",
+      "startsOn": "2026-07-01",
+      "endsOn": "2026-09-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q3",
+       "quarter": "2026-Q3",
+       "text": "Build 3 flows in the new prototyping tool and teach it in 1 team session by 30 Sep.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "exceeded",
+        "text": "Built 4 flows and ran 2 sessions.",
+        "sentAt": "2026-09-28"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q2",
+      "label": "Apr – Jun 2026",
+      "startsOn": "2026-04-01",
+      "endsOn": "2026-06-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q2",
+       "quarter": "2026-Q2",
+       "text": "Run at least 3 user sessions before design starts on each of the 3 Q2 features.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "partly",
+        "text": "Did it for 2 of 3 features.",
+        "sentAt": "2026-06-29"
+       }
+      }
+     }
+    ]
+   },
+   "idea": {
+    "title": "Reply to design review requests within 1 working day",
+    "from": "your team"
+   }
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('text=Send to Meera'); await page.waitForTimeout(400); await page.waitForTimeout(250); console.log('   calls 10b-edit-idea-kept: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 10b-edit-idea-kept: ' + JSON.stringify(logs)); console.log('   stack 10b-edit-idea-kept: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-11-note-typed",
+  "fx": "goals-notes",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-add-text'); await page.waitForTimeout(500); await top().fill('textarea', 'Ask about the review rota.'); await page.waitForTimeout(250); console.log('   calls 11-note-typed: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 11-note-typed: ' + JSON.stringify(logs)); console.log('   stack 11-note-typed: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-12-note-added",
+  "fx": "goals-notes",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-add-text'); await page.waitForTimeout(500); await top().fill('textarea', '  Ask about the review rota.  '); await top().click('.g-btn'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 12-note-added: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 12-note-added: ' + JSON.stringify(logs)); console.log('   stack 12-note-added: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-13-note-speaking",
+  "fx": "goals-notes",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-add-mic'); await page.waitForTimeout(1600); await page.waitForTimeout(250); console.log('   calls 13-note-speaking: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 13-note-speaking: ' + JSON.stringify(logs)); console.log('   stack 13-note-speaking: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-14-note-spoken",
+  "fx": "goals-notes",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-add-mic'); await page.waitForTimeout(4500); await top().click('.gl-speak'); await page.waitForTimeout(400); await page.waitForTimeout(250); console.log('   calls 14-note-spoken: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 14-note-spoken: ' + JSON.stringify(logs)); console.log('   stack 14-note-spoken: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-15-note-fails",
+  "fx": "goals-notes-fail",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-add-text'); await page.waitForTimeout(500); await top().fill('textarea', 'Ask about the review rota.'); await top().click('.g-btn'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 15-note-fails: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 15-note-fails: ' + JSON.stringify(logs)); console.log('   stack 15-note-fails: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-16-note-dismissed",
+  "fx": "goals-notes",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-add-text'); await page.waitForTimeout(500); await page.mouse.click(196, 200); await page.waitForTimeout(500); await page.waitForTimeout(250); console.log('   calls 16-note-dismissed: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 16-note-dismissed: ' + JSON.stringify(logs)); console.log('   stack 16-note-dismissed: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-17-look-back-goal-shown",
+  "fx": "goals-look-open",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-look'); await page.waitForTimeout(500); await top().click('.gl-yours'); await page.waitForTimeout(250); console.log('   calls 17-look-back-goal-shown: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 17-look-back-goal-shown: ' + JSON.stringify(logs)); console.log('   stack 17-look-back-goal-shown: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-18-look-back-sent",
+  "fx": "goals-look-open",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-look'); await page.waitForTimeout(500); await top().click('.gl-rating >> nth=2'); await top().fill('textarea', 'I cut first-reply time from 2 days to same day for 9 of 12 weeks.'); await top().click('text=Send review'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 18-look-back-sent: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 18-look-back-sent: ' + JSON.stringify(logs)); console.log('   stack 18-look-back-sent: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-19-look-back-fails",
+  "fx": "goals-send-fails",
+  "route": "goals/look-back",
+  "params": {
+   "quarter": {
+    "quarter": "2027-Q1",
+    "label": "Jan – Mar 2027",
+    "startsOn": "2027-01-01",
+    "endsOn": "2027-03-31",
+    "setBy": "2027-01-10",
+    "lookBackOpensOn": "2027-03-25",
+    "lookBackOpen": true,
+    "ended": false,
+    "canWrite": false,
+    "joiner": false,
+    "joinedOn": null,
+    "goal": {
+     "id": "g-2027-Q1",
+     "quarter": "2027-Q1",
+     "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+     "fromIdea": null,
+     "status": "approved",
+     "sentAt": "2026-12-22",
+     "suggestion": null,
+     "previousText": null,
+     "approvedAt": "2026-12-23",
+     "myNotes": [
+      {
+       "text": "6 of 7 weeks on time so far. Launch week was the hard one.",
+       "at": "2027-02-14"
+      },
+      {
+       "text": "Ask Meera if the Thursday hour can move when launches clash.",
+       "at": "2027-02-02"
+      }
+     ],
+     "lookBack": null
+    }
+   },
+   "goal": {
+    "id": "g-2027-Q1",
+    "quarter": "2027-Q1",
+    "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+    "fromIdea": null,
+    "status": "approved",
+    "sentAt": "2026-12-22",
+    "suggestion": null,
+    "previousText": null,
+    "approvedAt": "2026-12-23",
+    "myNotes": [
+     {
+      "text": "6 of 7 weeks on time so far. Launch week was the hard one.",
+      "at": "2027-02-14"
+     },
+     {
+      "text": "Ask Meera if the Thursday hour can move when launches clash.",
+      "at": "2027-02-02"
+     }
+    ],
+    "lookBack": null
+   },
+   "managerFirst": "Meera",
+   "today": "2027-03-26"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.gl-rating >> nth=3'); await top().fill('textarea', 'The checkout sprint took the quarter.'); await top().click('text=Send review'); await page.waitForTimeout(500); await page.waitForTimeout(250); console.log('   calls 19-look-back-fails: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 19-look-back-fails: ' + JSON.stringify(logs)); console.log('   stack 19-look-back-fails: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-20-look-back-rating-only",
+  "fx": "goals-look-open",
+  "route": "goals/look-back",
+  "params": {
+   "quarter": {
+    "quarter": "2027-Q1",
+    "label": "Jan – Mar 2027",
+    "startsOn": "2027-01-01",
+    "endsOn": "2027-03-31",
+    "setBy": "2027-01-10",
+    "lookBackOpensOn": "2027-03-25",
+    "lookBackOpen": true,
+    "ended": false,
+    "canWrite": false,
+    "joiner": false,
+    "joinedOn": null,
+    "goal": {
+     "id": "g-2027-Q1",
+     "quarter": "2027-Q1",
+     "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+     "fromIdea": null,
+     "status": "approved",
+     "sentAt": "2026-12-22",
+     "suggestion": null,
+     "previousText": null,
+     "approvedAt": "2026-12-23",
+     "myNotes": [
+      {
+       "text": "6 of 7 weeks on time so far. Launch week was the hard one.",
+       "at": "2027-02-14"
+      },
+      {
+       "text": "Ask Meera if the Thursday hour can move when launches clash.",
+       "at": "2027-02-02"
+      }
+     ],
+     "lookBack": null
+    }
+   },
+   "goal": {
+    "id": "g-2027-Q1",
+    "quarter": "2027-Q1",
+    "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+    "fromIdea": null,
+    "status": "approved",
+    "sentAt": "2026-12-22",
+    "suggestion": null,
+    "previousText": null,
+    "approvedAt": "2026-12-23",
+    "myNotes": [
+     {
+      "text": "6 of 7 weeks on time so far. Launch week was the hard one.",
+      "at": "2027-02-14"
+     },
+     {
+      "text": "Ask Meera if the Thursday hour can move when launches clash.",
+      "at": "2027-02-02"
+     }
+    ],
+    "lookBack": null
+   },
+   "managerFirst": "Meera",
+   "today": "2027-03-26"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.gl-rating >> nth=0'); await page.waitForTimeout(250); console.log('   calls 20-look-back-rating-only: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 20-look-back-rating-only: ' + JSON.stringify(logs)); console.log('   stack 20-look-back-rating-only: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-21-look-owed-opened",
+  "fx": "goals-look-owed",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-due'); await page.waitForTimeout(500); await page.waitForTimeout(250); console.log('   calls 21-look-owed-opened: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 21-look-owed-opened: ' + JSON.stringify(logs)); console.log('   stack 21-look-owed-opened: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-22-dictation-listening",
+  "fx": "goals-empty",
+  "route": "goals/write",
+  "params": {
+   "view": {
+    "enabled": true,
+    "setUp": true,
+    "today": "2026-12-22",
+    "managerName": "Meera Iyer",
+    "current": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false,
+     "canWrite": true,
+     "joiner": false,
+     "joinedOn": null,
+     "goal": null
+    },
+    "lookBackDue": null,
+    "next": null,
+    "ideas": [
+     {
+      "title": "Reply to design review requests within 1 working day",
+      "from": "your team"
+     },
+     {
+      "title": "Run 3 research sessions before each big feature",
+      "from": "collaborators"
+     },
+     {
+      "title": "Lead 2 design crits for the wider team",
+      "from": "your team"
+     }
+    ],
+    "past": [
+     {
+      "quarter": "2026-Q4",
+      "label": "Oct – Dec 2026",
+      "startsOn": "2026-10-01",
+      "endsOn": "2026-12-31",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q4",
+       "quarter": "2026-Q4",
+       "text": "Post one work-in-progress update in the design channel every week, at least 11 of 13 weeks.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "met",
+        "text": "Posted 12 of 13 weeks. People started commenting earlier, which cut a round of changes on checkout.",
+        "sentAt": "2026-12-29"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q3",
+      "label": "Jul – Sep 2026",
+      "startsOn": "2026-07-01",
+      "endsOn": "2026-09-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q3",
+       "quarter": "2026-Q3",
+       "text": "Build 3 flows in the new prototyping tool and teach it in 1 team session by 30 Sep.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "exceeded",
+        "text": "Built 4 flows and ran 2 sessions.",
+        "sentAt": "2026-09-28"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q2",
+      "label": "Apr – Jun 2026",
+      "startsOn": "2026-04-01",
+      "endsOn": "2026-06-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q2",
+       "quarter": "2026-Q2",
+       "text": "Run at least 3 user sessions before design starts on each of the 3 Q2 features.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "partly",
+        "text": "Did it for 2 of 3 features.",
+        "sentAt": "2026-06-29"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().fill('textarea', 'Existing words.'); await top().click('.gl-speak'); await page.waitForTimeout(1500); await page.waitForTimeout(250); console.log('   calls 22-dictation-listening: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 22-dictation-listening: ' + JSON.stringify(logs)); console.log('   stack 22-dictation-listening: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-23-dictation-stopped",
+  "fx": "goals-empty",
+  "route": "goals/write",
+  "params": {
+   "view": {
+    "enabled": true,
+    "setUp": true,
+    "today": "2026-12-22",
+    "managerName": "Meera Iyer",
+    "current": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false,
+     "canWrite": true,
+     "joiner": false,
+     "joinedOn": null,
+     "goal": null
+    },
+    "lookBackDue": null,
+    "next": null,
+    "ideas": [
+     {
+      "title": "Reply to design review requests within 1 working day",
+      "from": "your team"
+     },
+     {
+      "title": "Run 3 research sessions before each big feature",
+      "from": "collaborators"
+     },
+     {
+      "title": "Lead 2 design crits for the wider team",
+      "from": "your team"
+     }
+    ],
+    "past": [
+     {
+      "quarter": "2026-Q4",
+      "label": "Oct – Dec 2026",
+      "startsOn": "2026-10-01",
+      "endsOn": "2026-12-31",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q4",
+       "quarter": "2026-Q4",
+       "text": "Post one work-in-progress update in the design channel every week, at least 11 of 13 weeks.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "met",
+        "text": "Posted 12 of 13 weeks. People started commenting earlier, which cut a round of changes on checkout.",
+        "sentAt": "2026-12-29"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q3",
+      "label": "Jul – Sep 2026",
+      "startsOn": "2026-07-01",
+      "endsOn": "2026-09-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q3",
+       "quarter": "2026-Q3",
+       "text": "Build 3 flows in the new prototyping tool and teach it in 1 team session by 30 Sep.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "exceeded",
+        "text": "Built 4 flows and ran 2 sessions.",
+        "sentAt": "2026-09-28"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q2",
+      "label": "Apr – Jun 2026",
+      "startsOn": "2026-04-01",
+      "endsOn": "2026-06-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q2",
+       "quarter": "2026-Q2",
+       "text": "Run at least 3 user sessions before design starts on each of the 3 Q2 features.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "partly",
+        "text": "Did it for 2 of 3 features.",
+        "sentAt": "2026-06-29"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().fill('textarea', 'Existing words.'); await top().click('.gl-speak'); await page.waitForTimeout(4500); await top().click('.gl-speak'); await page.waitForTimeout(400); await page.waitForTimeout(250); console.log('   calls 23-dictation-stopped: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 23-dictation-stopped: ' + JSON.stringify(logs)); console.log('   stack 23-dictation-stopped: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-24-dictation-unavailable",
+  "fx": "goals-empty",
+  "route": "goals/write",
+  "params": {
+   "view": {
+    "enabled": true,
+    "setUp": true,
+    "today": "2026-12-22",
+    "managerName": "Meera Iyer",
+    "current": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false,
+     "canWrite": true,
+     "joiner": false,
+     "joinedOn": null,
+     "goal": null
+    },
+    "lookBackDue": null,
+    "next": null,
+    "ideas": [
+     {
+      "title": "Reply to design review requests within 1 working day",
+      "from": "your team"
+     },
+     {
+      "title": "Run 3 research sessions before each big feature",
+      "from": "collaborators"
+     },
+     {
+      "title": "Lead 2 design crits for the wider team",
+      "from": "your team"
+     }
+    ],
+    "past": [
+     {
+      "quarter": "2026-Q4",
+      "label": "Oct – Dec 2026",
+      "startsOn": "2026-10-01",
+      "endsOn": "2026-12-31",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q4",
+       "quarter": "2026-Q4",
+       "text": "Post one work-in-progress update in the design channel every week, at least 11 of 13 weeks.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "met",
+        "text": "Posted 12 of 13 weeks. People started commenting earlier, which cut a round of changes on checkout.",
+        "sentAt": "2026-12-29"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q3",
+      "label": "Jul – Sep 2026",
+      "startsOn": "2026-07-01",
+      "endsOn": "2026-09-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q3",
+       "quarter": "2026-Q3",
+       "text": "Build 3 flows in the new prototyping tool and teach it in 1 team session by 30 Sep.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "exceeded",
+        "text": "Built 4 flows and ran 2 sessions.",
+        "sentAt": "2026-09-28"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q2",
+      "label": "Apr – Jun 2026",
+      "startsOn": "2026-04-01",
+      "endsOn": "2026-06-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q2",
+       "quarter": "2026-Q2",
+       "text": "Run at least 3 user sessions before design starts on each of the 3 Q2 features.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "partly",
+        "text": "Did it for 2 of 3 features.",
+        "sentAt": "2026-06-29"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().fill('textarea', 'Existing words.'); await top().evaluate(() => { window.Sowaka.listenStart = () => Promise.reject(new Error('not available')); }); await top().click('.gl-speak'); await page.waitForTimeout(400); await page.waitForTimeout(250); console.log('   calls 24-dictation-unavailable: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 24-dictation-unavailable: ' + JSON.stringify(logs)); console.log('   stack 24-dictation-unavailable: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-30-off",
+  "fx": "goals-off",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await page.waitForTimeout(250); console.log('   calls 30-off: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 30-off: ' + JSON.stringify(logs)); console.log('   stack 30-off: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-31-not-set-up",
+  "fx": "goals-not-set-up",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await page.waitForTimeout(250); console.log('   calls 31-not-set-up: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 31-not-set-up: ' + JSON.stringify(logs)); console.log('   stack 31-not-set-up: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-32-error",
+  "fx": "goals-error",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await page.waitForTimeout(250); console.log('   calls 32-error: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 32-error: ' + JSON.stringify(logs)); console.log('   stack 32-error: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-34-late",
+  "fx": "goals-late",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await page.waitForTimeout(250); console.log('   calls 34-late: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 34-late: ' + JSON.stringify(logs)); console.log('   stack 34-late: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-35-approved-today",
+  "fx": "goals-approved-today",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await page.waitForTimeout(250); console.log('   calls 35-approved-today: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 35-approved-today: ' + JSON.stringify(logs)); console.log('   stack 35-approved-today: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-36-last-day",
+  "fx": "goals-last-day",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await page.waitForTimeout(250); console.log('   calls 36-last-day: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 36-last-day: ' + JSON.stringify(logs)); console.log('   stack 36-last-day: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-37-ended",
+  "fx": "goals-ended",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await page.waitForTimeout(250); console.log('   calls 37-ended: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 37-ended: ' + JSON.stringify(logs)); console.log('   stack 37-ended: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-33-loading",
+  "fx": "goals-slow",
+  "wait": 150,
+  "steps": "async (page, top) => { await top().click('.g-section:nth-child(3)'); }"
+ },
+ {
+  "name": "f-38-error-retry",
+  "fx": "goals-error",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().click('.gl-tab .g-btn, .gl-tab button'); await page.waitForTimeout(400); await page.waitForTimeout(250); console.log('   calls 38-error-retry: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 38-error-retry: ' + JSON.stringify(logs)); console.log('   stack 38-error-retry: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-39-past-mixed-open",
+  "fx": "goals-past-mixed",
+  "full": true,
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); for (const b of await top().$$('.gl-pastq-head')) await b.click(); await page.waitForTimeout(250); console.log('   calls 39-past-mixed-open: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 39-past-mixed-open: ' + JSON.stringify(logs)); console.log('   stack 39-past-mixed-open: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-40-pull-to-refresh",
+  "fx": "goals-notes",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().evaluate(async () => { const el = document.querySelector('.gl-pull'); const t = (type, y) => { const touch = new Touch({ identifier: 1, target: el, clientX: 180, clientY: y, pageX: 180, pageY: y }); el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [touch], targetTouches: type === 'touchend' ? [] : [touch], changedTouches: [touch] })); }; t('touchstart', 200); for (let y = 210; y <= 520; y += 20) { t('touchmove', y); await new Promise((r) => setTimeout(r, 16)); } window.__held = true; }); await page.waitForTimeout(250); console.log('   calls 40-pull-to-refresh: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 40-pull-to-refresh: ' + JSON.stringify(logs)); console.log('   stack 40-pull-to-refresh: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-41-pull-released",
+  "fx": "goals-notes",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await top().evaluate(async () => { const el = document.querySelector('.gl-pull'); const t = (type, y) => { const touch = new Touch({ identifier: 1, target: el, clientX: 180, clientY: y, pageX: 180, pageY: y }); el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [touch], targetTouches: type === 'touchend' ? [] : [touch], changedTouches: [touch] })); }; t('touchstart', 200); for (let y = 210; y <= 520; y += 20) { t('touchmove', y); await new Promise((r) => setTimeout(r, 16)); } t('touchend', 520); }); await page.waitForTimeout(700); await page.waitForTimeout(250); console.log('   calls 41-pull-released: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 41-pull-released: ' + JSON.stringify(logs)); console.log('   stack 41-pull-released: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-42-text-scale-tab",
+  "fx": "goals-notes",
+  "ts": 1.3,
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.g-section:nth-child(3)'); await page.waitForTimeout(200); await page.waitForTimeout(250); console.log('   calls 42-text-scale-tab: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 42-text-scale-tab: ' + JSON.stringify(logs)); console.log('   stack 42-text-scale-tab: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-43-text-scale-write",
+  "fx": "goals-empty",
+  "route": "goals/write",
+  "params": {
+   "view": {
+    "enabled": true,
+    "setUp": true,
+    "today": "2026-12-22",
+    "managerName": "Meera Iyer",
+    "current": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false,
+     "canWrite": true,
+     "joiner": false,
+     "joinedOn": null,
+     "goal": null
+    },
+    "lookBackDue": null,
+    "next": null,
+    "ideas": [
+     {
+      "title": "Reply to design review requests within 1 working day",
+      "from": "your team"
+     },
+     {
+      "title": "Run 3 research sessions before each big feature",
+      "from": "collaborators"
+     },
+     {
+      "title": "Lead 2 design crits for the wider team",
+      "from": "your team"
+     }
+    ],
+    "past": [
+     {
+      "quarter": "2026-Q4",
+      "label": "Oct – Dec 2026",
+      "startsOn": "2026-10-01",
+      "endsOn": "2026-12-31",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q4",
+       "quarter": "2026-Q4",
+       "text": "Post one work-in-progress update in the design channel every week, at least 11 of 13 weeks.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "met",
+        "text": "Posted 12 of 13 weeks. People started commenting earlier, which cut a round of changes on checkout.",
+        "sentAt": "2026-12-29"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q3",
+      "label": "Jul – Sep 2026",
+      "startsOn": "2026-07-01",
+      "endsOn": "2026-09-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q3",
+       "quarter": "2026-Q3",
+       "text": "Build 3 flows in the new prototyping tool and teach it in 1 team session by 30 Sep.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "exceeded",
+        "text": "Built 4 flows and ran 2 sessions.",
+        "sentAt": "2026-09-28"
+       }
+      }
+     },
+     {
+      "quarter": "2026-Q2",
+      "label": "Apr – Jun 2026",
+      "startsOn": "2026-04-01",
+      "endsOn": "2026-06-30",
+      "setBy": "2027-01-10",
+      "lookBackOpensOn": "2027-03-25",
+      "lookBackOpen": true,
+      "ended": true,
+      "goal": {
+       "id": "g-2026-Q2",
+       "quarter": "2026-Q2",
+       "text": "Run at least 3 user sessions before design starts on each of the 3 Q2 features.",
+       "fromIdea": null,
+       "status": "lookedBack",
+       "sentAt": "2026-12-22",
+       "suggestion": null,
+       "previousText": null,
+       "approvedAt": "2026-12-23",
+       "myNotes": [],
+       "lookBack": {
+        "rating": "partly",
+        "text": "Did it for 2 of 3 features.",
+        "sentAt": "2026-06-29"
+       }
+      }
+     }
+    ]
+   },
+   "idea": {
+    "title": "Reply to design review requests within 1 working day",
+    "from": "your team"
+   }
+  },
+  "ts": 1.3,
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); });  await page.waitForTimeout(250); console.log('   calls 43-text-scale-write: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 43-text-scale-write: ' + JSON.stringify(logs)); console.log('   stack 43-text-scale-write: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-44-text-scale-manager",
+  "fx": "goals-m-final",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "ts": 1.3,
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); });  await page.waitForTimeout(250); console.log('   calls 44-text-scale-manager: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 44-text-scale-manager: ' + JSON.stringify(logs)); console.log('   stack 44-text-scale-manager: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-50-approve",
+  "fx": "goals-m-needs-review",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('text=Approve'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 50-approve: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 50-approve: ' + JSON.stringify(logs)); console.log('   stack 50-approve: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-51-approve-fails",
+  "fx": "goals-m-approve-fails",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('text=Approve'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 51-approve-fails: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 51-approve-fails: ' + JSON.stringify(logs)); console.log('   stack 51-approve-fails: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-52-approve-slow",
+  "fx": "goals-m-approve-slow",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('text=Approve'); await page.waitForTimeout(300); await page.waitForTimeout(250); console.log('   calls 52-approve-slow: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 52-approve-slow: ' + JSON.stringify(logs)); console.log('   stack 52-approve-slow: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-53-suggest-sent",
+  "fx": "goals-m-needs-review",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('text=Suggest changes'); await page.waitForTimeout(500); await top().fill('textarea', 'Good one. Add when people can find you for reviews.'); await top().click('text=Send to Riya'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 53-suggest-sent: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 53-suggest-sent: ' + JSON.stringify(logs)); console.log('   stack 53-suggest-sent: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-54-suggest-fails",
+  "fx": "goals-m-approve-fails",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('text=Suggest changes'); await page.waitForTimeout(500); await top().fill('textarea', 'Add a number.'); await top().click('text=Send to Riya'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 54-suggest-fails: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 54-suggest-fails: ' + JSON.stringify(logs)); console.log('   stack 54-suggest-fails: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-55-suggest-too-short",
+  "fx": "goals-m-needs-review",
+  "route": "goals/suggest",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "goal": {
+    "id": "g-2027-Q1",
+    "quarter": {
+     "quarter": "2027-Q1",
+     "label": "Jan – Mar 2027",
+     "startsOn": "2027-01-01",
+     "endsOn": "2027-03-31",
+     "setBy": "2027-01-10",
+     "lookBackOpensOn": "2027-03-25",
+     "lookBackOpen": false,
+     "ended": false
+    },
+    "text": "Reply to design review requests within 1 working day, in at least 10 of the 12 weeks. I’ll block 30 minutes every morning for review requests and track replies in the design channel.",
+    "fromIdea": null,
+    "status": "waiting",
+    "sentAt": "2026-12-22",
+    "suggestion": null,
+    "previousText": null,
+    "approvedAt": null,
+    "myNotes": [],
+    "lookBack": null,
+    "managerNotes": [],
+    "managerReview": null,
+    "check": {
+     "hasNumber": true,
+     "fromFeedback": "Matches Riya’s feedback: “Is there when I need help” is room to grow"
+    }
+   }
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().fill('textarea', 'Add'); await page.waitForTimeout(250); console.log('   calls 55-suggest-too-short: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 55-suggest-too-short: ' + JSON.stringify(logs)); console.log('   stack 55-suggest-too-short: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-56-review-todo-tap",
+  "fx": "goals-m-final",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.gl-todo .gl-textbtn'); await page.waitForTimeout(500); await page.waitForTimeout(250); console.log('   calls 56-review-todo-tap: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 56-review-todo-tap: ' + JSON.stringify(logs)); console.log('   stack 56-review-todo-tap: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-57-review-sent",
+  "fx": "goals-m-final",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.gl-rating >> nth=1'); await top().fill('textarea', 'Same-day replies in 9 of 12 weeks.'); await top().click('text=Send to HR'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 57-review-sent: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 57-review-sent: ' + JSON.stringify(logs)); console.log('   stack 57-review-sent: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-58-manager-note-added",
+  "fx": "goals-m-notes",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.gl-add-text'); await page.waitForTimeout(500); await top().fill('textarea', 'Ask how the launch weeks felt.'); await top().click('.g-btn'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 58-manager-note-added: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 58-manager-note-added: ' + JSON.stringify(logs)); console.log('   stack 58-manager-note-added: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-59-manager-error",
+  "fx": "goals-m-error",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); });  await page.waitForTimeout(250); console.log('   calls 59-manager-error: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 59-manager-error: ' + JSON.stringify(logs)); console.log('   stack 59-manager-error: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-60-manager-not-set-up",
+  "fx": "goals-m-not-set-up",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); });  await page.waitForTimeout(250); console.log('   calls 60-manager-not-set-up: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 60-manager-not-set-up: ' + JSON.stringify(logs)); console.log('   stack 60-manager-not-set-up: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-61-manager-name-only",
+  "fx": "goals-m-needs-review",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); });  await page.waitForTimeout(250); console.log('   calls 61-manager-name-only: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 61-manager-name-only: ' + JSON.stringify(logs)); console.log('   stack 61-manager-name-only: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-62-feedback-tab-result",
+  "fx": "goals-m-needs-review",
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().evaluate(() => { window.Sowaka.open('person/goals', { userId: 'riya', name: 'Riya Kapoor' }).then((r) => { window.__result = JSON.stringify(r); }); }); await page.waitForTimeout(700); const tabFrame = page.frames()[1]; await top().click('text=Feedback'); await page.waitForTimeout(500); console.log('   result 62: ' + await tabFrame.evaluate(() => window.__result)); await page.waitForTimeout(250); console.log('   calls 62-feedback-tab-result: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 62-feedback-tab-result: ' + JSON.stringify(logs)); console.log('   stack 62-feedback-tab-result: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-63-pick-reviewers",
+  "fx": "goals-m-needs-review",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.gl-bar-action'); await page.waitForTimeout(600); await page.waitForTimeout(250); console.log('   calls 63-pick-reviewers: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 63-pick-reviewers: ' + JSON.stringify(logs)); console.log('   stack 63-pick-reviewers: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-64-earlier-version",
+  "fx": "goals-m-resent",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('text=See the earlier version'); await page.waitForTimeout(250); console.log('   calls 64-earlier-version: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 64-earlier-version: ' + JSON.stringify(logs)); console.log('   stack 64-earlier-version: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ },
+ {
+  "name": "f-65-other-quarter-open",
+  "fx": "goals-m-reviewed",
+  "route": "person/goals",
+  "params": {
+   "userId": "riya",
+   "name": "Riya Kapoor",
+   "initials": "RK",
+   "role": "Product designer"
+  },
+  "full": true,
+  "steps": "async (page, top) => { const logs = []; page.on('console', (m) => { if (m.text().startsWith('[page]')) logs.push(m.text()); }); await top().click('.gl-pastq-head'); await page.waitForTimeout(250); console.log('   calls 65-other-quarter-open: ' + JSON.stringify((await page.evaluate(() => window.__growCalls)).filter((c) => c.method !== 'GET' || /people|goals/.test(c.path)).map((c) => c.method + ' ' + c.path + (c.method === 'GET' ? '' : ' ' + JSON.stringify(c.body))))); if (logs.length) console.log('   toasts 65-other-quarter-open: ' + JSON.stringify(logs)); console.log('   stack 65-other-quarter-open: ' + JSON.stringify(await page.evaluate(() => window.__growStack.map((e) => e.route)))); }"
+ }
+]

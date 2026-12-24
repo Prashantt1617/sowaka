@@ -1,7 +1,8 @@
 /**
  * The pages the app shows inside its own tabs, managed from here: no app
- * release, no deploy. Today one page: the Games tab's home ('games-home',
- * from backend/app-pages/games-home.html).
+ * release, no deploy. Two pages: the Games tab's home ('games-home',
+ * from backend/app-pages/games-home.html) and the Grow tab ('grow-home', from
+ * backend/app-pages/grow-home.html, built by grow-web/build.mjs).
  *
  * A page is one document in `app_pages`: the current version, the one before
  * it (for a one-step rollback) and the companies it is on for. A company not

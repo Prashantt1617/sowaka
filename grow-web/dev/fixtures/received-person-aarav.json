@@ -1,0 +1,1334 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "meera",
+  "name": "Meera Iyer",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/people/aarav": {
+   "person": {
+    "userId": "aarav",
+    "name": "Aarav Sharma",
+    "initials": "AS",
+    "photoUrl": null,
+    "role": "Product designer",
+    "reportsToViewer": true
+   },
+   "todo": {
+    "goal": null,
+    "reviewers": {
+     "period": "2027-01",
+     "pickBy": "2027-01-19"
+    }
+   },
+   "received": {
+    "enabled": true,
+    "setUp": true,
+    "groups": [
+     {
+      "key": "self",
+      "named": true,
+      "weight": 0
+     },
+     {
+      "key": "manager",
+      "named": true,
+      "weight": 35
+     },
+     {
+      "key": "stakeholders",
+      "named": true,
+      "weight": 30
+     },
+     {
+      "key": "collaborators",
+      "named": false,
+      "weight": 20
+     }
+    ],
+    "off": [],
+    "months": [
+     {
+      "period": "2026-07",
+      "overall": 3.6,
+      "shares": [
+       {
+        "key": "manager",
+        "share": 54,
+        "score": 3.5
+       },
+       {
+        "key": "stakeholders",
+        "share": 46,
+        "score": 3.7
+       }
+      ],
+      "groups": [
+       {
+        "key": "self",
+        "status": "none",
+        "replies": 0,
+        "asked": null,
+        "needed": 1,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       },
+       {
+        "key": "manager",
+        "status": "ready",
+        "replies": 1,
+        "asked": 1,
+        "needed": 1,
+        "score": 3.5,
+        "questions": [
+         {
+          "id": "p-quality",
+          "text": "Output quality",
+          "score": 4,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "p-learning",
+          "text": "Learning",
+          "score": 4,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "p-ownership",
+          "text": "Ownership",
+          "score": 3,
+          "tag": "grow",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Meera Iyer",
+          "initials": "MI",
+          "photoUrl": null,
+          "role": "Your manager",
+          "anonymous": false,
+          "index": 1,
+          "of": 1,
+          "answers": [
+           {
+            "question": "Output quality",
+            "score": 4,
+            "comment": "The checkout flow redesign was clean and well tested."
+           },
+           {
+            "question": "Learning",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Ownership",
+            "score": 3,
+            "comment": "Take the lead on follow-ups after reviews."
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "stakeholders",
+        "status": "ready",
+        "replies": 4,
+        "asked": 4,
+        "needed": 1,
+        "score": 3.7,
+        "questions": [
+         {
+          "id": "stake-delivers",
+          "text": "Delivers what was agreed",
+          "score": 3.3,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "stake-loop",
+          "text": "Keeps me in the loop",
+          "score": 3.8,
+          "tag": "well",
+          "summary": null
+         },
+         {
+          "id": "stake-needs",
+          "text": "Understands what I need",
+          "score": 4,
+          "tag": "strength",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Ananya Bisht",
+          "initials": "AB",
+          "photoUrl": null,
+          "role": "Client success",
+          "anonymous": false,
+          "index": 1,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Arjun Nair",
+          "initials": "AN",
+          "photoUrl": null,
+          "role": "UX researcher",
+          "anonymous": false,
+          "index": 2,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Dev Rao",
+          "initials": "DR",
+          "photoUrl": null,
+          "role": "Content writer",
+          "anonymous": false,
+          "index": 3,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Ishaan Mehta",
+          "initials": "IM",
+          "photoUrl": null,
+          "role": "QA engineer",
+          "anonymous": false,
+          "index": 4,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "collaborators",
+        "status": "waiting",
+        "replies": 2,
+        "asked": 3,
+        "needed": 3,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       }
+      ]
+     },
+     {
+      "period": "2026-08",
+      "overall": 3.7,
+      "shares": [
+       {
+        "key": "manager",
+        "share": 54,
+        "score": 3.6
+       },
+       {
+        "key": "stakeholders",
+        "share": 46,
+        "score": 3.8
+       }
+      ],
+      "groups": [
+       {
+        "key": "self",
+        "status": "none",
+        "replies": 0,
+        "asked": null,
+        "needed": 1,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       },
+       {
+        "key": "manager",
+        "status": "ready",
+        "replies": 1,
+        "asked": 1,
+        "needed": 1,
+        "score": 3.6,
+        "questions": [
+         {
+          "id": "p-quality",
+          "text": "Output quality",
+          "score": 4,
+          "tag": "well",
+          "summary": null
+         },
+         {
+          "id": "p-learning",
+          "text": "Learning",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "p-ownership",
+          "text": "Ownership",
+          "score": 3,
+          "tag": "grow",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Meera Iyer",
+          "initials": "MI",
+          "photoUrl": null,
+          "role": "Your manager",
+          "anonymous": false,
+          "index": 1,
+          "of": 1,
+          "answers": [
+           {
+            "question": "Output quality",
+            "score": 4,
+            "comment": "The checkout flow redesign was clean and well tested."
+           },
+           {
+            "question": "Learning",
+            "score": 5,
+            "comment": null
+           },
+           {
+            "question": "Ownership",
+            "score": 3,
+            "comment": "Take the lead on follow-ups after reviews."
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "stakeholders",
+        "status": "ready",
+        "replies": 4,
+        "asked": 4,
+        "needed": 1,
+        "score": 3.8,
+        "questions": [
+         {
+          "id": "stake-delivers",
+          "text": "Delivers what was agreed",
+          "score": 4,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "stake-loop",
+          "text": "Keeps me in the loop",
+          "score": 3.8,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "stake-needs",
+          "text": "Understands what I need",
+          "score": 3.8,
+          "tag": "grow",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Ananya Bisht",
+          "initials": "AB",
+          "photoUrl": null,
+          "role": "Client success",
+          "anonymous": false,
+          "index": 1,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Arjun Nair",
+          "initials": "AN",
+          "photoUrl": null,
+          "role": "UX researcher",
+          "anonymous": false,
+          "index": 2,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 3,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Dev Rao",
+          "initials": "DR",
+          "photoUrl": null,
+          "role": "Content writer",
+          "anonymous": false,
+          "index": 3,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Ishaan Mehta",
+          "initials": "IM",
+          "photoUrl": null,
+          "role": "QA engineer",
+          "anonymous": false,
+          "index": 4,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 5,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "collaborators",
+        "status": "waiting",
+        "replies": 2,
+        "asked": 3,
+        "needed": 3,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       }
+      ]
+     },
+     {
+      "period": "2026-09",
+      "overall": 3.8,
+      "shares": [
+       {
+        "key": "manager",
+        "share": 54,
+        "score": 3.7
+       },
+       {
+        "key": "stakeholders",
+        "share": 46,
+        "score": 4
+       }
+      ],
+      "groups": [
+       {
+        "key": "self",
+        "status": "none",
+        "replies": 0,
+        "asked": null,
+        "needed": 1,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       },
+       {
+        "key": "manager",
+        "status": "ready",
+        "replies": 1,
+        "asked": 1,
+        "needed": 1,
+        "score": 3.7,
+        "questions": [
+         {
+          "id": "p-quality",
+          "text": "Output quality",
+          "score": 4,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "p-learning",
+          "text": "Learning",
+          "score": 4,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "p-ownership",
+          "text": "Ownership",
+          "score": 3,
+          "tag": "grow",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Meera Iyer",
+          "initials": "MI",
+          "photoUrl": null,
+          "role": "Your manager",
+          "anonymous": false,
+          "index": 1,
+          "of": 1,
+          "answers": [
+           {
+            "question": "Output quality",
+            "score": 4,
+            "comment": "The checkout flow redesign was clean and well tested."
+           },
+           {
+            "question": "Learning",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Ownership",
+            "score": 3,
+            "comment": "Take the lead on follow-ups after reviews."
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "stakeholders",
+        "status": "ready",
+        "replies": 4,
+        "asked": 4,
+        "needed": 1,
+        "score": 4,
+        "questions": [
+         {
+          "id": "stake-delivers",
+          "text": "Delivers what was agreed",
+          "score": 4.3,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "stake-loop",
+          "text": "Keeps me in the loop",
+          "score": 4.3,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "stake-needs",
+          "text": "Understands what I need",
+          "score": 3.5,
+          "tag": "grow",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Ananya Bisht",
+          "initials": "AB",
+          "photoUrl": null,
+          "role": "Client success",
+          "anonymous": false,
+          "index": 1,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 3,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Arjun Nair",
+          "initials": "AN",
+          "photoUrl": null,
+          "role": "UX researcher",
+          "anonymous": false,
+          "index": 2,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 5,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Dev Rao",
+          "initials": "DR",
+          "photoUrl": null,
+          "role": "Content writer",
+          "anonymous": false,
+          "index": 3,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 5,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 3,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Ishaan Mehta",
+          "initials": "IM",
+          "photoUrl": null,
+          "role": "QA engineer",
+          "anonymous": false,
+          "index": 4,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "collaborators",
+        "status": "waiting",
+        "replies": 2,
+        "asked": 3,
+        "needed": 3,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       }
+      ]
+     },
+     {
+      "period": "2026-10",
+      "overall": 3.8,
+      "shares": [
+       {
+        "key": "manager",
+        "share": 54,
+        "score": 3.8
+       },
+       {
+        "key": "stakeholders",
+        "share": 46,
+        "score": 3.8
+       }
+      ],
+      "groups": [
+       {
+        "key": "self",
+        "status": "none",
+        "replies": 0,
+        "asked": null,
+        "needed": 1,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       },
+       {
+        "key": "manager",
+        "status": "ready",
+        "replies": 1,
+        "asked": 1,
+        "needed": 1,
+        "score": 3.8,
+        "questions": [
+         {
+          "id": "p-quality",
+          "text": "Output quality",
+          "score": 4,
+          "tag": "well",
+          "summary": null
+         },
+         {
+          "id": "p-learning",
+          "text": "Learning",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "p-ownership",
+          "text": "Ownership",
+          "score": 3,
+          "tag": "grow",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Meera Iyer",
+          "initials": "MI",
+          "photoUrl": null,
+          "role": "Your manager",
+          "anonymous": false,
+          "index": 1,
+          "of": 1,
+          "answers": [
+           {
+            "question": "Output quality",
+            "score": 4,
+            "comment": "The checkout flow redesign was clean and well tested."
+           },
+           {
+            "question": "Learning",
+            "score": 5,
+            "comment": null
+           },
+           {
+            "question": "Ownership",
+            "score": 3,
+            "comment": "Take the lead on follow-ups after reviews."
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "stakeholders",
+        "status": "ready",
+        "replies": 4,
+        "asked": 4,
+        "needed": 1,
+        "score": 3.8,
+        "questions": [
+         {
+          "id": "stake-delivers",
+          "text": "Delivers what was agreed",
+          "score": 3.5,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "stake-loop",
+          "text": "Keeps me in the loop",
+          "score": 3.8,
+          "tag": "well",
+          "summary": null
+         },
+         {
+          "id": "stake-needs",
+          "text": "Understands what I need",
+          "score": 4.3,
+          "tag": "strength",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Ananya Bisht",
+          "initials": "AB",
+          "photoUrl": null,
+          "role": "Client success",
+          "anonymous": false,
+          "index": 1,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 3,
+            "comment": "Work landed on the dates we agreed."
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": "Clear handovers."
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": "Gets what our campaigns need."
+           }
+          ]
+         },
+         {
+          "name": "Arjun Nair",
+          "initials": "AN",
+          "photoUrl": null,
+          "role": "UX researcher",
+          "anonymous": false,
+          "index": 2,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": "The handover deck was really clear."
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 5,
+            "comment": "Asked the right questions about our customers."
+           }
+          ]
+         },
+         {
+          "name": "Dev Rao",
+          "initials": "DR",
+          "photoUrl": null,
+          "role": "Content writer",
+          "anonymous": false,
+          "index": 3,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 3,
+            "comment": "A short weekly update would help us plan."
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Ishaan Mehta",
+          "initials": "IM",
+          "photoUrl": null,
+          "role": "QA engineer",
+          "anonymous": false,
+          "index": 4,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": "Clear handovers."
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "collaborators",
+        "status": "waiting",
+        "replies": 2,
+        "asked": 3,
+        "needed": 3,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       }
+      ]
+     },
+     {
+      "period": "2026-11",
+      "overall": 3.9,
+      "shares": [
+       {
+        "key": "manager",
+        "share": 54,
+        "score": 3.9
+       },
+       {
+        "key": "stakeholders",
+        "share": 46,
+        "score": 3.8
+       }
+      ],
+      "groups": [
+       {
+        "key": "self",
+        "status": "ready",
+        "replies": 1,
+        "asked": null,
+        "needed": 1,
+        "score": 4,
+        "questions": [
+         {
+          "id": "self-quality",
+          "text": "Quality of my work",
+          "score": 4,
+          "tag": "well",
+          "summary": null
+         },
+         {
+          "id": "self-ownership",
+          "text": "Owning my work end to end",
+          "score": 5,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "self-together",
+          "text": "Working with others",
+          "score": 3,
+          "tag": "grow",
+          "summary": null
+         },
+         {
+          "id": "self-growth",
+          "text": "Learning and growing",
+          "score": 4,
+          "tag": "well",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Aarav Sharma",
+          "initials": "AS",
+          "photoUrl": null,
+          "role": "Product designer",
+          "anonymous": false,
+          "index": 1,
+          "of": 1,
+          "answers": [
+           {
+            "question": "Quality of my work",
+            "score": 4,
+            "comment": "I shipped the release with no open defects."
+           },
+           {
+            "question": "Owning my work end to end",
+            "score": 5,
+            "comment": null
+           },
+           {
+            "question": "Working with others",
+            "score": 3,
+            "comment": "I want to speak up earlier in reviews."
+           },
+           {
+            "question": "Learning and growing",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         }
+        ],
+        "summary": null
+       },
+       {
+        "key": "manager",
+        "status": "ready",
+        "replies": 1,
+        "asked": 1,
+        "needed": 1,
+        "score": 3.9,
+        "questions": [
+         {
+          "id": "p-quality",
+          "text": "Output quality",
+          "score": 4,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "p-learning",
+          "text": "Learning",
+          "score": 4,
+          "tag": "strength",
+          "summary": null
+         },
+         {
+          "id": "p-ownership",
+          "text": "Ownership",
+          "score": 3,
+          "tag": "grow",
+          "summary": null
+         }
+        ],
+        "people": [
+         {
+          "name": "Meera Iyer",
+          "initials": "MI",
+          "photoUrl": null,
+          "role": "Your manager",
+          "anonymous": false,
+          "index": 1,
+          "of": 1,
+          "answers": [
+           {
+            "question": "Output quality",
+            "score": 4,
+            "comment": "The checkout flow redesign was clean and well tested."
+           },
+           {
+            "question": "Learning",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Ownership",
+            "score": 3,
+            "comment": "Take the lead on follow-ups after reviews."
+           }
+          ]
+         }
+        ],
+        "summary": {
+         "strengths": [
+          "You pick up new tools and ideas fast",
+          "Your research makes the work stronger"
+         ],
+         "grow": [
+          "Owning follow-ups without waiting to be asked"
+         ]
+        }
+       },
+       {
+        "key": "stakeholders",
+        "status": "ready",
+        "replies": 4,
+        "asked": 4,
+        "needed": 1,
+        "score": 3.8,
+        "questions": [
+         {
+          "id": "stake-delivers",
+          "text": "Delivers what was agreed",
+          "score": 3.8,
+          "tag": "grow",
+          "summary": {
+           "text": "Work lands on the dates you agree, and the handover deck went down well.",
+           "fromComments": 2
+          }
+         },
+         {
+          "id": "stake-loop",
+          "text": "Keeps me in the loop",
+          "score": 4,
+          "tag": "strength",
+          "summary": {
+           "text": "Handovers are clear and you’re open to a quick call before a launch. A short weekly update would help them plan.",
+           "fromComments": 3
+          }
+         },
+         {
+          "id": "stake-needs",
+          "text": "Understands what I need",
+          "score": 3.8,
+          "tag": "grow",
+          "summary": {
+           "text": "They feel you understand their world, from customers to month-end and campaigns.",
+           "fromComments": 3
+          }
+         }
+        ],
+        "people": [
+         {
+          "name": "Ananya Bisht",
+          "initials": "AB",
+          "photoUrl": null,
+          "role": "Client success",
+          "anonymous": false,
+          "index": 1,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": "Work landed on the dates we agreed."
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 5,
+            "comment": "Clear handovers."
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": "Gets what our campaigns need."
+           }
+          ]
+         },
+         {
+          "name": "Arjun Nair",
+          "initials": "AN",
+          "photoUrl": null,
+          "role": "UX researcher",
+          "anonymous": false,
+          "index": 2,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": "The handover deck was really clear."
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Understands what I need",
+            "score": 3,
+            "comment": "Asked the right questions about our customers."
+           }
+          ]
+         },
+         {
+          "name": "Dev Rao",
+          "initials": "DR",
+          "photoUrl": null,
+          "role": "Content writer",
+          "anonymous": false,
+          "index": 3,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 4,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 4,
+            "comment": "A short weekly update would help us plan."
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         },
+         {
+          "name": "Ishaan Mehta",
+          "initials": "IM",
+          "photoUrl": null,
+          "role": "QA engineer",
+          "anonymous": false,
+          "index": 4,
+          "of": 4,
+          "answers": [
+           {
+            "question": "Delivers what was agreed",
+            "score": 3,
+            "comment": null
+           },
+           {
+            "question": "Keeps me in the loop",
+            "score": 3,
+            "comment": "Clear handovers."
+           },
+           {
+            "question": "Understands what I need",
+            "score": 4,
+            "comment": null
+           }
+          ]
+         }
+        ],
+        "summary": {
+         "strengths": [
+          "You deliver what you agreed",
+          "Your handovers are clear"
+         ],
+         "grow": [
+          "Keeping them in the loop"
+         ]
+        }
+       },
+       {
+        "key": "collaborators",
+        "status": "waiting",
+        "replies": 2,
+        "asked": 3,
+        "needed": 3,
+        "score": null,
+        "questions": [],
+        "people": [],
+        "summary": null
+       }
+      ]
+     }
+    ],
+    "firstClosesOn": null
+   }
+  }
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "meera",
+  "name": "Meera Iyer",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/people/aarav/reviewers": {
+   "subject": {
+    "userId": "aarav",
+    "name": "Aarav Sharma",
+    "initials": "AS",
+    "photoUrl": null,
+    "role": "Product designer"
+   },
+   "window": null,
+   "groups": []
+  }
+ }
+}

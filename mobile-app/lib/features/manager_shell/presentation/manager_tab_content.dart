@@ -43,8 +43,12 @@ class _TabContent extends StatelessWidget {
           onNotifications: () => _openNotifications(context),
           onOpenComposer: connectComposerController.openComposer,
         )),
+        // Not keyed on its resets like the others: where Grow is the server's
+        // web page it is kept loaded, and a fresh pick resets it in place
+        // (the native Grow is rebuilt inside the tab, as before).
         _only(ManagerTab.grow, _GrowTab(
-          key: ValueKey('grow-tab-${state.resetsOf(ManagerTab.grow)}'),
+          key: const ValueKey('grow-tab'),
+          resets: state.resetsOf(ManagerTab.grow),
           state: state,
           bloc: bloc,
           onOpenProfile: onOpenProfile,

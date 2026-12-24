@@ -1,0 +1,14 @@
+{
+ "today": "2026-12-22",
+ "user": {
+  "id": "riya",
+  "name": "Riya Kapoor",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/goals": {
+   "enabled": false
+  }
+ }
+}

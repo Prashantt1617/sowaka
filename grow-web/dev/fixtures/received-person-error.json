@@ -1,0 +1,15 @@
+{
+ "today": "2026-12-24",
+ "user": {
+  "id": "meera",
+  "name": "Meera Iyer",
+  "photoUrl": "",
+  "org": "sowaka"
+ },
+ "routes": {
+  "GET /grow/people/aarav": {
+   "__error": "You can’t see this person’s feedback.",
+   "__status": 403
+  }
+ }
+}
