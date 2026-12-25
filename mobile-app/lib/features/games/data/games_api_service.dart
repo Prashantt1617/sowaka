@@ -107,13 +107,23 @@ void forgetGames() {
 }
 
 class GamesApiService {
-  GamesApiService({required this.session, String? baseUrl, http.Client? client})
-    : baseUrl = baseUrl ?? ApiConfig.baseUrl,
-      _client = client ?? ApiClient.shared;
+  GamesApiService({
+    required this.session,
+    String? baseUrl,
+    http.Client? client,
+    this.pageWithin = const Duration(seconds: 45),
+  }) : baseUrl = baseUrl ?? ApiConfig.baseUrl,
+       _client = client ?? ApiClient.shared;
 
   final AuthSession session;
   final String baseUrl;
   final http.Client _client;
+
+  /// How long a game's whole page may take to arrive. The shared client's
+  /// limit ends when an answer starts; a page is 100 KB to over 1 MB, and on
+  /// a weak line the rest could stall with the game's loading screen up for
+  /// ever. Past this the fetch fails, and the screen's Try again comes up.
+  final Duration pageWithin;
 
   Map<String, String> get _headers => {
     'Authorization': 'Bearer ${session.token}',
@@ -381,12 +391,15 @@ class GamesApiService {
     final cacheKey = '${session.user.id}|${game.key}';
     final http.Response response;
     try {
-      response = await _client.get(
-        pageUri(game.key),
-        headers: {'Authorization': 'Bearer ${session.token}'},
-      );
+      response = await _client
+          .get(
+            pageUri(game.key),
+            headers: {'Authorization': 'Bearer ${session.token}'},
+          )
+          .timeout(pageWithin);
     } catch (_) {
-      // Offline: the last copy fetched, if there is one, rather than nothing.
+      // Offline, or too slow: the last copy fetched, if there is one, rather
+      // than nothing.
       final held = _pages[cacheKey];
       if (held != null) return held;
       rethrow;
