@@ -8,7 +8,7 @@
  * module exists in the codebase, so it is intentionally dropped from v1.
  */
 
-import { leaves, overtimeRequests, payrollPeriods, reimbursementClaims } from '../config/db';
+import { attendanceOverrides, attendanceRecords, leaves, overtimeRequests, payrollPeriods, reimbursementClaims } from '../config/db';
 import { DEFAULT_PAYROLL_PERIOD } from '../models/payrollPeriod.model';
 import { OVERTIME_PAID_IN_PAYROLL } from '../models/overtime.model';
 import type { User } from '../models/user.model';
@@ -130,6 +130,40 @@ export async function workingDaysOf(user: Pick<User, 'userId' | 'org' | 'state' 
     const day = new Date(at);
     if (isWeekOffDay(day, weeklyOff) || holidayDates.has(day.toISOString().slice(0, 10))) continue;
     days += 1;
+  }
+  return days;
+}
+
+/**
+ * The week offs and holidays from `from` to `to` a person on a daily wage worked, which their working days leave
+ * out (Purshotam's Floatex GAIL, 26 Dec 2026: "Sundays and holidays unpaid unless worked"). HR's mark on the day
+ * outranks the punches: Present a day, Half day half. Otherwise a punch in and out is a day, a punch in alone half.
+ */
+export async function offDaysWorked(user: Pick<User, 'userId' | 'org' | 'state' | 'location' | 'branch' | 'employeeId'>, from: string, to: string): Promise<number> {
+  if (to < from) return 0;
+  const [weeklyOff, holidayDates, records, marks] = await Promise.all([
+    weekOffGridFor(user.userId),
+    holidayDatesForUser(user as never, { from: new Date(`${from}T00:00:00Z`), to: new Date(`${to}T23:59:59Z`) }),
+    attendanceRecords()
+      .find(
+        { workDate: { $gte: from, $lte: to }, $or: [{ userId: user.userId }, ...(user.employeeId ? [{ employeeId: user.employeeId }] : [])] },
+        { projection: { _id: 0, workDate: 1, punchIn: 1, punchOut: 1 } },
+      )
+      .toArray(),
+    attendanceOverrides().find({ userId: user.userId, workDate: { $gte: from, $lte: to } }, { projection: { _id: 0, workDate: 1, status: 1 } }).toArray(),
+  ]);
+  const isOff = (date: string) => holidayDates.has(date) || isWeekOffDay(new Date(`${date}T00:00:00Z`), weeklyOff);
+  const markOn = new Map(marks.map((m) => [m.workDate, m.status]));
+  const punched = new Map<string, number>();
+  for (const r of records) {
+    if (!r.workDate || !r.punchIn) continue;
+    punched.set(r.workDate, Math.max(punched.get(r.workDate) ?? 0, r.punchOut ? 1 : 0.5));
+  }
+  let days = 0;
+  for (const date of new Set([...markOn.keys(), ...punched.keys()])) {
+    if (!isOff(date)) continue;
+    const mark = markOn.get(date);
+    days += mark !== undefined ? (mark === 'present' ? 1 : mark === 'half_day' ? 0.5 : 0) : punched.get(date) ?? 0;
   }
   return days;
 }

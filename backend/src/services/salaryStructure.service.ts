@@ -36,6 +36,8 @@ export interface SalaryStructureInput {
   effectiveFrom?: unknown;
   statutory?: unknown;
   bonusCategory?: unknown;
+  /** A day rate in paise: the person is paid by the day. 0 or null: a monthly salary again. */
+  dailyRatePaise?: unknown;
   status?: unknown;
   /** 'correction': a CTC change that fixes a wrong figure, not a change of pay (never split or paid as arrears). */
   revisionKind?: unknown;
@@ -127,6 +129,7 @@ export async function upsertSalaryStructure(
     revisions,
     statutory: draft.statutory ? sealIds(draft.statutory, existing?.statutory) : existing?.statutory,
     bonusCategory: draft.bonusCategory ?? existing?.bonusCategory,
+    ...dailyRateOf(input.dailyRatePaise, existing?.dailyRatePaise),
     status: existing?.status ?? 'draft',
     effectiveFrom: existing?.effectiveFrom,
     createdAt: existing?.createdAt ?? now,
@@ -476,6 +479,18 @@ export function openIds(statutory: EmployeeStatutory | undefined, payroll: boole
   return out;
 }
 
+/**
+ * The day rate a save leaves: kept when the save says nothing of it, removed for 0 or null (a monthly salary
+ * again: stored as null, which a run reads as none), else a whole number of paise from ₹1 to ₹1,00,000.
+ */
+function dailyRateOf(value: unknown, kept: number | null | undefined): { dailyRatePaise?: number | null } {
+  if (value === undefined) return kept === undefined ? {} : { dailyRatePaise: kept };
+  if (value === null || value === '' || Number(value) === 0) return kept ? { dailyRatePaise: null } : {};
+  const paise = Number(value);
+  if (!Number.isInteger(paise) || paise < 100 || paise > 10_000_000) throw new SalaryStructureError(400, 'A daily wage must be from ₹1 to ₹1,00,000 a day, in paise');
+  return { dailyRatePaise: paise };
+}
+
 function viewOf(doc: SalaryStructure, templateName?: string, payroll = false) {
   return {
     userId: doc.userId,
@@ -492,6 +507,7 @@ function viewOf(doc: SalaryStructure, templateName?: string, payroll = false) {
     upcomingRevisions: payRevisions(doc).filter((r) => r.effectiveFrom > todayIst()).map((r) => ({ effectiveFrom: r.effectiveFrom, annualCtcPaise: r.annualCtcPaise })),
     statutory: openIds(doc.statutory, payroll),
     bonusCategory: doc.bonusCategory,
+    ...(doc.dailyRatePaise && doc.dailyRatePaise > 0 ? { dailyRatePaise: doc.dailyRatePaise } : {}),
     status: doc.status,
     updatedAt: doc.updatedAt.toISOString(),
   };

@@ -345,6 +345,8 @@ export type SalaryStructureDTO = {
   upcomingRevisions?: { effectiveFrom: string; annualCtcPaise: number }[];
   statutory: EmployeeStatutory;
   bonusCategory?: string;
+  /** Paid by the day: this × the days present (week offs and holidays only when worked). */
+  dailyRatePaise?: number;
   status: 'draft' | 'active';
   updatedAt: string;
 };
@@ -358,6 +360,8 @@ export type SalaryStructureInput = {
   effectiveFrom?: string;
   statutory?: EmployeeStatutory;
   bonusCategory?: string;
+  /** 0 or null: a monthly salary again. */
+  dailyRatePaise?: number | null;
   status?: 'draft' | 'active';
 };
 

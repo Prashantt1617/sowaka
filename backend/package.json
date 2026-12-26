@@ -149,6 +149,7 @@
     "payroll:employee-settings-seed": "tsx src/scripts/payroll-employee-settings-seed.ts",
     "payroll:late-by-check": "MONGODB_DB=payroll_late_by_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/payroll-late-by-check.ts",
     "payroll:working-days-check": "MONGODB_URI=${WORKING_DAYS_CHECK_MONGODB_URI:-mongodb://127.0.0.1:27133/?replicaSet=rs0} MONGODB_DB=payroll_working_days_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= REDIS_URL= tsx src/scripts/payroll-working-days-check.ts",
+    "payroll:daily-wage-check": "MONGODB_URI=${DAILY_WAGE_CHECK_MONGODB_URI:-mongodb://127.0.0.1:27133/?replicaSet=rs0} MONGODB_DB=payroll_daily_wage_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= REDIS_URL= tsx src/scripts/payroll-daily-wage-check.ts",
     "payroll:overtime-check": "MONGODB_DB=payroll_overtime_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/payroll-overtime-check.ts",
     "time-office:check": "PUNCH_LOG_DELTA_MS=0 MONGODB_DB=time_office_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/time-office-check.ts",
     "payroll:run-checks-check": "MONGODB_DB=payroll_run_checks_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/payroll-run-checks-check.ts",
