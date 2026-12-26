@@ -6,7 +6,7 @@
  * `deductDays` paid days. A partial bundle costs nothing: with every=3 and
  * deductDays=1, three lates cost a day, five still cost one, six cost two.
  */
-export type DeductionTrigger = 'late' | 'early' | 'absent' | 'half_day' | 'leave' | 'missed_punch' | 'unpaid_leave';
+export type DeductionTrigger = 'late' | 'early' | 'late_or_early' | 'absent' | 'half_day' | 'leave' | 'missed_punch' | 'unpaid_leave';
 
 /**
  * What a template rule may count. Leave without pay is not among them: every
@@ -14,11 +14,12 @@ export type DeductionTrigger = 'late' | 'early' | 'absent' | 'half_day' | 'leave
  * a rule on it could only take the same days twice. It is a trigger at all so
  * a payslip line can say why.
  */
-export const DEDUCTION_TRIGGERS: DeductionTrigger[] = ['late', 'early', 'absent', 'half_day', 'leave', 'missed_punch'];
+export const DEDUCTION_TRIGGERS: DeductionTrigger[] = ['late', 'early', 'late_or_early', 'absent', 'half_day', 'leave', 'missed_punch'];
 
 export const DEDUCTION_TRIGGER_LABELS: Record<DeductionTrigger, string> = {
   late: 'Late arrivals',
   early: 'Early leaves',
+  late_or_early: 'Late arrivals or early leaves',
   absent: 'Absent days',
   half_day: 'Half days',
   leave: 'Leave days',
@@ -32,6 +33,12 @@ export interface SalaryDeductionRule {
   every: number;
   /** Paid days deducted per bundle. */
   deductDays: number;
+  /**
+   * The first this many in a month cost nothing; bundles are counted from the one after (26 Dec 2026,
+   * Purshotam: "late or early, the first 3 times a month are free, then each one is a half day").
+   * Absent or 0: none free.
+   */
+  freePerMonth?: number;
   active: boolean;
 }
 
@@ -119,7 +126,8 @@ export function parseLateByRule(raw: unknown): LateByRule | undefined {
 }
 
 /** Days deducted for `count` occurrences under a rule. */
-export function daysDeducted(rule: Pick<SalaryDeductionRule, 'every' | 'deductDays'>, count: number): number {
-  if (rule.every <= 0 || count <= 0) return 0;
-  return Math.floor(count / rule.every) * rule.deductDays;
+export function daysDeducted(rule: Pick<SalaryDeductionRule, 'every' | 'deductDays' | 'freePerMonth'>, count: number): number {
+  const counted = count - (rule.freePerMonth ?? 0);
+  if (rule.every <= 0 || counted <= 0) return 0;
+  return Math.floor(counted / rule.every) * rule.deductDays;
 }

@@ -12,7 +12,8 @@ import { DayMark } from '../models/shift.model';
 import { attendanceReport, employeeDayStatuses, reportDaysOfPerson, reportOrgOf } from './attendance-report.service';
 import { todayIso } from './shift.service';
 
-export type DeductionCounts = Record<DeductionTrigger, number> & {
+/** Per trigger, as the calendar counts them: 'late_or_early' is no count of its own, but late + early. */
+export type DeductionCounts = Record<Exclude<DeductionTrigger, 'late_or_early'>, number> & {
   /** Missed punches the shift counts as an absence or a half day, and the days they cost. */
   missedPunchLopCount: number;
   missedPunchLop: number;
@@ -32,6 +33,8 @@ export interface AttendanceDeductionLine {
   trigger: DeductionTrigger | typeof LATE_BY_TRIGGER | typeof EARLY_BY_TRIGGER;
   every: number;
   deductDays: number;
+  /** The first this many in the month were free. */
+  freePerMonth?: number;
   /** Late-by / early-by lines only: the minutes that count, up to the next rule's (absent = or more). */
   minutes?: number;
   upToMinutes?: number;
@@ -198,8 +201,12 @@ export function deductionsUnder(
   const lines = (rules ?? [])
     .filter((rule) => rule.active)
     .map((rule) => {
-      const count = counts?.[rule.trigger] ?? 0;
-      return { label: DEDUCTION_TRIGGER_LABELS[rule.trigger], count, days: daysDeducted(rule, count), trigger: rule.trigger, every: rule.every, deductDays: rule.deductDays };
+      // Late arrivals or early leaves: one count of both, a day late and early counting twice.
+      const count = rule.trigger === 'late_or_early' ? (counts?.late ?? 0) + (counts?.early ?? 0) : counts?.[rule.trigger as Exclude<DeductionTrigger, 'late_or_early'>] ?? 0;
+      return {
+        label: DEDUCTION_TRIGGER_LABELS[rule.trigger], count, days: daysDeducted(rule, count), trigger: rule.trigger, every: rule.every, deductDays: rule.deductDays,
+        ...(rule.freePerMonth ? { freePerMonth: rule.freePerMonth } : {}),
+      };
     });
   return { lines, days: lines.reduce((total, line) => total + line.days, 0) };
 }
