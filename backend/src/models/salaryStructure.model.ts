@@ -81,6 +81,13 @@ export interface SalaryStructure {
   annualCtcPaise: number;
 
   /**
+   * A daily wage (26 Dec 2026, Purshotam's Floatex GAIL: "day rate × days present"): when set, a run pays
+   * this × the person's working days in the period (week offs and holidays left out), less what attendance
+   * docks, through the salary template's split. annualCtcPaise then only stands for a usual month (× 26).
+   */
+  dailyRatePaise?: number | null;
+
+  /**
    * Per-employee monthly values, keyed by pay head `code`. Supplies the amount
    * for `flat_amount` components ("set per employee") and overrides the template
    * value for a given code.

@@ -246,6 +246,11 @@ export function EmployeeSalary({ userId, name }: { userId: string; name: string 
             )}
           </div>
           <div><div style={labelSm}>Monthly CTC</div><div style={valueLg}>₹{rupees(monthlyCtc)} <span style={unit}>per month</span></div></div>
+          <div><div style={labelSm}>Daily Wage</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>₹<input key={structure.dailyRatePaise ?? 0} defaultValue={structure.dailyRatePaise ? String(structure.dailyRatePaise / 100) : ''} placeholder="Monthly" inputMode="decimal" disabled={saving}
+              onBlur={(e) => { const v = e.target.value.trim(); const paise = v === '' ? 0 : Math.round(Number(v) * 100); if (Number.isFinite(paise) && paise !== (structure.dailyRatePaise ?? 0)) void patch({ dailyRatePaise: paise || null }, paise ? 'Daily wage saved' : 'Paid monthly again'); }}
+              style={{ ...input, width: 100, display: 'inline-block' }} /> <span style={unit}>per day</span></div>
+          </div>
           <div><div style={labelSm}>Salary Template</div><div style={{ ...valueLg, fontSize: 14, letterSpacing: 0 }}>{structure.templateName ?? template?.name ?? structure.salaryTemplateCode ?? '—'}{Object.keys(structure.overrides.edit ?? {}).length + (structure.overrides.add?.length ?? 0) + (structure.overrides.remove?.length ?? 0) > 0 && <span style={{ ...unit, marginLeft: 6 }}>· with own changes</span>}</div></div>
           <button onClick={() => setRevising(true)} className="pd-btn primary" style={{ marginLeft: 'auto' }}>Revise</button>
         </div>
