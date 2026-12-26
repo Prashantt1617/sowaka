@@ -1005,7 +1005,7 @@ function CalendarNote() {
   );
 }
 export const ruleText = (rule: SalaryDeductionRule) =>
-  `Every ${rule.every} → ${rule.deductDays} paid ${rule.deductDays === 1 ? 'day' : 'days'}`;
+  `${rule.freePerMonth ? `First ${rule.freePerMonth} free, then every` : 'Every'} ${rule.every} → ${rule.deductDays} paid ${rule.deductDays === 1 ? 'day' : 'days'}`;
 
 export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, onPaidLeaveDays, timeRules, onTimeRules }: {
   enabled: boolean;
@@ -1021,7 +1021,7 @@ export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, 
   timeRules?: { late: LateByRule[]; early: LateByRule[] };
   onTimeRules?: (kind: 'late' | 'early', rules: LateByRule[]) => void;
 }) {
-  const [draft, setDraft] = useState<SalaryDeductionRule>({ trigger: 'late', every: 3, deductDays: 1, active: true });
+  const [draft, setDraft] = useState<SalaryDeductionRule>({ trigger: 'late', every: 3, deductDays: 1, freePerMonth: 0, active: true });
   // Older templates may hold an absent / half-day rule; it was never applied.
   const shown = rules.map((rule, index) => ({ rule, index })).filter(({ rule }) => !CALENDAR_TRIGGERS.has(rule.trigger));
   const update = (index: number, patch: Partial<SalaryDeductionRule>) => onChange(rules.map((r, i) => (i === index ? { ...r, ...patch } : r)));
@@ -1066,16 +1066,17 @@ export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, 
               </tbody>
             </table>
           )}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 160px 180px auto', gap: 12, alignItems: 'end', padding: '16px 20px', background: 'var(--surface-2)', borderTop: shown.length ? '1px solid var(--line)' : 'none' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 150px 150px 170px auto', gap: 12, alignItems: 'end', padding: '16px 20px', background: 'var(--surface-2)', borderTop: shown.length ? '1px solid var(--line)' : 'none' }}>
             <div>
               <label style={fieldLabel}>Counts</label>
               <select value={draft.trigger} onChange={(e) => setDraft({ ...draft, trigger: e.target.value as DeductionTrigger })} style={{ ...input, cursor: 'pointer' }}>
                 {TRIGGERS.map((t) => <option key={t} value={t}>{DEDUCTION_TRIGGER_LABELS[t]}</option>)}
               </select>
             </div>
-            <div><label style={fieldLabel}>Every</label><Suffixed value={draft.every} onChange={(v) => setDraft({ ...draft, every: v })} suffix="times" step="1" /></div>
+            <div><label style={fieldLabel}>Free each month</label><Suffixed value={draft.freePerMonth ?? 0} onChange={(v) => setDraft({ ...draft, freePerMonth: v })} suffix="times" step="1" /></div>
+            <div><label style={fieldLabel}>Then every</label><Suffixed value={draft.every} onChange={(v) => setDraft({ ...draft, every: v })} suffix="times" step="1" /></div>
             <div><label style={fieldLabel}>Deduct</label><Suffixed value={draft.deductDays} onChange={(v) => setDraft({ ...draft, deductDays: v })} suffix="paid days" step="0.5" /></div>
-            <button type="button" onClick={() => { if (draft.every > 0 && draft.deductDays > 0) onChange([...rules, draft]); }} style={primaryBtn}>+ Add rule</button>
+            <button type="button" onClick={() => { if (draft.every > 0 && draft.deductDays > 0) { const { freePerMonth, ...rest } = draft; onChange([...rules, { ...rest, ...(freePerMonth && freePerMonth > 0 ? { freePerMonth: Math.round(freePerMonth) } : {}) }]); } }} style={primaryBtn}>+ Add rule</button>
           </div>
           {onTimeRules && timeRules && (['late', 'early'] as const).map((kind) => (
             <TimeRulesRows key={kind} kind={kind} rules={timeRules[kind]} onChange={(list) => onTimeRules(kind, list)} />

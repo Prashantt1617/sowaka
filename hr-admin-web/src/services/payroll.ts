@@ -374,10 +374,11 @@ export type StructureListRow = {
 
 // —— Attendance deductions, as a salary template defines them ——
 /** 'unpaid_leave' is only ever a payslip line: the calendar docks it on every template, so no rule counts it. */
-export type DeductionTrigger = 'late' | 'early' | 'absent' | 'half_day' | 'leave' | 'missed_punch' | 'unpaid_leave';
+export type DeductionTrigger = 'late' | 'early' | 'late_or_early' | 'absent' | 'half_day' | 'leave' | 'missed_punch' | 'unpaid_leave';
 export const DEDUCTION_TRIGGER_LABELS: Record<DeductionTrigger, string> = {
   late: 'Late arrivals',
   early: 'Early leaves',
+  late_or_early: 'Late arrivals or early leaves',
   absent: 'Absent days',
   half_day: 'Half days',
   leave: 'Leave days',
@@ -396,8 +397,8 @@ export const lateByLabel = (rule: Pick<LateByRule, 'minutes'>) => `Late by ${hou
 /** A rule bounded by the next one up: "Late by 1 h to 2 h", "Left early by 30 min or more". Each day takes the highest rule it reaches. */
 export const timeRuleLabel = (kind: 'late' | 'early', minutes: number, upToMinutes?: number) =>
   `${kind === 'late' ? 'Late by' : 'Left early by'} ${hoursAndMinutes(minutes)}${upToMinutes ? ` to ${hoursAndMinutes(upToMinutes)}` : ' or more'}`;
-/** Every `every` occurrences in a month cost `deductDays` paid days. */
-export type SalaryDeductionRule = { trigger: DeductionTrigger; every: number; deductDays: number; active: boolean };
+/** Every `every` occurrences in a month cost `deductDays` paid days, after the first `freePerMonth` (none when absent). */
+export type SalaryDeductionRule = { trigger: DeductionTrigger; every: number; deductDays: number; freePerMonth?: number; active: boolean };
 
 // —— Salary Templates (Pay Groups) ——
 export type SalaryTemplateComponent = {
@@ -626,7 +627,7 @@ export type PayslipDTO = {
     componentAmounts?: Record<string, number>;
     /** How the TDS engine reached the income tax, when HR didn't type it. */
     tds?: TdsResultDTO & { proofs?: string };
-    attendanceDeductions?: { label: string; count: number; days: number; trigger?: DeductionTrigger | 'late_by' | 'early_by'; every?: number; deductDays?: number; /** Late-by / early-by lines: the minutes that count, up to the next rule's. */ minutes?: number; upToMinutes?: number }[];
+    attendanceDeductions?: { label: string; count: number; days: number; trigger?: DeductionTrigger | 'late_by' | 'early_by'; every?: number; deductDays?: number; freePerMonth?: number; /** Late-by / early-by lines: the minutes that count, up to the next rule's. */ minutes?: number; upToMinutes?: number }[];
     paidLeaveDaysApplied?: number;
     payableDays: number;
     /** The period paid on more than one salary (a CTC revision took effect inside it). */

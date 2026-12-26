@@ -13,11 +13,11 @@ import { defineExecutor, propose } from '../proposals';
 import { addDays, appShowsLine, istToday, norm, resolveTeam } from './team';
 
 const PLURAL: Record<DeductionTrigger, [string, string]> = {
-  late: ['late arrival', 'late arrivals'], early: ['early leave', 'early leaves'], absent: ['absent day', 'absent days'],
+  late: ['late arrival', 'late arrivals'], early: ['early leave', 'early leaves'], late_or_early: ['late arrival or early leave', 'late arrivals or early leaves'], absent: ['absent day', 'absent days'],
   half_day: ['half day', 'half days'], leave: ['leave day', 'leave days'], missed_punch: ['missed punch', 'missed punches'],
   unpaid_leave: ['day of leave without pay', 'days of leave without pay'],
 };
-const ruleWords = (r: SalaryDeductionRule) => `every ${r.every === 1 ? PLURAL[r.trigger][0] : `${r.every} ${PLURAL[r.trigger][1]}`} cost${r.every === 1 ? 's' : ''} ${r.deductDays} paid day${r.deductDays === 1 ? '' : 's'}${r.active ? '' : ' (switched off)'}`;
+const ruleWords = (r: SalaryDeductionRule) => `${r.freePerMonth ? `the first ${r.freePerMonth} ${PLURAL[r.trigger][r.freePerMonth === 1 ? 0 : 1]} a month are free, then ` : ''}every ${r.every === 1 ? PLURAL[r.trigger][0] : `${r.every} ${PLURAL[r.trigger][1]}`} cost${r.every === 1 ? 's' : ''} ${r.deductDays} paid day${r.deductDays === 1 ? '' : 's'}${r.active ? '' : ' (switched off)'}`;
 
 /** The template's rules in plain words. */
 export function paidDaysWords(t: { allDaysPaid: boolean; deductionRules: SalaryDeductionRule[]; monthlyPaidLeaveDays: number; lateBy?: LateByRule | null; lateByRules?: LateByRule[] | null; earlyByRules?: LateByRule[] | null }): string[] {
