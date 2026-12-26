@@ -104,6 +104,7 @@ function view(t: PaidDaysTemplate, people: number) {
     deductionRules: t.deductionRules,
     monthlyPaidLeaveDays: t.monthlyPaidLeaveDays,
     overtimePay: t.overtimePay ?? null,
+    payOnWorkingDays: t.payOnWorkingDays === true,
     lateByRules: timeRulesOf(t).late,
     earlyByRules: timeRulesOf(t).early,
     isDefault: t.isDefault,
@@ -216,7 +217,7 @@ export async function createPaidDaysTemplate(adminUserId: string, input: Record<
   const overtimePay = parseOvertimePay(input.overtimePay);
   const time = await parseTimeRuleInput(org, input);
   await paidDaysTemplates().insertOne({
-    ...doc, ...(overtimePay ? { overtimePay } : {}),
+    ...doc, ...(overtimePay ? { overtimePay } : {}), ...(input.payOnWorkingDays === true ? { payOnWorkingDays: true } : {}),
     ...(time.late?.length ? { lateByRules: time.late } : {}), ...(time.early?.length ? { earlyByRules: time.early } : {}),
     org, code, isDefault: false, createdAt: now, updatedAt: now,
   });
@@ -235,15 +236,19 @@ export async function updatePaidDaysTemplate(adminUserId: string, code: string, 
   // The late-by / early-by rules the same way: kept unless sent (Suwi's cards and a company without the feature
   // never send them). Sending the late list retires the older single `lateBy`.
   const time = await parseTimeRuleInput(org, input);
+  // Pay on working days, the same way: kept unless sent.
+  const sendsBase = Object.prototype.hasOwnProperty.call(input, 'payOnWorkingDays') && input.payOnWorkingDays !== undefined;
+  const onWorkingDays = sendsBase && input.payOnWorkingDays === true;
   const unset = {
     ...(sendsOvertime && !overtimePay ? { overtimePay: '' as const } : {}),
+    ...(sendsBase && !onWorkingDays ? { payOnWorkingDays: '' as const } : {}),
     ...(time.late ? { lateBy: '' as const } : {}),
     ...(time.late && !time.late.length ? { lateByRules: '' as const } : {}),
     ...(time.early && !time.early.length ? { earlyByRules: '' as const } : {}),
   };
   const result = await paidDaysTemplates().updateOne({ org, code }, {
     $set: {
-      ...doc, ...(overtimePay ? { overtimePay } : {}),
+      ...doc, ...(overtimePay ? { overtimePay } : {}), ...(onWorkingDays ? { payOnWorkingDays: true } : {}),
       ...(time.late?.length ? { lateByRules: time.late } : {}), ...(time.early?.length ? { earlyByRules: time.early } : {}),
       updatedAt: new Date(),
     },

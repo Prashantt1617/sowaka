@@ -81,6 +81,8 @@ export interface PayslipDeductionLine {
 /** The per-employee inputs that fed this payslip, snapshotted for audit. */
 export interface PayslipInputs {
   workingDays: number;
+  /** The month was this person's working days (their paid days template pays on working days), not the period's base days. */
+  onWorkingDays?: true;
   lopDays: number;
   /** HR's own loss-of-pay days: deducted as a line ('hr_lop') at the monthly rate; attendance and paid days untouched. */
   hrLopDays?: number;

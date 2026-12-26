@@ -11,6 +11,9 @@
 import { leaves, overtimeRequests, payrollPeriods, reimbursementClaims } from '../config/db';
 import { DEFAULT_PAYROLL_PERIOD } from '../models/payrollPeriod.model';
 import { OVERTIME_PAID_IN_PAYROLL } from '../models/overtime.model';
+import type { User } from '../models/user.model';
+import { holidayDatesForUser } from './holiday.service';
+import { isWeekOffDay, weekOffGridFor } from './shift.service';
 
 export interface PeriodRange {
   year: number;
@@ -109,6 +112,26 @@ export async function payrollPeriodHolding(org: string, day: string): Promise<Pe
  */
 export async function computeWorkingDays(_org: string | undefined, range: PeriodRange): Promise<number> {
   return range.baseDays;
+}
+
+/**
+ * A person's working days from `from` to `to` ("YYYY-MM-DD", both counted): the days their shift template does
+ * not have off, less their work location's holidays (the same week offs and holidays their calendar and leave
+ * use). What a paid days template that pays on working days divides the month by.
+ */
+export async function workingDaysOf(user: Pick<User, 'userId' | 'org' | 'state' | 'location' | 'branch'>, from: string, to: string): Promise<number> {
+  if (to < from) return 0;
+  const [weeklyOff, holidayDates] = await Promise.all([
+    weekOffGridFor(user.userId),
+    holidayDatesForUser(user as never, { from: new Date(`${from}T00:00:00Z`), to: new Date(`${to}T23:59:59Z`) }),
+  ]);
+  let days = 0;
+  for (let at = Date.parse(`${from}T00:00:00Z`); new Date(at).toISOString().slice(0, 10) <= to; at += 86_400_000) {
+    const day = new Date(at);
+    if (isWeekOffDay(day, weeklyOff) || holidayDates.has(day.toISOString().slice(0, 10))) continue;
+    days += 1;
+  }
+  return days;
 }
 
 export interface EmployeePeriodInputs {

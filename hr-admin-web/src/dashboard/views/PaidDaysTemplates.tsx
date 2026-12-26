@@ -30,7 +30,7 @@ import * as L from './look';
 // The late-by rule is held as two numbers while editing: zeros are no rule.
 type Form = Omit<PaidDaysTemplateInput, 'lateByRules' | 'earlyByRules'> & { lateByRules: LateByRule[]; earlyByRules: LateByRule[]; editingCode?: string; isDefault?: boolean };
 
-const EMPTY: Form = { name: '', description: '', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, overtimePay: null, lateByRules: [], earlyByRules: [] };
+const EMPTY: Form = { name: '', description: '', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, overtimePay: null, payOnWorkingDays: false, lateByRules: [], earlyByRules: [] };
 // Absent days and half days always come from the calendar; a rule on them was never applied.
 const CALENDAR_ONLY = new Set(['absent', 'half_day']);
 
@@ -43,10 +43,11 @@ export function overtimeSummary(rule: PaidDaysTemplateDTO['overtimePay']): strin
 }
 
 /** One line for the list: what the template does. */
-export function paidDaysSummary(t: Pick<PaidDaysTemplateDTO, 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'> & Partial<Pick<PaidDaysTemplateDTO, 'lateByRules' | 'earlyByRules'>>): string {
+export function paidDaysSummary(t: Pick<PaidDaysTemplateDTO, 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'> & Partial<Pick<PaidDaysTemplateDTO, 'lateByRules' | 'earlyByRules' | 'payOnWorkingDays'>>): string {
   if (t.allDaysPaid) return 'All days of the month are paid';
+  const parts = ['Attendance calendar', ...(t.payOnWorkingDays ? ['on working days'] : [])];
   const rules = t.deductionRules.filter((r) => r.active && !CALENDAR_ONLY.has(r.trigger));
-  const parts = ['Attendance calendar', ...rules.map((r) => `${DEDUCTION_TRIGGER_LABELS[r.trigger]}: ${ruleText(r).toLowerCase()}`)];
+  parts.push(...rules.map((r) => `${DEDUCTION_TRIGGER_LABELS[r.trigger]}: ${ruleText(r).toLowerCase()}`));
   for (const kind of ['late', 'early'] as const) {
     const list = (kind === 'late' ? t.lateByRules : t.earlyByRules) ?? [];
     list.forEach((r, i) => parts.push(`${timeRuleLabel(kind, r.minutes, list[i + 1]?.minutes)}: ${r.days} paid ${r.days === 1 ? 'day' : 'days'} each time`));
@@ -106,7 +107,7 @@ export function PaidDaysTemplates() {
 
   const open = (t: PaidDaysTemplateDTO) => {
     setConfirmDelete(false);
-    setForm({ editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, allDaysPaid: t.allDaysPaid, deductionRules: t.deductionRules, monthlyPaidLeaveDays: t.monthlyPaidLeaveDays, overtimePay: t.overtimePay ?? null, lateByRules: t.lateByRules ?? [], earlyByRules: t.earlyByRules ?? [] });
+    setForm({ editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, allDaysPaid: t.allDaysPaid, deductionRules: t.deductionRules, monthlyPaidLeaveDays: t.monthlyPaidLeaveDays, overtimePay: t.overtimePay ?? null, payOnWorkingDays: t.payOnWorkingDays === true, lateByRules: t.lateByRules ?? [], earlyByRules: t.earlyByRules ?? [] });
   };
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
@@ -125,7 +126,7 @@ export function PaidDaysTemplates() {
     }
     setSaving(true);
     try {
-      const body: PaidDaysTemplateInput = { name: form.name.trim(), description: form.description.trim(), allDaysPaid: form.allDaysPaid, deductionRules: form.deductionRules, monthlyPaidLeaveDays: form.monthlyPaidLeaveDays, overtimePay: form.overtimePay ?? null, ...(lateByOn ? { lateByRules: late, earlyByRules: early } : {}) };
+      const body: PaidDaysTemplateInput = { name: form.name.trim(), description: form.description.trim(), allDaysPaid: form.allDaysPaid, deductionRules: form.deductionRules, monthlyPaidLeaveDays: form.monthlyPaidLeaveDays, overtimePay: form.overtimePay ?? null, payOnWorkingDays: form.payOnWorkingDays === true, ...(lateByOn ? { lateByRules: late, earlyByRules: early } : {}) };
       if (form.editingCode) await updatePaidDaysTemplate(form.editingCode, body);
       else await createPaidDaysTemplate(body);
       flash(`"${body.name}" saved`);
@@ -196,6 +197,13 @@ export function PaidDaysTemplates() {
           timeRules={lateByOn ? { late: form.lateByRules, early: form.earlyByRules } : undefined}
           onTimeRules={lateByOn ? (kind, list) => set(kind === 'late' ? 'lateByRules' : 'earlyByRules', list) : undefined}
         />
+        <Card style={{ padding: '14px 20px', marginTop: 20, display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ flex: 1, fontSize: 16, fontWeight: 600, letterSpacing: '-.01em' }}>A month's pay is for</div>
+          <select value={form.payOnWorkingDays ? 'working' : 'all'} onChange={(e) => set('payOnWorkingDays', e.target.value === 'working')} style={{ ...input, width: 230, cursor: 'pointer' }}>
+            <option value="all">All days of the month</option>
+            <option value="working">Working days only</option>
+          </select>
+        </Card>
         <div style={{ marginTop: 20 }}>
           <OvertimeCard rule={form.overtimePay ?? null} onChange={(v) => set('overtimePay', v)} />
         </div>
