@@ -34,6 +34,7 @@ import {
   CORRECTION_OUTCOMES,
   HALF_DAY_CORRECTION_OUTCOMES,
   usesLeaveCreditRules,
+  ShiftWindow, DaysPresentCredit,
 } from '../models/shift.model';
 import { logActivity } from './employee-activity.service';
 import { correctionWindowDays } from './correction-grant';
@@ -230,6 +231,7 @@ function leaveType(value: unknown): LeaveTypeRule {
     // never be unpaid. Written only when on, so a paid type reads as before.
     ...(key !== 'comp_off' && flag(source.unpaid, false) ? { unpaid: true } : {}),
     ...(key !== 'comp_off' ? creditFields(source, resetOn as LeaveTypeRule['resetOn']) : {}),
+    ...byDaysPresentField(key, source, resetOn),
   };
 }
 
@@ -382,6 +384,54 @@ function objectId(value: string): ObjectId {
   return new ObjectId(value);
 }
 
+/** A template's other working windows (day and night, or one location's own hours). */
+function moreShifts(value: unknown): ShiftWindow[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new ShiftError(400, 'Other shift timings must be a list');
+  if (value.length > 12) throw new ShiftError(400, 'A template can have at most 12 other shift timings');
+  return value.map((item, i) => {
+    const source = (item ?? {}) as Record<string, unknown>;
+    const startTime = time(source.startTime, `Shift timing ${i + 2} start`);
+    const endTime = time(source.endTime, `Shift timing ${i + 2} end`);
+    const locations = Array.isArray(source.locations)
+      ? [...new Set(source.locations.map((l) => String(l ?? '').trim()).filter(Boolean))].slice(0, 50)
+      : [];
+    return { startTime, endTime, ...(locations.length ? { locations } : {}) };
+  });
+}
+
+function byDaysPresentField(key: string, source: Record<string, unknown>, resetOn: string): Partial<LeaveTypeRule> {
+  if (key === 'comp_off' || flag(source.unpaid, false)) return {};
+  const by = daysPresentCredit(source.byDaysPresent);
+  if (!by) return {};
+  if (resetOn === 'monthly') throw new ShiftError(400, 'Leave by days present needs a yearly balance, not one that closes every month');
+  if (String(source.creditAt ?? 'monthly') === 'year_start') throw new ShiftError(400, 'Leave by days present is earned month by month, so it cannot be given at the start of the year');
+  return { byDaysPresent: by };
+}
+
+/** Leave earned by days present, validated: steps from 0 days up, each giving 0 to 31 days. */
+function daysPresentCredit(value: unknown): DaysPresentCredit | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const source = value as Record<string, unknown>;
+  const raw = Array.isArray(source.tiers) ? source.tiers : [];
+  if (raw.length === 0) return undefined;
+  if (raw.length > 10) throw new ShiftError(400, 'Leave by days present can have at most 10 steps');
+  const tiers = raw.map((t) => {
+    const row = (t ?? {}) as Record<string, unknown>;
+    const fromDays = Number(row.fromDays);
+    const days = Number(row.days);
+    if (!Number.isFinite(fromDays) || fromDays < 0 || fromDays > 31) throw new ShiftError(400, 'Days present for a step must be from 0 to 31');
+    if (!Number.isFinite(days) || days < 0 || days > 31) throw new ShiftError(400, 'Leave for a step must be from 0 to 31 days');
+    return { fromDays: Math.round(fromDays * 2) / 2, days: Math.round(days * 100) / 100 };
+  }).sort((a, b) => a.fromDays - b.fromDays);
+  if (tiers[0].fromDays !== 0) tiers.unshift({ fromDays: 0, days: 0 });
+  if (new Set(tiers.map((t) => t.fromDays)).size !== tiers.length) throw new ShiftError(400, 'Two steps start at the same days present');
+  const locations = Array.isArray(source.locations)
+    ? [...new Set(source.locations.map((l) => String(l ?? '').trim()).filter(Boolean))].slice(0, 50)
+    : [];
+  return { locations, tiers };
+}
+
 /** Every rule a template can override, validated the same way the org policy is. */
 function toPolicyRules(input: Record<string, unknown>, fallback: ShiftPolicyRules): ShiftPolicyRules {
   const has = (key: string) => Object.prototype.hasOwnProperty.call(input, key);
@@ -397,6 +447,7 @@ function toPolicyRules(input: Record<string, unknown>, fallback: ShiftPolicyRule
   return {
     startTime: has('startTime') ? time(input.startTime, 'Shift start time') : fallback.startTime,
     endTime: has('endTime') ? time(input.endTime, 'Shift end time') : fallback.endTime,
+    moreShifts: has('moreShifts') ? moreShifts(input.moreShifts) : fallback.moreShifts ?? [],
     halfDay: has('halfDay') ? halfDayRules(input.halfDay, fallback.halfDay) : fallback.halfDay,
     minHalfDayHours,
     minFullDayHours,

@@ -10,7 +10,7 @@ import { attendanceOverrides, attendanceRecords, attendanceRegularizations, face
 import { hasAllDashboardTabs } from '../../middleware/admin.middleware';
 import { MAX_PUNCH_ACCURACY_METERS, PunchLocation } from '../../models/office.model';
 import { PUNCH_OUT_MIN_GAP_MINUTES } from '../../models/attendance.model';
-import { markForDay, minutesAfterShiftStart, minutesBeforeShiftEnd } from '../../services/attendance.service';
+import { markForDay, minutesAfterShiftStart, minutesBeforeShiftEnd, shiftFor } from '../../services/attendance.service';
 import { FACE_MESSAGES } from '../../services/face-id.service';
 import { policyForUser } from '../../services/shift.service';
 import { defineTools, str } from '../tools';
@@ -64,21 +64,23 @@ defineTools({
     }));
     const rec = records.find((r) => r.punchIn || r.punchOut);
     if (rec) {
+      // The window this day was worked on, where the shift has more than one (day and night).
+      const onShift = shiftFor(policy, rec.punchIn ? new Date(rec.punchIn) : null, p.location);
       const pin = rec.punchIn ? new Date(rec.punchIn) : null;
       const pout = rec.punchOut ? new Date(rec.punchOut) : null;
       if (pin) {
-        const after = minutesAfterShiftStart(pin, policy.startTime);
+        const after = minutesAfterShiftStart(pin, onShift.startTime);
         if (!policy.lateMarkingEnabled) reasons.push(`In at ${ist(pin)}: late marking is off on ${policy.shiftName ?? 'their shift'}, so no late mark.`);
-        else if (after > policy.lateGraceMinutes) reasons.push(`Marked late: in at ${ist(pin)}, ${after} min after the ${policy.startTime} start, ${after - policy.lateGraceMinutes} min past the ${policy.lateGraceMinutes}-min grace.`);
+        else if (after > policy.lateGraceMinutes) reasons.push(`Marked late: in at ${ist(pin)}, ${after} min after the ${onShift.startTime} start, ${after - policy.lateGraceMinutes} min past the ${policy.lateGraceMinutes}-min grace.`);
         else reasons.push(`In at ${ist(pin)}: ${after > 0 ? `${after} min after the start, within the ${policy.lateGraceMinutes}-min grace` : 'on time'}; not late.`);
         if (policy.halfDay?.lateArrivalEnabled && after > policy.halfDay.lateArrivalMinutes) reasons.push(`More than the ${policy.halfDay.lateArrivalMinutes}-min very-late cut-off: that alone makes the day a half day.`);
       }
       if (pout && policy.correction?.punchMode !== 'Single punch') {
-        const before = minutesBeforeShiftEnd(pout, policy.startTime, policy.endTime);
-        if (policy.earlyMarkingEnabled && before > policy.earlyOutGraceMinutes) reasons.push(`Early exit: out at ${ist(pout)}, ${before} min before the ${policy.endTime} end (grace ${policy.earlyOutGraceMinutes} min).`);
+        const before = minutesBeforeShiftEnd(pout, onShift.startTime, onShift.endTime);
+        if (policy.earlyMarkingEnabled && before > policy.earlyOutGraceMinutes) reasons.push(`Early exit: out at ${ist(pout)}, ${before} min before the ${onShift.endTime} end (grace ${policy.earlyOutGraceMinutes} min).`);
       }
-      const m = rec.dayType ? `${rec.dayType} (set by an approved correction)` : markForDay(policy, pin, pout);
-      reasons.push(`The punches grade the day as ${m} on ${policy.shiftName ?? 'the company policy'} (${policy.startTime}–${policy.endTime}).`);
+      const m = rec.dayType ? `${rec.dayType} (set by an approved correction)` : markForDay(onShift, pin, pout);
+      reasons.push(`The punches grade the day as ${m} on ${policy.shiftName ?? 'the company policy'} (${onShift.startTime}–${onShift.endTime}).`);
       for (const loc of [rec.punchInLocation, rec.punchOutLocation]) {
         if (loc?.mocked) reasons.push('The phone reported a mocked (fake) location on a punch: the punch was still accepted, but the location cannot be trusted.');
         if (loc && loc.offsite) reasons.push(`A punch was taken outside the office (${loc.distanceMeters ?? '?'} m from ${loc.officeName ?? 'the nearest office'}) and kept with the employee's reason.`);

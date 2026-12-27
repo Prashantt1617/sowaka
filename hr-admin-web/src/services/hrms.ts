@@ -688,6 +688,8 @@ export type LeaveTypeRule = {
   eligibleAfterMonths?: number;
   /** Until then: 'apply' they can still apply (manager decides), 'apply_unpaid' they can apply but it is loss of pay, else they cannot. */
   beforeEligible?: 'apply' | 'apply_unpaid' | 'cannot_apply';
+  /** Earned by days present, for people at these locations (none: everyone): each month that is over gives the highest step reached. */
+  byDaysPresent?: { locations: string[]; tiers: { fromDays: number; days: number }[] };
   /** Off means nobody can apply for it; leave already taken keeps reading. */
   active: boolean;
 };
@@ -836,10 +838,14 @@ export const DEFAULT_OUTSIDE_LOCATION: OutsideLocationRules = {
   reasons: ['Working from home', 'Client visit', 'Out of office'],
 };
 
+export type ShiftWindowDTO = { startTime: string; endTime: string; locations?: string[] };
+
 export type ShiftPolicyDTO = {
   /** "HH:MM". An end at or before the start means the shift runs overnight. */
   startTime: string;
   endTime: string;
+  /** More timings on the same template; a day is graded on the one starting nearest its punch-in. Ones naming locations are for those people only. */
+  moreShifts?: ShiftWindowDTO[];
   missingPunchIn: DayMark;
   missingPunchOut: DayMark;
   missingBoth: DayMark;
