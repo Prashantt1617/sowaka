@@ -252,11 +252,78 @@ export interface LeaveTypeRule {
    * days for them.
    */
   beforeEligible?: 'apply' | 'apply_unpaid' | 'cannot_apply';
+  /**
+   * Days earned by days present, month by month, for people at some locations (empty: everyone on
+   * the template). Each month that is over gives the days of the highest step its days present reach
+   * (a present day 1, a half day ½); a month still running gives nothing yet. Everyone else on the
+   * template earns `perMonth`. Purshotam's Plant 06: under 10 → 0, 10 to 21 → 1, 22 or more → 1.5.
+   */
+  byDaysPresent?: DaysPresentCredit;
+}
+
+export interface DaysPresentCredit {
+  locations: string[];
+  /** Ascending by `fromDays`; the first starts at 0. */
+  tiers: { fromDays: number; days: number }[];
+}
+
+/** Whether `rule` earns by days present for someone at `location`. */
+export function earnsByDaysPresent(rule: Pick<LeaveTypeRule, 'byDaysPresent'>, location?: string | null): boolean {
+  const by = rule.byDaysPresent;
+  if (!by || by.tiers.length === 0) return false;
+  return by.locations.length === 0 || (!!location && by.locations.includes(location));
+}
+
+/** The days one month earns with `present` days present. */
+export function daysForPresence(by: DaysPresentCredit, present: number): number {
+  let days = 0;
+  for (const tier of by.tiers) if (present >= tier.fromDays) days = tier.days;
+  return days;
+}
+
+/**
+ * What `creditedDays` gives, for a type that earns by days present: the months from `start` (or from
+ * when credits start for this person) to `end` that are over by `asOf`, each at its step.
+ * `presentIn('YYYY-MM')` is that month's days present.
+ */
+export function creditedByPresence(
+  rule: LeaveTypeRule, start: Date, end: Date, asOf: Date, joined: Date | null | undefined,
+  presentIn: (month: string) => number,
+): number {
+  const by = rule.byDaysPresent!;
+  const index = (d: Date) => d.getUTCFullYear() * 12 + d.getUTCMonth();
+  const from = creditsStartFrom(rule, joined);
+  const first = Math.max(index(start), from ? index(from) : -Infinity);
+  // A month is over once its last day is on or before asOf.
+  const asOfDay = Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate());
+  let total = 0;
+  for (let m = first; m <= index(end); m += 1) {
+    const lastDay = Date.UTC(Math.floor(m / 12), (m % 12) + 1, 0);
+    if (lastDay > asOfDay) break;
+    total += daysForPresence(by, presentIn(`${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}`));
+  }
+  return Math.round(total * 100) / 100;
+}
+
+/** The months `creditedByPresence` reads, as a 'YYYY-MM-DD' range; null when none is over yet. */
+export function presenceRange(rule: LeaveTypeRule, start: Date, end: Date, asOf: Date, joined?: Date | null): { from: string; to: string } | null {
+  const index = (d: Date) => d.getUTCFullYear() * 12 + d.getUTCMonth();
+  const credFrom = creditsStartFrom(rule, joined);
+  const first = Math.max(index(start), credFrom ? index(credFrom) : -Infinity);
+  const asOfDay = Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate());
+  let last = -1;
+  for (let m = first; m <= index(end); m += 1) {
+    if (Date.UTC(Math.floor(m / 12), (m % 12) + 1, 0) > asOfDay) break;
+    last = m;
+  }
+  if (last < first) return null;
+  const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+  return { from: iso(Date.UTC(Math.floor(first / 12), first % 12, 1)), to: iso(Date.UTC(Math.floor(last / 12), (last % 12) + 1, 0)) };
 }
 
 /** Whether a type uses any rule only the `leaveCreditRules` feature allows. */
-export function usesLeaveCreditRules(rule: Pick<LeaveTypeRule, 'perYear' | 'creditAt' | 'eligibleAfterMonths'>): boolean {
-  return rule.perYear != null || rule.creditAt === 'year_start' || (rule.eligibleAfterMonths ?? 0) > 0;
+export function usesLeaveCreditRules(rule: Pick<LeaveTypeRule, 'perYear' | 'creditAt' | 'eligibleAfterMonths' | 'byDaysPresent'>): boolean {
+  return rule.perYear != null || rule.creditAt === 'year_start' || (rule.eligibleAfterMonths ?? 0) > 0 || (rule.byDaysPresent?.tiers.length ?? 0) > 0;
 }
 
 /** The day credits for this type start for someone: their joining day, or N months after it. */
@@ -538,6 +605,12 @@ export const ASSIGNMENT_EPOCH = '1970-01-01';
  * for the whole org. A shift template carries only the working window it opens
  * and closes on; it inherits everything below rather than restating it.
  */
+export interface ShiftWindow {
+  startTime: string;
+  endTime: string;
+  locations?: string[];
+}
+
 export interface OrgShiftPolicy {
   _id?: ObjectId;
   org: string;
@@ -545,6 +618,13 @@ export interface OrgShiftPolicy {
   // or before the start means the shift runs overnight.
   startTime: string;
   endTime: string;
+  /**
+   * More working windows on the same template (a plant's day and night shifts, or one plant's own
+   * hours). A day is graded against the window whose start is nearest its punch-in (`shiftFor`).
+   * A window naming locations is only for people there, and they use only such windows; everyone
+   * else uses the main window and the windows that name none. Absent or empty: one window.
+   */
+  moreShifts?: ShiftWindow[];
   missingPunchIn: DayMark;
   missingPunchOut: DayMark;
   missingBoth: DayMark;
@@ -573,6 +653,7 @@ export interface OrgShiftPolicy {
 export const DEFAULT_ORG_SHIFT_POLICY: Omit<OrgShiftPolicy, 'org' | 'updatedAt'> = {
   startTime: '09:00',
   endTime: '18:00',
+  moreShifts: [],
   missingPunchIn: 'Absent',
   missingPunchOut: 'Absent',
   missingBoth: 'Absent',

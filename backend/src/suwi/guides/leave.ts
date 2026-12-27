@@ -10,6 +10,7 @@ export const leave: FeatureGuide = {
   tools: ['leave_on_dates', 'leave_type_settings', 'prepare_leave_type_change'],
   how: [
     'Leave types live on the shift templates (Shifts › Shift templates › Leaves): each template has its own leave types and rates, so the leave rules can differ between templates. A change names the templates it is for, or all of them.',
+    'A leave type can be earned by days present (Leave by days present): each month that is over gives the step its days present reach, for the locations named or everyone on the template; nothing is credited for the month still running.',
     'A holiday for everyone, or for a location, is a Holiday Bank entry (prepare_add_holiday), never day marks.',
     'One person\'s yearly total for a leave type is prepare_set_leave_total.',
     'Approving or declining several requests is ONE card (prepare_decide_leave), with the ids from pending_requests or picked by name, age or all.',

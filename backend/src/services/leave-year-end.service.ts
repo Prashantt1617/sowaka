@@ -11,6 +11,7 @@
  * The run is idempotent: a year already closed for an employee is skipped, so
  * a restart or a second pass on the same day changes nothing.
  */
+import { accruedLeaveDays } from './leave-accrual';
 import { leaveBalanceAdjustments, leaves, leaveYearEnds, users } from '../config/db';
 import { LeaveTypeKey, LeaveTypeRule, LeaveYearEnd, creditedDays, processYearEnd } from '../models/shift.model';
 import { logger } from '../utils/logger';
@@ -102,7 +103,7 @@ export async function closeYearForUser(
     const accrued = rule.key === 'comp_off'
       ? await compOffEarned(userId, start, end)
       // Every month of the closing year from joining (or from when credits start), at the type's rate.
-      : creditedDays(rule, start, end, end, user.joiningDate);
+      : await accruedLeaveDays(rule, start, end, end, user);
     const opening = (await carriedFromRun(userId, rule.key, year)) ?? 0;
     // HR's change to this year's total (Leave balance on the dashboard) closes with it.
     const adjustment = await leaveBalanceAdjustments().findOne({ userId, year, type: rule.key });

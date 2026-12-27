@@ -23,7 +23,7 @@ import { currentPeriodFor, cycleInfoFor, previousPeriod } from './cycle';
 import { policiesForPeople, policyForUser, shiftPolicyViewOf } from './shift.service';
 import { overtimeTemplateFor, withOvertimeRules } from './overtimeTemplate.service';
 import { sortLikeMongo } from './admin-scope';
-import { markForDay, minutesAfterShiftStart, DEFAULT_AWAY_REASON } from './attendance.service';
+import { markForDay, minutesAfterShiftStart, shiftFor, DEFAULT_AWAY_REASON } from './attendance.service';
 import { presignReceiptDownload } from './s3-receipt.service';
 import { holidaysForUser } from './holiday.service';
 import {
@@ -674,7 +674,7 @@ export async function getManagerWorkspace(
     const away = record?.dayType === 'wfh' || record?.dayType === 'client_visit' || record?.dayType === 'office_visit';
     if (away) return 'wfh';
     if (!record?.punchIn) return 'not_in';
-    const policy = policyByUser.get(report.userId) ?? (await policyForUser(report.userId));
+    const policy = shiftFor(policyByUser.get(report.userId) ?? (await policyForUser(report.userId)), record.punchIn, report.location);
     if (policy.lateMarkingEnabled !== false && minutesAfterShiftStart(record.punchIn, policy.startTime) > policy.lateGraceMinutes) {
       return 'late';
     }

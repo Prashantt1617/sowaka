@@ -7,7 +7,7 @@ import { Leave } from '../models/leave.model';
 import { DayMark, OrgShiftPolicy, PunchFormat, ShiftAssignment, ShiftTemplate, isUnpaidLeaveType } from '../models/shift.model';
 import { User } from '../models/user.model';
 import { getOrgShiftPolicy, isWeekOffDay, onShiftSetupChanged } from './shift.service';
-import { SHIFT_UTC_OFFSET, markForDay, minutesAfterShiftStart, minutesBeforeShiftEnd, normalisePunches } from './attendance.service';
+import { SHIFT_UTC_OFFSET, markForDay, minutesAfterShiftStart, minutesBeforeShiftEnd, normalisePunches, shiftFor } from './attendance.service';
 import { holidayAppliesTo, holidaysForUser } from './holiday.service';
 
 /**
@@ -513,8 +513,10 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     }
     // Read as they should be, not as the device filed them: a reversed pair
     // is a morning shift, and one tap recorded twice is one punch.
+    // The window this day was worked on, where the template has more than one (day and night).
+    const shift = shiftFor(onDay, record?.punchIn ? new Date(record.punchIn) : null, user.location);
     const { punchIn, punchOut } = normalisePunches(
-      onDay,
+      shift,
       record?.punchIn ? new Date(record.punchIn) : null,
       record?.punchOut ? new Date(record.punchOut) : null,
     );
@@ -523,12 +525,12 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     // Nothing at all on a working day is an absence; half a record is a gap
     // in the record, which is a different conversation and a different fix.
     const nothing = !punchIn && !punchOut;
-    const mark = markForDay(onDay, punchIn, punchOut);
+    const mark = markForDay(shift, punchIn, punchOut);
     // Late and early are each a switch first: off, nobody on the shift is marked. HR may also take either off one day.
     const removed = removals.get(`${user.userId}|${key}`);
-    const over = punchIn && onDay.lateMarkingEnabled !== false && !removed?.late ? lateBy(punchIn, onDay.startTime, onDay.lateGraceMinutes) : 0;
+    const over = punchIn && onDay.lateMarkingEnabled !== false && !removed?.late ? lateBy(punchIn, shift.startTime, onDay.lateGraceMinutes) : 0;
     // A single-punch shift has no punch-out to leave early on.
-    const short = punchOut && !singlePunch && onDay.earlyMarkingEnabled !== false && !removed?.early ? earlyBy(punchOut, onDay.startTime, onDay.endTime, onDay.earlyOutGraceMinutes) : 0;
+    const short = punchOut && !singlePunch && onDay.earlyMarkingEnabled !== false && !removed?.early ? earlyBy(punchOut, shift.startTime, shift.endTime, onDay.earlyOutGraceMinutes) : 0;
     const status: DayStatus = nothing
       ? 'absent'
       : missing
@@ -551,7 +553,7 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     // day from yesterday on can still be under way (an overnight shift that
     // started yesterday); older days are settled and skip the check.
     if ((status === 'absent' || status === 'missed_punch') && key >= keyOf(new Date(now - 2 * DAY_MS))
-      && shiftStillRunning(key, onDay.startTime, onDay.endTime, now)) graded.push(1);
+      && shiftStillRunning(key, shift.startTime, shift.endTime, now)) graded.push(1);
     return { key, day: graded, halfDayLeave: false };
   };
 
@@ -983,18 +985,19 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
     // A correction approved as leave carries no punches by design; it is a
     // leave day, not an absence.
     if (record?.dayType === 'leave') { add(key, 'on_leave', 'Leave (regularised)'); continue; }
+    const shift = shiftFor(onDay, record?.punchIn ? new Date(record.punchIn) : null, user.location);
     const { punchIn, punchOut } = normalisePunches(
-      onDay,
+      shift,
       record?.punchIn ? new Date(record.punchIn) : null,
       record?.punchOut ? new Date(record.punchOut) : null,
     );
     const singlePunch = onDay.correction.punchMode === 'Single punch';
     const missing = singlePunch ? !punchIn : !punchIn || !punchOut;
     const nothing = !punchIn && !punchOut;
-    const mark = markForDay(onDay, punchIn, punchOut);
+    const mark = markForDay(shift, punchIn, punchOut);
     const removed = removals.get(`${user.userId}|${key}`);
-    const late = punchIn && onDay.lateMarkingEnabled !== false && !removed?.late ? Math.max(0, lateBy(punchIn, onDay.startTime, onDay.lateGraceMinutes)) : 0;
-    const short = punchOut && !singlePunch && onDay.earlyMarkingEnabled !== false && !removed?.early ? earlyBy(punchOut, onDay.startTime, onDay.endTime, onDay.earlyOutGraceMinutes) : 0;
+    const late = punchIn && onDay.lateMarkingEnabled !== false && !removed?.late ? Math.max(0, lateBy(punchIn, shift.startTime, onDay.lateGraceMinutes)) : 0;
+    const short = punchOut && !singlePunch && onDay.earlyMarkingEnabled !== false && !removed?.early ? earlyBy(punchOut, shift.startTime, shift.endTime, onDay.earlyOutGraceMinutes) : 0;
     const status: DayStatus = nothing
       ? 'absent'
       : missing
