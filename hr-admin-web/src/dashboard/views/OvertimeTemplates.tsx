@@ -30,12 +30,12 @@ import * as L from './look';
 type ApproverKind = 'manager' | 'hr' | 'person';
 type Form = {
   editingCode?: string; isDefault?: boolean;
-  name: string; description: string; eligible: boolean; backdateDays: number; compensation: OvertimeCompensationOffer;
+  name: string; description: string; eligible: boolean; backdateDays: number; compensation: OvertimeCompensationOffer; recording: 'request' | 'punches';
   approverKind: ApproverKind; approverUserId: string; approverName: string;
   locations: string[];
 };
 
-const EMPTY: Form = { name: '', description: '', eligible: true, backdateDays: 7, compensation: 'both', approverKind: 'manager', approverUserId: '', approverName: '', locations: [] };
+const EMPTY: Form = { name: '', description: '', eligible: true, backdateDays: 7, compensation: 'both', recording: 'request', approverKind: 'manager', approverUserId: '', approverName: '', locations: [] };
 
 /** A location as the server compares it: "Gurgaon " and "gurgaon" are one office. */
 const locKey = (location: string) => location.trim().toLowerCase();
@@ -61,8 +61,9 @@ export function overtimeApproverText(t: Pick<OvertimeTemplateDTO, 'approver'>): 
 }
 
 /** One line for the list: the rules. */
-export function overtimeRulesText(t: Pick<OvertimeTemplateDTO, 'eligible' | 'backdateDays'> & Partial<Pick<OvertimeTemplateDTO, 'compensation'>>): string {
+export function overtimeRulesText(t: Pick<OvertimeTemplateDTO, 'eligible' | 'backdateDays'> & Partial<Pick<OvertimeTemplateDTO, 'compensation' | 'recording'>>): string {
   if (!t.eligible) return 'Cannot claim overtime';
+  if (t.recording === 'punches') return 'Auto from punches · OT pay';
   const as = t.compensation === 'pay' ? ' · OT pay' : t.compensation === 'comp_off' ? ' · Comp-off' : ' · Comp-off or OT pay';
   return `Can claim, up to ${t.backdateDays} ${t.backdateDays === 1 ? 'day' : 'days'} back${as}`;
 }
@@ -96,6 +97,7 @@ export function OvertimeTemplates() {
     setForm({
       editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, eligible: t.eligible, backdateDays: t.backdateDays,
       compensation: t.compensation ?? 'both',
+      recording: t.recording ?? 'request',
       approverKind: t.approver.kind,
       approverUserId: t.approver.kind === 'person' ? t.approver.userId : '',
       approverName: t.approver.kind === 'person' ? t.approver.name ?? '' : '',
@@ -114,6 +116,7 @@ export function OvertimeTemplates() {
       const body: OvertimeTemplateInput = {
         name: form.name.trim(), description: form.description.trim(), eligible: form.eligible, backdateDays: form.backdateDays,
         compensation: form.compensation,
+        recording: form.recording,
         approver: form.approverKind === 'person' ? { kind: 'person', userId: form.approverUserId } : { kind: form.approverKind },
         locations: form.isDefault ? [] : form.locations,
       };
@@ -204,6 +207,19 @@ export function OvertimeTemplates() {
             </div>
           </Field>
           {form.eligible && (
+            <Field label="How is overtime recorded?">
+              <select
+                value={form.recording}
+                onChange={(e) => set('recording', e.target.value as Form['recording'])}
+                className="lk-in" style={{ ...input, width: 'auto', minWidth: 200, height: 38 }}
+                aria-label="How is overtime recorded?"
+              >
+                <option value="request">Marked from the app</option>
+                <option value="punches">Auto from punches</option>
+              </select>
+            </Field>
+          )}
+          {form.eligible && form.recording !== 'punches' && (
             <Field label="How far back can overtime be claimed?" hint="Counted in days from today.">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <input
@@ -215,7 +231,7 @@ export function OvertimeTemplates() {
               </div>
             </Field>
           )}
-          {form.eligible && (
+          {form.eligible && form.recording !== 'punches' && (
             <Field label="How is overtime compensated?">
               <select
                 value={form.compensation}
@@ -229,7 +245,7 @@ export function OvertimeTemplates() {
           )}
         </Card>
 
-        {form.eligible && (
+        {form.eligible && form.recording !== 'punches' && (
           <Card style={{ padding: 20, marginBottom: 20 }}>
             <div style={{ ...L.cardTitle, marginBottom: 4 }}>Who approves?</div>
             <div style={{ fontSize: 13, color: 'var(--ink-3)', marginBottom: 14 }}>
@@ -506,7 +522,7 @@ function AssignPeople({ template, templates, people, onClose, onSaved }: {
           <div style={{ flex: 1 }}>
             <div style={L.cardTitle}>People on “{template.name}”</div>
             <div style={{ fontSize: 13, color: 'var(--ink-3)', marginTop: 2 }}>
-              {overtimeRulesText(template)}{template.eligible ? ` · approved by ${overtimeApproverText(template)}` : ''}{template.locations?.length ? ` · by default at ${template.locations.join(', ')}` : ''}. Tick people and move them here; requests they raise from then on follow this template.
+              {overtimeRulesText(template)}{template.eligible && template.recording !== 'punches' ? ` · approved by ${overtimeApproverText(template)}` : ''}{template.locations?.length ? ` · by default at ${template.locations.join(', ')}` : ''}. Tick people and move them here; requests they raise from then on follow this template.
             </div>
           </div>
           <button onClick={onClose} className="lk-btn" style={ghostBtn}>Back</button>

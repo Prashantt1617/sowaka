@@ -52,6 +52,7 @@ const rupee = (paise: number) => Math.round(paise / 100) * 100;
     person('ravi', { employeeId: 'W1' }),
     person('sita', { employeeId: 'W2', joiningDate: new Date('2026-11-16T00:00:00Z') }),
     person('mohan', { employeeId: 'C1' }),
+    person('amit', { employeeId: 'G1' }),
   ]);
   await shiftTemplates().insertOne({ org: ORG, name: 'General', active: true, isDefault: true, assignedUserIds: [], createdAt: now, updatedAt: now, policy: structuredClone(DEFAULT_ORG_SHIFT_POLICY) } as never);
   await holidays().insertOne({ org: ORG, state: '*', date: new Date('2026-11-09T00:00:00Z'), name: 'Festival', type: 'Public', createdAt: now.getTime() } as never);
@@ -61,16 +62,18 @@ const rupee = (paise: number) => Math.round(paise / 100) * 100;
   await paidDaysTemplates().insertMany([
     { org: ORG, code: 'DEFAULT', name: 'All days', allDaysPaid: true, deductionRules: [], monthlyPaidLeaveDays: 0, isDefault: true, createdAt: now, updatedAt: now },
     { org: ORG, code: 'PLANT', name: 'Plant', allDaysPaid: true, deductionRules: [], monthlyPaidLeaveDays: 0, overtimePay: { mode: 'hourly_multiple', base: 'gross', multiplier: 1, hoursPerDay: 8 }, isDefault: false, createdAt: now, updatedAt: now },
+    // Fixed days a month (Ghaziabad's sheet: salary ÷ 24 a day, every month). 20 here, so November's 24 working days pay 24 ÷ 20.
+    { org: ORG, code: 'FIXED', name: 'Fixed', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, overtimePay: { mode: 'hourly_multiple', base: 'gross', multiplier: 1, hoursPerDay: 8 }, isDefault: false, createdAt: now, updatedAt: now },
   ] as never[]);
-  await salaryStructures().insertMany(['ravi', 'sita', 'mohan'].map((userId) => ({
+  await salaryStructures().insertMany(['ravi', 'sita', 'mohan', 'amit'].map((userId) => ({
     org: ORG, userId, salaryTemplateCode: CODE, annualCtcPaise: 6_00_000_00, status: 'active' as const,
-    ...(userId === 'mohan' ? {} : { paidDaysTemplateCode: 'PLANT' }), createdAt: now, updatedAt: now,
+    ...(userId === 'mohan' ? {} : { paidDaysTemplateCode: userId === 'amit' ? 'FIXED' : 'PLANT' }), createdAt: now, updatedAt: now,
   })));
   const start = new Date('2026-11-10T13:30:00Z');
-  await overtimeRequests().insertOne({
-    userId: 'ravi', managerUserId: 'hr', workDate: new Date('2026-11-10T00:00:00Z'), startTime: start, endTime: new Date(start.getTime() + 10 * 3_600_000),
+  await overtimeRequests().insertMany(['ravi', 'amit'].map((userId) => ({
+    userId, managerUserId: 'hr', workDate: new Date('2026-11-10T00:00:00Z'), startTime: start, endTime: new Date(start.getTime() + 10 * 3_600_000),
     hours: 10, duration: 'full_day', status: 'approved', compensation: { kind: 'pay' }, createdAt: now, updatedAt: now,
-  } as never);
+  })) as never[]);
 
   console.log('HR sets pay on working days on the paid days template');
   const plant = async () => (await listPaidDaysTemplates('hr')).find((t) => t.code === 'PLANT')!;
@@ -83,6 +86,21 @@ const rupee = (paise: number) => Math.round(paise / 100) * 100;
   ok('saved off clears it', (await updatePaidDaysTemplate('hr', 'PLANT', { ...settings, payOnWorkingDays: false })).payOnWorkingDays === false);
   await updatePaidDaysTemplate('hr', 'PLANT', { ...settings, payOnWorkingDays: true });
 
+  console.log('HR sets fixed days a month');
+  const fixed = async () => (await listPaidDaysTemplates('hr')).find((t) => t.code === 'FIXED')!;
+  const fv = await fixed();
+  ok('none until set', fv.fixedMonthDays === null, fv);
+  const fs = { name: fv.name, description: fv.description, allDaysPaid: fv.allDaysPaid, deductionRules: fv.deductionRules, monthlyPaidLeaveDays: fv.monthlyPaidLeaveDays };
+  let refused = '';
+  try { await updatePaidDaysTemplate('hr', 'FIXED', { ...fs, fixedMonthDays: 32 }); } catch (e) { refused = (e as Error).message; }
+  ok('32 is refused', /1 to 31/.test(refused), refused);
+  try { refused = ''; await updatePaidDaysTemplate('hr', 'FIXED', { ...fs, fixedMonthDays: 2.5 }); } catch (e) { refused = (e as Error).message; }
+  ok('2.5 is refused', /whole number/.test(refused), refused);
+  ok('20 saved', (await updatePaidDaysTemplate('hr', 'FIXED', { ...fs, fixedMonthDays: 20 })).fixedMonthDays === 20);
+  ok('a save that leaves it out keeps it', (await updatePaidDaysTemplate('hr', 'FIXED', fs)).fixedMonthDays === 20);
+  ok('null clears it', (await updatePaidDaysTemplate('hr', 'FIXED', { ...fs, fixedMonthDays: null })).fixedMonthDays === null);
+  await updatePaidDaysTemplate('hr', 'FIXED', { ...fs, fixedMonthDays: 20 });
+
   console.log('working days are the shift\'s and the holidays\'');
   const ravi = (await users().findOne({ userId: 'ravi' }))!;
   ok('November: 30 days less 5 Sundays and the 9th = 24', (await workingDaysOf(ravi, '2026-11-01', '2026-11-30')) === 24, await workingDaysOf(ravi, '2026-11-01', '2026-11-30'));
@@ -90,7 +108,7 @@ const rupee = (paise: number) => Math.round(paise / 100) * 100;
   ok('an empty range: 0', (await workingDaysOf(ravi, '2026-11-02', '2026-11-01')) === 0);
 
   console.log('the run pays on them');
-  await createRun('hr', { period: PERIOD, lopDays: { ravi: 1, mohan: 1 } });
+  await createRun('hr', { period: PERIOD, lopDays: { ravi: 1, mohan: 1, amit: 1 } });
   const payslips = await payslipRows().find({ org: ORG, period: PERIOD }).toArray();
   const slipOf = (userId: string) => payslips.find((s) => s.userId === userId)!;
   const paid = (userId: string) => slipOf(userId).earnings.reduce((t, e) => t + e.paidPaise, 0);
@@ -109,6 +127,15 @@ const rupee = (paise: number) => Math.round(paise / 100) * 100;
   const m = slipOf('mohan');
   ok('Mohan, on the Default: the period\'s 30 days, not marked', m.inputs.workingDays === 30 && m.inputs.onWorkingDays === undefined, m.inputs);
   ok('Mohan: 1 day lost is 29 of 30', paid('mohan') === expect('mohan', 29, 30), { paid: paid('mohan'), expected: expect('mohan', 29, 30) });
+
+  const a = slipOf('amit');
+  const amitGross = a.earnings.reduce((t, e) => t + e.fullPaise, 0);
+  const near = (x: number, y: number) => Math.abs(x - y) <= 100 * a.earnings.length;
+  ok('Amit, fixed 20 days: base 24 working days, marked with the 20', a.inputs.workingDays === 24 && a.inputs.onWorkingDays === true && a.inputs.fixedMonthDays === 20, a.inputs);
+  ok('Amit: the month is the salary × 24 ÷ 20', near(amitGross, (gross * 24) / 20), { amitGross, expected: (gross * 24) / 20 });
+  ok('Amit: 1 day lost is 23 days at salary ÷ 20', near(paid('amit'), (gross * 23) / 20), { paid: paid('amit'), expected: (gross * 23) / 20 });
+  ok('Amit: 10 h of overtime at gross ÷ (20 × 8)', Math.abs(a.inputs.overtimePaise - (gross / (20 * 8)) * 10) <= 200, { got: a.inputs.overtimePaise, expected: (gross / (20 * 8)) * 10 });
+  ok('Ravi, on working days without fixed days: no fixed days on his slip', r.inputs.fixedMonthDays === undefined);
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

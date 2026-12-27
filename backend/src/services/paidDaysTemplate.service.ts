@@ -105,6 +105,7 @@ function view(t: PaidDaysTemplate, people: number) {
     monthlyPaidLeaveDays: t.monthlyPaidLeaveDays,
     overtimePay: t.overtimePay ?? null,
     payOnWorkingDays: t.payOnWorkingDays === true,
+    fixedMonthDays: t.fixedMonthDays ?? null,
     lateByRules: timeRulesOf(t).late,
     earlyByRules: timeRulesOf(t).early,
     isDefault: t.isDefault,
@@ -132,6 +133,14 @@ export async function listPaidDaysTemplates(adminUserId: string) {
   const all = await paidDaysTemplates().find({ org }).sort({ isDefault: -1, name: 1 }).toArray();
   const counts = await peopleCounts(org, all);
   return all.map((t) => view(t, counts.get(t.code) ?? 0));
+}
+
+/** Fixed days a month: a whole number from 1 to 31; null, 0 or "" clears it. */
+function parseFixedMonthDays(value: unknown): number | null {
+  if (value === null || value === '' || value === 0 || value === false) return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 31) throw new PaidDaysTemplateError(400, 'Fixed days a month is a whole number from 1 to 31');
+  return n;
 }
 
 function parse(input: Record<string, unknown>): Omit<PaidDaysTemplate, 'org' | 'code' | 'isDefault' | 'createdAt' | 'updatedAt'> {
@@ -174,7 +183,7 @@ function parseOvertimePay(raw: unknown): OvertimePayRule | undefined {
   const hoursPerDay = rule.hoursPerDay === undefined ? 8 : Number(rule.hoursPerDay);
   if (!(multiplier > 0 && multiplier <= 5)) throw new PaidDaysTemplateError(400, 'Overtime multiplier must be more than 0 and at most 5');
   if (!(hoursPerDay >= 1 && hoursPerDay <= 24)) throw new PaidDaysTemplateError(400, 'Hours a day must be 1 to 24');
-  return { mode: 'hourly_multiple', base, multiplier: Math.round(multiplier * 100) / 100, hoursPerDay: Math.round(hoursPerDay * 2) / 2 };
+  return { mode: 'hourly_multiple', base, multiplier: Math.round(multiplier * 100) / 100, hoursPerDay: Math.round(hoursPerDay * 2) / 2, ...(rule.days === 'month' ? { days: 'month' as const } : {}) };
 }
 
 /**
@@ -216,8 +225,10 @@ export async function createPaidDaysTemplate(adminUserId: string, input: Record<
   const now = new Date();
   const overtimePay = parseOvertimePay(input.overtimePay);
   const time = await parseTimeRuleInput(org, input);
+  const fixedMonthDays = input.fixedMonthDays === undefined ? null : parseFixedMonthDays(input.fixedMonthDays);
   await paidDaysTemplates().insertOne({
     ...doc, ...(overtimePay ? { overtimePay } : {}), ...(input.payOnWorkingDays === true ? { payOnWorkingDays: true } : {}),
+    ...(fixedMonthDays ? { fixedMonthDays } : {}),
     ...(time.late?.length ? { lateByRules: time.late } : {}), ...(time.early?.length ? { earlyByRules: time.early } : {}),
     org, code, isDefault: false, createdAt: now, updatedAt: now,
   });
@@ -239,7 +250,11 @@ export async function updatePaidDaysTemplate(adminUserId: string, code: string, 
   // Pay on working days, the same way: kept unless sent.
   const sendsBase = Object.prototype.hasOwnProperty.call(input, 'payOnWorkingDays') && input.payOnWorkingDays !== undefined;
   const onWorkingDays = sendsBase && input.payOnWorkingDays === true;
+  // Fixed days a month, the same way.
+  const sendsFixed = Object.prototype.hasOwnProperty.call(input, 'fixedMonthDays') && input.fixedMonthDays !== undefined;
+  const fixedMonthDays = sendsFixed ? parseFixedMonthDays(input.fixedMonthDays) : null;
   const unset = {
+    ...(sendsFixed && !fixedMonthDays ? { fixedMonthDays: '' as const } : {}),
     ...(sendsOvertime && !overtimePay ? { overtimePay: '' as const } : {}),
     ...(sendsBase && !onWorkingDays ? { payOnWorkingDays: '' as const } : {}),
     ...(time.late ? { lateBy: '' as const } : {}),
@@ -249,6 +264,7 @@ export async function updatePaidDaysTemplate(adminUserId: string, code: string, 
   const result = await paidDaysTemplates().updateOne({ org, code }, {
     $set: {
       ...doc, ...(overtimePay ? { overtimePay } : {}), ...(onWorkingDays ? { payOnWorkingDays: true } : {}),
+      ...(fixedMonthDays ? { fixedMonthDays } : {}),
       ...(time.late?.length ? { lateByRules: time.late } : {}), ...(time.early?.length ? { earlyByRules: time.early } : {}),
       updatedAt: new Date(),
     },

@@ -540,15 +540,19 @@ async function buildRunPayslips(
     // A daily wage (the person's own day rate): paid for the days present, so their month is their working
     // days and its pay is the day rate times them; what attendance docks comes off as for anyone else.
     const dailyRatePaise = structure.dailyRatePaise && structure.dailyRatePaise > 0 ? structure.dailyRatePaise : 0;
-    const onWorkingDays = paidDays?.payOnWorkingDays === true || dailyRatePaise > 0;
-    // On a daily wage, a week off or holiday worked is a day paid too: it joins the month's days.
-    const offWorked = dailyRatePaise > 0 ? await offDaysWorked(employee, employedFrom ?? range.from, left && left < range.to ? left : range.to) : 0;
+    // Fixed days a month: a day's pay is the salary ÷ those days, and the month is the working days at it.
+    const fixedDays = dailyRatePaise === 0 && !paidDays?.allDaysPaid && (paidDays?.fixedMonthDays ?? 0) > 0 ? paidDays!.fixedMonthDays! : 0;
+    const onWorkingDays = paidDays?.payOnWorkingDays === true || dailyRatePaise > 0 || fixedDays > 0;
+    // On a daily wage (or fixed days), a week off or holiday worked is a day paid too: it joins the month's days.
+    const offWorked = dailyRatePaise > 0 || fixedDays > 0 ? await offDaysWorked(employee, employedFrom ?? range.from, left && left < range.to ? left : range.to) : 0;
     const baseDays = (onWorkingDays ? (await workingDaysOf(employee, range.from, range.to)) || workingDays : workingDays) + offWorked;
     // The days before joining and after leaving, counted in the same days as the month.
     const beforeJoiningDays = onWorkingDays ? (employedFrom ? await workingDaysOf(employee, range.from, addDays(employedFrom, -1)) : 0) : notYetEmployedDays;
     const afterLeavingDays = onWorkingDays ? (leftDays > 0 && left ? await workingDaysOf(employee, addDays(left, 1), range.to) : 0) : leftDays;
     const notEmployedDays = beforeJoiningDays + afterLeavingDays;
     const dailyMonthlyPaise = dailyRatePaise > 0 ? dailyRatePaise * baseDays : 0;
+    // The month's salary on fixed days: the salary × the month's days ÷ the fixed days (each day at salary ÷ them).
+    const monthlyOf = (annualCtcPaise: number) => dailyMonthlyPaise || Math.round(fixedDays > 0 ? (annualCtcPaise / 12) * (baseDays / fixedDays) : annualCtcPaise / 12);
     // A day rate is what the person earns: the employer's PF and ESI come on top of it, never out of it.
     const settingsOf = dailyRatePaise > 0 ? { ...settings, epf: { ...settings.epf, includeEmployer: false }, esi: { ...settings.esi, includeEmployer: false } } : settings;
     // One salary (as in force on some day) worked out for a pay month. A salary from before a
@@ -557,7 +561,7 @@ async function buildRunPayslips(
       const work = (st: SalaryState) => {
         const { tpl, resolvedComponents } = componentsFor(st, paid);
         return calculateSalaryStructure({
-          monthlyCtcPaise: dailyMonthlyPaise || Math.round(st.annualCtcPaise / 12),
+          monthlyCtcPaise: monthlyOf(st.annualCtcPaise),
           payHeads: resolvedComponents,
           componentValues: { ...(st.componentValues ?? {}), ...splitAmountsFor(splits.get(structure.userId), p), ...paid },
           balancingComponentCode: tpl.balancingComponentCode,
@@ -681,12 +685,16 @@ async function buildRunPayslips(
     // Overtime: what HR typed on the run, else the paid days template's rule
     // applied to the period's approved overtime (its hours, or its days).
     const overtimeEnteredByHr = otOverrides[structure.userId] !== undefined && otOverrides[structure.userId] !== null;
+    // The hourly rate on the period's days where the rule asks, whatever days the pay is worked on; on fixed days
+    // the month's salary was scaled to its working days, so the rate takes the salary as it stands.
+    const monthDaysRate = paidDays?.overtimePay?.days === 'month';
+    const onMonth = monthDaysRate && fixedDays > 0 ? baseDays / fixedDays : 1;
     const overtimePaise = overtimeEnteredByHr
       ? nonNegInt(otOverrides[structure.userId])
       : overtimePayFor(paidDays?.overtimePay ?? undefined, { hours: periodInputs.approvedOtHours, days: periodInputs.approvedOtDays }, {
-        basicPaise: base.earnings.filter((l) => l.componentType === 'basic').reduce((t, l) => t + l.monthlyPaise, 0),
-        grossPaise: base.earnings.filter((l) => !l.oneTime).reduce((t, l) => t + l.monthlyPaise, 0),
-      }, baseDays);
+        basicPaise: base.earnings.filter((l) => l.componentType === 'basic').reduce((t, l) => t + l.monthlyPaise, 0) / onMonth,
+        grossPaise: base.earnings.filter((l) => !l.oneTime).reduce((t, l) => t + l.monthlyPaise, 0) / onMonth,
+      }, monthDaysRate ? workingDays : baseDays);
     const incomeTaxEnteredByHr = taxOverrides[structure.userId] !== undefined;
     // Without the TDS engine HR types the tax on each run: an estimate takes the last payslip's.
     let incomeTaxPaise = nonNegInt(taxOverrides[structure.userId] ?? (scope && !tdsOn ? scope.incomeTaxWithoutEnginePaise : 0));
@@ -787,7 +795,7 @@ async function buildRunPayslips(
       ...(noticeStart && noticeStart <= range.to ? { held: { reason: 'notice' as const, since: noticeStart } } : {}),
       // The salary in force at the period's end (a revision dated later is not yet).
       annualCtcPaise: segments[segments.length - 1].version.state.annualCtcPaise,
-      monthlyCtcPaise: dailyMonthlyPaise || Math.round(segments[segments.length - 1].version.state.annualCtcPaise / 12),
+      monthlyCtcPaise: monthlyOf(segments[segments.length - 1].version.state.annualCtcPaise),
       earnings: slip.earnings.map((e) => ({
         code: e.code,
         name: e.name,
@@ -812,7 +820,9 @@ async function buildRunPayslips(
       inputs: {
         workingDays: baseDays,
         ...(onWorkingDays ? { onWorkingDays: true as const } : {}),
-        ...(dailyRatePaise > 0 ? { dailyRatePaise, ...(offWorked > 0 ? { offDaysWorked: offWorked } : {}) } : {}),
+        ...(fixedDays > 0 ? { fixedMonthDays: fixedDays } : {}),
+        ...(dailyRatePaise > 0 ? { dailyRatePaise } : {}),
+        ...(offWorked > 0 ? { offDaysWorked: offWorked } : {}),
         lopDays,
         attendanceLopDays,
         lopEnteredByHr,

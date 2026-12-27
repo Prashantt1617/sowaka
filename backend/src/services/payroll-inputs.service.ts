@@ -8,7 +8,10 @@
  * module exists in the codebase, so it is intentionally dropped from v1.
  */
 
-import { attendanceOverrides, attendanceRecords, leaves, overtimeRequests, payrollPeriods, reimbursementClaims } from '../config/db';
+import { attendanceOverrides, attendanceRecords, leaves, overtimeRequests, payrollPeriods, reimbursementClaims, users } from '../config/db';
+import { fromPunches } from '../models/overtimeTemplate.model';
+import { overtimeHoursFromPunches } from './attendance-report.service';
+import { overtimeTemplateFor } from './overtimeTemplate.service';
 import { DEFAULT_PAYROLL_PERIOD } from '../models/payrollPeriod.model';
 import { OVERTIME_PAID_IN_PAYROLL } from '../models/overtime.model';
 import type { User } from '../models/user.model';
@@ -235,6 +238,11 @@ async function countApprovedLeaveDays(userId: string, range: PeriodRange): Promi
 }
 
 async function sumApprovedOvertime(userId: string, range: PeriodRange): Promise<{ hours: number; days: number }> {
+  // Counted from punches (the person's overtime template says so): the period's punches, not requests.
+  const person = await users().findOne({ userId }, { projection: { _id: 0, org: 1, overtimeTemplateCode: 1, location: 1 } });
+  if (person?.org && fromPunches(await overtimeTemplateFor(person))) {
+    return { hours: await overtimeHoursFromPunches(person.org, userId, range.from, range.to), days: 0 };
+  }
   // Only overtime given as pay is paid. Comp-off is leave, credited to the
   // Comp-off balance, and so is every request from before the choice existed:
   // overtime was always comp-off until then.

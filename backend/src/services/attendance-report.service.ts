@@ -700,6 +700,38 @@ export async function reportDaysOfPerson(org: string, userId: string, from: stri
   return part ? { days: part.days, halfDayLeave: part.halfDayLeave } : null;
 }
 
+/**
+ * Overtime counted from punches (an overtime template that records it so): each day from `from` to `to` with both
+ * punches, the time between them beyond the length of the shift worked that day ("12 hours shift, I did 15, I get
+ * three hours"). The pair is read as the report reads it (a reversed pair swapped, an overnight one rolled over),
+ * on the shift timing nearest the punch-in. Days before joining or after leaving, and a correction approved as
+ * leave, count nothing. Hours, to the minute.
+ */
+export async function overtimeHoursFromPunches(org: string, userId: string, from: string, to: string): Promise<number> {
+  if (!DATE.test(from) || !DATE.test(to) || from > to) return 0;
+  const setup = await orgSetup(org);
+  const user = setup.roster.find((u) => u.userId === userId);
+  if (!user) return 0;
+  const { punchesBy } = await rangeData(org, { roster: [user] }, from, to);
+  const policyOn = dayPolicyResolver(setup);
+  const joined = joinedOn(user);
+  const left = leftOn(user);
+  const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+  let minutes = 0;
+  for (let t = dayOf(from).getTime(); t <= dayOf(to).getTime(); t += DAY_MS) {
+    const key = keyOf(new Date(t));
+    if ((joined && key < joined) || (left && key > left)) continue;
+    const record = punchesBy.get(`${user.userId}|${key}`) ?? punchesBy.get(`${user.employeeId ?? ''}|${key}`);
+    if (!record?.punchIn || !record.punchOut || record.dayType === 'leave') continue;
+    const shift = shiftFor(policyOn(user, key), new Date(record.punchIn), user.location);
+    const { punchIn, punchOut } = normalisePunches(shift, new Date(record.punchIn), new Date(record.punchOut));
+    if (!punchIn || !punchOut) continue;
+    const shiftMinutes = (minutesOf(shift.endTime) - minutesOf(shift.startTime) + 1440) % 1440 || 1440;
+    minutes += Math.max(0, Math.round((punchOut.getTime() - punchIn.getTime()) / 60_000) - shiftMinutes);
+  }
+  return Math.round((minutes / 60) * 100) / 100;
+}
+
 /** One person's part of a report: their row, graded days, days off and half-day leave. Null when they left before the range. */
 type PersonPart = { userId: string; person: ReportPerson; days: ReportDay[]; offDays: AttendanceReport['offDays']; halfDayLeave: string[] } | null;
 

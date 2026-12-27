@@ -85,6 +85,7 @@
     "suwi-intelligence:check": "MONGODB_DB=suwi_intel_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/suwi-intelligence-check.ts",
     "suwi-app:check": "MONGODB_URI=${SUWI_APP_CHECK_MONGODB_URI:-mongodb://127.0.0.1:27133} MONGODB_DB=suwi_app_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= REDIS_URL= tsx src/scripts/suwi-app-check.ts",
     "suwi-guides:check": "NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/suwi-guides-check.ts",
+    "overtime-from-punches:check": "MONGODB_URI=${OT_PUNCHES_CHECK_MONGODB_URI:-mongodb://127.0.0.1:27133/?replicaSet=rs0} MONGODB_DB=overtime_from_punches_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= REDIS_URL= tsx src/scripts/overtime-from-punches-check.ts",
     "overtime-templates:check": "MONGODB_URI=${OT_TEMPLATES_CHECK_MONGODB_URI:-mongodb://127.0.0.1:27133} MONGODB_DB=overtime_templates_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= REDIS_URL= tsx src/scripts/overtime-templates-check.ts",
     "manager-dashboard:check": "MONGODB_URI='mongodb://127.0.0.1:27133/?replicaSet=rs0' MONGODB_DB=manager_dashboard_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/manager-dashboard-check.ts",
     "hr-leave-mark:check": "MONGODB_DB=hr_leave_mark_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/hr-leave-mark-check.ts",
