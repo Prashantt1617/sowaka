@@ -120,7 +120,10 @@ export function LeaveTypeCard({ row, onChange, onRemove, locations = [] }: { row
   const [waitDraft, setWaitDraft] = useState<string | null>(null);
   const waitText = `${waitMonths} ${waitMonths === 1 ? 'month' : 'months'}`;
   const startWord = row.resetOn === 'financial_year' ? '1 April' : '1 January';
+  // Earned by days present for everyone on the shift: the monthly rate is not used, so it is not shown.
+  const byAll = !!row.byDaysPresent?.tiers.length && row.byDaysPresent.locations.length === 0;
   const pill = isCompOff ? 'earned from overtime' : unpaid ? 'Unlimited · unpaid'
+    : byAll ? `by days present: ${daysPresentSteps(row.byDaysPresent!)}${waitMonths > 0 ? ` · after ${waitText}` : ''}`
     : `${upFront ? `${annual} days / year · given on ${row.resetOn === 'financial_year' ? '1 Apr' : '1 Jan'}` : monthly ? `${row.perMonth} ${row.perMonth === 1 ? 'day' : 'days'} / month` : creditRules && row.perYear == null ? `${row.perMonth} days / month` : `${annual} days / year`}${waitMonths > 0 ? ` · after ${waitText}` : ''}${row.byDaysPresent?.tiers.length ? ` · by days present${row.byDaysPresent.locations.length ? ` at ${row.byDaysPresent.locations.join(', ')}` : ''}` : ''}`;
   /** Days a year typed: kept exactly, with its twelfth as the monthly figure. */
   const setPerYear = (v: string) => {
@@ -202,9 +205,14 @@ export function LeaveTypeCard({ row, onChange, onRemove, locations = [] }: { row
                       = <strong style={{ color: 'var(--ink)' }}>{row.perMonth}</strong> / month
                     </span>
                   </div>
-                ) : (
+                ) : byAll ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <div style={fieldLabel}>Leaves earned per month</div>
+                    <span style={{ fontSize: 13.5, color: 'var(--ink)' }}>By days present: {daysPresentSteps(row.byDaysPresent!)}</span>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                    <div style={fieldLabel}>{row.byDaysPresent?.tiers.length ? 'Leaves earned per month, everyone else' : 'Leaves earned per month'}</div>
                     <Suffixed value={String(row.perMonth)} onChange={(v) => onChange({ perMonth: Number(v) || 0 })} suffix="/ month" width={150} step="0.5" />
                     {!monthly && (
                       <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>
@@ -333,7 +341,7 @@ export function LeaveTypeCard({ row, onChange, onRemove, locations = [] }: { row
                     : row.beforeEligible === 'apply_unpaid'
                     ? `There is no balance yet. They can still apply for ${row.name || 'this leave'} and their manager approves or declines it, but every day of it is leave without pay (loss of pay in payroll).`
                     : `${row.name || 'This leave'} doesn't show for them in the app until the time is up.`}
-                  {' '}After {waitText} from joining, {upFront ? `they get the months left of that year at once, then all of it every ${startWord}` : `${row.perMonth} is credited every month from that month on`}.
+                  {' '}After {waitText} from joining, {upFront ? `they get the months left of that year at once, then all of it every ${startWord}` : byAll ? `leave is credited every month from that month on, by days present (${daysPresentSteps(row.byDaysPresent!)})` : `${row.perMonth} is credited every month from that month on`}.
                 </div>
               </div>
             )}
@@ -483,4 +491,13 @@ function ByDaysPresent({ row, locations, onChange }: { row: LeaveTypeRule; locat
       )}
     </>
   );
+}
+
+/** The steps in a few words: "under 10 → 0, 10–21 → 1, 22+ → 1.5". */
+export function daysPresentSteps(by: NonNullable<LeaveTypeRule['byDaysPresent']>): string {
+  return by.tiers.map((t, i) => {
+    const next = by.tiers[i + 1];
+    const range = !next ? `${t.fromDays}+` : t.fromDays === 0 ? `under ${next.fromDays}` : `${t.fromDays}–${Number.isInteger(next.fromDays) ? next.fromDays - 1 : next.fromDays - 0.5}`;
+    return `${range} → ${t.days}`;
+  }).join(', ');
 }
