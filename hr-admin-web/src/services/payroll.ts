@@ -507,6 +507,8 @@ export type PaidDaysTemplateDTO = {
   overtimePay: OvertimePayRule | null;
   /** The month is each person's working days (their shift's week offs and their holidays left out), not all its days. */
   payOnWorkingDays: boolean;
+  /** A day's pay is the monthly salary ÷ these days every month; the month pays the working days at it. null = none. */
+  fixedMonthDays: number | null;
   /** Each day late by a rule's minutes or more costs its paid days; a day takes the highest rule it reaches. Lowest first. */
   lateByRules: LateByRule[];
   /** The same for leaving early. */
@@ -516,7 +518,7 @@ export type PaidDaysTemplateDTO = {
   people: number;
   updatedAt: string;
 };
-export type PaidDaysTemplateInput = Pick<PaidDaysTemplateDTO, 'name' | 'description' | 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'> & { overtimePay?: OvertimePayRule | null; payOnWorkingDays?: boolean; /** Sent only by a company with the feature; left out, the saved rules stay. */ lateByRules?: LateByRule[]; earlyByRules?: LateByRule[] };
+export type PaidDaysTemplateInput = Pick<PaidDaysTemplateDTO, 'name' | 'description' | 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'> & { overtimePay?: OvertimePayRule | null; payOnWorkingDays?: boolean; fixedMonthDays?: number | null; /** Sent only by a company with the feature; left out, the saved rules stay. */ lateByRules?: LateByRule[]; earlyByRules?: LateByRule[] };
 
 export const listPaidDaysTemplates = () =>
   api<{ templates: PaidDaysTemplateDTO[] }>('/admin/payroll/paid-days-templates').then((r) => r.templates);

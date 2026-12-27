@@ -1377,7 +1377,7 @@ function PoolInput({ value, onChange, placeholder, missing }: { value: string; o
  * is no "typed on the run" choice: HR can type an amount on the run whatever the rule. Until a rule is chosen
  * the template has none and approved overtime pays nothing by itself.
  */
-export function OvertimeCard({ rule, onChange }: { rule: OvertimePayRule | null; onChange: (v: OvertimePayRule | null) => void }) {
+export function OvertimeCard({ rule, onChange, monthDays = 'working days' }: { rule: OvertimePayRule | null; onChange: (v: OvertimePayRule | null) => void; /** What the month is divided by, in words ("24", "working days"). */ monthDays?: string }) {
   const mode = rule?.mode ?? 'off';
   type Mode = 'off' | 'hourly_multiple' | 'flat_per_hour' | 'per_day';
   const pick = (m: Mode) =>
@@ -1413,7 +1413,7 @@ export function OvertimeCard({ rule, onChange }: { rule: OvertimePayRule | null;
           {row('Working hours a day', <Suffixed value={rule.hoursPerDay ?? 8} onChange={(v) => onChange({ ...rule, hoursPerDay: v })} suffix="hours" step="0.5" />)}
           {row('Pay per overtime hour', <Suffixed value={rule.multiplier ?? 2} onChange={(v) => onChange({ ...rule, multiplier: v })} suffix="× hourly rate" step="0.25" />)}
           <div style={{ padding: '10px 20px 16px', fontSize: 12.5, color: 'var(--ink-3)' }}>
-            Hourly rate = monthly {rule.base === 'gross' ? 'Gross' : 'Basic'} ÷ (working days × {rule.hoursPerDay ?? 8} hours). The Factories Act sets overtime at twice the ordinary rate.
+            Hourly rate = monthly {rule.base === 'gross' ? 'Gross' : 'Basic'} ÷ ({monthDays} × {rule.hoursPerDay ?? 8} hours). The Factories Act sets overtime at twice the ordinary rate.
           </div>
         </>
       )}

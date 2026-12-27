@@ -50,6 +50,14 @@ export interface PaidDaysTemplate {
    * all worked on them. Absent = the period's base days (the month's 28 to 31, or what the company set).
    */
   payOnWorkingDays?: boolean;
+  /**
+   * A day's pay is the monthly salary ÷ this many days, every month (27 Dec 2026, Purshotam's Ghaziabad plant: its
+   * sheet has paid salary ÷ 24 × days present, and overtime at salary ÷ 24 ÷ 8 an hour, since 2023). The month
+   * pays the person's working days, less what attendance docks, plus any week off or holiday worked, at that
+   * day's pay, so a month with more working days than this pays more than the salary. Absent = no fixed days.
+   * Not read when every day is paid.
+   */
+  fixedMonthDays?: number;
   /** The company's default: anyone without another is on it. Exactly one per org. */
   isDefault: boolean;
   createdAt: Date;
