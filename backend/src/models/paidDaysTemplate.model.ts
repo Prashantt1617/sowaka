@@ -16,6 +16,11 @@ export interface OvertimePayRule {
   multiplier?: number;
   hoursPerDay?: number;
   flatPerHourPaise?: number;
+  /**
+   * 'month': the hourly rate's days are the period's days even where the template pays on working days (27 Dec 2026,
+   * Purshotam: "hourly rate … number of hours 12 and days as month days"). Absent = the days the pay is worked on.
+   */
+  days?: 'month';
 }
 
 /**

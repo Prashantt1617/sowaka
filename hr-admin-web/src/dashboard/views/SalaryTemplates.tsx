@@ -1410,10 +1410,16 @@ export function OvertimeCard({ rule, onChange, monthDays = 'working days' }: { r
               <option value="gross">Monthly Gross</option>
             </select>
           ))}
+          {row('Days in the hourly rate', (
+            <select value={rule.days === 'month' ? 'month' : 'pay'} onChange={(e) => onChange(e.target.value === 'month' ? { ...rule, days: 'month' } : (({ days: _d, ...r }) => r)(rule))} style={{ ...input, cursor: 'pointer' }}>
+              <option value="pay">Same days as the pay</option>
+              <option value="month">Days in the month</option>
+            </select>
+          ))}
           {row('Working hours a day', <Suffixed value={rule.hoursPerDay ?? 8} onChange={(v) => onChange({ ...rule, hoursPerDay: v })} suffix="hours" step="0.5" />)}
           {row('Pay per overtime hour', <Suffixed value={rule.multiplier ?? 2} onChange={(v) => onChange({ ...rule, multiplier: v })} suffix="× hourly rate" step="0.25" />)}
           <div style={{ padding: '10px 20px 16px', fontSize: 12.5, color: 'var(--ink-3)' }}>
-            Hourly rate = monthly {rule.base === 'gross' ? 'Gross' : 'Basic'} ÷ ({monthDays} × {rule.hoursPerDay ?? 8} hours). The Factories Act sets overtime at twice the ordinary rate.
+            Hourly rate = monthly {rule.base === 'gross' ? 'Gross' : 'Basic'} ÷ ({rule.days === 'month' ? 'days in the month' : monthDays} × {rule.hoursPerDay ?? 8} hours). The Factories Act sets overtime at twice the ordinary rate.
           </div>
         </>
       )}

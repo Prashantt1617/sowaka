@@ -183,7 +183,7 @@ function parseOvertimePay(raw: unknown): OvertimePayRule | undefined {
   const hoursPerDay = rule.hoursPerDay === undefined ? 8 : Number(rule.hoursPerDay);
   if (!(multiplier > 0 && multiplier <= 5)) throw new PaidDaysTemplateError(400, 'Overtime multiplier must be more than 0 and at most 5');
   if (!(hoursPerDay >= 1 && hoursPerDay <= 24)) throw new PaidDaysTemplateError(400, 'Hours a day must be 1 to 24');
-  return { mode: 'hourly_multiple', base, multiplier: Math.round(multiplier * 100) / 100, hoursPerDay: Math.round(hoursPerDay * 2) / 2 };
+  return { mode: 'hourly_multiple', base, multiplier: Math.round(multiplier * 100) / 100, hoursPerDay: Math.round(hoursPerDay * 2) / 2, ...(rule.days === 'month' ? { days: 'month' as const } : {}) };
 }
 
 /**

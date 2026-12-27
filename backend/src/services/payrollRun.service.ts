@@ -685,12 +685,16 @@ async function buildRunPayslips(
     // Overtime: what HR typed on the run, else the paid days template's rule
     // applied to the period's approved overtime (its hours, or its days).
     const overtimeEnteredByHr = otOverrides[structure.userId] !== undefined && otOverrides[structure.userId] !== null;
+    // The hourly rate on the period's days where the rule asks, whatever days the pay is worked on; on fixed days
+    // the month's salary was scaled to its working days, so the rate takes the salary as it stands.
+    const monthDaysRate = paidDays?.overtimePay?.days === 'month';
+    const onMonth = monthDaysRate && fixedDays > 0 ? baseDays / fixedDays : 1;
     const overtimePaise = overtimeEnteredByHr
       ? nonNegInt(otOverrides[structure.userId])
       : overtimePayFor(paidDays?.overtimePay ?? undefined, { hours: periodInputs.approvedOtHours, days: periodInputs.approvedOtDays }, {
-        basicPaise: base.earnings.filter((l) => l.componentType === 'basic').reduce((t, l) => t + l.monthlyPaise, 0),
-        grossPaise: base.earnings.filter((l) => !l.oneTime).reduce((t, l) => t + l.monthlyPaise, 0),
-      }, baseDays);
+        basicPaise: base.earnings.filter((l) => l.componentType === 'basic').reduce((t, l) => t + l.monthlyPaise, 0) / onMonth,
+        grossPaise: base.earnings.filter((l) => !l.oneTime).reduce((t, l) => t + l.monthlyPaise, 0) / onMonth,
+      }, monthDaysRate ? workingDays : baseDays);
     const incomeTaxEnteredByHr = taxOverrides[structure.userId] !== undefined;
     // Without the TDS engine HR types the tax on each run: an estimate takes the last payslip's.
     let incomeTaxPaise = nonNegInt(taxOverrides[structure.userId] ?? (scope && !tdsOn ? scope.incomeTaxWithoutEnginePaise : 0));

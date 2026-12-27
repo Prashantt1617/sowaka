@@ -452,6 +452,8 @@ export type OvertimePayRule = {
   multiplier?: number;
   hoursPerDay?: number;
   flatPerHourPaise?: number;
+  /** 'month': the hourly rate's days are the month's days even where the pay is on working days. */
+  days?: 'month';
 };
 export type SalaryTemplateInput = {
   name: string;
