@@ -356,12 +356,14 @@ export function getMyLeaveBalance(userId: string, year = new Date().getUTCFullYe
  * The balance the app shows (it asks without a year): for each type, the leave year its days are
  * being spent from today.
  *
- * A type given all at once on 1 January shows next year's days once 1 January is within the type's
- * apply window: people may then apply for January, and the app offers a type only while it has
- * days left. A type whose days run into the next year (`graceMonths`: use by 31 January, say)
- * stays on the year still being spent until that date, and moves to the new year's days earlier
- * only when the old ones are used up and the new ones can already be applied for. The apply check
- * still charges each leave to the year its dates fall in.
+ * A type shows what is left of the year still being spent until that year ends: 31 December, or
+ * later where its days run into the next year (`graceMonths`: use by 31 January, say). Days that
+ * lapse in a few days must stay on show while they can still be taken (Maxima, 28 Dec 2026: the
+ * new year's 7 had replaced what was left of this year's). A type given all at once at the start
+ * of the year moves to the new year's days earlier only for someone with none left, once that
+ * start is within the type's apply window: they may then apply for it, and the app offers a type
+ * only while it has days left. The apply check still charges each leave to the year its dates
+ * fall in.
  */
 export async function getAppLeaveBalance(userId: string, now = new Date()) {
   const year = now.getUTCFullYear();
@@ -384,8 +386,8 @@ export async function getAppLeaveBalance(userId: string, now = new Date()) {
     const daysToNext = Math.round((leaveYearSpan(rule, current + 1).start.getTime() - today.getTime()) / 86_400_000);
     const nextOpen = rule.creditAt === 'year_start' && daysToNext <= rule.advanceDays;
     const mine = await itemOf(current, rule.key);
-    // Days still to use by a later date stay on show; with none left, or no such date, the new year's.
-    const spent = graceMonthsOf(rule) === 0 || !mine || mine.remaining <= 0;
+    // Days still to use stay on show until their year ends; with none left, the new year's.
+    const spent = !mine || mine.remaining <= 0;
     const pick = nextOpen && spent ? current + 1 : current;
     if (pick === year) continue;
     const item = pick === current ? mine : await itemOf(pick, rule.key);

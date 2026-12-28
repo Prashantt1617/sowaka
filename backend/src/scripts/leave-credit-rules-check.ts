@@ -280,7 +280,9 @@ const refusedFor = async (run: () => Promise<unknown>) => { try { await run(); r
   const dec = await gApp('gw', utc(`${Y}-12-24`));
   ok('app on 24 Dec: casual shows what is left of this year (4), not January\'s 7', dec?.remaining === 4 && dec.year === undefined, dec);
   const decMed = await gApp('gw', utc(`${Y}-12-24`), 'medical');
-  ok('…while a type without the rule shows January\'s 7', decMed?.remaining === 7 && decMed.year === Y + 1, decMed);
+  ok('…and a type without the rule, with days left, shows this year\'s too (they lapse on 31 December)', decMed?.remaining === 7 && decMed.year === undefined, decMed);
+  const jan1Med = await gApp('gw', utc(`${Y + 1}-01-01`), 'medical');
+  ok('…and on 1 January the new year\'s 7', jan1Med?.total === 7 && jan1Med.remaining === 7 && jan1Med.year === undefined, jan1Med);
   const janLeft = await gApp('gw', utc(`${Y + 1}-01-20`));
   ok('app on 20 Jan: still last year\'s 4, to use by 31 January', janLeft?.remaining === 4 && janLeft.year === Y, janLeft);
   const janSpent = await gApp('gv', utc(`${Y + 1}-01-20`));
