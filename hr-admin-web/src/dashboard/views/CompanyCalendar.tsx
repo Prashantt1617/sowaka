@@ -307,13 +307,13 @@ export function CompanyCalendar() {
       setOpening('');
     }
   };
-  const saveFix = async (status: HrDayStatus | null, note: string, leaveType?: string, halfDay?: boolean) => {
+  const saveFix = async (status: HrDayStatus | null, note: string, leaveType?: string, halfDay?: boolean, wfh?: boolean) => {
     if (!fixing) return;
     setSaving(true);
     try {
-      if (status) await setCalendarDay(fixing.userId, fixing.day.date, status, note.trim() || undefined, leaveType, halfDay);
+      if (status) await setCalendarDay(fixing.userId, fixing.day.date, status, note.trim() || undefined, leaveType, halfDay, wfh);
       else await clearCalendarDay(fixing.userId, fixing.day.date);
-      s.flash(status ? `${fixing.name} · ${dayLabel(fixing.day.date)} marked ${CAL_TONE[status].label.toLowerCase()}` : `${fixing.name} · ${dayLabel(fixing.day.date)} back to what was recorded`);
+      s.flash(status ? `${fixing.name} · ${dayLabel(fixing.day.date)} marked ${wfh && status === 'present' ? 'work from home' : CAL_TONE[status].label.toLowerCase()}` : `${fixing.name} · ${dayLabel(fixing.day.date)} back to what was recorded`);
       setFixing(null);
       calendarMemo.delete(`${first}|${upTo}`);
       setAttempt((n) => n + 1);
@@ -533,7 +533,7 @@ export function CompanyCalendar() {
         </div>,
         document.body,
       )}
-      {fixing && <MarkDay day={fixing.day} userId={fixing.userId} saving={saving} onClose={() => setFixing(null)} onSave={(status, note, leaveType, halfDay) => void saveFix(status, note, leaveType, halfDay)} />}
+      {fixing && <MarkDay day={fixing.day} userId={fixing.userId} saving={saving} onClose={() => setFixing(null)} onSave={(status, note, leaveType, halfDay, wfh) => void saveFix(status, note, leaveType, halfDay, wfh)} />}
     </div>
   );
 }

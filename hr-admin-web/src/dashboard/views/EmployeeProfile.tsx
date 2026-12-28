@@ -735,15 +735,15 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
     setCal(fresh);
     if (fresh.month === thisMonth()) onChanged(fresh);
   };
-  const mark = async (day: CalendarDayDTO, status: HrDayStatus | null, note: string, leaveType?: string, halfDay?: boolean) => {
+  const mark = async (day: CalendarDayDTO, status: HrDayStatus | null, note: string, leaveType?: string, halfDay?: boolean, wfh?: boolean) => {
     setSaving(true);
     try {
-      if (status) await setCalendarDay(userId, day.date, status, note.trim() || undefined, leaveType, halfDay);
+      if (status) await setCalendarDay(userId, day.date, status, note.trim() || undefined, leaveType, halfDay, wfh);
       else await clearCalendarDay(userId, day.date);
       await reload();
       setEditing(null);
       onMarked?.();
-      flash(status ? `${day.date} marked ${CAL_TONE[status].label.toLowerCase()}${status === 'on_leave' && halfDay ? ', half day' : ''}` : `${day.date} back to the recorded state`);
+      flash(status ? `${day.date} marked ${wfh && status === 'present' ? 'work from home' : CAL_TONE[status].label.toLowerCase()}${status === 'on_leave' && halfDay ? ', half day' : ''}` : `${day.date} back to the recorded state`);
     } catch (e) {
       flash(e instanceof Error ? e.message : 'Could not save', 'error');
     } finally {
@@ -869,7 +869,7 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
         </div>
       </div>
       {(shown?.days.some(dayEditable) ?? monthEditable) && <div className="pd-subnote" style={{ marginTop: 12 }}>{highlight ? 'Ringed days cost pay. ' : ''}{markHint}. The mark replaces what the punches, leave or holidays say, on the dashboard, in payroll and in the employee's app.</div>}
-      {editing && <MarkDay day={editing} userId={userId} saving={saving} onClose={() => setEditing(null)} onSave={(status, note, leaveType, halfDay) => void mark(editing, status, note, leaveType, halfDay)} />}
+      {editing && <MarkDay day={editing} userId={userId} saving={saving} onClose={() => setEditing(null)} onSave={(status, note, leaveType, halfDay, wfh) => void mark(editing, status, note, leaveType, halfDay, wfh)} />}
     </section>
   );
 }

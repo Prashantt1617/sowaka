@@ -205,6 +205,11 @@ export interface AttendanceOverride {
    */
   halfDay?: true;
   /**
+   * A "Work from home" mark (28 Dec 2026, HR): the day is Present in every count and in payroll, and
+   * the calendar says it was worked from home. Only ever with status 'present'.
+   */
+  wfh?: true;
+  /**
    * 'register': the day as the company's own attendance register has it, loaded
    * from the register (Purshotam's plant registers, 23 Dec 2026). It is the day's
    * attendance, not a correction: pages show it as an ordinary day with its times,

@@ -372,7 +372,7 @@ export type CalendarDayDTO = {
   /** Leave for half the day (paid, or without pay: half a day of loss of pay). */
   halfDay?: true;
   /** Set when HR marked the day: what it would have been, and who changed it. */
-  hr?: { previousStatus: CalendarDayStatus; previousLabel: string | null; note?: string; setByName?: string; setAt: string; leaveType?: string };
+  hr?: { previousStatus: CalendarDayStatus; previousLabel: string | null; note?: string; setByName?: string; setAt: string; leaveType?: string; /** A Present mark set as worked from home. */ wfh?: true };
   /** Whether HR may mark this day now: the current month, or any day of the open pay period (26–31 of last month for a 26th–25th cycle) or of an open run. */
   canMark?: boolean;
 };
@@ -448,8 +448,9 @@ export const getEmployeeCalendar = (userId: string, month: string) =>
 
 /** Mark one day of the current month; it overrides punches, leave and holidays everywhere. */
 /** `leaveType` for "On leave": which leave the day comes out of (the server takes one day from that balance, or half a day with `halfDay`). */
-export const setCalendarDay = (userId: string, date: string, status: HrDayStatus, note?: string, leaveType?: string, halfDay?: boolean) =>
-  api(`/admin/employees/${userId}/calendar/${date}`, { method: 'PUT', body: { status, ...(note ? { note } : {}), ...(leaveType ? { leaveType } : {}), ...(halfDay && status === 'on_leave' ? { halfDay: true } : {}) } });
+/** `wfh` with "present": the day was worked from home (Present everywhere; the calendar says so). */
+export const setCalendarDay = (userId: string, date: string, status: HrDayStatus, note?: string, leaveType?: string, halfDay?: boolean, wfh?: boolean) =>
+  api(`/admin/employees/${userId}/calendar/${date}`, { method: 'PUT', body: { status, ...(note ? { note } : {}), ...(leaveType ? { leaveType } : {}), ...(halfDay && status === 'on_leave' ? { halfDay: true } : {}), ...(wfh && status === 'present' ? { wfh: true } : {}) } });
 
 /** Take HR's mark off a day; it goes back to what the record says. */
 export const clearCalendarDay = (userId: string, date: string) =>
