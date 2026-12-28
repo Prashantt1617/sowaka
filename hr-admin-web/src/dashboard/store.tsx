@@ -198,6 +198,8 @@ function useProvideStore() {
   const [rbNote, setRbNote] = useState('');
   const [rbFrom, setRbFrom] = useState('');
   const [rbTo, setRbTo] = useState('');
+  /** Which date the range reads: the bill's or the day the claim was sent. */
+  const [rbDateBy, setRbDateBy] = useState('bill');
 
   // overtime
   const [ots, setOts] = useState<Overtime[]>([]);
@@ -791,7 +793,7 @@ function useProvideStore() {
     rbApprove, rbOpenDecline, rbCancelDecline, rbConfirmDecline,
     rbBillId, setRbBillId, rbConfirm, rbAsk, rbCloseConfirm, rbNote, setRbNote,
     rbDecideMany, rbPatch,
-    rbFrom, setRbFrom, rbTo, setRbTo,
+    rbFrom, setRbFrom, rbTo, setRbTo, rbDateBy, setRbDateBy,
     orgChartFocus, setOrgChartFocus,
     // attendance corrections
     corrs, corrSearch, setCorrSearch, corrStatus, setCorrStatus,

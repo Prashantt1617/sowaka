@@ -210,6 +210,7 @@ export type Reimb = {
   eRemark: string; // employee remark / note
   mRemark: string;
   refISO: string; // canonical date for range filtering (expense date)
+  appliedISO: string; // the day it was sent, India time (YYYY-MM-DD)
   submitterId?: string;
   byAdmin?: boolean;
   /** Every file sent with the claim (several where features.claimProjects is on). */

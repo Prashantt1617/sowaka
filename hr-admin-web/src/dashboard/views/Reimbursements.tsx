@@ -25,7 +25,7 @@ function ReimbursementsList() {
   const st = s.listState('claims');
   // A Suwi link's own filters (a manager's team, any field) narrow the base set, so the totals follow.
   const fitsLink = linkFit(s.linkFilters, 'reimbursements', RB_FIELDS, s.teamIds, (r) => r.submitterId);
-  const ranged = s.rbs.filter((r) => inDateRange(r.refISO, s.rbFrom, s.rbTo) && fitsLink(r));
+  const ranged = s.rbs.filter((r) => inDateRange(s.rbDateBy === 'applied' ? r.appliedISO : r.refISO, s.rbFrom, s.rbTo) && fitsLink(r));
   const rtot = ranged.reduce((a, r) => a + r.amountN, 0);
   const rpend = ranged.filter((r) => r.status === 'Pending').reduce((a, r) => a + r.amountN, 0);
   const summary = {
@@ -106,6 +106,10 @@ function ReimbursementsList() {
           <option value="oldest">Oldest first</option>
           <option value="amount">Highest amount</option>
           <option value="name">Name A–Z</option>
+        </SelectBox>
+        <SelectBox value={s.rbDateBy} onChange={s.setRbDateBy}>
+          <option value="bill">Bill date</option>
+          <option value="applied">Applied date</option>
         </SelectBox>
         <DateRange from={s.rbFrom} to={s.rbTo} onFrom={s.setRbFrom} onTo={s.setRbTo} />
       </div>
