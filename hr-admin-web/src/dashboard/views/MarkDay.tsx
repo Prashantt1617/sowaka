@@ -31,8 +31,9 @@ export const HR_CHOICES: HrDayStatus[] = ['present', 'half_day', 'absent', 'on_l
  * "On leave" asks which leave the day comes out of (24 Nov 2026): the server takes one day from that
  * balance, so the picker shows what is left of each type. A day an approved leave already covers needs no
  * choice. Used by the Company calendar and the employee's Calendar tab alike.
+ * The leave is a full day or half a day (28 Dec 2026, HR): half a day takes half a day from the balance.
  */
-export function MarkDay({ day, userId, saving, onClose, onSave }: { day: CalendarDayDTO; userId: string; saving: boolean; onClose: () => void; onSave: (status: HrDayStatus | null, note: string, leaveType?: string) => void }) {
+export function MarkDay({ day, userId, saving, onClose, onSave }: { day: CalendarDayDTO; userId: string; saving: boolean; onClose: () => void; onSave: (status: HrDayStatus | null, note: string, leaveType?: string, halfDay?: boolean) => void }) {
   const [status, setStatus] = useState<HrDayStatus>(day.hr && HR_CHOICES.includes(day.status as HrDayStatus) ? (day.status as HrDayStatus) : 'present');
   const [note, setNote] = useState(day.hr?.note ?? '');
   const recorded = day.hr ? CAL_TONE[day.hr.previousStatus] : CAL_TONE[day.status];
@@ -44,6 +45,9 @@ export function MarkDay({ day, userId, saving, onClose, onSave }: { day: Calenda
   const [types, setTypes] = useState<LeaveBalanceItemDTO[] | null>(null);
   const [typeError, setTypeError] = useState('');
   const [leaveType, setLeaveType] = useState('');
+  // A half-day leave already on the day (HR's mark, or their own request) opens as half.
+  const [half, setHalf] = useState(day.halfDay === true && (day.status === 'on_leave' || day.status === 'unpaid_leave'));
+  const need = half ? 0.5 : 1;
   useEffect(() => {
     if (!askType || types) return;
     getEmployeeLeaveBalance(userId)
@@ -54,7 +58,7 @@ export function MarkDay({ day, userId, saving, onClose, onSave }: { day: Calenda
       })
       .catch(() => setTypeError('Could not load their leave balance'));
   }, [askType, types, userId, day.hr?.leaveType]);
-  const usable = (t: LeaveBalanceItemDTO) => t.unpaid || t.unlimited || t.remaining >= 1 || t.name === day.hr?.leaveType;
+  const usable = (t: LeaveBalanceItemDTO) => t.unpaid || t.unlimited || t.remaining >= need || t.name === day.hr?.leaveType;
   const canSave = !askType || covered || Boolean(leaveType);
   // On the page body, not inside the calendar: the page fades in with a transform, which would pin a
   // fixed overlay to the top of the page instead of the screen.
@@ -89,7 +93,15 @@ export function MarkDay({ day, userId, saving, onClose, onSave }: { day: Calenda
           )}
           {askType && (
             <div style={{ display: 'grid', gap: 8 }}>
-              <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-2)' }}>Which leave? <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}>One day is taken from this balance.</span></div>
+              <div role="radiogroup" aria-label="Full day or half day" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+                {([['Full day', false], ['Half day', true]] as const).map(([label, value]) => (
+                  <button key={label} type="button" role="radio" aria-checked={half === value} onClick={() => setHalf(value)}
+                    style={{ border: `1.5px solid ${half === value ? 'var(--accent)' : 'var(--line)'}`, background: half === value ? 'var(--accent-soft)' : 'var(--surface)', color: half === value ? 'var(--accent-ink)' : 'var(--ink-2)', borderRadius: 999, height: 36, fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-2)' }}>Which leave? <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}>{half ? 'Half a day' : 'One day'} is taken from this balance.</span></div>
               {typeError ? <div style={{ fontSize: 12.5, color: 'var(--bad)' }}>{typeError}</div>
                 : !types ? <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Loading their leave balance…</div>
                 : (
@@ -115,7 +127,7 @@ export function MarkDay({ day, userId, saving, onClose, onSave }: { day: Calenda
         <div className="pd-md-f">
           {day.hr && <button type="button" disabled={saving} onClick={() => onSave(null, '')} className="pd-btn ghost" style={{ color: 'var(--bad)', paddingLeft: 0 }}>Remove mark</button>}
           <button type="button" onClick={onClose} className="pd-btn" style={{ marginLeft: 'auto' }}>Cancel</button>
-          <button type="button" disabled={saving || !canSave} title={canSave ? undefined : 'Pick which leave'} onClick={() => onSave(status, note, askType && leaveType ? leaveType : undefined)} className="pd-btn primary">{saving ? 'Saving…' : 'Save'}</button>
+          <button type="button" disabled={saving || !canSave} title={canSave ? undefined : 'Pick which leave'} onClick={() => onSave(status, note, askType && leaveType ? leaveType : undefined, askType && half)} className="pd-btn primary">{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
     </div>,

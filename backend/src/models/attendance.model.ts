@@ -200,6 +200,11 @@ export interface AttendanceOverride {
   leaveId?: string;
   unpaid?: boolean;
   /**
+   * An "On leave" mark for half the day (28 Dec 2026, HR): half a day comes out of the balance (or half a
+   * day of loss of pay when the type is unpaid) and the other half's punches show with the day.
+   */
+  halfDay?: true;
+  /**
    * 'register': the day as the company's own attendance register has it, loaded
    * from the register (Purshotam's plant registers, 23 Dec 2026). It is the day's
    * attendance, not a correction: pages show it as an ordinary day with its times,

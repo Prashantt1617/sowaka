@@ -484,7 +484,7 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
         return { key, day: [user.userId, key, hrMark.status, 0, record?.punchIn ? new Date(record.punchIn).toISOString() : null, record?.punchOut ? new Date(record.punchOut).toISOString() : null, hrMark.note ?? null, record?.source ?? null, 0], halfDayLeave: false };
       }
       if (hrMark.status === 'on_leave') {
-        return { key, day: [user.userId, key, hrMark.unpaid ? 'unpaid_leave' : 'on_leave', 0, null, null, hrMark.leaveType ?? 'Marked by HR', 'hr', 0], halfDayLeave: false };
+        return { key, day: [user.userId, key, hrMark.unpaid ? 'unpaid_leave' : 'on_leave', 0, null, null, hrMark.leaveType ?? 'Marked by HR', 'hr', 0], halfDayLeave: hrMark.halfDay === true };
       }
       return { key, day: [user.userId, key, hrMark.status, 0, null, null, null, 'hr', 0], halfDayLeave: false };
     }
@@ -959,6 +959,13 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
       return;
     }
     const mark = found;
+    // HR's half-day leave: drawn like a half-day leave of their own, with the other half's punches.
+    const halfMark = mark?.status === 'on_leave' && mark.halfDay === true;
+    if (halfMark) {
+      const record = punchByDate.get(date);
+      punchIn = record?.punchIn ? new Date(record.punchIn) : null;
+      punchOut = record?.punchOut ? new Date(record.punchOut) : null;
+    }
     days.push({
       date,
       status: mark ? (mark.status === 'on_leave' && mark.unpaid ? 'unpaid_leave' : mark.status) : status,
@@ -968,7 +975,7 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
       lateByMinutes: mark ? 0 : lateByMinutes,
       earlyByMinutes: mark ? 0 : earlyByMinutes,
       ...(!mark && countsAs ? { countsAs } : {}),
-      ...(!mark && halfDay ? { halfDay: true as const } : {}),
+      ...((!mark && halfDay) || halfMark ? { halfDay: true as const } : {}),
       ...(mark ? {
         hr: {
           previousStatus: status,

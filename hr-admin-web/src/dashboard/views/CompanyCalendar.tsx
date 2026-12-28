@@ -307,11 +307,11 @@ export function CompanyCalendar() {
       setOpening('');
     }
   };
-  const saveFix = async (status: HrDayStatus | null, note: string, leaveType?: string) => {
+  const saveFix = async (status: HrDayStatus | null, note: string, leaveType?: string, halfDay?: boolean) => {
     if (!fixing) return;
     setSaving(true);
     try {
-      if (status) await setCalendarDay(fixing.userId, fixing.day.date, status, note.trim() || undefined, leaveType);
+      if (status) await setCalendarDay(fixing.userId, fixing.day.date, status, note.trim() || undefined, leaveType, halfDay);
       else await clearCalendarDay(fixing.userId, fixing.day.date);
       s.flash(status ? `${fixing.name} · ${dayLabel(fixing.day.date)} marked ${CAL_TONE[status].label.toLowerCase()}` : `${fixing.name} · ${dayLabel(fixing.day.date)} back to what was recorded`);
       setFixing(null);
@@ -533,7 +533,7 @@ export function CompanyCalendar() {
         </div>,
         document.body,
       )}
-      {fixing && <MarkDay day={fixing.day} userId={fixing.userId} saving={saving} onClose={() => setFixing(null)} onSave={(status, note, leaveType) => void saveFix(status, note, leaveType)} />}
+      {fixing && <MarkDay day={fixing.day} userId={fixing.userId} saving={saving} onClose={() => setFixing(null)} onSave={(status, note, leaveType, halfDay) => void saveFix(status, note, leaveType, halfDay)} />}
     </div>
   );
 }

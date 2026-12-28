@@ -139,8 +139,11 @@ async function releaseMarkLeave(prev: AttendanceOverride | null, adminUserId: st
  * the mark then writes an approved one-day leave of that type (HR's own, decided by them), which every
  * balance, the leave history and payroll read like any other leave.
  */
-async function leaveForMark(org: string, adminUserId: string, userId: string, workDate: string, typeInput: unknown, note: string, prev: AttendanceOverride | null) {
+async function leaveForMark(org: string, adminUserId: string, userId: string, workDate: string, typeInput: unknown, note: string, prev: AttendanceOverride | null, half: boolean) {
   const day = dayDate(workDate);
+  // What the mark takes: a day, or half a day (28 Dec 2026, HR: a half-day leave from the calendar).
+  const need = half ? 0.5 : 1;
+  const isHalf = (row: { halfDay?: boolean } | null) => row?.halfDay === true;
   const covering = await leaves().findOne({ userId, status: 'approved', startDate: { $lte: day }, endDate: { $gte: day } });
   const rules = await leaveTypeRulesFor(userId);
   const key = String(typeInput ?? '').trim();
@@ -149,30 +152,31 @@ async function leaveForMark(org: string, adminUserId: string, userId: string, wo
   let replaced: typeof covering = null;
   if (covering && String(covering._id) !== prev?.leaveId) {
     const rule = rules.find((r) => r.key === covering.type);
-    // HR named no type, or the same one: the leave that is there is the day's leave.
-    if (!asked || asked.key === covering.type) return { leaveType: rule?.name ?? covering.type, unpaid: Boolean(rule?.unpaid) };
+    // HR named no type, or the same one for the same length: the leave that is there is the day's leave.
+    if (!asked || (asked.key === covering.type && isHalf(covering) === half)) return { leaveType: rule?.name ?? covering.type, unpaid: Boolean(rule?.unpaid), halfDay: isHalf(covering) };
     // HR picked another type (25 Nov 2026: an approved leave without pay could not be made casual leave from the
-    // calendar; the pick was ignored). A one-day leave is swapped: cancelled here and the picked type booked below.
-    // A longer or half-day leave is not cut up from the calendar.
-    const oneDay = covering.startDate.getTime() === day.getTime() && covering.endDate.getTime() === day.getTime() && !(covering as { halfDay?: boolean }).halfDay;
+    // calendar; the pick was ignored) or another length (a full day made a half day, or back). A leave for that
+    // one day is swapped: cancelled here and the pick booked below. A longer leave is not cut up from the calendar.
+    const oneDay = covering.startDate.getTime() === day.getTime() && covering.endDate.getTime() === day.getTime();
     if (!oneDay) throw new AttendanceOverrideError(409, `This day is part of an approved ${rule?.name ?? covering.type} request. Cancel that request in Leave requests first, then mark the day.`);
     replaced = covering;
   }
   if (!key) throw new AttendanceOverrideError(400, 'Pick which leave this day comes out of');
   const rule = asked;
   if (!rule) throw new AttendanceOverrideError(400, `Their leave types are: ${rules.map((r) => r.name).join(', ')}`);
-  // The same leave as the mark already took: nothing new to take.
-  if (covering && String(covering._id) === prev?.leaveId && covering.type === rule.key) {
-    return { leaveType: rule.name, unpaid: Boolean(rule.unpaid), leaveId: prev.leaveId };
+  // The same leave as the mark already took, for the same length: nothing new to take.
+  if (covering && String(covering._id) === prev?.leaveId && covering.type === rule.key && isHalf(covering) === half) {
+    return { leaveType: rule.name, unpaid: Boolean(rule.unpaid), leaveId: prev.leaveId, halfDay: half };
   }
   if (!rule.unpaid) {
     const { getMyLeaveBalance } = await import('./leave.service');
     const balance = await getMyLeaveBalance(userId, Number(workDate.slice(0, 4)), day);
     const item = balance.types.find((t) => t.key === rule.key) as { remaining?: number } | undefined;
-    // The day this mark took before is given back first, when it was the same type.
-    const back = covering && String(covering._id) === prev?.leaveId && covering.type === rule.key ? 1 : 0;
+    // What this mark (or the leave being swapped) took before is given back first, when it was the same type.
+    const earlier = covering && String(covering._id) === prev?.leaveId ? covering : replaced;
+    const back = earlier && earlier.type === rule.key ? earlier.days ?? 1 : 0;
     const available = (item?.remaining ?? 0) + back;
-    if (available < 1) {
+    if (available < need) {
       throw new AttendanceOverrideError(409, `Only ${Math.max(0, available)} day${available === 1 ? '' : 's'} of ${rule.name} left. Pick another leave type or leave without pay.`);
     }
   }
@@ -181,24 +185,24 @@ async function leaveForMark(org: string, adminUserId: string, userId: string, wo
   if (replaced) {
     await leaves().updateOne(
       { _id: replaced._id, status: 'approved' },
-      { $set: { status: 'cancelled', cancelledAt: now, cancelledByUserId: adminUserId, cancelledByRole: 'admin', cancelNote: `HR changed the leave type to ${rule.name} on the calendar`, updatedAt: now } },
+      { $set: { status: 'cancelled', cancelledAt: now, cancelledByUserId: adminUserId, cancelledByRole: 'admin', cancelNote: `HR changed the leave to ${rule.name}${half ? ' (half day)' : ''} on the calendar`, updatedAt: now } },
     );
   }
   const { insertedId } = await leaves().insertOne({
-    userId, type: rule.key, startDate: day, endDate: day, days: 1,
+    userId, type: rule.key, startDate: day, endDate: day, days: need, ...(half ? { halfDay: true } : {}),
     reason: note || 'Marked on leave by HR on the calendar',
     status: 'approved', decidedByUserId: adminUserId, decidedByRole: 'admin', decidedAt: now,
     createdAt: now.getTime(), updatedAt: now,
   });
   void org;
-  return { leaveType: rule.name, unpaid: Boolean(rule.unpaid), leaveId: String(insertedId) };
+  return { leaveType: rule.name, unpaid: Boolean(rule.unpaid), leaveId: String(insertedId), halfDay: half };
 }
 
 export async function setAttendanceOverride(
   adminUserId: string,
   userId: string,
   workDate: string,
-  input: { status?: unknown; note?: unknown; leaveType?: unknown },
+  input: { status?: unknown; note?: unknown; leaveType?: unknown; halfDay?: unknown },
 ) {
   const status = String(input.status ?? '') as HrDayStatus;
   if (!HR_DAY_STATUSES.includes(status)) {
@@ -210,14 +214,14 @@ export async function setAttendanceOverride(
   // Not theirs to mark: payroll counts the days before joining on its own.
   if (joined && workDate < joined) throw new AttendanceOverrideError(400, `They joined on ${joined}: days before that cannot be marked`);
   const prev = await attendanceOverrides().findOne({ org, userId, workDate }, { projection: { _id: 0 } }) as AttendanceOverride | null;
-  const leave = status === 'on_leave' ? await leaveForMark(org, adminUserId, userId, workDate, input.leaveType, note, prev) : null;
+  const leave = status === 'on_leave' ? await leaveForMark(org, adminUserId, userId, workDate, input.leaveType, note, prev, input.halfDay === true) : null;
   const doc: AttendanceOverride = {
     org, userId, workDate, status,
     ...(note ? { note } : {}),
     setByUserId: adminUserId,
     ...(adminName ? { setByName: adminName } : {}),
     setAt: new Date(),
-    ...(leave ? { leaveType: leave.leaveType, ...(leave.unpaid ? { unpaid: true } : {}), ...(leave.leaveId ? { leaveId: leave.leaveId } : {}) } : {}),
+    ...(leave ? { leaveType: leave.leaveType, ...(leave.unpaid ? { unpaid: true } : {}), ...(leave.leaveId ? { leaveId: leave.leaveId } : {}), ...(leave.halfDay ? { halfDay: true as const } : {}) } : {}),
   };
   await attendanceOverrides().replaceOne({ org, userId, workDate }, doc, { upsert: true });
   await releaseMarkLeave(prev, adminUserId, leave?.leaveId);
