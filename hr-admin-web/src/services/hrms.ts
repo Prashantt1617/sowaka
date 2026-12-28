@@ -447,9 +447,9 @@ export const getEmployeeCalendar = (userId: string, month: string) =>
   api<{ calendar: EmployeeCalendarDTO }>(`/admin/employees/${userId}/calendar?month=${month}`).then((r) => r.calendar);
 
 /** Mark one day of the current month; it overrides punches, leave and holidays everywhere. */
-/** `leaveType` for "On leave": which leave the day comes out of (the server takes one day from that balance). */
-export const setCalendarDay = (userId: string, date: string, status: HrDayStatus, note?: string, leaveType?: string) =>
-  api(`/admin/employees/${userId}/calendar/${date}`, { method: 'PUT', body: { status, ...(note ? { note } : {}), ...(leaveType ? { leaveType } : {}) } });
+/** `leaveType` for "On leave": which leave the day comes out of (the server takes one day from that balance, or half a day with `halfDay`). */
+export const setCalendarDay = (userId: string, date: string, status: HrDayStatus, note?: string, leaveType?: string, halfDay?: boolean) =>
+  api(`/admin/employees/${userId}/calendar/${date}`, { method: 'PUT', body: { status, ...(note ? { note } : {}), ...(leaveType ? { leaveType } : {}), ...(halfDay && status === 'on_leave' ? { halfDay: true } : {}) } });
 
 /** Take HR's mark off a day; it goes back to what the record says. */
 export const clearCalendarDay = (userId: string, date: string) =>
@@ -690,6 +690,8 @@ export type LeaveTypeRule = {
   beforeEligible?: 'apply' | 'apply_unpaid' | 'cannot_apply';
   /** Months of the next year in which a year's days can still be taken (1 = until 31 January); the new year's days are for leave after them. Calendar-year types. */
   graceMonths?: number;
+  /** Earned by days present, for people at these locations (none: everyone): each month that is over gives the highest step reached. */
+  byDaysPresent?: { locations: string[]; tiers: { fromDays: number; days: number }[] };
   /** Off means nobody can apply for it; leave already taken keeps reading. */
   active: boolean;
 };
@@ -838,10 +840,14 @@ export const DEFAULT_OUTSIDE_LOCATION: OutsideLocationRules = {
   reasons: ['Working from home', 'Client visit', 'Out of office'],
 };
 
+export type ShiftWindowDTO = { startTime: string; endTime: string; locations?: string[] };
+
 export type ShiftPolicyDTO = {
   /** "HH:MM". An end at or before the start means the shift runs overnight. */
   startTime: string;
   endTime: string;
+  /** More timings on the same template; a day is graded on the one starting nearest its punch-in. Ones naming locations are for those people only. */
+  moreShifts?: ShiftWindowDTO[];
   missingPunchIn: DayMark;
   missingPunchOut: DayMark;
   missingBoth: DayMark;
@@ -1460,6 +1466,8 @@ export type OvertimeTemplateDTO = {
   backdateDays: number;
   /** How their overtime is compensated: comp-off only, overtime pay only, or either (the app's choices). */
   compensation: OvertimeCompensationOffer;
+  /** Marked in the app (and approved), or counted from punches: time beyond the shift's length, paid. */
+  recording: 'request' | 'punches';
   approver: OvertimeApproverDTO;
   /** Locations it takes by default: anyone there with no template of their own is on it (new joiners included). */
   locations: string[];
@@ -1470,7 +1478,7 @@ export type OvertimeTemplateDTO = {
 };
 /** Comp-off only, overtime pay only, or either. */
 export type OvertimeCompensationOffer = 'both' | 'pay' | 'comp_off';
-export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays' | 'compensation' | 'locations'> & {
+export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays' | 'compensation' | 'recording' | 'locations'> & {
   approver: { kind: 'manager' } | { kind: 'hr' } | { kind: 'person'; userId: string };
 };
 /** Someone the page can put on a template, with the template they are on now. */

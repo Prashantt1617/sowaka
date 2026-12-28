@@ -451,6 +451,8 @@ export function parseDeductionRules(value: unknown): SalaryDeductionRule[] {
     if (!Number.isInteger(every) || every < 1 || every > 31) throw new SalaryTemplateError(400, 'Occurrences per deduction must be a whole number from 1 to 31');
     const deductDays = Math.round(Number(raw.deductDays) * 2) / 2;
     if (!Number.isFinite(deductDays) || deductDays <= 0 || deductDays > 31) throw new SalaryTemplateError(400, 'Paid days deducted must be more than 0 and at most 31, in halves');
-    return { trigger: trigger as DeductionTrigger, every, deductDays, active: raw.active === undefined ? true : Boolean(raw.active) };
+    const free = raw.freePerMonth === undefined || raw.freePerMonth === null || raw.freePerMonth === '' ? 0 : Number(raw.freePerMonth);
+    if (!Number.isInteger(free) || free < 0 || free > 31) throw new SalaryTemplateError(400, 'Free times a month must be a whole number from 0 to 31');
+    return { trigger: trigger as DeductionTrigger, every, deductDays, ...(free > 0 ? { freePerMonth: free } : {}), active: raw.active === undefined ? true : Boolean(raw.active) };
   });
 }

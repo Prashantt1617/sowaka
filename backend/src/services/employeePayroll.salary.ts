@@ -95,8 +95,9 @@ function previousPeriod(period: string): string {
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
 const lastOfMonth = (period: string) => dayOf(new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)), 0)));
 
-/** "31 days in October", or the pay dates / base days when they are not the calendar month's. */
-function baseDaysPhrase(period: string, baseDays: number, from: string | null, to: string | null): string {
+/** "31 days in October", or the pay dates / base days when they are not the calendar month's; "24 working days in November" for pay on working days. */
+function baseDaysPhrase(period: string, baseDays: number, from: string | null, to: string | null, working = false): string {
+  if (working) return `${baseDays} working days in ${monthName(period)}`;
   const calendar = (!from || from === `${period}-01`) && (!to || to === lastOfMonth(period));
   if (calendar && baseDays === daysBetween(`${period}-01`, lastOfMonth(period))) return `${baseDays} days in ${monthName(period)}`;
   if (from && to && baseDays === daysBetween(from, to)) return `${baseDays} days from ${shortDay(from)} to ${shortDay(to)}`;
@@ -250,7 +251,7 @@ function lopParts(lop: SalaryLop, extra: string[]): string {
   return parts.join(' + ');
 }
 
-function lopExplanation(period: string, lop: SalaryLop, grossPaise: number, baseDays: number | null, from: string | null, to: string | null, extra: string[], offset: string | null): string {
+function lopExplanation(period: string, lop: SalaryLop, grossPaise: number, baseDays: number | null, from: string | null, to: string | null, extra: string[], offset: string | null, working = false): string {
   const what = lop.enteredByHr
     ? `HR set ${dayCount(lop.days)} of loss of pay for ${monthName(period)}.`
     : (() => {
@@ -258,12 +259,12 @@ function lopExplanation(period: string, lop: SalaryLop, grossPaise: number, base
       return parts ? `${parts}${offset ? `, ${offset}` : ''}.` : `${dayCount(lop.days)} without pay.`;
     })();
   if (!baseDays || lop.perDayPaise === null) return what;
-  return `${what} One day's pay is ${inr(lop.perDayPaise)} (${inr(grossPaise)} ÷ ${baseDaysPhrase(period, baseDays, from, to)}).`;
+  return `${what} One day's pay is ${inr(lop.perDayPaise)} (${inr(grossPaise)} ÷ ${baseDaysPhrase(period, baseDays, from, to, working)}).`;
 }
 
 /** The not-employed line: which days, why they are not paid, and that they are not loss of pay. */
 function notEmployedLine(
-  pay: { notEmployedDays: number; beforeJoiningDays: number; afterLeavingDays: number; notEmployedPaise: number; notEmployedWhen: string; joinedLabel: string; leftLabel: string; grossPaise: number },
+  pay: { notEmployedDays: number; beforeJoiningDays: number; afterLeavingDays: number; notEmployedPaise: number; notEmployedWhen: string; joinedLabel: string; leftLabel: string; grossPaise: number; onWorkingDays?: boolean },
   period: string, baseDays: number | null, from: string | null, to: string | null,
 ): SalaryLine | null {
   if (pay.notEmployedDays <= 0) return null;
@@ -271,7 +272,7 @@ function notEmployedLine(
   if (pay.beforeJoiningDays > 0) said.push(`${pay.joinedLabel ? `You joined on ${pay.joinedLabel}: the` : 'The'} ${dayCount(pay.beforeJoiningDays)} of the pay period before you joined are not paid.`);
   if (pay.afterLeavingDays > 0) said.push(`${pay.leftLabel ? `Your last working day was ${pay.leftLabel}: the` : 'The'} ${dayCount(pay.afterLeavingDays)} after it are not paid.`);
   said.push('This is not loss of pay: you were not employed on those days.');
-  if (baseDays) said.push(`One day's pay is ${inr(Math.round(pay.grossPaise / baseDays))} (${inr(pay.grossPaise)} ÷ ${baseDaysPhrase(period, baseDays, from, to)}).`);
+  if (baseDays) said.push(`One day's pay is ${inr(Math.round(pay.grossPaise / baseDays))} (${inr(pay.grossPaise)} ÷ ${baseDaysPhrase(period, baseDays, from, to, pay.onWorkingDays === true)}).`);
   return {
     key: 'not_employed',
     label: `Not employed · ${dayCount(pay.notEmployedDays)}${pay.notEmployedWhen ? ` (${pay.notEmployedWhen})` : ''}`,
@@ -394,7 +395,7 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
     if (pay.lopPaise > 0 || pay.lopDays > 0) {
       lines.push({
         key: 'lop', label: `Loss of pay · ${dayCount(pay.lopDays)}`, amountPaise: pay.lopPaise, kind: 'lop',
-        explanation: lopExplanation(period, lop, pay.grossPaise, baseDays, from, to, extra, offset),
+        explanation: lopExplanation(period, lop, pay.grossPaise, baseDays, from, to, extra, offset, pay.onWorkingDays === true),
       });
     }
     const notEmployedReleased = notEmployedLine(pay, period, baseDays, from, to);
@@ -466,6 +467,8 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
   if (!estimate) return empty('no_salary_structure', 'Your salary shows here once HR sets up your pay.');
   if (estimate.notSetUp) return empty(estimate.notSetUp.reason, estimate.notSetUp.message);
   const s = estimate.salary!;
+  // The estimate's own base days: the period's, or this person's working days where they are paid on those.
+  const baseDays = s.baseDays ?? range.baseDays;
 
   // The same structure, worked out the same way, for what each line is made of.
   // The salary in force at the period's end: a revision dated later is not shown yet.
@@ -488,7 +491,7 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
   const lop: SalaryLop = {
     days: s.lopDays,
     ...parts,
-    perDayPaise: Math.round(s.grossPaise / range.baseDays),
+    perDayPaise: Math.round(s.grossPaise / baseDays),
     enteredByHr: false,
   };
   const lastSlip = await myLatestReleasedPayslipBefore(userId, period);
@@ -501,10 +504,10 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
   if (s.lopDays > 0) {
     lines.push({
       key: 'lop', label: `Loss of pay · ${dayCount(s.lopDays)}`, amountPaise: s.lopPaise, kind: 'lop',
-      explanation: lopExplanation(period, lop, s.grossPaise, range.baseDays, range.from, range.to, ruleWords(s.lateByLines), null),
+      explanation: lopExplanation(period, lop, s.grossPaise, baseDays, range.from, range.to, ruleWords(s.lateByLines), null, s.onWorkingDays === true),
     });
   }
-  const notEmployedEstimate = notEmployedLine(s, period, range.baseDays, range.from, range.to);
+  const notEmployedEstimate = notEmployedLine(s, period, baseDays, range.from, range.to);
   if (notEmployedEstimate) lines.push(notEmployedEstimate);
   const calcLabel = new Map(computed.deductions.map((d) => [d.code, d.calcLabel]));
   for (const d of [...s.deductions].sort((a, b) => orderOf(a.key) - orderOf(b.key))) {
@@ -532,11 +535,11 @@ export async function mySalarySummary(userId: string, periodRaw: unknown, now = 
     payslipId: null,
     periodFrom: range.from,
     periodTo: range.to,
-    daysPaid: Math.max(0, range.baseDays - s.lopDays - s.notEmployedDays),
+    daysPaid: Math.max(0, baseDays - s.lopDays - s.notEmployedDays),
     daysInPeriod: daysBetween(range.from, range.to) - s.notEmployedDays,
     // The app shows "<daysPaid> of <baseDays> days paid": the days employed. The period's own base days are periodBaseDays.
-    baseDays: Math.max(0, range.baseDays - s.notEmployedDays),
-    periodBaseDays: range.baseDays,
+    baseDays: Math.max(0, baseDays - s.notEmployedDays),
+    periodBaseDays: baseDays,
     grossPaise: s.grossPaise,
     takeHomePaise: s.takeHomePaise,
     lines,

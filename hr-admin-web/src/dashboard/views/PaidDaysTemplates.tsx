@@ -30,7 +30,7 @@ import * as L from './look';
 // The late-by rule is held as two numbers while editing: zeros are no rule.
 type Form = Omit<PaidDaysTemplateInput, 'lateByRules' | 'earlyByRules'> & { lateByRules: LateByRule[]; earlyByRules: LateByRule[]; editingCode?: string; isDefault?: boolean };
 
-const EMPTY: Form = { name: '', description: '', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, overtimePay: null, lateByRules: [], earlyByRules: [] };
+const EMPTY: Form = { name: '', description: '', allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, overtimePay: null, payOnWorkingDays: false, fixedMonthDays: null, lateByRules: [], earlyByRules: [] };
 // Absent days and half days always come from the calendar; a rule on them was never applied.
 const CALENDAR_ONLY = new Set(['absent', 'half_day']);
 
@@ -43,10 +43,11 @@ export function overtimeSummary(rule: PaidDaysTemplateDTO['overtimePay']): strin
 }
 
 /** One line for the list: what the template does. */
-export function paidDaysSummary(t: Pick<PaidDaysTemplateDTO, 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'> & Partial<Pick<PaidDaysTemplateDTO, 'lateByRules' | 'earlyByRules'>>): string {
+export function paidDaysSummary(t: Pick<PaidDaysTemplateDTO, 'allDaysPaid' | 'deductionRules' | 'monthlyPaidLeaveDays'> & Partial<Pick<PaidDaysTemplateDTO, 'lateByRules' | 'earlyByRules' | 'payOnWorkingDays' | 'fixedMonthDays'>>): string {
   if (t.allDaysPaid) return 'All days of the month are paid';
+  const parts = ['Attendance calendar', ...(t.fixedMonthDays ? [`a day = salary ÷ ${t.fixedMonthDays}`] : t.payOnWorkingDays ? ['on working days'] : [])];
   const rules = t.deductionRules.filter((r) => r.active && !CALENDAR_ONLY.has(r.trigger));
-  const parts = ['Attendance calendar', ...rules.map((r) => `${DEDUCTION_TRIGGER_LABELS[r.trigger]}: ${ruleText(r).toLowerCase()}`)];
+  parts.push(...rules.map((r) => `${DEDUCTION_TRIGGER_LABELS[r.trigger]}: ${ruleText(r).toLowerCase()}`));
   for (const kind of ['late', 'early'] as const) {
     const list = (kind === 'late' ? t.lateByRules : t.earlyByRules) ?? [];
     list.forEach((r, i) => parts.push(`${timeRuleLabel(kind, r.minutes, list[i + 1]?.minutes)}: ${r.days} paid ${r.days === 1 ? 'day' : 'days'} each time`));
@@ -106,13 +107,14 @@ export function PaidDaysTemplates() {
 
   const open = (t: PaidDaysTemplateDTO) => {
     setConfirmDelete(false);
-    setForm({ editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, allDaysPaid: t.allDaysPaid, deductionRules: t.deductionRules, monthlyPaidLeaveDays: t.monthlyPaidLeaveDays, overtimePay: t.overtimePay ?? null, lateByRules: t.lateByRules ?? [], earlyByRules: t.earlyByRules ?? [] });
+    setForm({ editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, allDaysPaid: t.allDaysPaid, deductionRules: t.deductionRules, monthlyPaidLeaveDays: t.monthlyPaidLeaveDays, overtimePay: t.overtimePay ?? null, payOnWorkingDays: t.payOnWorkingDays === true, fixedMonthDays: t.fixedMonthDays ?? null, lateByRules: t.lateByRules ?? [], earlyByRules: t.earlyByRules ?? [] });
   };
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
   const save = async () => {
     if (!form) return;
     if (!form.name.trim()) return flash('Enter a name');
+    if (form.fixedMonthDays === 0) return flash('Enter the fixed days a month (1 to 31)', 'error');
     // A row left at 0 and 0 is dropped; half-filled is a mistake; two rows with the same minutes can't both apply.
     const clean = (list: LateByRule[]) => list.filter((r) => r.minutes > 0 || r.days > 0).sort((a, b) => a.minutes - b.minutes);
     const late = clean(form.lateByRules);
@@ -125,7 +127,7 @@ export function PaidDaysTemplates() {
     }
     setSaving(true);
     try {
-      const body: PaidDaysTemplateInput = { name: form.name.trim(), description: form.description.trim(), allDaysPaid: form.allDaysPaid, deductionRules: form.deductionRules, monthlyPaidLeaveDays: form.monthlyPaidLeaveDays, overtimePay: form.overtimePay ?? null, ...(lateByOn ? { lateByRules: late, earlyByRules: early } : {}) };
+      const body: PaidDaysTemplateInput = { name: form.name.trim(), description: form.description.trim(), allDaysPaid: form.allDaysPaid, deductionRules: form.deductionRules, monthlyPaidLeaveDays: form.monthlyPaidLeaveDays, overtimePay: form.overtimePay ?? null, payOnWorkingDays: form.payOnWorkingDays === true && !form.fixedMonthDays, fixedMonthDays: form.fixedMonthDays || null, ...(lateByOn ? { lateByRules: late, earlyByRules: early } : {}) };
       if (form.editingCode) await updatePaidDaysTemplate(form.editingCode, body);
       else await createPaidDaysTemplate(body);
       flash(`"${body.name}" saved`);
@@ -196,8 +198,25 @@ export function PaidDaysTemplates() {
           timeRules={lateByOn ? { late: form.lateByRules, early: form.earlyByRules } : undefined}
           onTimeRules={lateByOn ? (kind, list) => set(kind === 'late' ? 'lateByRules' : 'earlyByRules', list) : undefined}
         />
+        <Card style={{ padding: '14px 20px', marginTop: 20, display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ flex: 1, fontSize: 16, fontWeight: 600, letterSpacing: '-.01em' }}>A month's pay is for</div>
+          {form.fixedMonthDays != null && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 14, color: 'var(--ink-2)' }}>A day = salary ÷</span>
+              <input type="number" min={1} max={31} step={1} value={form.fixedMonthDays || ''} onChange={(e) => set('fixedMonthDays', e.target.value === '' ? 0 : Math.max(0, Math.min(31, Math.round(Number(e.target.value)))))} style={{ ...input, width: 70 }} />
+            </div>
+          )}
+          <select value={form.fixedMonthDays != null ? 'fixed' : form.payOnWorkingDays ? 'working' : 'all'} onChange={(e) => {
+            const v = e.target.value;
+            setForm((f) => (f ? { ...f, payOnWorkingDays: v === 'working', fixedMonthDays: v === 'fixed' ? (f.fixedMonthDays || 26) : null } : f));
+          }} style={{ ...input, width: 230, cursor: 'pointer' }}>
+            <option value="all">All days of the month</option>
+            <option value="working">Working days only</option>
+            <option value="fixed">Working days, fixed days a month</option>
+          </select>
+        </Card>
         <div style={{ marginTop: 20 }}>
-          <OvertimeCard rule={form.overtimePay ?? null} onChange={(v) => set('overtimePay', v)} />
+          <OvertimeCard rule={form.overtimePay ?? null} onChange={(v) => set('overtimePay', v)} monthDays={form.fixedMonthDays ? String(form.fixedMonthDays) : form.payOnWorkingDays ? 'working days' : 'days in the month'} />
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 20, flexWrap: 'wrap' }}>
           <button onClick={() => void save()} disabled={saving} className="lk-btn-p" style={primaryBtn}>{saving ? 'Saving…' : 'Save'}</button>

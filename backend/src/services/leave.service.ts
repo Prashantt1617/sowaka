@@ -15,7 +15,8 @@ import {
   managerMayDecide, policiesForPeople, policyForUser, primePolicyMemo, weekOffGridFor,
 } from './shift.service';
 import { OvertimeRequest, compOffDaysOf } from '../models/overtime.model';
-import { LEAVE_KEY_PATTERN, LEAVE_TYPE_KEYS, LeaveTypeKey, LeaveTypeRule, creditedDays, creditsStartFrom, creditsStarted, graceMonthsOf, inWaitingPeriod, isUnpaidLeaveType, leaveTypeLabel, leaveYearOf, leaveYearSpan, monthCredit, processYearEnd } from '../models/shift.model';
+import { accruedLeaveDays } from './leave-accrual';
+import { LEAVE_KEY_PATTERN, LEAVE_TYPE_KEYS, LeaveTypeKey, LeaveTypeRule, creditedDays, creditsStartFrom, earnsByDaysPresent, creditsStarted, graceMonthsOf, inWaitingPeriod, isUnpaidLeaveType, leaveTypeLabel, leaveYearOf, leaveYearSpan, monthCredit, processYearEnd } from '../models/shift.model';
 import { carriedFromRuns as carriedFromYearEndRuns } from './leave-year-end.service';
 import { logActivity } from './employee-activity.service';
 import { requestViewer, requestViewerWithPhoto } from '../middleware/request-viewer';
@@ -463,14 +464,19 @@ async function leaveBalanceOf(userId: string, year: number, asOf: Date, pre?: Ba
   const month = asOf.getUTCFullYear() === year ? asOf.getUTCMonth() + 1 : asOf.getUTCFullYear() > year ? 12 : 1;
   // What carried in and each monthly type's walk are independent reads.
   const [openingFor, monthlyRows, adjusted] = await Promise.all([
-    openingBalances(year, rules, reads, employee.joiningDate),
+    openingBalances(year, rules, reads, employee),
     Promise.all(monthlyRules.map((rule) => monthlyBalance(employee, rule, year, month, reads))),
     reads.adjustments,
   ]);
+  // A type that earns by days present for this person's location reads their attendance, once per type.
+  const byPresence = new Map<string, number>(await Promise.all(
+    rules.filter((rule) => rule.key !== 'comp_off' && earnsByDaysPresent(rule, employee.location))
+      .map(async (rule) => [rule.key, await accruedLeaveDays(rule, yearStart, yearEnd, asOf, employee)] as [string, number]),
+  ));
   const entitlement = (key: Leave['type']) => {
     const rule = rules.find((item) => item.key === key);
     // Credited month by month at the template's rate: the months of the year so far (from joining, if later).
-    const accrued = key === 'comp_off' ? compOffEarned : rule ? creditedDays(rule, yearStart, yearEnd, asOf, employee.joiningDate) : 0;
+    const accrued = key === 'comp_off' ? compOffEarned : rule ? byPresence.get(rule.key) ?? creditedDays(rule, yearStart, yearEnd, asOf, employee.joiningDate) : 0;
     // Plus HR's change to this year's total, if any (Employee › Requests › Leave balance).
     return round(accrued + (openingFor[key] ?? 0) + (adjusted.get(`${year}:${key}`) ?? 0));
   };
@@ -744,7 +750,7 @@ async function openingBalances(
   year: number,
   rules: LeaveTypeRule[],
   reads: BalanceReads,
-  joined?: Date | null,
+  employee: Pick<User, 'userId' | 'org' | 'location' | 'joiningDate'>,
 ): Promise<Partial<Record<Leave['type'], number>>> {
   const recorded: Partial<Record<Leave['type'], number>> = {};
   const missing: LeaveTypeRule[] = [];
@@ -764,7 +770,7 @@ async function openingBalances(
   // that figure, and one that has not is still derived. Short-circuiting on
   // the first recorded type left every other type opening at zero — a
   // financial-year type looked emptied the moment a calendar-year one closed.
-  const derived = await carriedForwardInto(year, missing, lastYear, joined);
+  const derived = await carriedForwardInto(year, missing, lastYear, employee);
   return { ...derived, ...recorded };
 }
 
@@ -790,7 +796,7 @@ async function carriedForwardInto(
   year: number,
   rules: LeaveTypeRule[],
   reads: ReturnType<typeof priorYearReads>,
-  joined?: Date | null,
+  employee: Pick<User, 'userId' | 'org' | 'location' | 'joiningDate'>,
 ): Promise<Partial<Record<Leave['type'], number>>> {
   const priorStart = new Date(Date.UTC(year - 1, 0, 1));
   const priorEnd = new Date(Date.UTC(year - 1, 11, 31));
@@ -814,7 +820,7 @@ async function carriedForwardInto(
   const opening: Partial<Record<Leave['type'], number>> = {};
   for (const rule of rules) {
     // Last year is over: every month of it from joining was credited.
-    const accrued = rule.key === 'comp_off' ? priorCompOff : creditedDays(rule, priorStart, priorEnd, priorEnd, joined);
+    const accrued = rule.key === 'comp_off' ? priorCompOff : await accruedLeaveDays(rule, priorStart, priorEnd, priorEnd, employee);
     const closing = accrued + (adjusted.get(`${year - 1}:${rule.key}`) ?? 0) - usedLastYear(rule) - (adjusted.takenBefore?.get(`${year - 1}:${rule.key}`) ?? 0);
     opening[rule.key as Leave['type']] = round(processYearEnd(closing, rule).carried);
   }

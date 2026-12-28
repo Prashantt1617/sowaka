@@ -735,15 +735,15 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
     setCal(fresh);
     if (fresh.month === thisMonth()) onChanged(fresh);
   };
-  const mark = async (day: CalendarDayDTO, status: HrDayStatus | null, note: string, leaveType?: string) => {
+  const mark = async (day: CalendarDayDTO, status: HrDayStatus | null, note: string, leaveType?: string, halfDay?: boolean) => {
     setSaving(true);
     try {
-      if (status) await setCalendarDay(userId, day.date, status, note.trim() || undefined, leaveType);
+      if (status) await setCalendarDay(userId, day.date, status, note.trim() || undefined, leaveType, halfDay);
       else await clearCalendarDay(userId, day.date);
       await reload();
       setEditing(null);
       onMarked?.();
-      flash(status ? `${day.date} marked ${CAL_TONE[status].label.toLowerCase()}` : `${day.date} back to the recorded state`);
+      flash(status ? `${day.date} marked ${CAL_TONE[status].label.toLowerCase()}${status === 'on_leave' && halfDay ? ', half day' : ''}` : `${day.date} back to the recorded state`);
     } catch (e) {
       flash(e instanceof Error ? e.message : 'Could not save', 'error');
     } finally {
@@ -828,7 +828,8 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
           ))}
           {(shown?.days ?? []).map((day) => {
             const tone = CAL_TONE[day.status];
-            const leaveName = LEAVE_NAMES[day.label ?? ''] ?? (day.label ?? '').split('_').map((w) => w && w[0].toUpperCase() + w.slice(1)).join(' ') + ' leave';
+            // A type's key reads as its name ("emergency" → "Emergency leave"); HR's mark already carries the name ("Casual Leave").
+            const leaveName = LEAVE_NAMES[day.label ?? ''] ?? (/leave$/i.test((day.label ?? '').trim()) ? (day.label ?? '').trim() : (day.label ?? '').split('_').map((w) => w && w[0].toUpperCase() + w.slice(1)).join(' ') + ' leave');
             const detail = day.status === 'on_leave' ? leaveName
               : day.status === 'unpaid_leave' ? (day.halfDay ? 'Half day' : '')
               : day.status === 'holiday' || day.status === 'week_off' ? day.label
@@ -868,7 +869,7 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
         </div>
       </div>
       {(shown?.days.some(dayEditable) ?? monthEditable) && <div className="pd-subnote" style={{ marginTop: 12 }}>{highlight ? 'Ringed days cost pay. ' : ''}{markHint}. The mark replaces what the punches, leave or holidays say, on the dashboard, in payroll and in the employee's app.</div>}
-      {editing && <MarkDay day={editing} userId={userId} saving={saving} onClose={() => setEditing(null)} onSave={(status, note, leaveType) => void mark(editing, status, note, leaveType)} />}
+      {editing && <MarkDay day={editing} userId={userId} saving={saving} onClose={() => setEditing(null)} onSave={(status, note, leaveType, halfDay) => void mark(editing, status, note, leaveType, halfDay)} />}
     </section>
   );
 }

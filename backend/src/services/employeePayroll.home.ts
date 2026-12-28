@@ -147,6 +147,8 @@ export function fromPayslip(slip: Payslip & { _id?: { toHexString(): string } })
     periodFrom: null,
     periodTo: null,
     baseDays: slip.inputs?.workingDays ?? null,
+    // Paid on this person's working days (their paid days template), not the period's base days.
+    onWorkingDays: slip.inputs?.onWorkingDays === true,
     grossPaise: full,
     // Real loss of pay: the days before joining and after leaving are apart (notEmployed…), not loss of pay.
     lopDays: lossOfPayDaysOf(slip.inputs),
@@ -239,7 +241,8 @@ export async function estimateFor(org: string, userId: string, period: string, r
       payslipId: null,
       periodFrom: range.from as string | null,
       periodTo: range.to as string | null,
-      baseDays: range.baseDays as number | null,
+      // The run's own base for this person: their working days where they are paid on those.
+      baseDays: (shown.baseDays ?? range.baseDays) as number | null,
     },
   };
 }

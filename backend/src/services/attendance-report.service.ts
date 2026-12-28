@@ -7,7 +7,7 @@ import { Leave } from '../models/leave.model';
 import { DayMark, OrgShiftPolicy, PunchFormat, ShiftAssignment, ShiftTemplate, isUnpaidLeaveType } from '../models/shift.model';
 import { User } from '../models/user.model';
 import { getOrgShiftPolicy, isWeekOffDay, onShiftSetupChanged } from './shift.service';
-import { SHIFT_UTC_OFFSET, markForDay, minutesAfterShiftStart, minutesBeforeShiftEnd, normalisePunches } from './attendance.service';
+import { SHIFT_UTC_OFFSET, markForDay, minutesAfterShiftStart, minutesBeforeShiftEnd, normalisePunches, shiftFor } from './attendance.service';
 import { holidayAppliesTo, holidaysForUser } from './holiday.service';
 
 /**
@@ -484,7 +484,7 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
         return { key, day: [user.userId, key, hrMark.status, 0, record?.punchIn ? new Date(record.punchIn).toISOString() : null, record?.punchOut ? new Date(record.punchOut).toISOString() : null, hrMark.note ?? null, record?.source ?? null, 0], halfDayLeave: false };
       }
       if (hrMark.status === 'on_leave') {
-        return { key, day: [user.userId, key, hrMark.unpaid ? 'unpaid_leave' : 'on_leave', 0, null, null, hrMark.leaveType ?? 'Marked by HR', 'hr', 0], halfDayLeave: false };
+        return { key, day: [user.userId, key, hrMark.unpaid ? 'unpaid_leave' : 'on_leave', 0, null, null, hrMark.leaveType ?? 'Marked by HR', 'hr', 0], halfDayLeave: hrMark.halfDay === true };
       }
       return { key, day: [user.userId, key, hrMark.status, 0, null, null, null, 'hr', 0], halfDayLeave: false };
     }
@@ -513,8 +513,10 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     }
     // Read as they should be, not as the device filed them: a reversed pair
     // is a morning shift, and one tap recorded twice is one punch.
+    // The window this day was worked on, where the template has more than one (day and night).
+    const shift = shiftFor(onDay, record?.punchIn ? new Date(record.punchIn) : null, user.location);
     const { punchIn, punchOut } = normalisePunches(
-      onDay,
+      shift,
       record?.punchIn ? new Date(record.punchIn) : null,
       record?.punchOut ? new Date(record.punchOut) : null,
     );
@@ -523,12 +525,12 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     // Nothing at all on a working day is an absence; half a record is a gap
     // in the record, which is a different conversation and a different fix.
     const nothing = !punchIn && !punchOut;
-    const mark = markForDay(onDay, punchIn, punchOut);
+    const mark = markForDay(shift, punchIn, punchOut);
     // Late and early are each a switch first: off, nobody on the shift is marked. HR may also take either off one day.
     const removed = removals.get(`${user.userId}|${key}`);
-    const over = punchIn && onDay.lateMarkingEnabled !== false && !removed?.late ? lateBy(punchIn, onDay.startTime, onDay.lateGraceMinutes) : 0;
+    const over = punchIn && onDay.lateMarkingEnabled !== false && !removed?.late ? lateBy(punchIn, shift.startTime, onDay.lateGraceMinutes) : 0;
     // A single-punch shift has no punch-out to leave early on.
-    const short = punchOut && !singlePunch && onDay.earlyMarkingEnabled !== false && !removed?.early ? earlyBy(punchOut, onDay.startTime, onDay.endTime, onDay.earlyOutGraceMinutes) : 0;
+    const short = punchOut && !singlePunch && onDay.earlyMarkingEnabled !== false && !removed?.early ? earlyBy(punchOut, shift.startTime, shift.endTime, onDay.earlyOutGraceMinutes) : 0;
     const status: DayStatus = nothing
       ? 'absent'
       : missing
@@ -551,7 +553,7 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     // day from yesterday on can still be under way (an overnight shift that
     // started yesterday); older days are settled and skip the check.
     if ((status === 'absent' || status === 'missed_punch') && key >= keyOf(new Date(now - 2 * DAY_MS))
-      && shiftStillRunning(key, onDay.startTime, onDay.endTime, now)) graded.push(1);
+      && shiftStillRunning(key, shift.startTime, shift.endTime, now)) graded.push(1);
     return { key, day: graded, halfDayLeave: false };
   };
 
@@ -696,6 +698,38 @@ export async function reportDaysOfPerson(org: string, userId: string, from: stri
   const grader = graderFor(setup, await rangeData(org, { roster: [user] }, from, to));
   const part = gradePerson(grader, user, from, to, Date.now());
   return part ? { days: part.days, halfDayLeave: part.halfDayLeave } : null;
+}
+
+/**
+ * Overtime counted from punches (an overtime template that records it so): each day from `from` to `to` with both
+ * punches, the time between them beyond the length of the shift worked that day ("12 hours shift, I did 15, I get
+ * three hours"). The pair is read as the report reads it (a reversed pair swapped, an overnight one rolled over),
+ * on the shift timing nearest the punch-in. Days before joining or after leaving, and a correction approved as
+ * leave, count nothing. Hours, to the minute.
+ */
+export async function overtimeHoursFromPunches(org: string, userId: string, from: string, to: string): Promise<number> {
+  if (!DATE.test(from) || !DATE.test(to) || from > to) return 0;
+  const setup = await orgSetup(org);
+  const user = setup.roster.find((u) => u.userId === userId);
+  if (!user) return 0;
+  const { punchesBy } = await rangeData(org, { roster: [user] }, from, to);
+  const policyOn = dayPolicyResolver(setup);
+  const joined = joinedOn(user);
+  const left = leftOn(user);
+  const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+  let minutes = 0;
+  for (let t = dayOf(from).getTime(); t <= dayOf(to).getTime(); t += DAY_MS) {
+    const key = keyOf(new Date(t));
+    if ((joined && key < joined) || (left && key > left)) continue;
+    const record = punchesBy.get(`${user.userId}|${key}`) ?? punchesBy.get(`${user.employeeId ?? ''}|${key}`);
+    if (!record?.punchIn || !record.punchOut || record.dayType === 'leave') continue;
+    const shift = shiftFor(policyOn(user, key), new Date(record.punchIn), user.location);
+    const { punchIn, punchOut } = normalisePunches(shift, new Date(record.punchIn), new Date(record.punchOut));
+    if (!punchIn || !punchOut) continue;
+    const shiftMinutes = (minutesOf(shift.endTime) - minutesOf(shift.startTime) + 1440) % 1440 || 1440;
+    minutes += Math.max(0, Math.round((punchOut.getTime() - punchIn.getTime()) / 60_000) - shiftMinutes);
+  }
+  return Math.round((minutes / 60) * 100) / 100;
 }
 
 /** One person's part of a report: their row, graded days, days off and half-day leave. Null when they left before the range. */
@@ -925,6 +959,13 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
       return;
     }
     const mark = found;
+    // HR's half-day leave: drawn like a half-day leave of their own, with the other half's punches.
+    const halfMark = mark?.status === 'on_leave' && mark.halfDay === true;
+    if (halfMark) {
+      const record = punchByDate.get(date);
+      punchIn = record?.punchIn ? new Date(record.punchIn) : null;
+      punchOut = record?.punchOut ? new Date(record.punchOut) : null;
+    }
     days.push({
       date,
       status: mark ? (mark.status === 'on_leave' && mark.unpaid ? 'unpaid_leave' : mark.status) : status,
@@ -934,7 +975,7 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
       lateByMinutes: mark ? 0 : lateByMinutes,
       earlyByMinutes: mark ? 0 : earlyByMinutes,
       ...(!mark && countsAs ? { countsAs } : {}),
-      ...(!mark && halfDay ? { halfDay: true as const } : {}),
+      ...((!mark && halfDay) || halfMark ? { halfDay: true as const } : {}),
       ...(mark ? {
         hr: {
           previousStatus: status,
@@ -983,18 +1024,19 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
     // A correction approved as leave carries no punches by design; it is a
     // leave day, not an absence.
     if (record?.dayType === 'leave') { add(key, 'on_leave', 'Leave (regularised)'); continue; }
+    const shift = shiftFor(onDay, record?.punchIn ? new Date(record.punchIn) : null, user.location);
     const { punchIn, punchOut } = normalisePunches(
-      onDay,
+      shift,
       record?.punchIn ? new Date(record.punchIn) : null,
       record?.punchOut ? new Date(record.punchOut) : null,
     );
     const singlePunch = onDay.correction.punchMode === 'Single punch';
     const missing = singlePunch ? !punchIn : !punchIn || !punchOut;
     const nothing = !punchIn && !punchOut;
-    const mark = markForDay(onDay, punchIn, punchOut);
+    const mark = markForDay(shift, punchIn, punchOut);
     const removed = removals.get(`${user.userId}|${key}`);
-    const late = punchIn && onDay.lateMarkingEnabled !== false && !removed?.late ? Math.max(0, lateBy(punchIn, onDay.startTime, onDay.lateGraceMinutes)) : 0;
-    const short = punchOut && !singlePunch && onDay.earlyMarkingEnabled !== false && !removed?.early ? earlyBy(punchOut, onDay.startTime, onDay.endTime, onDay.earlyOutGraceMinutes) : 0;
+    const late = punchIn && onDay.lateMarkingEnabled !== false && !removed?.late ? Math.max(0, lateBy(punchIn, shift.startTime, onDay.lateGraceMinutes)) : 0;
+    const short = punchOut && !singlePunch && onDay.earlyMarkingEnabled !== false && !removed?.early ? earlyBy(punchOut, shift.startTime, shift.endTime, onDay.earlyOutGraceMinutes) : 0;
     const status: DayStatus = nothing
       ? 'absent'
       : missing

@@ -8,9 +8,15 @@
  * module exists in the codebase, so it is intentionally dropped from v1.
  */
 
-import { leaves, overtimeRequests, payrollPeriods, reimbursementClaims } from '../config/db';
+import { attendanceOverrides, attendanceRecords, leaves, overtimeRequests, payrollPeriods, reimbursementClaims, users } from '../config/db';
+import { fromPunches } from '../models/overtimeTemplate.model';
+import { overtimeHoursFromPunches } from './attendance-report.service';
+import { overtimeTemplateFor } from './overtimeTemplate.service';
 import { DEFAULT_PAYROLL_PERIOD } from '../models/payrollPeriod.model';
 import { OVERTIME_PAID_IN_PAYROLL } from '../models/overtime.model';
+import type { User } from '../models/user.model';
+import { holidayDatesForUser } from './holiday.service';
+import { isWeekOffDay, weekOffGridFor } from './shift.service';
 
 export interface PeriodRange {
   year: number;
@@ -111,6 +117,60 @@ export async function computeWorkingDays(_org: string | undefined, range: Period
   return range.baseDays;
 }
 
+/**
+ * A person's working days from `from` to `to` ("YYYY-MM-DD", both counted): the days their shift template does
+ * not have off, less their work location's holidays (the same week offs and holidays their calendar and leave
+ * use). What a paid days template that pays on working days divides the month by.
+ */
+export async function workingDaysOf(user: Pick<User, 'userId' | 'org' | 'state' | 'location' | 'branch'>, from: string, to: string): Promise<number> {
+  if (to < from) return 0;
+  const [weeklyOff, holidayDates] = await Promise.all([
+    weekOffGridFor(user.userId),
+    holidayDatesForUser(user as never, { from: new Date(`${from}T00:00:00Z`), to: new Date(`${to}T23:59:59Z`) }),
+  ]);
+  let days = 0;
+  for (let at = Date.parse(`${from}T00:00:00Z`); new Date(at).toISOString().slice(0, 10) <= to; at += 86_400_000) {
+    const day = new Date(at);
+    if (isWeekOffDay(day, weeklyOff) || holidayDates.has(day.toISOString().slice(0, 10))) continue;
+    days += 1;
+  }
+  return days;
+}
+
+/**
+ * The week offs and holidays from `from` to `to` a person on a daily wage worked, which their working days leave
+ * out (Purshotam's Floatex GAIL, 26 Dec 2026: "Sundays and holidays unpaid unless worked"). HR's mark on the day
+ * outranks the punches: Present a day, Half day half. Otherwise a punch in and out is a day, a punch in alone half.
+ */
+export async function offDaysWorked(user: Pick<User, 'userId' | 'org' | 'state' | 'location' | 'branch' | 'employeeId'>, from: string, to: string): Promise<number> {
+  if (to < from) return 0;
+  const [weeklyOff, holidayDates, records, marks] = await Promise.all([
+    weekOffGridFor(user.userId),
+    holidayDatesForUser(user as never, { from: new Date(`${from}T00:00:00Z`), to: new Date(`${to}T23:59:59Z`) }),
+    attendanceRecords()
+      .find(
+        { workDate: { $gte: from, $lte: to }, $or: [{ userId: user.userId }, ...(user.employeeId ? [{ employeeId: user.employeeId }] : [])] },
+        { projection: { _id: 0, workDate: 1, punchIn: 1, punchOut: 1 } },
+      )
+      .toArray(),
+    attendanceOverrides().find({ userId: user.userId, workDate: { $gte: from, $lte: to } }, { projection: { _id: 0, workDate: 1, status: 1 } }).toArray(),
+  ]);
+  const isOff = (date: string) => holidayDates.has(date) || isWeekOffDay(new Date(`${date}T00:00:00Z`), weeklyOff);
+  const markOn = new Map(marks.map((m) => [m.workDate, m.status]));
+  const punched = new Map<string, number>();
+  for (const r of records) {
+    if (!r.workDate || !r.punchIn) continue;
+    punched.set(r.workDate, Math.max(punched.get(r.workDate) ?? 0, r.punchOut ? 1 : 0.5));
+  }
+  let days = 0;
+  for (const date of new Set([...markOn.keys(), ...punched.keys()])) {
+    if (!isOff(date)) continue;
+    const mark = markOn.get(date);
+    days += mark !== undefined ? (mark === 'present' ? 1 : mark === 'half_day' ? 0.5 : 0) : punched.get(date) ?? 0;
+  }
+  return days;
+}
+
 export interface EmployeePeriodInputs {
   approvedLeaveDays: number;
   approvedOtHours: number;
@@ -178,6 +238,11 @@ async function countApprovedLeaveDays(userId: string, range: PeriodRange): Promi
 }
 
 async function sumApprovedOvertime(userId: string, range: PeriodRange): Promise<{ hours: number; days: number }> {
+  // Counted from punches (the person's overtime template says so): the period's punches, not requests.
+  const person = await users().findOne({ userId }, { projection: { _id: 0, org: 1, overtimeTemplateCode: 1, location: 1 } });
+  if (person?.org && fromPunches(await overtimeTemplateFor(person))) {
+    return { hours: await overtimeHoursFromPunches(person.org, userId, range.from, range.to), days: 0 };
+  }
   // Only overtime given as pay is paid. Comp-off is leave, credited to the
   // Comp-off balance, and so is every request from before the choice existed:
   // overtime was always comp-off until then.

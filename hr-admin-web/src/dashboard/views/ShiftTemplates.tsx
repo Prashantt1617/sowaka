@@ -13,7 +13,7 @@ import { PdClock } from './pdIcons';
 import './people.css';
 import {
   assignShift, createShift, deleteShift as deleteShiftApi, getAllEmployees, getShifts, unassignShift, setDefaultShift, shiftHeadcount, updateShift, DEFAULT_OUTSIDE_LOCATION, DEFAULT_SHIFT_POLICY,
-  type EmployeeDTO, type OutsideLocationOutcome, type PunchFormat, type PunchMode, type ShiftDTO, type ShiftPolicyDTO,
+  type EmployeeDTO, type OutsideLocationOutcome, type PunchFormat, type PunchMode, type ShiftDTO, type ShiftPolicyDTO, type ShiftWindowDTO,
 } from '../../services/hrms';
 import { downloadCsv } from '../export';
 import { AddLeaveType, LeaveTypeCard } from './LeaveTypes';
@@ -111,6 +111,10 @@ export function ShiftTemplates() {
   const defaultShift = shifts.find((t) => t.isDefault);
   const onThis = useCallback((e: Emp) => (current ? (holder.get(e.id)?.id === current.id || (current.isDefault && !holder.has(e.id))) : false), [current, holder]);
   // Only people still working: someone who has left is on no template.
+  const locationsOnRoster = useMemo(
+    () => [...new Set(roster.map((e) => (e.location ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [roster],
+  );
   const working = useMemo(() => {
     const gone = new Set(roster.filter((r) => ['offboarded', 'terminated'].includes(r.lifecycleStatus ?? '')).map((r) => r.userId));
     return emps.filter((e) => !gone.has(e.id));
@@ -272,7 +276,14 @@ export function ShiftTemplates() {
                         {!t.active && <span style={inactivePill}>Inactive</span>}
                       </span>
                     </Td>
-                    <Td><span style={{ fontVariantNumeric: 'tabular-nums' }}>{t.policy.startTime} – {t.policy.endTime}</span></Td>
+                    <Td>
+                      <span style={{ fontVariantNumeric: 'tabular-nums' }}>{t.policy.startTime} – {t.policy.endTime}</span>
+                      {(t.policy.moreShifts ?? []).map((w, i) => (
+                        <div key={i} style={{ fontSize: 12.5, color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums' }}>
+                          {w.startTime} – {w.endTime}{w.locations?.length ? ` · ${w.locations.join(', ')}` : ''}
+                        </div>
+                      ))}
+                    </Td>
                     <Td>
                       <span style={{ fontWeight: 500, fontSize: 14, fontVariantNumeric: 'tabular-nums', color: shiftHeadcount(t) ? 'var(--ink)' : 'var(--ink-3)' }}>
                         {shiftHeadcount(t)}
@@ -385,6 +396,7 @@ export function ShiftTemplates() {
             </div>
           </div>
         </div>
+        <MoreShifts value={policy.moreShifts ?? []} locations={locationsOnRoster} onChange={(moreShifts) => patch({ moreShifts })} />
       </Section>
 
       <Section title="Half day logic">
@@ -561,6 +573,7 @@ export function ShiftTemplates() {
               <LeaveTypeCard
                 key={row.key}
                 row={row}
+                locations={locationsOnRoster}
                 onChange={(change) =>
                   patch({
                     leave: {
@@ -803,3 +816,37 @@ const checkRow: CSSProperties = { display: 'flex', alignItems: 'center', gap: 10
 const defaultPill: CSSProperties = { display: 'inline-flex', alignItems: 'center', marginLeft: 8, fontSize: 11.5, fontWeight: 500, lineHeight: 1.5, color: '#fff', background: 'var(--p-blue)', borderRadius: 99, padding: '3px 10px' };
 const inactivePill: CSSProperties = { display: 'inline-flex', marginLeft: 8, fontSize: 11.5, fontWeight: 500, lineHeight: 1.5, color: 'var(--ink-2)', background: 'var(--mute-bg)', borderRadius: 99, padding: '3px 10px' };
 const linkBtn: CSSProperties = { background: 'none', border: 'none', padding: 0, font: 'inherit', fontWeight: 500, color: 'var(--accent-ink)', cursor: 'pointer' };
+
+/**
+ * More timings on one template (a plant's day and night shifts, one plant's own hours). Each day is
+ * graded on the timing that starts nearest its punch-in. A timing with locations is only for people
+ * there, and they use only such timings.
+ */
+function MoreShifts({ value, locations, onChange }: { value: ShiftWindowDTO[]; locations: string[]; onChange: (next: ShiftWindowDTO[]) => void }) {
+  const set = (i: number, next: Partial<ShiftWindowDTO>) => onChange(value.map((w, j) => (j === i ? { ...w, ...next } : w)));
+  return (
+    <div style={{ marginTop: 4 }}>
+      {value.length > 0 && <label style={fieldLabel}>More shift timings</label>}
+      {value.map((w, i) => (
+        <div key={i} style={{ display: 'grid', gridTemplateColumns: '120px 120px 1fr auto', gap: 12, alignItems: 'center', marginBottom: 10 }}>
+          <input type="time" value={w.startTime} onChange={(e) => set(i, { startTime: e.target.value })} style={input} aria-label="Start" />
+          <input type="time" value={w.endTime} onChange={(e) => set(i, { endTime: e.target.value })} style={input} aria-label="End" />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {locations.map((loc) => {
+              const on = (w.locations ?? []).includes(loc);
+              return (
+                <button key={loc} type="button" className={`pd-btn sm${on ? ' primary' : ''}`}
+                  onClick={() => set(i, { locations: on ? (w.locations ?? []).filter((l) => l !== loc) : [...(w.locations ?? []), loc] })}>
+                  {loc}
+                </button>
+              );
+            })}
+            {!(w.locations ?? []).length && <span style={{ fontSize: 12.5, color: 'var(--ink-3)', alignSelf: 'center' }}>All locations</span>}
+          </div>
+          <button type="button" className="pd-btn ghost sm" onClick={() => onChange(value.filter((_, j) => j !== i))} style={{ color: 'var(--bad)' }}>Remove</button>
+        </div>
+      ))}
+      <button type="button" className="pd-btn sm" onClick={() => onChange([...value, { startTime: '19:00', endTime: '07:00' }])}>+ Add shift timing</button>
+    </div>
+  );
+}

@@ -20,7 +20,7 @@ import {
   RegularizationStatus, PUNCH_OUT_MIN_GAP_MINUTES } from '../models/attendance.model';
 import { approvalRulesFor, isWeekOffDay, managerMayDecide, policyForUser, shiftPolicyFor } from './shift.service';
 import { orgUsers, orgUsersWithRows, sortLikeMongo } from './admin-scope';
-import { DayMark, HALF_DAY_CORRECTION_OUTCOMES, ShiftPolicyRules } from '../models/shift.model';
+import { DayMark, HALF_DAY_CORRECTION_OUTCOMES, ShiftPolicyRules, ShiftWindow } from '../models/shift.model';
 import { holidayDatesForUser } from './holiday.service';
 import { resolveProfilePhoto } from './s3-connect-media.service';
 import { requestViewer } from '../middleware/request-viewer';
@@ -610,6 +610,34 @@ export function minutesAfterShiftStart(punchIn: Date, startTime: string): number
   return Math.round((punchIn.getTime() - start.getTime()) / 60_000);
 }
 
+/**
+ * The policy with the working window this day was worked on: the template's main window, or one of
+ * its `moreShifts`, whichever starts nearest the punch-in (round the clock, so a 06:50 punch is the
+ * 07:00 shift and a 18:40 one the 19:00). Windows naming locations are for people there only, and
+ * people there use only those. No punch-in, or one window: the policy as it is.
+ */
+export function shiftFor<P extends Pick<ShiftPolicyRules, 'startTime' | 'endTime'> & { moreShifts?: ShiftWindow[] }>(
+  policy: P,
+  punchIn: Date | null | undefined,
+  location?: string | null,
+): P {
+  const more = policy.moreShifts ?? [];
+  if (more.length === 0) return policy;
+  const named = more.filter((w) => (w.locations ?? []).length > 0 && !!location && w.locations!.includes(location));
+  const windows = named.length > 0
+    ? named
+    : [{ startTime: policy.startTime, endTime: policy.endTime }, ...more.filter((w) => (w.locations ?? []).length === 0)];
+  if (!punchIn) return windows[0].startTime === policy.startTime && windows[0].endTime === policy.endTime ? policy : { ...policy, startTime: windows[0].startTime, endTime: windows[0].endTime };
+  const office = new Date(punchIn.getTime() + OFFICE_OFFSET_MS);
+  const at = office.getUTCHours() * 60 + office.getUTCMinutes();
+  const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+  const gap = (start: string) => { const d = Math.abs(at - minutesOf(start)); return Math.min(d, 1440 - d); };
+  let best = windows[0];
+  for (const w of windows) if (gap(w.startTime) < gap(best.startTime)) best = w;
+  if (best.startTime === policy.startTime && best.endTime === policy.endTime) return policy;
+  return { ...policy, startTime: best.startTime, endTime: best.endTime };
+}
+
 /** Two taps this close together are one tap the device recorded twice. */
 const ONE_TAP_MS = 60_000;
 
@@ -773,7 +801,7 @@ export async function requestRegularization(
   // this the app's choices were advisory: a request for anything at all went
   // through, whatever HR had allowed.
   if (hasDayType) {
-    const mark = markForDay(policy, record?.punchIn ?? null, record?.punchOut ?? null);
+    const mark = markForDay(shiftFor(policy, record?.punchIn ?? null, employee.location), record?.punchIn ?? null, record?.punchOut ?? null);
     const allowed = correctionOutcomesFor(mark, policy.correction.absentOutcomes ?? []);
     // A claim about where the day was worked is always permitted.
     // Where the day was worked, rather than what it counts as, so these sit

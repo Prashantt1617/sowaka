@@ -54,7 +54,7 @@ export function ReimbursementsGrouped() {
   useEffect(loadProjects, []);
 
   const fitsLink = linkFit(s.linkFilters, 'reimbursements', RB_FIELDS, s.teamIds, (r) => r.submitterId);
-  const ranged = s.rbs.filter((r) => inDateRange(r.refISO, s.rbFrom, s.rbTo) && fitsLink(r));
+  const ranged = s.rbs.filter((r) => inDateRange(s.rbDateBy === 'applied' ? r.appliedISO : r.refISO, s.rbFrom, s.rbTo) && fitsLink(r));
   const pendingRows = ranged.filter((r) => r.status === 'Pending');
   const types = useMemo(() => [...new Set(s.rbs.map((r) => r.type))].sort(), [s.rbs]);
 
@@ -151,6 +151,10 @@ export function ReimbursementsGrouped() {
             <option value="recent">Most recent</option>
             <option value="amount">Highest amount</option>
             <option value="name">Name A–Z</option>
+          </SelectBox>
+          <SelectBox value={s.rbDateBy} onChange={s.setRbDateBy}>
+            <option value="bill">Bill date</option>
+            <option value="applied">Applied date</option>
           </SelectBox>
           <DateRange from={s.rbFrom} to={s.rbTo} onFrom={s.setRbFrom} onTo={s.setRbTo} />
         </div>
