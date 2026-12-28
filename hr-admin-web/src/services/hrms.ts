@@ -447,9 +447,9 @@ export const getEmployeeCalendar = (userId: string, month: string) =>
   api<{ calendar: EmployeeCalendarDTO }>(`/admin/employees/${userId}/calendar?month=${month}`).then((r) => r.calendar);
 
 /** Mark one day of the current month; it overrides punches, leave and holidays everywhere. */
-/** `leaveType` for "On leave": which leave the day comes out of (the server takes one day from that balance). */
-export const setCalendarDay = (userId: string, date: string, status: HrDayStatus, note?: string, leaveType?: string) =>
-  api(`/admin/employees/${userId}/calendar/${date}`, { method: 'PUT', body: { status, ...(note ? { note } : {}), ...(leaveType ? { leaveType } : {}) } });
+/** `leaveType` for "On leave": which leave the day comes out of (the server takes one day from that balance, or half a day with `halfDay`). */
+export const setCalendarDay = (userId: string, date: string, status: HrDayStatus, note?: string, leaveType?: string, halfDay?: boolean) =>
+  api(`/admin/employees/${userId}/calendar/${date}`, { method: 'PUT', body: { status, ...(note ? { note } : {}), ...(leaveType ? { leaveType } : {}), ...(halfDay && status === 'on_leave' ? { halfDay: true } : {}) } });
 
 /** Take HR's mark off a day; it goes back to what the record says. */
 export const clearCalendarDay = (userId: string, date: string) =>
