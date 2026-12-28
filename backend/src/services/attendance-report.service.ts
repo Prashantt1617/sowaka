@@ -244,6 +244,8 @@ async function markRemovals(userIds: string[], from: string, to: string): Promis
 const HR_STATUS_LABEL: Record<HrDayStatus, string> = {
   present: 'Present', half_day: 'Half day', absent: 'Absent', on_leave: 'Leave', week_off: 'Week off', holiday: 'Holiday',
 };
+/** A Present mark HR set as worked from home. */
+const HR_WFH_LABEL = 'Work from home';
 
 async function orgSetup(org: string): Promise<OrgSetup> {
   const hit = setupCache.get(org);
@@ -890,7 +892,7 @@ export interface CalendarDay {
   /** The holiday's name, the leave type, or which punch is missing. */
   label: string | null;
   /** Set when HR marked the day: what it would have been, and who changed it. */
-  hr?: { previousStatus: CalendarDayStatus; previousLabel: string | null; note?: string; setByName?: string; setAt: string; leaveType?: string };
+  hr?: { previousStatus: CalendarDayStatus; previousLabel: string | null; note?: string; setByName?: string; setAt: string; leaveType?: string; wfh?: true };
   /** A missed punch: what the shift says that gap counts as, which is what payroll pays it as. */
   countsAs?: DayMark;
   /** Leave for half the day (paid, or without pay: half a day of loss of pay, not a whole one). */
@@ -969,7 +971,7 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
     days.push({
       date,
       status: mark ? (mark.status === 'on_leave' && mark.unpaid ? 'unpaid_leave' : mark.status) : status,
-      label: mark ? (mark.note || (mark.status === 'on_leave' && mark.leaveType ? mark.leaveType : HR_STATUS_LABEL[mark.status])) : label,
+      label: mark ? (mark.wfh ? HR_WFH_LABEL : mark.note || (mark.status === 'on_leave' && mark.leaveType ? mark.leaveType : HR_STATUS_LABEL[mark.status])) : label,
       punchIn: punchIn ? punchIn.toISOString() : null,
       punchOut: punchOut ? punchOut.toISOString() : null,
       lateByMinutes: mark ? 0 : lateByMinutes,
@@ -983,6 +985,7 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
           ...(mark.note ? { note: mark.note } : {}),
           ...(mark.setByName ? { setByName: mark.setByName } : {}),
           ...(mark.leaveType ? { leaveType: mark.leaveType } : {}),
+          ...(mark.wfh ? { wfh: true as const } : {}),
           // Some marks hold the time as text (14 of Convrse's from 26–27 Oct 2026): read both, never crash the calendar.
           setAt: new Date(mark.setAt).toISOString(),
         },

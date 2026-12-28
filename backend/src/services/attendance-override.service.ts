@@ -204,7 +204,7 @@ export async function setAttendanceOverride(
   adminUserId: string,
   userId: string,
   workDate: string,
-  input: { status?: unknown; note?: unknown; leaveType?: unknown; halfDay?: unknown },
+  input: { status?: unknown; note?: unknown; leaveType?: unknown; halfDay?: unknown; wfh?: unknown },
 ) {
   const status = String(input.status ?? '') as HrDayStatus;
   if (!HR_DAY_STATUSES.includes(status)) {
@@ -223,6 +223,8 @@ export async function setAttendanceOverride(
     setByUserId: adminUserId,
     ...(adminName ? { setByName: adminName } : {}),
     setAt: new Date(),
+    // Worked from home: a Present day that says so.
+    ...(status === 'present' && input.wfh === true ? { wfh: true as const } : {}),
     ...(leave ? { leaveType: leave.leaveType, ...(leave.unpaid ? { unpaid: true } : {}), ...(leave.leaveId ? { leaveId: leave.leaveId } : {}), ...(leave.halfDay ? { halfDay: true as const } : {}) } : {}),
   };
   await attendanceOverrides().replaceOne({ org, userId, workDate }, doc, { upsert: true });

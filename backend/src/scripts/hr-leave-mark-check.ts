@@ -122,6 +122,18 @@ const err = async (f: () => Promise<unknown>) => { try { await f(); return ''; }
       await clearAttendanceOverride('founder', 'asha', d9);
     }
   }
+  // "Work from home" (28 Dec 2026): a Present mark that says where the day was worked.
+  {
+    await setAttendanceOverride('founder', 'asha', d1, { status: 'present', wfh: true, note: 'approved on mail' });
+    const day = (await employeeCalendar('founder', 'asha', month.slice(0, 7))).days.find((x) => x.date === d1);
+    ok('Work from home: the day is Present and the calendar says Work from home', day?.status === 'present' && day.label === 'Work from home' && day.hr?.wfh === true && day.hr.note === 'approved on mail', JSON.stringify(day));
+    await setAttendanceOverride('founder', 'asha', d1, { status: 'absent', wfh: true });
+    ok('…only a Present mark carries it', (await attendanceOverrides().findOne({ userId: 'asha', workDate: d1 }))?.wfh === undefined);
+    await setAttendanceOverride('founder', 'asha', d1, { status: 'present' });
+    const plain = (await employeeCalendar('founder', 'asha', month.slice(0, 7))).days.find((x) => x.date === d1);
+    ok('…and a plain Present mark reads Present', plain?.label === 'Present' && !plain.hr?.wfh, JSON.stringify(plain));
+    await clearAttendanceOverride('founder', 'asha', d1);
+  }
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
