@@ -89,6 +89,7 @@
     "overtime-templates:check": "MONGODB_URI=${OT_TEMPLATES_CHECK_MONGODB_URI:-mongodb://127.0.0.1:27133} MONGODB_DB=overtime_templates_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= REDIS_URL= tsx src/scripts/overtime-templates-check.ts",
     "manager-dashboard:check": "MONGODB_URI='mongodb://127.0.0.1:27133/?replicaSet=rs0' MONGODB_DB=manager_dashboard_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/manager-dashboard-check.ts",
     "manpower-cost:check": "MONGODB_DB=manpower_cost_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/manpower-cost-check.ts",
+    "monthly-costing:check": "MONGODB_DB=monthly_costing_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/monthly-costing-check.ts",
     "manpower-cost-drafts:check": "MONGODB_URI=${MANPOWER_DRAFTS_CHECK_MONGODB_URI:-mongodb://127.0.0.1:27133/?replicaSet=rs0} MONGODB_DB=manpower_cost_drafts_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= REDIS_URL= tsx src/scripts/manpower-cost-drafts-check.ts",
     "hr-leave-mark:check": "MONGODB_DB=hr_leave_mark_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/hr-leave-mark-check.ts",
     "suwi-markday:check": "MONGODB_DB=suwi_markday_scratch NOTIFY_ORGS=nobody-scratch EMAIL_ORGS=nobody-scratch AWS_S3_BUCKET= tsx src/scripts/suwi-bulk-mark-day-check.ts",

@@ -331,6 +331,12 @@ export interface CompanyFeatures {
    */
   manpowerCosting?: boolean;
   /**
+   * Monthly costing (29 Dec 2026): a month's cost line by line (a machine at a plant) under the company's
+   * own columns, payroll figures and the bills entered per line, with production and cost per kg, the month
+   * before beside it, and who passed each line (services/monthlyCosting.service.ts). Off: its routes answer 403.
+   */
+  monthlyCosting?: boolean;
+  /**
    * Payroll from one sheet (23 Dec 2026, the free payroll offer): HR attaches a sheet of people, their monthly
    * salary and this month's paid days, and Suwi adds the people, sets the salaries, makes the month's draft run
    * and emails each new person their sign-in, on one card (services/payrollFromSheet.service.ts). Off: Suwi's

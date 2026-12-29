@@ -20,6 +20,13 @@ import {
   saveMonthExpensesHandler,
 } from '../controllers/manpowerCost.controller';
 import {
+  checkCostingLineHandler,
+  getCostingSetupHandler,
+  getMonthlyCostingHandler,
+  saveCostingSetupHandler,
+  saveMonthlyCostingHandler,
+} from '../controllers/monthlyCosting.controller';
+import {
   assignPaidDaysTemplateHandler,
   createPaidDaysTemplateHandler,
   deletePaidDaysTemplateHandler,
@@ -207,6 +214,13 @@ payrollRouter.get('/manpower-cost/expenses', getMonthExpensesHandler);
 payrollRouter.put('/manpower-cost/expenses', saveMonthExpensesHandler);
 payrollRouter.post('/manpower-cost/expenses/import', importMonthExpensesHandler);
 payrollRouter.get('/manpower-cost/report', manpowerCostReportHandler);
+// Monthly costing (features.monthlyCosting; 403 elsewhere): the company's lines (a machine at a plant) and
+// columns, a month's figures line by line, and passing a line's figures ("OK").
+payrollRouter.get('/monthly-costing/setup', getCostingSetupHandler);
+payrollRouter.put('/monthly-costing/setup', saveCostingSetupHandler);
+payrollRouter.get('/monthly-costing/month', getMonthlyCostingHandler);
+payrollRouter.put('/monthly-costing/month', saveMonthlyCostingHandler);
+payrollRouter.post('/monthly-costing/check', checkCostingLineHandler);
 // The company's codes for the bank's bulk-payment file (Payroll Runs › Bank file).
 payrollRouter.put('/bank-file-settings', saveBankFileSettingsHandler);
 // A payslip's TDS work sheet, as Zoho lays it out.

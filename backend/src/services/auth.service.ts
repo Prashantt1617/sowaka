@@ -641,6 +641,8 @@ async function toAuthUser(
       payrollChecks: company?.features?.payrollChecks === true,
       // Manpower costing (monthly expenses per person and the report by location): only where switched on.
       manpowerCosting: company?.features?.manpowerCosting === true,
+      // Monthly costing (a month's cost line by line, payroll figures and bills): only where switched on.
+      monthlyCosting: company?.features?.monthlyCosting === true,
       // Grow › Received in the app (feedback from the manager, team, stakeholders and collaborators): only where switched on.
       feedback360: company?.features?.feedback360 === true,
       // Suwi in the app (the floating orb and its chat): the company's switch or this person's own, and only

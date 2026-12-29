@@ -4,8 +4,8 @@ export const payroll: FeatureGuide = {
   key: 'payroll',
   title: 'Payroll',
   area: 'payroll',
-  covers: 'payroll runs and their steps, payslips and why someone\'s pay changed, salary templates and components, a person\'s salary or CTC, paid days templates and loss of pay, the pay schedule, PF, ESI, PT, LWF, TDS and tax declarations, FBP, investment proofs, Form 16, payroll reports and the salary register, manpower costing (monthly cost by location: salary plus stay, travel and food expenses), bank and payment details',
-  views: ['payschedule', 'payheads', 'templates', 'paiddays', 'taxdetails', 'statutorycomponents', 'payrollconfig', 'payroll', 'payrolldash', 'payruns', 'payrollreports', 'manpowercost', 'manpowerexpenses', 'fbprequests', 'fbpsplits', 'investmentproofs', 'payrollbulk', 'app:payroll', 'app:payslips', 'app:tax', 'app:fbp'],
+  covers: 'payroll runs and their steps, payslips and why someone\'s pay changed, salary templates and components, a person\'s salary or CTC, paid days templates and loss of pay, the pay schedule, PF, ESI, PT, LWF, TDS and tax declarations, FBP, investment proofs, Form 16, payroll reports and the salary register, manpower costing (monthly cost by location: salary plus stay, travel and food expenses), monthly costing (cost by machine line and plant, bills, cost per kg), bank and payment details',
+  views: ['payschedule', 'payheads', 'templates', 'paiddays', 'taxdetails', 'statutorycomponents', 'payrollconfig', 'payroll', 'payrolldash', 'payruns', 'payrollreports', 'manpowercost', 'manpowerexpenses', 'monthlycosting', 'fbprequests', 'fbpsplits', 'investmentproofs', 'payrollbulk', 'app:payroll', 'app:payslips', 'app:tax', 'app:fbp'],
   apis: [/^\/admin\/payroll(\/|$)/, /^\/admin\/pay-cycle(\/|$)/, /^\/admin\/employees\/[^/]+\/payslips(\/|$)/],
   tools: ['final_settlement', 'prepare_hold_salary', 'prepare_settlement_step'],
   how: [
@@ -31,6 +31,7 @@ export const payroll: FeatureGuide = {
     'GET /admin/payroll/runs/:runId/checks': 'where payroll run checks are on: the 21 checks of a run (passed, to review, to fix, not set up), its manual changes, and this month against the last',
     'GET /admin/payroll/runs/:runId/changes': 'where payroll run checks are on: every figure changed by hand on the run, before and after, who and why',
     'GET /admin/payroll/manpower-cost/report': 'where manpower costing is on (?period=2026-11): the month\'s cost by location and in total, split into salary, employer contributions and each expense head, down to the person',
+    'GET /admin/payroll/monthly-costing/month': 'where monthly costing is on (?period=2026-11): the month\'s cost line by line (a machine at a plant) under the company\'s own columns, payroll figures and bills, with production, cost per kg, the month before and who passed each line',
     'GET /admin/payroll/salary-templates': 'every salary template with its components',
     'GET /admin/payroll/paid-days-templates': 'the paid days templates and their rules',
     'GET /admin/payroll/people-without-salary': 'people who have no salary set up yet',

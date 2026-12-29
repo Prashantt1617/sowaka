@@ -96,6 +96,8 @@ const PAYROLL: NavItem[] = [
   // Only where the company has features.manpowerCosting (canOpen hides them elsewhere).
   { key: 'manpowerexpenses', label: 'Manpower Expenses' },
   { key: 'manpowercost', label: 'Manpower Costing' },
+  // Only where the company has features.monthlyCosting.
+  { key: 'monthlycosting', label: 'Monthly Costing' },
   { key: 'payrollbulk', label: 'Bulk Assign', hidden: true },
 ];
 // What employees upload for tax: FBP bills and splits, and investment proofs. Its own
