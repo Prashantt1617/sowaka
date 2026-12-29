@@ -17,7 +17,7 @@ type Body = Record<string, unknown>;
 const MOST_PAISE = 100_00_00_000_00;
 const MOST_TONNES = 10_00_000;
 const MOST_LINES = 200;
-const MOST_COLUMNS = 40;
+const MOST_COLUMNS = 120;
 
 const isPeriod = (p: unknown): p is string => typeof p === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(p);
 const fold = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -188,14 +188,13 @@ export async function getMonthlyCosting(viewer: string, periodIn: unknown) {
       previous,
     };
   });
-  // Cost per kg for the company: only the lines that have production typed, so a line without it does not water it down.
-  const withProduction = rows.filter((r) => r.productionTonnes);
+  // The company's cost per kg is the whole month over everything produced: a head office or a line that made nothing is still a cost of what was made.
   return {
     period, previousPeriod: hadLast ? before : null,
     setUp: setup.lines.some((l) => !l.removedAt) && setup.columns.some((c) => !c.removedAt),
     columns: columns.map(columnDto),
     rows,
-    totals: { ...totals, productionTonnes: Math.round(totals.productionTonnes * 1000) / 1000, perKg: perKg(withProduction.reduce((t, r) => t + r.totalPaise, 0), withProduction.reduce((t, r) => t + (r.productionTonnes ?? 0), 0)), lines: rows.length },
+    totals: { ...totals, productionTonnes: Math.round(totals.productionTonnes * 1000) / 1000, perKg: perKg(totals.totalPaise, totals.productionTonnes), lines: rows.length },
   };
 }
 

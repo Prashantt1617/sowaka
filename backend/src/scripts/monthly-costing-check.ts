@@ -101,7 +101,7 @@ const admin = (userId: string, org: string): User => ({
   ok('cost per kg is the total over tonnes × 1000', rollRow.perKg === 2.12 && slitRow.perKg === null, [rollRow.perKg, slitRow.perKg]);
   ok('a line with nothing is there with zeros', officeRow.totalPaise === 0 && officeRow.productionTonnes === null && officeRow.checked === null);
   ok('the totals add up', nov.totals.totalPaise === 14_60_000_00 && nov.totals.payrollPaise === 14_00_000_00 && nov.totals.billsPaise === 60_000_00 && nov.totals.amounts[salary.id] === 14_00_000_00 && nov.totals.productionTonnes === 500);
-  ok('the company\'s cost per kg uses only lines with production', nov.totals.perKg === 2.12, nov.totals.perKg);
+  ok('the company\'s cost per kg is the whole cost over everything produced', nov.totals.perKg === 2.92, nov.totals.perKg);
   ok('no month before: nothing to compare with', nov.previousPeriod === null && rollRow.previous === null);
   ok('the same figures again change nothing', (await saveMonthlyCosting('hr', { period: NOV, rows: [{ lineId: slit.id, amounts: { [salary.id]: 4_00_000_00 } }] })).saved === 0);
   ok('another company\'s month is empty', (await getMonthlyCosting('them', NOV)).rows.length === 0);
