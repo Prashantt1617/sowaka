@@ -54,6 +54,7 @@ export type View =
   | 'payrolldash'
   | 'payrollbulk'
   | 'payrollreports'
+  | 'manpowercost'
   | 'statutorycomponents'
   | 'payruns'
   | 'investmentproofs'
@@ -238,6 +239,7 @@ export const TITLES: Record<View, [string, string]> = {
   payrolldash: ['Payroll Dashboard', 'Payroll · the month at a glance'],
   payrollbulk: ['Bulk Assign', 'Payroll · through Suwi'],
   payrollreports: ['Payroll Reports', 'Payroll · summaries, registers and statutory reports'],
+  manpowercost: ['Manpower Costing', 'Payroll · a month’s cost by location: salary and expenses'],
   statutorycomponents: ['Statutory & tax', 'Setup · the company’s choices and the law’s figures'],
   payruns: ['Payroll Runs', 'Payroll · monthly runs and payslips'],
   payrollconfig: ['Statutory & tax', 'Setup · the company’s choices and the law’s figures'],

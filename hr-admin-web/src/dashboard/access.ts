@@ -23,7 +23,7 @@ export const ERP_VIEWS: AccessKey[] = ['erp', 'erpsales', 'erpmfg', 'erpinventor
  */
 export const ERP_ONLY_PEOPLE: AccessKey[] = [
   'employees', 'employeeimport', 'exits', 'peopletasks', 'orgchart', 'usersroles', 'departments', 'designations', 'preboarding', SALARY_DETAILS,
-  'payroll', 'payrolldash', 'payruns', 'payrollreports', 'payschedule', 'taxdetails', 'payheads', 'statutorycomponents', 'payrollconfig', 'templates', 'paiddays', 'payrollbulk',
+  'payroll', 'payrolldash', 'payruns', 'payrollreports', 'manpowercost', 'payschedule', 'taxdetails', 'payheads', 'statutorycomponents', 'payrollconfig', 'templates', 'paiddays', 'payrollbulk',
   'reimbursements', 'reimbursementtypes',
 ];
 
@@ -45,7 +45,7 @@ export function isTeamScope(user: AuthUser | null | undefined): boolean {
 const TEAM_NEVER: AccessKey[] = [
   'setup', 'suwi', 'suwitimings', 'suwilessons', 'suwimemory', 'overview', 'cuptv', 'usersroles', 'employeeimport', 'setuptracker', 'exits', 'exitsettings',
   SALARY_DETAILS, 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'support',
-  'kpi', 'kpitemplates', 'perftemplates', 'cycle', 'appraisals', 'appraisalmonths', 'feedback360setup', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
+  'kpi', 'kpitemplates', 'perftemplates', 'cycle', 'appraisals', 'appraisalmonths', 'feedback360setup', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits', 'manpowercost',
   // Hidden from managers too (24 Nov 2026, HR): People › Tasks and the whole Employee lifecycle.
   'peopletasks', 'onboarding', 'offboarding', 'exit_insights', 'preboarding', 'applicants', ...HIRING_VIEWS,
 ];
@@ -86,6 +86,8 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   if (HIRING_VIEWS.includes(view)) return user.features?.hiring === true && canOpen(user, 'onboarding');
   // Setup › Performance › Templates (the new review templates): a company feature, then whoever has KPI templates.
   if (view === 'perftemplates') return user.features?.performanceV2 === true && canOpen(user, 'kpitemplates');
+  // Manpower costing: a company feature. It shows what each person is paid, so it needs pay access, as the server decides it.
+  if (view === 'manpowercost') return user.features?.manpowerCosting === true && canSeePay(user);
   // Appraisals: a company feature. A cycle shows everyone's CTC, so it needs pay access too, as the server decides it;
   // its months go with Review cycle or KPI templates.
   if (view === 'appraisals') return user.features?.appraisals === true && canOpen(user, 'feedback') && canSeePay(user);
