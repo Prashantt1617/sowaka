@@ -639,6 +639,8 @@ async function toAuthUser(
       demoReset: company?.features?.demoReset === true,
       // Payroll run checks (the Checks and Manual changes tabs of a pay run): only where switched on.
       payrollChecks: company?.features?.payrollChecks === true,
+      // Manpower costing (monthly expenses per person and the report by location): only where switched on.
+      manpowerCosting: company?.features?.manpowerCosting === true,
       // Grow › Received in the app (feedback from the manager, team, stakeholders and collaborators): only where switched on.
       feedback360: company?.features?.feedback360 === true,
       // Suwi in the app (the floating orb and its chat): the company's switch or this person's own, and only

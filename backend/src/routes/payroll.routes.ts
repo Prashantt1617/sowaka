@@ -10,6 +10,16 @@ import {
   salaryRegisterHandler,
 } from '../controllers/payrollReports.controller';
 import {
+  addExpenseHeadHandler,
+  getMonthExpensesHandler,
+  importMonthExpensesHandler,
+  listExpenseHeadsHandler,
+  manpowerCostReportHandler,
+  removeExpenseHeadHandler,
+  renameExpenseHeadHandler,
+  saveMonthExpensesHandler,
+} from '../controllers/manpowerCost.controller';
+import {
   assignPaidDaysTemplateHandler,
   createPaidDaysTemplateHandler,
   deletePaidDaysTemplateHandler,
@@ -186,6 +196,17 @@ payrollRouter.get('/reports/liability-summary', liabilitySummaryHandler);
 payrollRouter.get('/reports/pt-summary', ptSummaryHandler);
 payrollRouter.get('/reports/pt-annual', ptAnnualReturnHandler);
 payrollRouter.get('/runs/:runId/payment-details', paymentDetailsHandler);
+// Manpower costing (features.manpowerCosting; 403 elsewhere): the company's expense heads, each person's
+// expenses for a month (typed, or a sheet: without `apply` the import only says what would change), and
+// the month's cost by location.
+payrollRouter.get('/manpower-cost/heads', listExpenseHeadsHandler);
+payrollRouter.post('/manpower-cost/heads', addExpenseHeadHandler);
+payrollRouter.patch('/manpower-cost/heads/:headId', renameExpenseHeadHandler);
+payrollRouter.delete('/manpower-cost/heads/:headId', removeExpenseHeadHandler);
+payrollRouter.get('/manpower-cost/expenses', getMonthExpensesHandler);
+payrollRouter.put('/manpower-cost/expenses', saveMonthExpensesHandler);
+payrollRouter.post('/manpower-cost/expenses/import', importMonthExpensesHandler);
+payrollRouter.get('/manpower-cost/report', manpowerCostReportHandler);
 // The company's codes for the bank's bulk-payment file (Payroll Runs › Bank file).
 payrollRouter.put('/bank-file-settings', saveBankFileSettingsHandler);
 // A payslip's TDS work sheet, as Zoho lays it out.

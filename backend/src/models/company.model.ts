@@ -325,6 +325,12 @@ export interface CompanyFeatures {
    */
   payrollChecks?: boolean;
   /**
+   * Manpower costing (29 Dec 2026): HR keeps each person's monthly expenses beyond salary (stay, travel,
+   * food: the company's own heads), typed or imported from a sheet, and the Manpower Costing report adds
+   * them to the month's pay run by location (services/manpowerCost.service.ts). Off: its routes answer 403.
+   */
+  manpowerCosting?: boolean;
+  /**
    * Payroll from one sheet (23 Dec 2026, the free payroll offer): HR attaches a sheet of people, their monthly
    * salary and this month's paid days, and Suwi adds the people, sets the salaries, makes the month's draft run
    * and emails each new person their sign-in, on one card (services/payrollFromSheet.service.ts). Off: Suwi's
