@@ -24,6 +24,7 @@ import { RecognitionNomination } from '../models/recognition.model';
 import { OvertimeRequest } from '../models/overtime.model';
 import type { ClaimProject, ClaimProjectWord } from '../models/claim-project.model';
 import type { ManpowerExpense, ManpowerExpenseHead } from '../models/manpowerCost.model';
+import type { CostingMonth, CostingSetup } from '../models/monthlyCosting.model';
 import { ReimbursementClaim } from '../models/reimbursement.model';
 import { ConnectPost } from '../models/connect.model';
 import { AudienceList } from '../models/audience-list.model';
@@ -427,6 +428,16 @@ export function payrollRunReviews(): Collection<PayrollRunReview> {
   return getDb().collection<PayrollRunReview>('payroll_run_reviews');
 }
 
+/** A company's lines and columns for monthly costing (features.monthlyCosting). */
+export function monthlyCostingSetups(): Collection<CostingSetup> {
+  return getDb().collection<CostingSetup>('monthly_costing_setups');
+}
+
+/** A month's figures line by line (features.monthlyCosting). */
+export function monthlyCostingMonths(): Collection<CostingMonth> {
+  return getDb().collection<CostingMonth>('monthly_costing_months');
+}
+
 /** The company's own expense heads for manpower costing (features.manpowerCosting). */
 export function manpowerExpenseHeads(): Collection<ManpowerExpenseHead> {
   return getDb().collection<ManpowerExpenseHead>('manpower_expense_heads');
@@ -627,6 +638,9 @@ export async function ensureIndexes(database: Db): Promise<void> {
   // Manpower costing: one head per name in a company, one row of expenses per person per month.
   await database.collection('manpower_expense_heads').createIndex({ org: 1, nameKey: 1 }, { unique: true });
   await database.collection('manpower_expenses').createIndex({ org: 1, period: 1, userId: 1 }, { unique: true });
+  // Monthly costing: one set-up per company, one document per company per month.
+  await database.collection('monthly_costing_setups').createIndex({ org: 1 }, { unique: true });
+  await database.collection('monthly_costing_months').createIndex({ org: 1, period: 1 }, { unique: true });
   // One national statutory row per financial year.
   await database.collection('payroll_statutory_configs').createIndex({ fy: 1 }, { unique: true });
   // The app's Payroll screens: one split per person per starting month, one proof per declared item.
