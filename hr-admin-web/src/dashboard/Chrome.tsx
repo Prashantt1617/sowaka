@@ -39,6 +39,7 @@ export const BULK_ITEM: NavItem = { key: 'bulkassign', label: 'Bulk assign' };
 // office) but off the sidebar: the Punch log shows those punches.
 const REQUESTS: NavItem[] = [
   { key: 'companycalendar', label: 'Company calendar' },
+  { key: 'attendancebylocation', label: 'Attendance by location' },
   { key: 'punchlog', label: 'Punch log' },
   { key: 'attendance', label: 'Attendance corrections' },
   { key: 'leave', label: 'Leave requests' },
