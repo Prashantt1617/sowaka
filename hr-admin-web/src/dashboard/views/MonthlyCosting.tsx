@@ -65,7 +65,7 @@ const GAP = 14;
 const pinned = (background: string): CSSProperties => ({ position: 'sticky', left: 0, zIndex: 1, background, alignSelf: 'stretch', display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, margin: '-10px 0 -10px -12px', padding: '10px 6px 10px 12px' });
 const LEAVE = 'Leave without saving the figures you typed?';
 /** Which way up this browser last read the sheet. */
-const SHEET_KEY = 'sowaka.monthlyCosting.sheet';
+const SHEET_KEY = 'sowaka.monthlyCosting.view';
 /** The breakdown names this many columns; the rest are one "Other" part. */
 const MOST_PARTS = 9;
 
@@ -137,9 +137,9 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
   const [saving, setSaving] = useState(false);
   const [busyLine, setBusyLine] = useState('');
   const [setup, setSetup] = useState(false);
-  const [way, setWay] = useState<'lines' | 'heads' | null>(() => {
+  const [way, setWay] = useState<'summary' | 'lines' | 'heads'>(() => {
     const kept = window.localStorage.getItem(SHEET_KEY);
-    return kept === 'lines' || kept === 'heads' ? kept : null;
+    return kept === 'lines' || kept === 'heads' ? kept : 'summary';
   });
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
@@ -235,15 +235,21 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
   // Production and cost per kg take their columns once a line has production, or while figures are being typed.
   const showKg = editing || t.productionTonnes > 0;
   const box = editing ? 96 : 76;
-  const grid = `170px ${cols.map(() => `minmax(${box}px,1fr)`).join(' ')} minmax(92px,1fr) ${hasLast ? '70px ' : ''}${showKg ? `minmax(${box}px,.9fr) 66px ` : ''}72px`;
-  const minWidth = 170 + cols.length * box + 92 + (hasLast ? 70 : 0) + (showKg ? box + 66 : 0) + 72 + (cols.length + 2 + (hasLast ? 1 : 0) + (showKg ? 2 : 0)) * GAP + 24;
+  // The full sheet, read: only the lines and columns that hold a figure this month. Typing shows them all.
+  const sheetCols = editing ? cols : cols.filter((c) => (t.amounts[c.id] ?? 0) > 0);
+  const sheetRows = editing ? data.rows : data.rows.filter((r) => r.totalPaise > 0 || r.productionTonnes || sheetCols.some((c) => (r.amounts[c.id] ?? 0) > 0));
+  const grid = `170px ${sheetCols.map(() => `minmax(${box}px,1fr)`).join(' ')} minmax(92px,1fr) ${hasLast ? '70px ' : ''}${showKg ? `minmax(${box}px,.9fr) 66px ` : ''}72px`;
+  const minWidth = 170 + sheetCols.length * box + 92 + (hasLast ? 70 : 0) + (showKg ? box + 66 : 0) + 72 + (sheetCols.length + 2 + (hasLast ? 1 : 0) + (showKg ? 2 : 0)) * GAP + 24;
   const boxOf = (lineId: string, columnId: string, saved: string) => edits.get(`${lineId}|${columnId}`) ?? saved;
   const setBox = (lineId: string, columnId: string, text: string) => setEdits((was) => new Map(was).set(`${lineId}|${columnId}`, text));
   const boxStyle = (invalid: boolean, changed: boolean): CSSProperties => ({ ...inp, height: 34, padding: '0 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', ...(invalid ? { borderColor: 'var(--bad)', background: 'var(--bad-bg)' } : changed ? { borderColor: 'var(--accent)' } : null) });
   const stopEditing = () => { if (dirty && !window.confirm(LEAVE)) return; setEdits(new Map()); setEditing(false); };
   // More columns than lines reads better with the columns down the side, until someone picks.
-  const headsDown = (way ?? (cols.length > data.rows.length ? 'heads' : 'lines')) === 'heads';
-  const turn = (to: 'lines' | 'heads') => { window.localStorage.setItem(SHEET_KEY, to); setWay(to); };
+  // The sheet opens as a summary: a line to a row, its columns behind a click. Figures are typed on the full
+  // sheet, the way up that fits (more columns than lines: columns down the side).
+  const view = editing && way === 'summary' ? (cols.length > data.rows.length ? 'heads' : 'lines') : way;
+  const headsDown = view === 'heads';
+  const turn = (to: 'summary' | 'lines' | 'heads') => { window.localStorage.setItem(SHEET_KEY, to); setWay(to); };
   /** A line's sums as they stand, counting what is typed and not saved. */
   const sumsOf = (r: CostingRow) => {
     if (!editing) return { payroll: r.payrollPaise, bills: r.billsPaise, total: r.totalPaise };
@@ -348,31 +354,34 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
             <h2 style={cardTitle}>Costing sheet (₹)</h2>
             <div style={{ flex: 1 }} />
             <div role="group" aria-label="Sheet layout" style={L.seg}>
-              <button type="button" aria-pressed={!headsDown} onClick={() => turn('lines')} style={L.segBtn(!headsDown)}>Lines down</button>
-              <button type="button" aria-pressed={headsDown} onClick={() => turn('heads')} style={L.segBtn(headsDown)}>Columns down</button>
+              {!editing && <button type="button" aria-pressed={view === 'summary'} onClick={() => turn('summary')} style={L.segBtn(view === 'summary')}>Summary</button>}
+              <button type="button" aria-pressed={view === 'lines'} onClick={() => turn('lines')} style={L.segBtn(view === 'lines')}>Lines down</button>
+              <button type="button" aria-pressed={view === 'heads'} onClick={() => turn('heads')} style={L.segBtn(view === 'heads')}>Columns down</button>
             </div>
           </div>
-          {headsDown ? (
+          {view === 'summary' ? (
+            <Summary data={data} hasLast={hasLast} okCell={okCell} />
+          ) : headsDown ? (
             <HeadsDown data={data} editing={editing} showKg={showKg} hasLast={hasLast} box={box} sumsOf={sumsOf} amountCell={amountCell} tonnesCell={tonnesCell} okCell={okCell} boxOf={boxOf} />
           ) : (
           <div style={{ overflowX: 'auto' }}>
             <div style={{ minWidth }}>
               <div style={{ ...TH(grid), columnGap: GAP }}>
                 <div style={{ ...pinned('var(--surface-2)'), borderRadius: '12px 0 0 12px' }}><Th>LINE</Th></div>
-                {cols.map((c) => <div key={c.id} style={{ textAlign: 'right', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...(c.counts ? null : { fontStyle: 'italic' }) }}>{c.name}{c.removed ? ' (removed)' : ''}</div>)}
+                {sheetCols.map((c) => <div key={c.id} title={c.name} style={{ textAlign: 'right', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...(c.counts ? null : { fontStyle: 'italic' }) }}>{c.name}{c.removed ? ' (removed)' : ''}</div>)}
                 <Th align="right">TOTAL</Th>
                 {hasLast && <Th align="right">CHANGE</Th>}
                 {showKg && <><Th align="right">TONNES</Th><Th align="right">PER KG</Th></>}
                 <Th align="center">CHECKED</Th>
               </div>
-              {data.rows.map((r, i) => {
+              {sheetRows.map((r, i) => {
                 const lineEditable = editing && !r.line.removed;
-                const boxes = cols.map((c) => ({ c, text: boxOf(r.line.id, c.id, typed(r.amounts[c.id])) }));
+                const boxes = sheetCols.map((c) => ({ c, text: boxOf(r.line.id, c.id, typed(r.amounts[c.id])) }));
                 const total = editing ? boxes.reduce((s, b) => s + (b.c.counts ? paiseOf(b.text) ?? 0 : 0), 0) : r.totalPaise;
                 const pct = r.previous ? change(r.totalPaise, r.previous.totalPaise) : null;
                 const tonnesText = boxOf(r.line.id, '#t', r.productionTonnes ? String(r.productionTonnes) : '');
                 return (
-                  <div key={r.line.id} style={{ ...TR(grid, i === data.rows.length - 1), columnGap: GAP }}>
+                  <div key={r.line.id} style={{ ...TR(grid, i === sheetRows.length - 1), columnGap: GAP }}>
                     <div style={pinned('var(--surface)')} title={lineName(r.line)}>
                       <span style={{ ...cellName, whiteSpace: 'nowrap' }}>{r.line.plant}</span>
                       {r.line.machine && r.line.machine.toLowerCase() !== r.line.plant.toLowerCase() && <span style={{ fontSize: 12.5, color: 'var(--ink-3)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.line.machine}</span>}
@@ -397,7 +406,7 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
               })}
               <div style={{ ...TR(grid, true), columnGap: GAP, fontWeight: 600, background: 'var(--surface-2)', borderRadius: 12, marginTop: 6 }}>
                 <div style={{ ...pinned('var(--surface-2)'), borderRadius: '12px 0 0 12px' }}>Total</div>
-                {cols.map((c) => <span key={c.id} style={{ ...num, color: c.counts ? 'var(--ink)' : 'var(--ink-3)' }}>{plain(t.amounts[c.id] ?? 0)}</span>)}
+                {sheetCols.map((c) => <span key={c.id} style={{ ...num, color: c.counts ? 'var(--ink)' : 'var(--ink-3)' }}>{plain(t.amounts[c.id] ?? 0)}</span>)}
                 <span style={num}>{plain(t.totalPaise)}</span>
                 {hasLast && <span style={{ ...num, fontSize: 12.5 }}>{change(t.totalPaise, t.previousTotalPaise) === null ? '–' : changeText(change(t.totalPaise, t.previousTotalPaise)!)}</span>}
                 {showKg && <><span style={num}>{t.productionTonnes ? t.productionTonnes.toLocaleString('en-IN') : '–'}</span><span style={num}>{perKgText(t.perKg)}</span></>}
@@ -418,6 +427,85 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
         </div>
       )}
       {setupDialog}
+    </div>
+  );
+}
+
+/** The sheet as a summary: a line to a row with its payroll, bills, total, production, cost per kg and OK. A line opens to its columns, largest first, only those with a figure: payroll, bills, and what is shown but not in the total. */
+function Summary({ data, hasLast, okCell }: { data: Month; hasLast: boolean; okCell: (r: CostingRow) => ReactNode }) {
+  const [open, setOpen] = useState('');
+  const t = data.totals;
+  const lines = data.rows.filter((r) => r.totalPaise > 0 || r.productionTonnes || data.columns.some((c) => (r.amounts[c.id] ?? 0) > 0));
+  const showKg = t.productionTonnes > 0;
+  const grid = `minmax(190px,2fr) repeat(3, minmax(104px,1fr)) ${hasLast ? '74px ' : ''}${showKg ? 'minmax(84px,.8fr) 78px ' : ''}76px`;
+  if (lines.length === 0) return <EmptyRow text="No figures for this month yet." />;
+  const list = (title: string, r: CostingRow, cols: CostingColumn[], sum: number | null) => {
+    const held = cols.map((c) => ({ c, paise: r.amounts[c.id] ?? 0 })).filter((x) => x.paise > 0).sort((a, b) => b.paise - a.paise);
+    if (held.length === 0) return null;
+    return (
+      <div style={{ minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, paddingBottom: 6, borderBottom: '1px solid var(--line)' }}>
+          <span style={{ fontSize: 12.5, color: 'var(--ink-3)', flex: 1 }}>{title}</span>
+          {sum !== null && <span style={{ ...num, fontSize: 13.5, fontWeight: 600, color: 'var(--ink)' }}>{money(sum)}</span>}
+        </div>
+        {held.map(({ c, paise }) => (
+          <div key={c.id} style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '6px 0', fontSize: 13.5, color: sum === null ? 'var(--ink-3)' : 'var(--ink)' }}>
+            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={c.name}>{c.name}</span>
+            <span style={num}>{plain(paise)}</span>
+          </div>
+        ))}
+      </div>
+    );
+  };
+  return (
+    <div style={{ overflowX: 'auto' }}>
+      <div style={{ minWidth: 860 }}>
+        <div style={TH(grid)}>
+          <Th>LINE</Th>
+          <Th align="right">PAYROLL</Th>
+          <Th align="right">BILLS</Th>
+          <Th align="right">TOTAL</Th>
+          {hasLast && <Th align="right">CHANGE</Th>}
+          {showKg && <><Th align="right">TONNES</Th><Th align="right">PER KG</Th></>}
+          <Th align="center">CHECKED</Th>
+        </div>
+        {lines.map((r, i) => {
+          const isOpen = open === r.line.id;
+          const pct = r.previous ? change(r.totalPaise, r.previous.totalPaise) : null;
+          return (
+            <div key={r.line.id}>
+              <div style={TR(grid, i === lines.length - 1 && !isOpen)}>
+                <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? '' : r.line.id)} style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, border: 0, padding: 0, background: 'none', font: 'inherit', textAlign: 'left', cursor: 'pointer', color: 'var(--ink)' }}>
+                  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden style={{ flexShrink: 0, transform: isOpen ? 'rotate(90deg)' : undefined, transition: 'transform .15s' }}><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  <span style={{ ...cellName, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lineName(r.line)}{r.line.removed ? ' (removed)' : ''}</span>
+                </button>
+                <span style={num}>{plain(r.payrollPaise)}</span>
+                <span style={num}>{plain(r.billsPaise)}</span>
+                <span style={{ ...num, fontWeight: 600 }}>{plain(r.totalPaise)}</span>
+                {hasLast && <span style={{ ...num, fontSize: 12.5, color: pct === null ? 'var(--ink-4)' : pct > 0 ? 'var(--warn)' : pct < 0 ? 'var(--ok)' : 'var(--ink-3)' }}>{pct === null ? (r.totalPaise > 0 ? 'New' : '–') : changeText(pct)}</span>}
+                {showKg && <><span style={num}>{r.productionTonnes ? r.productionTonnes.toLocaleString('en-IN') : '–'}</span><span style={num}>{perKgText(r.perKg)}</span></>}
+                <span style={{ display: 'flex', justifyContent: 'center' }}>{okCell(r)}</span>
+              </div>
+              {isOpen && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px 32px', padding: '14px 18px 16px', margin: '0 0 8px', background: 'var(--surface-2)', borderRadius: 12 }}>
+                  {list('Payroll', r, data.columns.filter((c) => c.group === 'payroll' && c.counts), r.payrollPaise)}
+                  {list('Bills', r, data.columns.filter((c) => c.group === 'bill' && c.counts), r.billsPaise)}
+                  {list('Not in the total', r, data.columns.filter((c) => !c.counts), null)}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div style={{ ...TR(grid, true), fontWeight: 600, background: 'var(--surface-2)', borderRadius: 12, marginTop: 6 }}>
+          <span>Total</span>
+          <span style={num}>{plain(t.payrollPaise)}</span>
+          <span style={num}>{plain(t.billsPaise)}</span>
+          <span style={num}>{plain(t.totalPaise)}</span>
+          {hasLast && <span style={{ ...num, fontSize: 12.5 }}>{change(t.totalPaise, t.previousTotalPaise) === null ? '–' : changeText(change(t.totalPaise, t.previousTotalPaise)!)}</span>}
+          {showKg && <><span style={num}>{t.productionTonnes ? t.productionTonnes.toLocaleString('en-IN') : '–'}</span><span style={num}>{perKgText(t.perKg)}</span></>}
+          <span />
+        </div>
+      </div>
     </div>
   );
 }
