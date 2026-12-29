@@ -18,6 +18,7 @@ import { IconDownload, IconEye } from '../icons';
 import { downloadCsv } from '../export';
 import { canOpen } from '../access';
 import { STAT } from '../theme';
+import { chip } from './look';
 import type { View } from '../theme';
 import { useAuth } from '../auth/AuthContext';
 import { dateOf, dayLabel, daysIn, isoOf, leaveDates, MONTH, todayISO } from './leaveDays';
@@ -169,6 +170,13 @@ export function CompanyCalendar() {
     return (dept === 'all' || p.dept === dept) && (mgr === 'all' || p.manager === mgr) && (loc === 'all' || p.loc === loc) && (source === 'all' || p.source === source);
   };
   const activeFilters = [dept, mgr, loc, source].filter((v) => v !== 'all').length;
+  // The filters in force, named beside the Filters button ("Location: Plant 01 ×"); × takes one off.
+  const dropFilter = (key: 'dept' | 'mgr' | 'loc' | 'source') => {
+    ({ dept: setDept, mgr: setMgr, loc: setLoc, source: setSource })[key]('all');
+    setDraft((d) => ({ ...d, [key]: 'all' }));
+  };
+  const appliedFilters = ([['dept', 'Department', dept], ['mgr', 'Manager', mgr], ['loc', 'Location', loc], ['source', 'Attendance source', source]] as const)
+    .filter(([, , value]) => value !== 'all');
   const scopeName = filtered
     ? [dept !== 'all' && dept, mgr !== 'all' && `${mgr}’s team`, loc !== 'all' && loc, source !== 'all' && source].filter(Boolean).join(' · ')
     : 'Whole company';
@@ -333,11 +341,19 @@ export function CompanyCalendar() {
             <input type="month" aria-label="Month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="pd-inp" style={{ height: 42, borderRadius: 999, fontSize: 14, fontWeight: 500, padding: '0 14px' }} />
             <button type="button" aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))} className="pd-round">›</button>
           </div>
-          <button type="button" onClick={openFilters} aria-expanded={filtersOpen} className={btnClass()}
-            style={{ ...btn(), marginLeft: 'auto', gap: 8, background: filtered ? 'var(--accent-soft)' : undefined, color: filtered ? 'var(--accent-ink)' : undefined }}>
-            Filters{activeFilters ? ` · ${activeFilters}` : ''}
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden style={{ transform: filtersOpen ? 'rotate(180deg)' : undefined, transition: 'transform .15s' }}><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </button>
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+            {appliedFilters.map(([key, label, value]) => (
+              <button key={key} type="button" onClick={() => dropFilter(key)} aria-label={`Remove ${label}: ${value}`}
+                style={{ ...chip(true), height: 32, maxWidth: '100%' }}>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}: {value}</span> <span aria-hidden>×</span>
+              </button>
+            ))}
+            <button type="button" onClick={openFilters} aria-expanded={filtersOpen} className={btnClass()}
+              style={{ ...btn(), gap: 8, background: filtered ? 'var(--accent-soft)' : undefined, color: filtered ? 'var(--accent-ink)' : undefined }}>
+              Filters{activeFilters ? ` · ${activeFilters}` : ''}
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden style={{ transform: filtersOpen ? 'rotate(180deg)' : undefined, transition: 'transform .15s' }}><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+          </div>
         </div>
 
         {filtersOpen && (
