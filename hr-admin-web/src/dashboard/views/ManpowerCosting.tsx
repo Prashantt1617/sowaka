@@ -1,16 +1,16 @@
 // Payroll › Manpower Costing (features.manpowerCosting): what a month cost. The total
 // and its split first (salary from the month's pay run, employer contributions, each
-// expense head), then one row per location; a location opens to its heads and its people.
+// expense head), then one row per location; a location opens to its heads. The people are
+// in the Excel export only (29 Dec 2026, HR: no employee list on the page).
 // The expenses themselves are typed on their own page (ManpowerExpenses).
-import { useEffect, useMemo, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 import { useStore } from '../store';
-import { Card, EmptyRow, ListPending, Pill, SearchInput, SummaryCard, Th } from '../ui';
+import { Card, EmptyRow, ListPending, Pill, SummaryCard, Th } from '../ui';
 import type { LoadState } from '../ui';
-import { btn, btnClass, cardTitle, cellName, cellSub, note as noteBox, TH, TILES, toolbar, TR } from '../ds';
+import { btn, btnClass, cardTitle, cellName, note as noteBox, TH, TILES, toolbar, TR } from '../ds';
 import { IconChevronDown, IconChevronRight, IconDownload } from '../icons';
 import { periodLabel } from '../period';
-import { Pager, usePaged } from './Pager';
 import { InfoTip } from './InfoTip';
 import { getManpowerCostReport, type CostLocation, type ExpenseHead, type ManpowerCostReport } from '../../services/manpowerCost';
 
@@ -88,6 +88,8 @@ function Report({ period, onAddExpenses }: { period: string; onAddExpenses: () =
   const notOnRun = run ? t.people - t.onPayRun : 0;
   const nothing = !run && t.expensesPaise === 0;
   const headNames = report.heads.map((h) => h.name).join(', ');
+  // A location opens to its expenses head by head: with no heads there is nothing to open.
+  const opens = report.heads.length > 0;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -140,9 +142,11 @@ function Report({ period, onAddExpenses }: { period: string; onAddExpenses: () =
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <h2 style={cardTitle}>By location</h2>
                 <div style={{ flex: 1 }} />
-                <button type="button" onClick={() => setOpen(open.size === report.locations.length ? new Set() : new Set(report.locations.map((l) => l.name)))} className={btnClass('ghost')} style={btn('ghost', 'sm')}>
-                  {open.size === report.locations.length ? 'Collapse all' : 'Expand all'}
-                </button>
+                {opens && (
+                  <button type="button" onClick={() => setOpen(open.size === report.locations.length ? new Set() : new Set(report.locations.map((l) => l.name)))} className={btnClass('ghost')} style={btn('ghost', 'sm')}>
+                    {open.size === report.locations.length ? 'Collapse all' : 'Expand all'}
+                  </button>
+                )}
               </div>
               <div style={{ overflowX: 'auto' }}>
                 <div style={{ minWidth: employer ? 1000 : 820 }}>
@@ -153,11 +157,11 @@ function Report({ period, onAddExpenses }: { period: string; onAddExpenses: () =
                     <Th align="right">EXPENSES</Th><Th align="right">TOTAL COST</Th><Th>SHARE OF COST</Th>
                   </div>
                   {report.locations.map((l) => {
-                    const on = open.has(l.name);
+                    const on = opens && open.has(l.name);
                     return (
                       <div key={l.name}>
-                        <div role="button" tabIndex={0} aria-expanded={on} onClick={() => toggle(l.name)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(l.name); } }} className="dc-row" style={{ ...TR(cols, on), cursor: 'pointer' }}>
-                          <span style={{ display: 'inline-flex' }}>{on ? <IconChevronDown size={15} stroke="var(--ink-2)" /> : <IconChevronRight size={15} stroke="var(--ink-2)" />}</span>
+                        <div {...(opens ? { role: 'button', tabIndex: 0, 'aria-expanded': on, onClick: () => toggle(l.name), onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(l.name); } } } : {})} className="dc-row" style={{ ...TR(cols, on), cursor: opens ? 'pointer' : 'default' }}>
+                          <span style={{ display: 'inline-flex' }}>{opens && (on ? <IconChevronDown size={15} stroke="var(--ink-2)" /> : <IconChevronRight size={15} stroke="var(--ink-2)" />)}</span>
                           <span style={{ ...cellName, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.name}</span>
                           <span style={num}>{l.people}</span>
                           <span style={num}>{money(l.salaryPaise)}</span>
@@ -171,7 +175,7 @@ function Report({ period, onAddExpenses }: { period: string; onAddExpenses: () =
                             <span style={{ fontSize: 12, color: 'var(--ink-3)', width: 44, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{share(l.totalPaise, t.totalPaise)}</span>
                           </span>
                         </div>
-                        {on && <LocationDetail location={l} heads={report.heads} employer={employer} />}
+                        {on && <LocationDetail location={l} heads={report.heads} />}
                       </div>
                     );
                   })}
@@ -195,49 +199,16 @@ function Report({ period, onAddExpenses }: { period: string; onAddExpenses: () =
   );
 }
 
-/** A location opened: its expenses head by head, then its people. */
-function LocationDetail({ location, heads, employer }: { location: CostLocation; heads: ExpenseHead[]; employer: boolean }) {
-  const [search, setSearch] = useState('');
-  const q = search.trim().toLowerCase();
-  const rows = useMemo(() => location.rows.filter((r) => !q || r.name.toLowerCase().includes(q) || r.employeeId.toLowerCase().includes(q)), [location.rows, q]);
-  const paged = usePaged(rows, `${location.name}|${q}`);
-  const cols = `minmax(200px,1.7fr) 1fr ${employer ? 'minmax(168px,1.1fr) ' : ''}${heads.map(() => '1fr').join(' ')} 1fr`;
+/** A location opened: its expenses head by head. The people are in the Excel export, not on the page. */
+function LocationDetail({ location, heads }: { location: CostLocation; heads: ExpenseHead[] }) {
   return (
-    <div style={{ background: 'var(--surface-2)', borderRadius: 16, padding: 16, margin: '4px 0 12px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        {heads.map((h, i) => (
-          <span key={h.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 34, padding: '0 12px', borderRadius: 999, background: 'var(--surface)', border: '1px solid var(--line)', fontSize: 12.5, color: 'var(--ink-2)' }}>
-            <span aria-hidden style={{ width: 8, height: 8, borderRadius: 3, background: HEAD_COLOURS[i % HEAD_COLOURS.length] }} />
-            {h.name} <b style={{ fontWeight: 600, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>{money(location.expenses[h.id] ?? 0)}</b>
-          </span>
-        ))}
-        <div style={{ flex: 1 }} />
-        {location.rows.length > 10 && <SearchInput value={search} onChange={setSearch} placeholder="Search employee or ID…" width={240} />}
-      </div>
-      <div style={{ overflowX: 'auto', background: 'var(--surface)', borderRadius: 14, padding: 8 }}>
-        <div style={{ minWidth: 420 + heads.length * 110 + (employer ? 190 : 0) }}>
-          <div style={TH(cols)}>
-            <Th>EMPLOYEE</Th><Th align="right">SALARY</Th>
-            {employer && <Th align="right">EMPLOYER CONTRIBUTIONS</Th>}
-            {heads.map((h) => <div key={h.id} style={{ textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis' }}>{h.name}</div>)}
-            <Th align="right">TOTAL COST</Th>
-          </div>
-          {paged.rows.map((r, i) => (
-            <div key={r.userId} style={TR(cols, i === paged.rows.length - 1)}>
-              <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span style={{ ...cellName, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name || '—'}</span>
-                <span style={{ ...cellSub, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[r.employeeId, r.designation || r.department].filter(Boolean).join(' · ')}</span>
-              </div>
-              <span style={{ ...num, color: r.onPayRun ? undefined : 'var(--ink-3)' }}>{r.onPayRun ? money(r.salaryPaise) : '—'}</span>
-              {employer && <span style={num}>{r.onPayRun ? money(r.employerPaise) : '—'}</span>}
-              {heads.map((h) => <span key={h.id} style={{ ...num, color: r.expenses[h.id] ? undefined : 'var(--ink-4)' }}>{r.expenses[h.id] ? money(r.expenses[h.id]) : '—'}</span>)}
-              <span style={{ ...num, fontWeight: 600 }}>{money(r.totalPaise)}</span>
-            </div>
-          ))}
-          {rows.length === 0 && <EmptyRow text="Nobody matches." />}
-        </div>
-        <Pager p={paged} />
-      </div>
+    <div style={{ background: 'var(--surface-2)', borderRadius: 16, padding: 16, margin: '4px 0 12px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      {heads.map((h, i) => (
+        <span key={h.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 34, padding: '0 12px', borderRadius: 999, background: 'var(--surface)', border: '1px solid var(--line)', fontSize: 12.5, color: 'var(--ink-2)' }}>
+          <span aria-hidden style={{ width: 8, height: 8, borderRadius: 3, background: HEAD_COLOURS[i % HEAD_COLOURS.length] }} />
+          {h.name} <b style={{ fontWeight: 600, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>{money(location.expenses[h.id] ?? 0)}</b>
+        </span>
+      ))}
     </div>
   );
 }
