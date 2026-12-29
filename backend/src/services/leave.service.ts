@@ -16,6 +16,7 @@ import {
 } from './shift.service';
 import { OvertimeRequest, compOffDaysOf } from '../models/overtime.model';
 import { accruedLeaveDays } from './leave-accrual';
+import { compOffFromOffDaysWorked, compOffFromOffDaysWorkedOf } from './off-day-comp-off';
 import { LEAVE_KEY_PATTERN, LEAVE_TYPE_KEYS, LeaveTypeKey, LeaveTypeRule, creditedDays, creditsStartFrom, earnsByDaysPresent, creditsStarted, graceMonthsOf, inWaitingPeriod, isUnpaidLeaveType, leaveTypeLabel, leaveYearOf, leaveYearSpan, monthCredit, processYearEnd } from '../models/shift.model';
 import { carriedFromRuns as carriedFromYearEndRuns } from './leave-year-end.service';
 import { logActivity } from './employee-activity.service';
@@ -592,7 +593,9 @@ function balanceReads(userId: string, year: number) {
     overtime: Promise.all([
       overtimeRequests().find({ userId, status: 'approved', workDate: { $gte: priorStart, $lte: yearEnd } }).toArray(),
       fullDayHoursFor(userId),
-    ]).then(([approved, fullDayHours]) => compOffCredit(approved, fullDayHours)),
+      // A week off or holiday worked, where their overtime template gives a comp-off day for it by itself.
+      compOffFromOffDaysWorkedOf(userId, priorStart, yearEnd),
+    ]).then(([approved, fullDayHours, worked]) => compOffCredit([...approved, ...worked], fullDayHours)),
     priorTracked: yearWasTracked(userId, priorStart, priorEnd),
     // What last year's close carried, by type; a type it never closed is absent.
     yearEnds: carriedFromYearEndRuns(userId, year),
@@ -672,7 +675,8 @@ export function leaveBalancesFor(people: User[], year = new Date().getUTCFullYea
       for (const row of yearEndsBy.get(userId) ?? []) if (!carried.has(row.type)) carried.set(row.type, row.carried);
       const reads: BalanceReads = {
         approved: Promise.resolve(approvedBy.get(userId) ?? []),
-        overtime: fullDayHoursFor(userId).then((hours) => compOffCredit(overtimeBy.get(userId) ?? [], hours)),
+        overtime: Promise.all([fullDayHoursFor(userId), compOffFromOffDaysWorked(employee, priorStart, yearEnd)])
+          .then(([hours, worked]) => compOffCredit([...(overtimeBy.get(userId) ?? []), ...worked], hours)),
         priorTracked: trackedByLeave.has(userId)
           ? Promise.resolve(true)
           : attendanceRecords()

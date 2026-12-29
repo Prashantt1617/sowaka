@@ -1471,6 +1471,8 @@ export type OvertimeTemplateDTO = {
   compensation: OvertimeCompensationOffer;
   /** Marked in the app (and approved), or counted from punches: time beyond the shift's length, paid. */
   recording: 'request' | 'punches';
+  /** Counted from punches only: a week off or holiday worked counts the time past the shift, or the whole day (paid as overtime, or a comp-off day on a comp-off template). */
+  offDayWork: 'past_shift' | 'whole_day';
   approver: OvertimeApproverDTO;
   /** Locations it takes by default: anyone there with no template of their own is on it (new joiners included). */
   locations: string[];
@@ -1481,7 +1483,7 @@ export type OvertimeTemplateDTO = {
 };
 /** Comp-off only, overtime pay only, or either. */
 export type OvertimeCompensationOffer = 'both' | 'pay' | 'comp_off';
-export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays' | 'compensation' | 'recording' | 'locations'> & {
+export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays' | 'compensation' | 'recording' | 'locations'> & Partial<Pick<OvertimeTemplateDTO, 'offDayWork'>> & {
   approver: { kind: 'manager' } | { kind: 'hr' } | { kind: 'person'; userId: string };
 };
 /** Someone the page can put on a template, with the template they are on now. */

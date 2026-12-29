@@ -9,7 +9,7 @@
  */
 
 import { attendanceOverrides, attendanceRecords, leaves, overtimeRequests, payrollPeriods, reimbursementClaims, users } from '../config/db';
-import { fromPunches } from '../models/overtimeTemplate.model';
+import { compOffFromOffDays, fromPunches, offDaysInFull } from '../models/overtimeTemplate.model';
 import { overtimeHoursFromPunches } from './attendance-report.service';
 import { overtimeTemplateFor } from './overtimeTemplate.service';
 import { DEFAULT_PAYROLL_PERIOD } from '../models/payrollPeriod.model';
@@ -240,8 +240,11 @@ async function countApprovedLeaveDays(userId: string, range: PeriodRange): Promi
 async function sumApprovedOvertime(userId: string, range: PeriodRange): Promise<{ hours: number; days: number }> {
   // Counted from punches (the person's overtime template says so): the period's punches, not requests.
   const person = await users().findOne({ userId }, { projection: { _id: 0, org: 1, overtimeTemplateCode: 1, location: 1 } });
-  if (person?.org && fromPunches(await overtimeTemplateFor(person))) {
-    return { hours: await overtimeHoursFromPunches(person.org, userId, range.from, range.to), days: 0 };
+  const rules = person?.org ? await overtimeTemplateFor(person) : undefined;
+  if (person?.org && fromPunches(rules)) {
+    // A comp-off template that counts a week off or holiday worked in full: the day is a comp-off day (leave), nothing is paid.
+    if (compOffFromOffDays(rules)) return { hours: 0, days: 0 };
+    return { hours: await overtimeHoursFromPunches(person.org, userId, range.from, range.to, { offDaysInFull: offDaysInFull(rules) }), days: 0 };
   }
   // Only overtime given as pay is paid. Comp-off is leave, credited to the
   // Comp-off balance, and so is every request from before the choice existed:
