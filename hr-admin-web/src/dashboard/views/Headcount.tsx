@@ -1,6 +1,7 @@
-// Headcount today (features.headcount), on the Company calendar and the Payroll dashboard: how many people are
-// on roll, how many came in today, how many are at work this minute and how many are on
-// leave. A figure opens the same by location; a location's figure opens the names.
+// Headcount (features.headcount), on the Company calendar and the Payroll dashboard: how many people are
+// on roll, how many came in, how many are at work this minute and how many are on leave, for today or
+// for any earlier date picked on the card. A figure opens the same by location; a location's figure
+// opens the names.
 import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useStore } from '../store';
@@ -23,7 +24,7 @@ const COUNTS: { key: Count; label: string }[] = [
 type Person = { userId: string; name: string; code: string; dept: string; loc: string; in: boolean; now: boolean; leave: boolean };
 const NO_LOCATION = 'No location';
 const num: CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nums' };
-const GRID = 'minmax(160px,1.6fr) repeat(5, minmax(84px,1fr))';
+const grid = (counts: number) => `minmax(160px,1.6fr) repeat(${counts}, minmax(84px,1fr))`;
 const is = (p: Person, c: Count) => (c === 'roll' ? true : c === 'in' ? p.in : c === 'now' ? p.now : c === 'leave' ? p.leave : !p.in && !p.leave);
 const todayMemo = new Map<string, AttendanceReportDTO>();
 
@@ -35,7 +36,13 @@ export function Headcount() {
 
 function HeadcountCard() {
   const s = useStore();
-  const today = todayISO();
+  const now = todayISO();
+  const [today, setDay] = useState(now);
+  // An earlier date has nobody "working now", and "In today" reads "Present".
+  const past = today !== now;
+  const counts = useMemo(() => (past ? COUNTS.filter((c) => c.key !== 'now').map((c) => (c.key === 'in' ? { ...c, label: 'Present' } : c)) : COUNTS), [past]);
+  const label = (c: Count) => counts.find((x) => x.key === c)?.label ?? '';
+  const GRID = grid(counts.length);
   const [report, setReport] = useState<AttendanceReportDTO | null>(todayMemo.get(today) ?? null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -43,6 +50,7 @@ function HeadcountCard() {
 
   useEffect(() => {
     let live = true;
+    setReport(todayMemo.get(today) ?? null);
     getAttendanceReport({ from: today, to: today })
       .then((r) => { todayMemo.set(today, r); if (live) { setReport(r); setFailed(false); } })
       .catch(() => { if (live) setFailed(true); });
@@ -75,36 +83,38 @@ function HeadcountCard() {
     const n = total(c, loc ?? undefined);
     if (c !== 'roll' && !known) return <span key={c} style={{ ...num, color: 'var(--ink-4)' }}>{failed ? '–' : '…'}</span>;
     if (n === 0) return <span key={c} style={{ ...num, color: 'var(--ink-4)' }}>–</span>;
-    return <button key={c} type="button" onClick={() => setList({ loc, count: c })} aria-label={`${COUNTS.find((x) => x.key === c)!.label}${loc ? ` at ${loc}` : ''}: ${n}`} style={{ ...num, border: 0, padding: 0, background: 'none', font: 'inherit', fontWeight: strong ? 600 : 400, color: 'var(--accent-ink)', cursor: 'pointer' }}>{n.toLocaleString('en-IN')}</button>;
+    return <button key={c} type="button" onClick={() => setList({ loc, count: c })} aria-label={`${label(c)}${loc ? ` at ${loc}` : ''}: ${n}`} style={{ ...num, border: 0, padding: 0, background: 'none', font: 'inherit', fontWeight: strong ? 600 : 400, color: 'var(--accent-ink)', cursor: 'pointer' }}>{n.toLocaleString('en-IN')}</button>;
   };
 
   return (
     <Card padded>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <h2 style={cardTitle}>Headcount today</h2>
+          <h2 style={cardTitle}>{past ? 'Headcount' : 'Headcount today'}</h2>
           <div style={{ flex: 1 }} />
+          <input type="date" aria-label="Date" value={today} max={now} onChange={(e) => { if (e.target.value && e.target.value <= now) { setDay(e.target.value); setList(null); } }} style={{ ...L.input, width: 'auto', height: 32, padding: '0 10px' }} />
+          {past && <button type="button" onClick={() => setDay(now)} className={btnClass()} style={btn('ghost', 'sm')}>Today</button>}
           <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={btnClass()} style={btn('secondary', 'sm')}>{open ? 'Hide locations' : 'By location'}</button>
         </div>
         <div style={{ ...TILES, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
-          {COUNTS.map((c) => <SummaryCard key={c.key} label={c.label} value={figure(c.key)} onClick={() => setOpen(true)} />)}
+          {counts.map((c) => <SummaryCard key={c.key} label={c.label} value={figure(c.key)} onClick={() => setOpen(true)} />)}
         </div>
         {open && (
           <div style={{ overflowX: 'auto' }}>
             <div style={{ minWidth: 640 }}>
               <div style={TH(GRID)}>
                 <Th>LOCATION</Th>
-                {COUNTS.map((c) => <Th key={c.key} align="right">{c.label.toUpperCase()}</Th>)}
+                {counts.map((c) => <Th key={c.key} align="right">{c.label.toUpperCase()}</Th>)}
               </div>
               {locations.map((loc) => (
                 <div key={loc} style={TR(GRID)}>
                   <span style={{ ...cellName, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{loc}</span>
-                  {COUNTS.map((c) => cell(c.key, loc))}
+                  {counts.map((c) => cell(c.key, loc))}
                 </div>
               ))}
               <div style={{ ...TR(GRID, true), fontWeight: 600, background: 'var(--surface-2)', borderRadius: 12, marginTop: 6 }}>
                 <span>Total</span>
-                {COUNTS.map((c) => cell(c.key, null, true))}
+                {counts.map((c) => cell(c.key, null, true))}
               </div>
             </div>
           </div>
@@ -112,8 +122,8 @@ function HeadcountCard() {
       </div>
       {list && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'var(--scrim)', display: 'grid', placeItems: 'center', padding: 16 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setList(null); }}>
-          <div role="dialog" aria-modal="true" aria-label={`${COUNTS.find((c) => c.key === list.count)!.label}${list.loc ? ` at ${list.loc}` : ''}`} style={{ ...L.modalSheet, width: 'min(560px, 100%)', maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column' }}>
-            <div style={L.modalHeadBar}><div style={L.modalTitle}>{COUNTS.find((c) => c.key === list.count)!.label} · {list.loc ?? 'All locations'} · {named.length.toLocaleString('en-IN')}</div></div>
+          <div role="dialog" aria-modal="true" aria-label={`${label(list.count)}${list.loc ? ` at ${list.loc}` : ''}`} style={{ ...L.modalSheet, width: 'min(560px, 100%)', maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column' }}>
+            <div style={L.modalHeadBar}><div style={L.modalTitle}>{label(list.count)} · {list.loc ?? 'All locations'} · {named.length.toLocaleString('en-IN')}</div></div>
             <div style={{ ...L.modalBody, overflowY: 'auto' }}>
               {named.map((p, i) => (
                 <button key={p.userId} type="button" onClick={() => { setList(null); s.openProfile(p.userId); }} style={{ display: 'flex', alignItems: 'baseline', gap: 10, width: '100%', padding: '9px 2px', border: 0, borderBottom: i === named.length - 1 ? 0 : '1px solid var(--line)', background: 'none', font: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
