@@ -172,6 +172,27 @@ const amount = (d: Detail, key: string) => line(d, key)?.amountPaise;
   terminated(t, 'before the run');
   ok('no notice recovery on a termination', !line(t, 'notice_recovery'));
 
+  // HR types the last month's loss of pay on the settlement (29 Dec 2026, HR: "an option of how many days
+  // we have to pay and how much loss of pay"): the payroll engine works the month out again on those days.
+  const D0 = line(t, 'salary:2026-01')?.days;
+  ok('the month worked out here shows its days: 20 employed, none lost, 20 paid', D0?.base === 31 && D0?.employed === 20 && D0?.lopDays === 0 && D0?.paidDays === 20 && !D0?.typed, D0);
+  ok('loss of pay is whole or half days', (await refusal(() => settlementAction('hr', 'r2', 'days', { key: 'salary:2026-01', lopDays: 1.3 }, ist('2026-01-21T11:05:00')))).status === 400);
+  ok('…and never more than the days employed', (await refusal(() => settlementAction('hr', 'r2', 'days', { key: 'salary:2026-01', lopDays: 21 }, ist('2026-01-21T11:05:00')))).status === 400);
+  ok('days are typed on a salary line only', (await refusal(() => settlementAction('hr', 'r2', 'days', { key: 'leave_encashment', lopDays: 1 }, ist('2026-01-21T11:05:00')))).status === 409);
+  t = await settlementAction('hr', 'r2', 'line', { key: 'salary:2026-01', amountPaise: 1_00_000_00, reason: 'Typed before the days' }, ist('2026-01-21T11:06:00'));
+  t = await settlementAction('hr', 'r2', 'days', { key: 'salary:2026-01', lopDays: 2.5 }, ist('2026-01-21T11:07:00'));
+  const D1 = line(t, 'salary:2026-01')?.days;
+  ok('2.5 days of loss of pay: 17.5 of the 20 days are paid', D1?.employed === 20 && D1?.lopDays === 2.5 && D1?.paidDays === 17.5 && D1?.typed === true, D1);
+  eq('January salary, 17.5 of 31 days', amount(t, 'salary:2026-01'), partMonth(17.5, 31));
+  ok('…the amount typed over the line earlier is dropped', line(t, 'salary:2026-01')?.changedReason === undefined, line(t, 'salary:2026-01'));
+  ok('…and the line says the days were typed', /2\.5 days loss of pay typed/.test(line(t, 'salary:2026-01')?.note ?? ''), line(t, 'salary:2026-01')?.note);
+  eq('PF follows the days paid', amount(t, 'pf'), pfFor(17.5, 31));
+  t = await exitDetail('hr', 'r2', ist('2026-01-21T11:08:00'));
+  eq('the typed days stay when the draft is opened again', amount(t, 'salary:2026-01'), partMonth(17.5, 31));
+  t = await settlementAction('hr', 'r2', 'days', { key: 'salary:2026-01', lopDays: null }, ist('2026-01-21T11:09:00'));
+  ok('put back: attendance decides again', line(t, 'salary:2026-01')?.days?.lopDays === 0 && !line(t, 'salary:2026-01')?.days?.typed, line(t, 'salary:2026-01')?.days);
+  terminated(t, 'with the days put back');
+
   // ————————————————————————————————————————————— 3 · Absconded
   console.log('\n3 · Absconded: last seen 5 January, recorded on the 12th');
   await recordExit('hr', 'r3', { kind: 'absconded', noticeFrom: '2026-01-05', lastWorkingDay: '2026-01-05', noticeDays: 60 }, ist('2026-01-12T11:00:00'));
@@ -196,6 +217,7 @@ const amount = (d: Detail, key: string) => line(d, key)?.amountPaise;
 
   t = await exitDetail('hr', 'r2', ist('2026-02-01T11:00:00'));
   ok('Terminated: the settlement now uses the run\'s payslip', line(t, 'salary:2026-01')?.estimated !== true);
+  ok('…a month on a run takes its days from the run, not from the settlement', (await refusal(() => settlementAction('hr', 'r2', 'days', { key: 'salary:2026-01', lopDays: 1 }, ist('2026-02-01T11:01:00')))).status === 409);
   terminated(t, 'from the run');
 
   a = await closeCase('hr', 'r3', ist('2026-02-02T11:00:00'));

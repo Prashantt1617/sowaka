@@ -1066,6 +1066,11 @@ export interface EstimateScope {
   incomeTaxWithoutEnginePaise?: number;
   /** A saved run's payslip for this one person (a save that changed only them), not the app's estimate. */
   forRun?: boolean;
+  /**
+   * HR's loss of pay for this estimate (a final settlement's last month, typed on the settlement): the
+   * period's whole loss of pay as a run takes a typed figure, days not employed included.
+   */
+  lopDays?: number;
 }
 
 /**
@@ -1077,7 +1082,9 @@ export interface EstimateScope {
  * run's 409 (PayrollConfigError).
  */
 export async function estimatePayslip(org: string, period: string, range: PeriodRange, scope: EstimateScope): Promise<Payslip | null> {
-  const slips = await buildRunPayslips(scope.userId, org, '', period, range, await enteredOnOpenRun(org, period, scope.userId), scope);
+  const entered = await enteredOnOpenRun(org, period, scope.userId);
+  if (scope.lopDays !== undefined) entered.lopDays[scope.userId] = scope.lopDays;
+  const slips = await buildRunPayslips(scope.userId, org, '', period, range, entered, scope);
   return slips[0] ?? null;
 }
 
