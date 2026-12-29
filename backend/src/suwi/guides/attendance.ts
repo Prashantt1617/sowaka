@@ -5,7 +5,7 @@ export const attendance: FeatureGuide = {
   title: 'Attendance',
   area: 'attendance',
   covers: 'punches and the punch log, who is present, late, absent, on half day or not in yet, a person\'s calendar and day marks, marking or correcting a day, attendance corrections, out-of-location check-ins, offices and geofences, Face check, the attendance report',
-  views: ['companycalendar', 'punchlog', 'attendance', 'oolcheckins', 'attendancereport', 'faceid', 'offices', 'app:punch', 'app:attendance', 'app:correction', 'app:team_requests'],
+  views: ['companycalendar', 'attendancebylocation', 'punchlog', 'attendance', 'oolcheckins', 'attendancereport', 'faceid', 'offices', 'app:punch', 'app:attendance', 'app:correction', 'app:team_requests'],
   apis: [/^\/admin\/employees\/[^/]+\/calendar(\/|$)/, /^\/admin\/(punch-log|regularizations|out-of-location|offices|face-id)(\/|$)/, /^\/admin\/reports(\/|$)/],
   tools: ['pending_requests', 'request_history'],
   how: [

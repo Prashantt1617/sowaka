@@ -77,6 +77,7 @@ export type View =
   | 'orgchart'
   | 'attendancereport'
   | 'companycalendar'
+  | 'attendancebylocation'
   | 'punchlog'
   | 'usersroles'
   | 'cycle'
@@ -264,6 +265,7 @@ export const TITLES: Record<View, [string, string]> = {
   orgchart: ['Org chart', 'People'],
   attendancereport: ['Attendance report', 'Reports'],
   companycalendar: ['Company calendar', 'Time office'],
+  attendancebylocation: ['Attendance by location', 'Time office'],
   punchlog: ['Punch log', 'Time office'],
   usersroles: ['Accesses', 'People · users, roles and permissions'],
   cycle: ['Cycle', 'Performance · the monthly review cycle'],
