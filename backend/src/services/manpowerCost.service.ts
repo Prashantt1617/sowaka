@@ -119,25 +119,43 @@ export async function removeExpenseHead(viewer: string, id: string) {
 
 type Person = { userId: string; employeeId: string; name: string; location: string; department: string; designation: string };
 
-const PERSON_FIELDS = { _id: 0, userId: 1, employeeId: 1, name: 1, location: 1, department: 1, designation: 1, lifecycleStatus: 1, joiningDate: 1, endDate: 1 } as const;
-type RawPerson = { userId: string; employeeId?: string; name?: string; location?: string; department?: string; designation?: string; lifecycleStatus?: string; joiningDate?: Date | null; endDate?: Date | null };
+const PERSON_FIELDS = { _id: 0, userId: 1, employeeId: 1, name: 1, location: 1, department: 1, designation: 1, lifecycleStatus: 1, joiningDate: 1, endDate: 1, hiddenFromDirectory: 1 } as const;
+type RawPerson = { userId: string; employeeId?: string; name?: string; location?: string; department?: string; designation?: string; lifecycleStatus?: string; joiningDate?: Date | null; endDate?: Date | null; hiddenFromDirectory?: boolean };
 const person = (u: RawPerson): Person => ({
   userId: u.userId, employeeId: u.employeeId ?? '', name: u.name ?? '', location: tidy(u.location) || NO_LOCATION, department: u.department ?? '', designation: u.designation ?? '',
 });
 const day = (d: Date | null | undefined) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 
-/** Everyone in the company, service accounts left out. */
-async function everyone(org: string): Promise<RawPerson[]> {
-  return (await users().find({ org, hiddenFromDirectory: { $ne: true } } as never, { projection: PERSON_FIELDS }).toArray()) as unknown as RawPerson[];
+/**
+ * The company's people are the heaviest read on these pages and the same for every month, so the
+ * pages share one copy for a minute. Anything that writes reads them afresh.
+ */
+const PEOPLE_TTL_MS = 60_000;
+const peopleKept = new Map<string, { at: number; all: Promise<RawPerson[]> }>();
+
+function peopleOf(org: string, fresh = false): Promise<RawPerson[]> {
+  const kept = peopleKept.get(org);
+  if (!fresh && kept && Date.now() - kept.at < PEOPLE_TTL_MS) return kept.all;
+  const all = users().find({ org } as never, { projection: PERSON_FIELDS }).toArray() as unknown as Promise<RawPerson[]>;
+  peopleKept.set(org, { at: Date.now(), all });
+  all.catch(() => { if (peopleKept.get(org)?.all === all) peopleKept.delete(org); });
+  return all;
 }
 
-/** Who worked here in the month: joined by its end, not gone before it began, not still a joiner-to-be. */
+/** Everyone in the company, service accounts left out. */
+async function everyone(org: string, fresh = false): Promise<RawPerson[]> {
+  return (await peopleOf(org, fresh)).filter((u) => u.hiddenFromDirectory !== true);
+}
+
+/**
+ * Who worked here in the month: joined by its end and not gone before it began. The joining date decides,
+ * not the stage: a person HR added stays "onboarding" until they finish it in the app, and still works here.
+ */
 function workedIn(u: RawPerson, period: string): boolean {
   const first = `${period}-01`, last = `${period}-31`;
   const joined = day(u.joiningDate), left = day(u.endDate);
   if (joined && joined > last) return false;
   if (left && left < first) return false;
-  if (u.lifecycleStatus === 'onboarding') return false;
   if ((u.lifecycleStatus === 'offboarded' || u.lifecycleStatus === 'terminated') && !left) return false;
   return true;
 }
@@ -198,7 +216,11 @@ export async function saveMonthExpenses(viewer: string, body: Body) {
   const rows = Array.isArray(body.rows) ? (body.rows as Body[]) : [];
   if (rows.length === 0) throw new PayrollRunError(400, 'Nothing to save');
   if (rows.length > MOST_ROWS) throw new PayrollRunError(400, `At most ${MOST_ROWS} people in one save`);
-  const [all, people] = await Promise.all([headsOf(org), everyone(org)]);
+  const asked = [...new Set(rows.map((r) => String(r.userId ?? '')))];
+  const [all, people] = await Promise.all([
+    headsOf(org),
+    users().find({ org, userId: { $in: asked }, hiddenFromDirectory: { $ne: true } } as never, { projection: { _id: 0, userId: 1 } }).toArray(),
+  ]);
   const live = new Set(all.filter((h) => !h.removedAt).map((h) => h._id.toHexString()));
   const anyHead = new Set(all.map((h) => h._id.toHexString()));
   const here = new Set(people.map((u) => u.userId));
@@ -240,7 +262,7 @@ export async function importMonthExpenses(viewer: string, body: Body) {
   const rows = Array.isArray(body.rows) ? (body.rows as Body[]) : [];
   if (rows.length === 0) throw new PayrollRunError(400, 'The sheet has no rows');
   if (rows.length > MOST_ROWS) throw new PayrollRunError(400, `At most ${MOST_ROWS} rows in one sheet`);
-  const [all, people, held] = await Promise.all([headsOf(org), everyone(org), expensesOf(org, period)]);
+  const [all, people, held] = await Promise.all([headsOf(org), everyone(org, true), expensesOf(org, period)]);
   const heads = new Map(all.filter((h) => !h.removedAt).map((h) => [h._id.toHexString(), h.name]));
   const byCode = new Map<string, RawPerson | null>();
   // Two people on one employee ID: the sheet can't say which, so neither is matched.
@@ -282,6 +304,11 @@ export async function importMonthExpenses(viewer: string, body: Body) {
 
 // ————————————————————————————————————————————————— The report
 
+const SLIP_FIGURES = { _id: 0, userId: 1, grossPaise: 1, 'employer.totalPaise': 1 } as const;
+type SlipFigures = { userId: string; grossPaise?: number; employer?: { totalPaise?: number } };
+const SLIP_NAMES = { _id: 0, userId: 1, employeeId: 1, employeeName: 1, department: 1, designation: 1 } as const;
+type SlipNames = { userId: string; employeeId?: string; employeeName?: string; department?: string; designation?: string };
+
 type Cost = { salaryPaise: number; employerPaise: number; expenses: Record<string, number>; expensesPaise: number; totalPaise: number };
 const blank = (): Cost => ({ salaryPaise: 0, employerPaise: 0, expenses: {}, expensesPaise: 0, totalPaise: 0 });
 function add(into: Cost, c: Cost): void {
@@ -295,30 +322,39 @@ function add(into: Cost, c: Cost): void {
 /**
  * What a month cost, by location and in total. Salary is gross pay on the month's payslips, employer
  * contributions are what the company pays on top (PF, ESI…), and the expenses are HR's figures. Everyone
- * with a payslip or an expense that month is counted, under the location on their record today.
+ * who worked that month is listed, as on the expenses page, under the location on their record today:
+ * someone with no payslip on the run (no salary set up yet) is there with no salary, and counted as such.
  */
 export async function manpowerCostReport(viewer: string, periodIn: unknown) {
   const org = await orgOf(viewer);
   const period = periodOf(periodIn);
-  const runs = (await payrollRuns().find({ org, period } as never).toArray()) as StoredRun[];
+  const runs = (await payrollRuns().find({ org, period } as never, { projection: { status: 1, updatedAt: 1, createdAutomatically: 1 } }).toArray()) as Pick<StoredRun, '_id' | 'status' | 'updatedAt' | 'createdAutomatically'>[];
   const run = runs.sort((a, b) => (RANK[b.status] ?? 0) - (RANK[a.status] ?? 0))[0] ?? null;
-  const [all, rows, slips] = await Promise.all([
+  // Only the figures come off the payslips: a whole payslip is twenty times the size.
+  const [all, rows, slips, people] = await Promise.all([
     headsOf(org),
     expensesOf(org, period),
-    run ? (payslips().find({ org, runId: run._id.toHexString() }).toArray() as Promise<Payslip[]>) : Promise.resolve([] as Payslip[]),
+    run ? (payslips().find({ org, runId: run._id.toHexString() }, { projection: SLIP_FIGURES }).toArray() as unknown as Promise<SlipFigures[]>) : Promise.resolve([] as SlipFigures[]),
+    peopleOf(org),
   ]);
-  const ids = [...new Set([...slips.map((s) => s.userId), ...rows.map((r) => r.userId)])];
-  const people = ids.length ? ((await users().find({ org, userId: { $in: ids } } as never, { projection: PERSON_FIELDS }).toArray()) as unknown as RawPerson[]) : [];
+  const here = people.filter((u) => u.hiddenFromDirectory !== true && workedIn(u, period)).map((u) => u.userId);
+  const ids = [...new Set([...slips.map((s) => s.userId), ...rows.map((r) => r.userId), ...here])];
   const who = new Map(people.map((u) => [u.userId, person(u)]));
   const slipOf = new Map(slips.map((s) => [s.userId, s]));
   const spent = new Map(rows.map((r) => [r.userId, r.amounts]));
+  // Someone on the run who has since been removed from the company still cost what the payslip says.
+  const gone = run ? slips.filter((s) => !who.has(s.userId)).map((s) => s.userId) : [];
+  const named = gone.length
+    ? ((await payslips().find({ org, runId: run!._id.toHexString(), userId: { $in: gone } }, { projection: SLIP_NAMES }).toArray()) as unknown as SlipNames[])
+    : [];
+  const nameOf = new Map(named.map((s) => [s.userId, s]));
 
   const places = new Map<string, Cost & { name: string; rows: (Person & Cost & { onPayRun: boolean })[] }>();
   const totals = blank();
   for (const userId of ids) {
     const slip = slipOf.get(userId);
-    // Someone on the run who has since been removed from the company still cost what the payslip says.
-    const p = who.get(userId) ?? { userId, employeeId: slip?.employeeId ?? '', name: slip?.employeeName ?? '', location: NO_LOCATION, department: slip?.department ?? '', designation: slip?.designation ?? '' };
+    const was = nameOf.get(userId);
+    const p = who.get(userId) ?? { userId, employeeId: was?.employeeId ?? '', name: was?.employeeName ?? '', location: NO_LOCATION, department: was?.department ?? '', designation: was?.designation ?? '' };
     const expenses = { ...(spent.get(userId) ?? {}) };
     const cost: Cost = { salaryPaise: slip?.grossPaise ?? 0, employerPaise: slip?.employer?.totalPaise ?? 0, expenses, expensesPaise: sum(expenses), totalPaise: 0 };
     cost.totalPaise = cost.salaryPaise + cost.employerPaise + cost.expensesPaise;
@@ -333,9 +369,9 @@ export async function manpowerCostReport(viewer: string, periodIn: unknown) {
     .map((l) => ({ ...l, people: l.rows.length, rows: l.rows.sort((a, b) => byName(a.employeeId || '~', b.employeeId || '~') || byName(a.name, b.name)) }));
   return {
     period,
-    run: run ? { id: run._id.toHexString(), status: run.status } : null,
+    run: run ? { id: run._id.toHexString(), status: run.status, updatedAt: run.updatedAt, automatic: run.createdAutomatically === true } : null,
     heads: headsFor(all, rows),
-    totals: { ...totals, people: ids.length },
+    totals: { ...totals, people: ids.length, onPayRun: slips.length },
     locations,
   };
 }

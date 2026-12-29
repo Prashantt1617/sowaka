@@ -58,6 +58,7 @@ const LOADERS: Partial<Record<View, Loader>> = {
   payrollbulk: () => import('./views/SuwiBulkAssign').then((m) => ({ default: m.PayrollBulkAssign })),
   payrollreports: () => import('./views/PayrollReports').then((m) => ({ default: m.PayrollReports })),
   manpowercost: () => import('./views/ManpowerCosting').then((m) => ({ default: m.ManpowerCosting })),
+  manpowerexpenses: () => import('./views/ManpowerExpenses').then((m) => ({ default: m.ManpowerExpensesPage })),
   statutorycomponents: () => import('./views/StatutoryComponents').then((m) => ({ default: m.StatutoryComponents })),
   payruns: () => import('./views/PayrollRuns').then((m) => ({ default: m.PayrollRuns })),
   // Merged into Statutory & tax; the old view opens it.

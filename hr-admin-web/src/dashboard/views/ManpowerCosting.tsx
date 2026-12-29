@@ -1,21 +1,19 @@
-// Payroll › Manpower Costing (features.manpowerCosting). Two tabs for a month:
-//   Report   — what the month cost: the total and its split first (salary from the
-//              month's pay run, employer contributions, each expense head), then one
-//              row per location; a location opens to its heads and its people.
-//   Expenses — each person's expenses for the month, typed or imported (ManpowerExpenses).
+// Payroll › Manpower Costing (features.manpowerCosting): what a month cost. The total
+// and its split first (salary from the month's pay run, employer contributions, each
+// expense head), then one row per location; a location opens to its heads and its people.
+// The expenses themselves are typed on their own page (ManpowerExpenses).
 import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useStore } from '../store';
-import { Card, EmptyRow, ListPending, Pill, SearchInput, StatusTabs, SummaryCard, Th } from '../ui';
+import { Card, EmptyRow, ListPending, Pill, SearchInput, SummaryCard, Th } from '../ui';
 import type { LoadState } from '../ui';
 import { btn, btnClass, cardTitle, cellName, cellSub, note as noteBox, TH, TILES, toolbar, TR } from '../ds';
 import { IconChevronDown, IconChevronRight, IconDownload } from '../icons';
 import { periodLabel } from '../period';
 import { Pager, usePaged } from './Pager';
+import { InfoTip } from './InfoTip';
 import { getManpowerCostReport, type CostLocation, type ExpenseHead, type ManpowerCostReport } from '../../services/manpowerCost';
-import { ManpowerExpenses } from './ManpowerExpenses';
 
-type Tab = 'report' | 'expenses';
 const RUN: Record<string, { label: string; tone: { bg: string; fg: string } }> = {
   draft: { label: 'Draft pay run', tone: { bg: 'var(--warn-bg)', fg: 'var(--warn)' } },
   pending_approval: { label: 'Pay run awaiting approval', tone: { bg: 'var(--warn-bg)', fg: 'var(--warn)' } },
@@ -26,27 +24,30 @@ const HEAD_COLOURS = ['var(--p-green)', 'var(--p-orange)', 'var(--p-yellow)', 'v
 const SALARY_COLOUR = 'var(--p-blue)';
 const EMPLOYER_COLOUR = 'var(--p-purple)';
 
+/** "29 Dec": the day a draft was last worked out, where the offices are. */
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+/** A tile's label with its (i). */
+const labelled = (label: string, text: string) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{label}<InfoTip label={label} text={text} /></span>;
+
 export const money = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const rupees = (paise: number) => Math.round(paise) / 100;
 const share = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 1000) / 10}%` : '0%');
-const previousMonth = () => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth() - 1, 1)).toISOString().slice(0, 7); };
+export const previousMonth = () => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth() - 1, 1)).toISOString().slice(0, 7); };
+/** The month a page opens on: the one it was sent (`#view/2026-11`), else last month. */
+export const monthFrom = (param: string) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(param) ? param : previousMonth());
 const num: CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
-const monthInput: CSSProperties = { height: 40, borderRadius: 999, fontSize: 13, fontWeight: 500, padding: '0 14px', border: '1px solid var(--line-2)', background: 'var(--surface)', color: 'var(--ink)' };
+export const monthInput: CSSProperties = { height: 40, borderRadius: 999, fontSize: 13, fontWeight: 500, padding: '0 14px', border: '1px solid var(--line-2)', background: 'var(--surface)', color: 'var(--ink)' };
 
 export function ManpowerCosting() {
-  const [tab, setTab] = useState<Tab>('report');
-  const [period, setPeriod] = useState(previousMonth);
-  // Typed amounts not yet saved on the Expenses tab: leaving them asks first.
-  const [dirty, setDirty] = useState(false);
-  const leave = () => !dirty || window.confirm('Leave without saving the amounts you typed?');
+  const { viewParam, setView } = useStore();
+  const [period, setPeriod] = useState(() => monthFrom(viewParam));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <div style={toolbar}>
-        <StatusTabs<Tab> options={['report', 'expenses']} active={tab} labels={{ report: 'Report', expenses: 'Expenses' }} onSelect={(t) => { if (t !== tab && leave()) { setDirty(false); setTab(t); } }} />
-        <input type="month" aria-label="Month" value={period} onChange={(e) => { if (e.target.value && leave()) { setDirty(false); setPeriod(e.target.value); } }} className="ds-inp" style={monthInput} />
+        <input type="month" aria-label="Month" value={period} onChange={(e) => { if (e.target.value) setPeriod(e.target.value); }} className="ds-inp" style={monthInput} />
       </div>
-      {tab === 'report' ? <Report period={period} onAddExpenses={() => setTab('expenses')} /> : <ManpowerExpenses period={period} onDirty={setDirty} />}
+      <Report period={period} onAddExpenses={() => setView('manpowerexpenses', period)} />
     </div>
   );
 }
@@ -81,18 +82,24 @@ function Report({ period, onAddExpenses }: { period: string; onAddExpenses: () =
   const cols = `28px minmax(150px,1.4fr) 64px 1fr ${employer ? 'minmax(168px,1.1fr) ' : ''}1fr 1fr minmax(130px,1fr)`;
   const toggle = (name: string) => setOpen((was) => { const next = new Set(was); if (next.has(name)) next.delete(name); else next.add(name); return next; });
   const exportIt = () => { void exportReport(report).catch(() => flash('Could not make the sheet', 'error')); };
+  const run = report.run;
+  // A draft moves with attendance: it says the day it was last worked out.
+  const runLabel = run ? `${RUN[run.status]?.label ?? run.status}${run.status === 'draft' && run.updatedAt ? ` · as of ${dayOf(run.updatedAt)}` : ''}` : '';
+  const notOnRun = run ? t.people - t.onPayRun : 0;
+  const nothing = !run && t.expensesPaise === 0;
+  const headNames = report.heads.map((h) => h.name).join(', ');
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--ink)' }}>{periodLabel(period)}</span>
-        {report.run && <Pill label={RUN[report.run.status]?.label ?? report.run.status} tone={RUN[report.run.status]?.tone ?? { bg: 'var(--mute-bg)', fg: 'var(--ink-2)' }} />}
+        {run && <Pill label={runLabel} tone={RUN[run.status]?.tone ?? { bg: 'var(--mute-bg)', fg: 'var(--ink-2)' }} />}
         <div style={{ flex: 1 }} />
-        <button type="button" disabled={t.people === 0} onClick={exportIt} className={btnClass()} style={{ ...btn(), opacity: t.people === 0 ? 0.55 : 1 }}><IconDownload stroke="currentColor" /> Export (Excel)</button>
+        <button type="button" disabled={nothing} onClick={exportIt} className={btnClass()} style={{ ...btn(), opacity: nothing ? 0.55 : 1 }}><IconDownload stroke="currentColor" /> Export (Excel)</button>
       </div>
       {!report.run && <div style={noteBox}>No pay run for {periodLabel(period)} yet, so salary is not counted.</div>}
 
-      {t.people === 0 ? (
+      {nothing ? (
         <Card padded>
           <EmptyRow text={`No pay run and no expenses for ${periodLabel(period)}.`} />
           <div style={{ display: 'flex', justifyContent: 'center', paddingBottom: 12 }}>
@@ -102,10 +109,10 @@ function Report({ period, onAddExpenses }: { period: string; onAddExpenses: () =
       ) : (
         <>
           <div style={{ ...TILES, gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
-            <SummaryCard label="Total cost" value={money(t.totalPaise)} sub={`${t.people} ${t.people === 1 ? 'person' : 'people'}`} />
-            <SummaryCard label="Salary" value={money(t.salaryPaise)} sub={share(t.salaryPaise, t.totalPaise)} />
-            {employer && <SummaryCard label="Employer contributions" value={money(t.employerPaise)} sub={share(t.employerPaise, t.totalPaise)} />}
-            <SummaryCard label="Expenses" value={money(t.expensesPaise)} sub={share(t.expensesPaise, t.totalPaise)} />
+            <SummaryCard label={labelled('Total cost', 'Salary, employer contributions and expenses for the month, added up.')} value={money(t.totalPaise)} sub={`${t.people} ${t.people === 1 ? 'person' : 'people'}${notOnRun > 0 ? ` · ${notOnRun} not on the pay run` : ''}`} />
+            <SummaryCard label={labelled('Salary', 'Gross pay on the month’s pay run: everything each person earned (basic, HRA, allowances, overtime, one-time earnings) before PF, ESI, tax and other deductions. Someone not on the pay run has no salary here.')} value={money(t.salaryPaise)} sub={share(t.salaryPaise, t.totalPaise)} />
+            {employer && <SummaryCard label={labelled('Employer contributions', 'What the company pays on top of salary: its share of PF, ESI, labour welfare fund and benefits.')} value={money(t.employerPaise)} sub={share(t.employerPaise, t.totalPaise)} />}
+            <SummaryCard label={labelled('Expenses', `What was entered on Manpower Expenses for the month${headNames ? `: ${headNames}` : ''}. Claims paid through payroll are not counted.`)} value={money(t.expensesPaise)} sub={share(t.expensesPaise, t.totalPaise)} />
           </div>
 
           <Card padded>
@@ -246,8 +253,8 @@ async function exportReport(d: ManpowerCostReport) {
   const costHead = ['Salary', ...(employer ? ['Employer contributions'] : []), ...d.heads.map((h) => h.name), 'Total expenses', 'Total cost'];
   const title = [[`Manpower Costing - ${periodLabel(d.period)}`], [d.run ? RUN[d.run.status]?.label ?? d.run.status : 'No pay run: salary not counted'], []];
   const summary = [...title, ['Location', 'People', ...costHead], ...d.locations.map((l) => [l.name, l.people, ...costCols(l)]), ['Total', d.totals.people, ...costCols(d.totals)]];
-  const people = [...title, ['Location', 'Employee ID', 'Name', 'Department', 'Designation', ...costHead],
-    ...d.locations.flatMap((l) => l.rows.map((r) => [l.name, r.employeeId, r.name, r.department, r.designation, ...costCols(r)]))];
+  const people = [...title, ['Location', 'Employee ID', 'Name', 'Department', 'Designation', 'On the pay run', ...costHead],
+    ...d.locations.flatMap((l) => l.rows.map((r) => [l.name, r.employeeId, r.name, r.department, r.designation, r.onPayRun ? 'Yes' : 'No', ...costCols(r)]))];
   const wb = XLSX.utils.book_new();
   const sheet = (rows: (string | number)[][], name: string, wide: number) => {
     const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -255,6 +262,6 @@ async function exportReport(d: ManpowerCostReport) {
     XLSX.utils.book_append_sheet(wb, ws, name);
   };
   sheet(summary, 'By location', 1);
-  sheet(people, 'People', 5);
+  sheet(people, 'People', 6);
   XLSX.writeFile(wb, `Manpower Costing - ${d.period}.xlsx`);
 }
