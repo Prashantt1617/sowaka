@@ -337,6 +337,12 @@ export interface CompanyFeatures {
    */
   monthlyCosting?: boolean;
   /**
+   * Headcount today (29 Dec 2026): a card on the dashboard's Company calendar and Payroll dashboard with people on roll,
+   * in today, working now, on leave and not in, by location, each figure opening the names. Read from the attendance
+   * report the pages already use; the switch only shows the card.
+   */
+  headcount?: boolean;
+  /**
    * Payroll from one sheet (23 Dec 2026, the free payroll offer): HR attaches a sheet of people, their monthly
    * salary and this month's paid days, and Suwi adds the people, sets the salaries, makes the month's draft run
    * and emails each new person their sign-in, on one card (services/payrollFromSheet.service.ts). Off: Suwi's
