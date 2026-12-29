@@ -230,7 +230,8 @@ function StatementLines({ exit, settlement, busy, run, userId }: { exit: ExitDTO
       {lines.length === 0 && <div style={{ ...TR(COLS), color: 'var(--ink-3)' }}>Nothing here.</div>}
       {lines.map((l) => (
         <LineRow key={l.key} line={l} draft={draft} busy={!!busy} editing={editing === l.key} onEdit={() => setEditing(editing === l.key ? '' : l.key)}
-          onSave={async (amountPaise, why) => { if (await run(`line-${l.key}`, () => settlementAction(userId, 'line', { key: l.key, amountPaise, reason: why }), amountPaise == null ? 'Line put back' : 'Line changed')) setEditing(''); }} />
+          onSave={async (amountPaise, why) => { if (await run(`line-${l.key}`, () => settlementAction(userId, 'line', { key: l.key, amountPaise, reason: why }), amountPaise == null ? 'Line put back' : 'Line changed')) setEditing(''); }}
+          onSaveDays={async (lopDays) => { if (await run(`line-${l.key}`, () => settlementAction(userId, 'days', { key: l.key, lopDays }), lopDays == null ? 'Days put back' : 'Days changed')) setEditing(''); }} />
       ))}
       <div style={{ ...TR(COLS), fontWeight: 600, background: 'var(--surface-2)', borderRadius: 10, borderBottom: 'none', marginTop: 4 }}>
         <div>Total {title.toLowerCase()}</div><div /><div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{inr(total)}</div><div />
@@ -302,7 +303,7 @@ export function StatementActions({ exit, settlement, busy, run, userId }: { exit
 /** "HR decides" notice pay: worked out, and paid only once HR chooses to. */
 export const undecidedLine = (line: SettlementLine) => line.key === 'notice_pay' && line.changedReason === undefined && line.amountPaise === 0 && line.computedPaise > 0;
 
-function LineRow({ line, draft, busy, editing, onEdit, onSave }: { line: SettlementLine; draft: boolean; busy: boolean; editing: boolean; onEdit: () => void; onSave: (amountPaise: number | null, reason: string) => Promise<void> }) {
+function LineRow({ line, draft, busy, editing, onEdit, onSave, onSaveDays }: { line: SettlementLine; draft: boolean; busy: boolean; editing: boolean; onEdit: () => void; onSave: (amountPaise: number | null, reason: string) => Promise<void>; onSaveDays: (lopDays: number | null) => Promise<void> }) {
   const changed = line.changedReason !== undefined;
   const undecided = undecidedLine(line);
   const minus = line.side === 'deduction' ? '− ' : '';
@@ -322,18 +323,50 @@ function LineRow({ line, draft, busy, editing, onEdit, onSave }: { line: Settlem
           {draft && <button type="button" id={`edit-${line.key}`} disabled={busy} onClick={onEdit} className="pd-btn ghost sm" style={{ padding: '0 8px' }}>{editing ? 'Close' : undecided ? 'Pay it' : 'Change'}</button>}
         </div>
       </div>
-      {editing && <LineEdit line={line} busy={busy} onSave={onSave} />}
+      {editing && <LineEdit line={line} busy={busy} onSave={onSave} onSaveDays={onSaveDays} />}
     </>
   );
 }
 
+/** Days as HR types them: whole or half days, up to `max`. */
+const dayText = (v: string) => v.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 5);
+const dayOk = (v: string, max: number) => v !== '' && Number.isFinite(Number(v)) && Number.isInteger(Number(v) * 2) && Number(v) >= 0 && Number(v) <= max;
+
+/**
+ * A month the settlement works out itself: the days to pay and the loss of pay days, either one typed
+ * (they add up to the days the person was employed that month). The pay follows from the days.
+ */
+function DaysEdit({ line, busy, onSaveDays }: { line: SettlementLine; busy: boolean; onSaveDays: (lopDays: number | null) => Promise<void> }) {
+  const d = line.days!;
+  const [paid, setPaid] = useState(() => String(d.employed - d.lopDays));
+  const [lop, setLop] = useState(() => String(d.lopDays));
+  const other = (v: string) => (dayOk(v, d.employed) ? String(d.employed - Number(v)) : '');
+  const ok = dayOk(lop, d.employed) && dayOk(paid, d.employed);
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap', padding: '4px 12px 12px' }}>
+      <label className="pd-label" style={{ width: 150 }}>
+        <span>Days to pay (of {d.employed})</span>
+        <input id={`paid-days-${line.key}`} inputMode="decimal" value={paid} onChange={(e) => { const v = dayText(e.target.value); setPaid(v); setLop(other(v)); }} className="pd-inp" style={{ height: 38 }} />
+      </label>
+      <label className="pd-label" style={{ width: 150 }}>
+        <span>Loss of pay days</span>
+        <input id={`lop-days-${line.key}`} inputMode="decimal" value={lop} onChange={(e) => { const v = dayText(e.target.value); setLop(v); setPaid(other(v)); }} className="pd-inp" style={{ height: 38 }} />
+      </label>
+      <button type="button" id={`save-days-${line.key}`} disabled={busy || !ok || (Number(lop) === d.lopDays && !!d.typed)} onClick={() => void onSaveDays(Number(lop))} className="pd-btn primary" style={{ height: 38, marginLeft: 'auto' }}>Save days</button>
+      {d.typed && <button type="button" disabled={busy} onClick={() => void onSaveDays(null)} className="pd-btn" style={{ height: 38 }}>Put back attendance</button>}
+    </div>
+  );
+}
+
 /** Change a line: the amount and why (the statement shows the reason), or put back what it works out to. */
-export function LineEdit({ line, busy, onSave }: { line: SettlementLine; busy: boolean; onSave: (amountPaise: number | null, reason: string) => Promise<void> }) {
+export function LineEdit({ line, busy, onSave, onSaveDays }: { line: SettlementLine; busy: boolean; onSave: (amountPaise: number | null, reason: string) => Promise<void>; onSaveDays?: (lopDays: number | null) => Promise<void> }) {
   const changed = line.changedReason !== undefined;
   const undecided = undecidedLine(line);
   const [amount, setAmount] = useState(() => String(Math.round((undecided ? line.computedPaise : line.amountPaise) / 100)));
   const [reason, setReason] = useState(() => line.changedReason ?? (undecided ? 'HR chose to pay notice' : ''));
   return (
+    <>
+    {line.days && onSaveDays && <DaysEdit line={line} busy={busy} onSaveDays={onSaveDays} />}
     <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap', padding: '4px 12px 14px', borderBottom: '1px solid var(--line)' }}>
       <label className="pd-label" style={{ width: 150 }}>
         <span>Amount (₹)</span>
@@ -346,6 +379,7 @@ export function LineEdit({ line, busy, onSave }: { line: SettlementLine; busy: b
       <button type="button" id={`save-${line.key}`} disabled={busy || amount === '' || !reason.trim()} onClick={() => void onSave(Number(amount) * 100, reason.trim())} className="pd-btn primary" style={{ height: 38 }}>Save</button>
       {changed && <button type="button" disabled={busy} onClick={() => void onSave(null, '')} className="pd-btn" style={{ height: 38 }}>Put back {inr(line.computedPaise)}</button>}
     </div>
+    </>
   );
 }
 

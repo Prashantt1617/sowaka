@@ -60,7 +60,8 @@ function Lines({ exit, settlement, busy, run, userId, sourceOf, addLine }: Props
             </div>
             {open && (
               <LineEdit line={l} busy={!!busy}
-                onSave={async (amountPaise, why) => { if (await run(`line-${l.key}`, () => settlementAction(userId, 'line', { key: l.key, amountPaise, reason: why }), amountPaise == null ? 'Line put back' : 'Line changed')) setEditing(''); }} />
+                onSave={async (amountPaise, why) => { if (await run(`line-${l.key}`, () => settlementAction(userId, 'line', { key: l.key, amountPaise, reason: why }), amountPaise == null ? 'Line put back' : 'Line changed')) setEditing(''); }}
+                onSaveDays={async (lopDays) => { if (await run(`line-${l.key}`, () => settlementAction(userId, 'days', { key: l.key, lopDays }), lopDays == null ? 'Days put back' : 'Days changed')) setEditing(''); }} />
             )}
           </div>
         );

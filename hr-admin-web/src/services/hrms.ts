@@ -593,7 +593,9 @@ export type ExitDTO = {
   settlement: { status: SettlementStatus; payablePaise: number } | null;
 };
 export type SettlementStatus = 'draft' | 'approved' | 'paid';
-export type SettlementLine = { key: string; side: 'earning' | 'deduction'; label: string; note?: string; computedPaise: number; amountPaise: number; changedReason?: string; changedByName?: string; period?: string; estimated?: boolean };
+export type SettlementLine = { key: string; side: 'earning' | 'deduction'; label: string; note?: string; computedPaise: number; amountPaise: number; changedReason?: string; changedByName?: string; period?: string; estimated?: boolean;
+  /** A month the settlement works out itself: its days, for HR to change the loss of pay. */
+  days?: { base: number; employed: number; lopDays: number; paidDays: number; typed?: boolean; typedByName?: string } };
 export type SettlementTax = { engine: boolean; regime?: 'new' | 'old'; fy: string; paidTaxablePaise: number; settlementTaxablePaise: number; excessExemptPaise: number; taxableIncomePaise?: number; annualTaxPaise?: number; alreadyDeductedPaise: number; duePaise: number; refundViaReturnPaise?: number };
 export type SettlementDTO = {
   status: SettlementStatus; lines: SettlementLine[]; earningsPaise: number; deductionsPaise: number; payablePaise: number; tax: SettlementTax | null;
@@ -607,7 +609,7 @@ export const getExitDetail = (userId: string) => api<ExitDetailDTO>(`/admin/empl
 export const setExitClearance = (userId: string, key: string, done: boolean) => api<ExitDetailDTO>(`/admin/employees/${userId}/exit/clearance`, { method: 'PUT', body: { key, done } });
 export const saveExitInterview = (userId: string, body: Partial<ExitInterview>) => api<ExitDetailDTO>(`/admin/employees/${userId}/exit/interview`, { method: 'PUT', body });
 export const closeExitCase = (userId: string) => api<ExitDetailDTO>(`/admin/employees/${userId}/exit/close-case`, { method: 'POST' });
-export const settlementAction = (userId: string, action: 'line' | 'approve' | 'reopen' | 'paid', body: Record<string, unknown> = {}) =>
+export const settlementAction = (userId: string, action: 'line' | 'days' | 'approve' | 'reopen' | 'paid', body: Record<string, unknown> = {}) =>
   api<ExitDetailDTO>(`/admin/employees/${userId}/exit/settlement/${action}`, { method: 'POST', body });
 export const listExits = () => api<{ exits: ExitDTO[] }>('/admin/exits').then((r) => r.exits);
 export const recordExit = (userId: string, input: ExitInput) =>

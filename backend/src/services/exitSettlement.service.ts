@@ -23,7 +23,7 @@
  */
 import { scopedUsers, scriptForcesFeatures } from './lifecycle/scriptScope';
 import { companies, exitSettlements, payrollRuns, payslips, salaryStructures, taxDeclarations, users } from '../config/db';
-import { ExitSettlement, SettlementChange, SettlementLine, SettlementTaxWorking } from '../models/exitSettlement.model';
+import { ExitSettlement, SettlementChange, SettlementDays, SettlementLine, SettlementTaxWorking } from '../models/exitSettlement.model';
 import { Payslip } from '../models/payrollRun.model';
 import { DEFAULT_EXIT_CLEARANCE, DEFAULT_EXIT_NOTICE, DEFAULT_EXIT_RULES, ExitNoticeSettings, ExitRules, User, UserExit } from '../models/user.model';
 import { computeTds, fyOf } from '../shared/payroll/tds';
@@ -98,7 +98,7 @@ export function settlementOpen(exit: UserExit): boolean {
  * The statement as the rules give it now. Nothing is saved.
  * `changes` are HR's figures laid over the computed lines.
  */
-export async function computeSettlement(employee: User, changes: Record<string, SettlementChange> = {}): Promise<Pick<ExitSettlement, 'lines' | 'earningsPaise' | 'deductionsPaise' | 'payablePaise' | 'tax' | 'notSetUp'>> {
+export async function computeSettlement(employee: User, changes: Record<string, SettlementChange> = {}, lastMonthLop: Record<string, SettlementDays> = {}): Promise<Pick<ExitSettlement, 'lines' | 'earningsPaise' | 'deductionsPaise' | 'payablePaise' | 'tax' | 'notSetUp'>> {
   const exit = employee.exit;
   const org = employee.org;
   if (!exit || !org) throw new SettlementError(409, 'No exit recorded for this employee');
@@ -121,12 +121,18 @@ export async function computeSettlement(employee: User, changes: Record<string, 
   const liveRunIds = new Set(runs.map((r) => r._id.toHexString()));
   const allSlips = (await payslips().find({ org, userId: employee.userId }).toArray()).filter((s) => liveRunIds.has(s.runId));
   const held = allSlips.filter((s) => s.held).sort((a, b) => a.period.localeCompare(b.period));
-  const salary: { slip: Payslip; estimated: boolean }[] = held.map((slip) => ({ slip, estimated: false }));
+  const salary: { slip: Payslip; estimated: boolean; typed?: SettlementDays }[] = held.map((slip) => ({ slip, estimated: false }));
   // The last month, when pay is being held and no run has made its payslip: worked out here, as the run would.
   if (rules.holdPay !== false && range && !allSlips.some((s) => s.period === lastPeriod)) {
     try {
-      const estimate = await estimatePayslip(org, lastPeriod, range, { userId: employee.userId });
-      if (estimate) salary.push({ slip: estimate, estimated: true });
+      let estimate = await estimatePayslip(org, lastPeriod, range, { userId: employee.userId });
+      // HR typed the month's loss of pay on the settlement: worked out again on it, as a run works out a typed
+      // figure (which counts the days not employed too, so those are added to what HR typed).
+      const typed = lastMonthLop[lastPeriod];
+      if (estimate && typed) {
+        estimate = (await estimatePayslip(org, lastPeriod, range, { userId: employee.userId, lopDays: (estimate.inputs?.notEmployedDays ?? 0) + typed.lopDays })) ?? estimate;
+      }
+      if (estimate) salary.push({ slip: estimate, estimated: true, ...(typed ? { typed } : {}) });
     } catch (error) {
       // No statutory or tax row for the year, no active salary: the statement says so rather than failing.
       logger.warn('Exit settlement: the last month could not be worked out', { org, userId: employee.userId, period: lastPeriod, reason: error instanceof Error ? error.message : String(error) });
@@ -139,18 +145,23 @@ export async function computeSettlement(employee: User, changes: Record<string, 
     lines.push({ ...line, amountPaise: change ? change.amountPaise : line.computedPaise, ...(change ? { changedReason: change.reason, ...(change.byName ? { changedByName: change.byName } : {}) } : {}) });
   };
 
-  for (const { slip, estimated } of salary) {
+  for (const { slip, estimated, typed } of salary) {
     const base = slip.inputs?.workingDays ?? 0;
     const paid = slip.inputs?.payableDays ?? Math.max(0, base - (slip.inputs?.lopDays ?? 0));
     const days = base ? (paid >= base ? 'full month' : `${paid} of ${base} days`) : '';
+    // The days HR can change on a month worked out here: loss of pay within the days they were employed.
+    const notEmployed = Math.min(base, slip.inputs?.notEmployedDays ?? 0);
+    const lop = Math.max(0, (slip.inputs?.lopDays ?? 0) - notEmployed);
     add({
       key: `salary:${slip.period}`,
       side: 'earning',
       label: `${monthLabel(slip.period)} salary${estimated ? '' : ' (held)'}`,
-      note: [days, slip.reimbursementsPaise ? `with ${rupees(slip.reimbursementsPaise)} reimbursements` : '', estimated ? `worked out to ${dayLabel(lastDay)}; not on a monthly run yet` : ''].filter(Boolean).join(' · '),
+      note: [days, typed ? `${lop} ${lop === 1 ? 'day' : 'days'} loss of pay typed${typed.byName ? ` by ${typed.byName}` : ''}` : '', slip.reimbursementsPaise ? `with ${rupees(slip.reimbursementsPaise)} reimbursements` : '', estimated ? `worked out to ${dayLabel(lastDay)}; not on a monthly run yet` : ''].filter(Boolean).join(' · '),
       computedPaise: slip.grossPaise + slip.reimbursementsPaise,
       period: slip.period,
-      ...(estimated ? { estimated: true } : { payslipId: String((slip as Payslip & { _id?: unknown })._id ?? '') }),
+      ...(estimated
+        ? { estimated: true, ...(base ? { days: { base, employed: base - notEmployed, lopDays: lop, paidDays: paid, ...(typed ? { typed: true, ...(typed.byName ? { typedByName: typed.byName } : {}) } : {}) } } : {}) }
+        : { payslipId: String((slip as Payslip & { _id?: unknown })._id ?? '') }),
     });
   }
 
@@ -337,8 +348,8 @@ export async function settlementFor(employee: User, now = new Date()): Promise<E
   if (!employee.exit || !employee.org || !settlementOpen(employee.exit)) return null;
   const saved = await exitSettlements().findOne({ org: employee.org, userId: employee.userId });
   if (saved && saved.status !== 'draft') return saved;
-  const computed = await computeSettlement(employee, saved?.changes ?? {});
-  const doc: ExitSettlement = { org: employee.org, userId: employee.userId, status: 'draft', ...computed, ...(saved?.changes ? { changes: saved.changes } : {}), createdAt: saved?.createdAt ?? now, updatedAt: now };
+  const computed = await computeSettlement(employee, saved?.changes ?? {}, saved?.lastMonthLop ?? {});
+  const doc: ExitSettlement = { org: employee.org, userId: employee.userId, status: 'draft', ...computed, ...(saved?.changes ? { changes: saved.changes } : {}), ...(saved?.lastMonthLop ? { lastMonthLop: saved.lastMonthLop } : {}), createdAt: saved?.createdAt ?? now, updatedAt: now };
   await exitSettlements().updateOne({ org: employee.org, userId: employee.userId }, { $set: doc, ...(computed.notSetUp ? {} : { $unset: { notSetUp: '' } }) }, { upsert: true });
   return doc;
 }
@@ -377,6 +388,37 @@ export async function changeSettlementLine(org: string, employee: User, key: str
     changes[key] = { amountPaise, reason, byUserId: by.userId, ...(by.name ? { byName: by.name } : {}), at: now };
   }
   await exitSettlements().updateOne({ org, userId: employee.userId }, Object.keys(changes).length ? { $set: { changes, updatedAt: now } } : { $unset: { changes: '' }, $set: { updatedAt: now } });
+  return (await settlementFor(employee, now))!;
+}
+
+/**
+ * HR types the loss of pay days of a month the settlement works out itself (Body: { lopDays }; null puts
+ * back what attendance gives). The pay, PF and the rest follow from the payroll engine; an amount typed
+ * over that line earlier is dropped, so the line shows what the days give. A month a payroll run has
+ * made takes its days from the run, not from here.
+ */
+export async function setSettlementDays(org: string, employee: User, key: string, body: Record<string, unknown>, by: { userId: string; name?: string }, now = new Date()) {
+  const current = await settlementFor(employee, now);
+  if (!current) throw new SettlementError(409, 'The settlement has not started yet');
+  if (current.status !== 'draft') throw new SettlementError(409, 'This settlement is approved. Reopen it to change the days.');
+  const line = current.lines.find((l) => l.key === key);
+  if (!line) throw new SettlementError(404, 'No such line on this settlement');
+  if (!line.estimated || !line.period || !line.days) throw new SettlementError(409, 'This month is on a payroll run: change its paid days on the run');
+  const lastMonthLop = { ...(current.lastMonthLop ?? {}) };
+  if (body.lopDays === null || body.lopDays === undefined) delete lastMonthLop[line.period];
+  else {
+    const lopDays = Number(body.lopDays);
+    if (!Number.isFinite(lopDays) || lopDays < 0 || !Number.isInteger(lopDays * 2)) throw new SettlementError(400, 'Loss of pay is whole or half days, zero or more');
+    if (lopDays > line.days.employed) throw new SettlementError(400, `Loss of pay can't be more than the ${line.days.employed} days they were employed that month`);
+    lastMonthLop[line.period] = { lopDays, byUserId: by.userId, ...(by.name ? { byName: by.name } : {}), at: now };
+  }
+  const changes = { ...(current.changes ?? {}) };
+  delete changes[key];
+  const set: Record<string, unknown> = { updatedAt: now };
+  const unset: Record<string, ''> = {};
+  if (Object.keys(lastMonthLop).length) set.lastMonthLop = lastMonthLop; else unset.lastMonthLop = '';
+  if (Object.keys(changes).length) set.changes = changes; else unset.changes = '';
+  await exitSettlements().updateOne({ org, userId: employee.userId }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) });
   return (await settlementFor(employee, now))!;
 }
 

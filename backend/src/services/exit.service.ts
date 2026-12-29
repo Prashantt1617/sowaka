@@ -20,7 +20,7 @@ import { logActivity } from './employee-activity.service';
 import { istParts } from './notification-time';
 import { CLEARANCE_TEAM_OF, DEFAULT_EXIT_CLEARANCE, DEFAULT_EXIT_NOTICE, DEFAULT_EXIT_RULES, EXIT_INTERVIEW_REASONS, EXIT_KINDS, EXIT_NOTICE_CHOICES, EXIT_RULE_CHOICES, EXIT_RULE_KINDS, ExitClearanceItem, ExitInterview, ExitInterviewReason, ExitKind, ExitNoticeSettings, ExitRuleKind, ExitRules, User, UserExit, UserLifecycleStatus } from '../models/user.model';
 import { ExitSettlement } from '../models/exitSettlement.model';
-import { approveSettlement, changeSettlementLine, draftDueSettlements, exitNoticeSettings, markSettlementPaid, reopenSettlement, settlementFor, settlementOpen, settlementView } from './exitSettlement.service';
+import { approveSettlement, changeSettlementLine, setSettlementDays, draftDueSettlements, exitNoticeSettings, markSettlementPaid, reopenSettlement, settlementFor, settlementOpen, settlementView } from './exitSettlement.service';
 import { notifyUsers } from './notification.service';
 import { scopedUsers } from './lifecycle/scriptScope';
 import { noticeDaysForUser } from './lifecycle/templates';
@@ -545,15 +545,16 @@ export async function closeCase(adminUserId: string, employeeUserId: string, now
 
 // ———————————————————————————————————————————————— the final settlement
 
-/** Change a line (Body: { amountPaise, reason }; amountPaise null puts it back), approve, reopen, or mark paid. */
-export async function settlementAction(adminUserId: string, employeeUserId: string, action: 'line' | 'approve' | 'reopen' | 'paid', body: Record<string, unknown>, now = new Date()) {
+/** Change a line (Body: { amountPaise, reason }; amountPaise null puts it back), type a month's loss of pay days (Body: { key, lopDays }; null puts it back), approve, reopen, or mark paid. */
+export async function settlementAction(adminUserId: string, employeeUserId: string, action: 'line' | 'days' | 'approve' | 'reopen' | 'paid', body: Record<string, unknown>, now = new Date()) {
   const { admin, user } = await leaverOf(adminUserId, employeeUserId);
   if (!settlementOpen(user.exit)) throw new ExitError(409, user.exit.kind === 'absconded' ? 'Close the case first: an absconding is settled only once HR closes it' : 'The settlement starts the day after their last working day');
   const by = { userId: admin.userId, name: admin.name };
   if (action === 'line') await changeSettlementLine(admin.org, user, String(body.key ?? ''), body, by, now);
+  else if (action === 'days') await setSettlementDays(admin.org, user, String(body.key ?? ''), body, by, now);
   else if (action === 'approve') await approveSettlement(admin.org, user, body, by, now);
   else if (action === 'reopen') await reopenSettlement(admin.org, user, now);
   else await markSettlementPaid(admin.org, user, by, now);
-  void logActivity({ org: admin.org, userId: employeeUserId, byUserId: admin.userId, kind: 'details', title: action === 'line' ? 'Final settlement: a line changed' : action === 'approve' ? 'Final settlement approved' : action === 'reopen' ? 'Final settlement reopened' : 'Final settlement paid' });
+  void logActivity({ org: admin.org, userId: employeeUserId, byUserId: admin.userId, kind: 'details', title: action === 'line' ? 'Final settlement: a line changed' : action === 'days' ? 'Final settlement: days to pay changed' : action === 'approve' ? 'Final settlement approved' : action === 'reopen' ? 'Final settlement reopened' : 'Final settlement paid' });
   return exitDetail(adminUserId, employeeUserId, now);
 }
