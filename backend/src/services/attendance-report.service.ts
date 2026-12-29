@@ -709,29 +709,55 @@ export async function reportDaysOfPerson(org: string, userId: string, from: stri
  * on the shift timing nearest the punch-in. Days before joining or after leaving, and a correction approved as
  * leave, count nothing. Hours, to the minute.
  */
-export async function overtimeHoursFromPunches(org: string, userId: string, from: string, to: string): Promise<number> {
-  if (!DATE.test(from) || !DATE.test(to) || from > to) return 0;
+export async function overtimeHoursFromPunches(org: string, userId: string, from: string, to: string, opts: { offDaysInFull?: boolean } = {}): Promise<number> {
+  let minutes = 0;
+  for (const day of await punchedDays(org, userId, from, to)) {
+    // A week off or holiday worked, where the template counts it in full: the whole time between the punches.
+    minutes += day.off && opts.offDaysInFull ? day.minutes : Math.max(0, day.minutes - day.shiftMinutes);
+  }
+  return Math.round((minutes / 60) * 100) / 100;
+}
+
+/** A week off or a holiday someone worked: the day, how long they were in and their shift's length that day. */
+export type OffDayWorked = { date: string; minutes: number; shiftMinutes: number };
+
+/**
+ * The week offs and holidays someone worked from `from` to `to`, by their punches: a day their shift calls a
+ * week off, a holiday they observe or a day HR marked as either, with both punches. Read by an overtime
+ * template that counts such a day in full (a comp-off day for it, or its hours as overtime).
+ */
+export async function offDaysWorkedFromPunches(org: string, userId: string, from: string, to: string): Promise<OffDayWorked[]> {
+  return (await punchedDays(org, userId, from, to)).filter((day) => day.off).map(({ date, minutes, shiftMinutes }) => ({ date, minutes, shiftMinutes }));
+}
+
+/** Each day of a range with both punches: the time between them, the length of the shift worked and whether the day was a week off or a holiday. */
+async function punchedDays(org: string, userId: string, from: string, to: string): Promise<(OffDayWorked & { off: boolean })[]> {
+  if (!DATE.test(from) || !DATE.test(to) || from > to) return [];
   const setup = await orgSetup(org);
   const user = setup.roster.find((u) => u.userId === userId);
-  if (!user) return 0;
-  const { punchesBy } = await rangeData(org, { roster: [user] }, from, to);
+  if (!user) return [];
+  const { punchesBy, holidayRows, marks } = await rangeData(org, { roster: [user] }, from, to);
   const policyOn = dayPolicyResolver(setup);
+  const holidays = new Set(holidayRows.filter((holiday) => holidayAppliesTo(holiday, user)).map((holiday) => keyOf(holiday.date)));
   const joined = joinedOn(user);
   const left = leftOn(user);
   const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
-  let minutes = 0;
+  const days: (OffDayWorked & { off: boolean })[] = [];
   for (let t = dayOf(from).getTime(); t <= dayOf(to).getTime(); t += DAY_MS) {
     const key = keyOf(new Date(t));
     if ((joined && key < joined) || (left && key > left)) continue;
     const record = punchesBy.get(`${user.userId}|${key}`) ?? punchesBy.get(`${user.employeeId ?? ''}|${key}`);
     if (!record?.punchIn || !record.punchOut || record.dayType === 'leave') continue;
-    const shift = shiftFor(policyOn(user, key), new Date(record.punchIn), user.location);
+    const policy = policyOn(user, key);
+    const shift = shiftFor(policy, new Date(record.punchIn), user.location);
     const { punchIn, punchOut } = normalisePunches(shift, new Date(record.punchIn), new Date(record.punchOut));
     if (!punchIn || !punchOut) continue;
     const shiftMinutes = (minutesOf(shift.endTime) - minutesOf(shift.startTime) + 1440) % 1440 || 1440;
-    minutes += Math.max(0, Math.round((punchOut.getTime() - punchIn.getTime()) / 60_000) - shiftMinutes);
+    const mark = marks.get(`${user.userId}|${key}`)?.status;
+    const off = mark === 'week_off' || mark === 'holiday' || holidays.has(key) || isWeekOffDay(new Date(t), policy.weeklyOff);
+    days.push({ date: key, minutes: Math.max(0, Math.round((punchOut.getTime() - punchIn.getTime()) / 60_000)), shiftMinutes, off });
   }
-  return Math.round((minutes / 60) * 100) / 100;
+  return days;
 }
 
 /** One person's part of a report: their row, graded days, days off and half-day leave. Null when they left before the range. */

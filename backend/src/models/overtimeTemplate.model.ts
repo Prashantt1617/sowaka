@@ -25,6 +25,19 @@ export type OvertimeRecording = 'request' | 'punches';
 export const OVERTIME_RECORDINGS: OvertimeRecording[] = ['request', 'punches'];
 
 /**
+ * What a week off or a holiday someone worked gives them, on a template that counts overtime from punches
+ * (29 Dec 2026, Purshotam: "if someone is present on a Sunday or a holiday it should go into comp-off or into
+ * OT by itself, nobody applies"; their salary sheets enter such a day as OT hours for some people and as a
+ * comp-off for others):
+ * - past_shift (as before, and when absent): only the time past the shift's length, like any other day;
+ * - whole_day: the whole time between the day's punches. A template that pays overtime pays it as overtime
+ *   hours. A comp-off template gives a comp-off day for it instead (half a day for less than half the shift)
+ *   and pays no overtime at all: its people's time past the shift on a working day earns nothing.
+ */
+export type OvertimeOffDayWork = 'past_shift' | 'whole_day';
+export const OVERTIME_OFF_DAY_WORK: OvertimeOffDayWork[] = ['past_shift', 'whole_day'];
+
+/**
  * A company's overtime rules for the people on it (7 Dec 2026, HR: "make it configurable as overtime
  * template under attendance, take the OT rules out of shift templates … who approves: manager, HR and
  * other"). Each company has one Default, used for anyone not given another (`User.overtimeTemplateCode`)
@@ -49,6 +62,8 @@ export interface OvertimeTemplate {
   compensation?: OvertimeCompensationOffer;
   /** How their overtime is recorded. Absent = request (every template before 27 Dec 2026). */
   recording?: OvertimeRecording;
+  /** What a week off or holiday worked gives (counted from punches only). Absent = past_shift. */
+  offDayWork?: OvertimeOffDayWork;
   /**
    * Offices this template takes by default (`User.location`, compared without case or outer spaces):
    * anyone there who has not been given a template of their own is on it, so a new joiner needs no
@@ -62,11 +77,17 @@ export interface OvertimeTemplate {
 }
 
 /** The rules a request is checked against and routed by. */
-export type OvertimeTemplateRules = Pick<OvertimeTemplate, 'code' | 'name' | 'eligible' | 'backdateDays' | 'approver' | 'compensation' | 'recording'>;
+export type OvertimeTemplateRules = Pick<OvertimeTemplate, 'code' | 'name' | 'eligible' | 'backdateDays' | 'approver' | 'compensation' | 'recording' | 'offDayWork'>;
 
 /** What a template offers: both where nothing was chosen (a template from before the choice). */
 /** Counted from punches: no requests, and the time is paid. */
 export const fromPunches = (rules: Pick<OvertimeTemplate, 'eligible' | 'recording'> | undefined): boolean => rules?.eligible !== false && rules?.recording === 'punches';
+/** A week off or holiday worked counts in full (counted from punches only). */
+export const offDaysInFull = (rules: Pick<OvertimeTemplate, 'eligible' | 'recording' | 'offDayWork'> | undefined): boolean =>
+  fromPunches(rules) && rules?.offDayWork === 'whole_day';
+/** A worked week off or holiday earns a comp-off day by itself: counted in full, on a comp-off template. Nothing of theirs is paid as overtime. */
+export const compOffFromOffDays = (rules: Pick<OvertimeTemplate, 'eligible' | 'recording' | 'offDayWork' | 'compensation'> | undefined): boolean =>
+  offDaysInFull(rules) && rules?.compensation === 'comp_off';
 export const compensationOffered = (rules: Pick<OvertimeTemplate, 'compensation'> | undefined): OvertimeCompensationOffer =>
   rules?.compensation === 'pay' || rules?.compensation === 'comp_off' ? rules.compensation : 'both';
 

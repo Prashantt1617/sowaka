@@ -11,7 +11,7 @@
 import { overtimeRequests, overtimeTemplates, users } from '../config/db';
 import { requestViewer } from '../middleware/request-viewer';
 import {
-  BUILT_IN_OVERTIME_RULES, compensationOffered, fromPunches, OVERTIME_COMPENSATION_OFFERS, OVERTIME_RECORDINGS, OvertimeApproverChoice, OvertimeRecording,
+  BUILT_IN_OVERTIME_RULES, compensationOffered, fromPunches, OVERTIME_COMPENSATION_OFFERS, OVERTIME_OFF_DAY_WORK, OVERTIME_RECORDINGS, OvertimeApproverChoice, OvertimeOffDayWork, OvertimeRecording,
   OvertimeCompensationOffer, OvertimeTemplate, OvertimeTemplateRules,
 } from '../models/overtimeTemplate.model';
 import type { User } from '../models/user.model';
@@ -213,6 +213,7 @@ function view(t: OvertimeTemplate, people: number, names: Map<string, string>) {
     backdateDays: t.backdateDays,
     compensation: compensationOffered(t),
     recording: t.recording === 'punches' ? 'punches' as const : 'request' as const,
+    offDayWork: t.offDayWork === 'whole_day' ? 'whole_day' as const : 'past_shift' as const,
     approver: t.approver.kind === 'person'
       ? { kind: 'person' as const, userId: t.approver.userId, name: names.get(t.approver.userId) ?? '' }
       : { kind: t.approver.kind },
@@ -258,7 +259,7 @@ async function parseLocations(org: string, raw: unknown, exceptCode?: string): P
   return locations;
 }
 
-async function parse(org: string, input: Record<string, unknown>): Promise<Pick<OvertimeTemplate, 'name' | 'description' | 'eligible' | 'backdateDays' | 'approver' | 'compensation' | 'recording'>> {
+async function parse(org: string, input: Record<string, unknown>): Promise<Pick<OvertimeTemplate, 'name' | 'description' | 'eligible' | 'backdateDays' | 'approver' | 'compensation' | 'recording' | 'offDayWork'>> {
   const name = String(input.name ?? '').trim();
   if (!name) throw new OvertimeTemplateError(400, 'Enter a name');
   if (name.length > 80) throw new OvertimeTemplateError(400, 'The name is at most 80 characters');
@@ -272,11 +273,20 @@ async function parse(org: string, input: Record<string, unknown>): Promise<Pick<
   const compensation = parseCompensationOffer(input.compensation);
   // Marked in the app or counted from punches, the same way: kept unless sent.
   const recording = parseRecording(input.recording);
+  // What a week off or holiday worked gives: kept unless sent.
+  const offDayWork = parseOffDayWork(input.offDayWork);
   return {
     name, description, eligible: input.eligible !== false, backdateDays, approver: await parseApprover(org, input.approver),
     ...(compensation ? { compensation } : {}),
     ...(recording ? { recording } : {}),
+    ...(offDayWork ? { offDayWork } : {}),
   };
+}
+
+function parseOffDayWork(raw: unknown): OvertimeOffDayWork | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!OVERTIME_OFF_DAY_WORK.includes(raw as OvertimeOffDayWork)) throw new OvertimeTemplateError(400, 'A week off or holiday worked counts the time past the shift or the whole day');
+  return raw as OvertimeOffDayWork;
 }
 
 function parseRecording(raw: unknown): OvertimeRecording | undefined {

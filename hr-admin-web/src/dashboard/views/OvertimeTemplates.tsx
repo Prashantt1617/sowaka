@@ -30,12 +30,12 @@ import * as L from './look';
 type ApproverKind = 'manager' | 'hr' | 'person';
 type Form = {
   editingCode?: string; isDefault?: boolean;
-  name: string; description: string; eligible: boolean; backdateDays: number; compensation: OvertimeCompensationOffer; recording: 'request' | 'punches';
+  name: string; description: string; eligible: boolean; backdateDays: number; compensation: OvertimeCompensationOffer; recording: 'request' | 'punches'; offDayWork: 'past_shift' | 'whole_day';
   approverKind: ApproverKind; approverUserId: string; approverName: string;
   locations: string[];
 };
 
-const EMPTY: Form = { name: '', description: '', eligible: true, backdateDays: 7, compensation: 'both', recording: 'request', approverKind: 'manager', approverUserId: '', approverName: '', locations: [] };
+const EMPTY: Form = { name: '', description: '', eligible: true, backdateDays: 7, compensation: 'both', recording: 'request', offDayWork: 'past_shift', approverKind: 'manager', approverUserId: '', approverName: '', locations: [] };
 
 /** A location as the server compares it: "Gurgaon " and "gurgaon" are one office. */
 const locKey = (location: string) => location.trim().toLowerCase();
@@ -61,9 +61,10 @@ export function overtimeApproverText(t: Pick<OvertimeTemplateDTO, 'approver'>): 
 }
 
 /** One line for the list: the rules. */
-export function overtimeRulesText(t: Pick<OvertimeTemplateDTO, 'eligible' | 'backdateDays'> & Partial<Pick<OvertimeTemplateDTO, 'compensation' | 'recording'>>): string {
+export function overtimeRulesText(t: Pick<OvertimeTemplateDTO, 'eligible' | 'backdateDays'> & Partial<Pick<OvertimeTemplateDTO, 'compensation' | 'recording' | 'offDayWork'>>): string {
   if (!t.eligible) return 'Cannot claim overtime';
-  if (t.recording === 'punches') return 'Auto from punches · OT pay';
+  if (t.recording === 'punches' && t.offDayWork === 'whole_day' && t.compensation === 'comp_off') return 'Auto from punches · a week off or holiday worked gives a comp-off day';
+  if (t.recording === 'punches') return `Auto from punches · OT pay${t.offDayWork === 'whole_day' ? ' · a week off or holiday worked is paid in full' : ''}`;
   const as = t.compensation === 'pay' ? ' · OT pay' : t.compensation === 'comp_off' ? ' · Comp-off' : ' · Comp-off or OT pay';
   return `Can claim, up to ${t.backdateDays} ${t.backdateDays === 1 ? 'day' : 'days'} back${as}`;
 }
@@ -98,6 +99,7 @@ export function OvertimeTemplates() {
       editingCode: t.code, isDefault: t.isDefault, name: t.name, description: t.description, eligible: t.eligible, backdateDays: t.backdateDays,
       compensation: t.compensation ?? 'both',
       recording: t.recording ?? 'request',
+      offDayWork: t.offDayWork ?? 'past_shift',
       approverKind: t.approver.kind,
       approverUserId: t.approver.kind === 'person' ? t.approver.userId : '',
       approverName: t.approver.kind === 'person' ? t.approver.name ?? '' : '',
@@ -117,6 +119,7 @@ export function OvertimeTemplates() {
         name: form.name.trim(), description: form.description.trim(), eligible: form.eligible, backdateDays: form.backdateDays,
         compensation: form.compensation,
         recording: form.recording,
+        offDayWork: form.recording === 'punches' ? form.offDayWork : 'past_shift',
         approver: form.approverKind === 'person' ? { kind: 'person', userId: form.approverUserId } : { kind: form.approverKind },
         locations: form.isDefault ? [] : form.locations,
       };
@@ -216,6 +219,25 @@ export function OvertimeTemplates() {
               >
                 <option value="request">Marked from the app</option>
                 <option value="punches">Auto from punches</option>
+              </select>
+            </Field>
+          )}
+          {form.eligible && form.recording === 'punches' && (
+            <Field label="A week off or holiday worked gives">
+              <select
+                value={form.offDayWork === 'whole_day' ? (form.compensation === 'comp_off' ? 'comp_off' : 'paid') : 'past_shift'}
+                onChange={(e) => {
+                  const gives = e.target.value;
+                  setForm((f) => (!f ? f : gives === 'comp_off' ? { ...f, offDayWork: 'whole_day', compensation: 'comp_off' }
+                    : gives === 'paid' ? { ...f, offDayWork: 'whole_day', compensation: 'pay' }
+                      : { ...f, offDayWork: 'past_shift', compensation: f.compensation === 'comp_off' ? 'pay' : f.compensation }));
+                }}
+                className="lk-in" style={{ ...input, width: 'auto', minWidth: 200, height: 38 }}
+                aria-label="A week off or holiday worked gives"
+              >
+                <option value="past_shift">OT pay for the time past the shift</option>
+                <option value="paid">OT pay for the whole day</option>
+                <option value="comp_off">A comp-off day</option>
               </select>
             </Field>
           )}

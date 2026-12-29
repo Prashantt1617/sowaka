@@ -136,11 +136,14 @@ async function compOffEarned(userId: string, start: Date, end: Date): Promise<nu
   const { overtimeRequests } = await import('../config/db');
   const { compOffDaysOf } = await import('../models/overtime.model');
   const { fullDayHoursFor } = await import('./shift.service');
-  const [approved, fullDay] = await Promise.all([
+  const { compOffFromOffDaysWorkedOf } = await import('./off-day-comp-off');
+  const [approved, fullDay, worked] = await Promise.all([
     overtimeRequests().find({ userId, status: 'approved', workDate: { $gte: start, $lte: end } }).toArray(),
     fullDayHoursFor(userId),
+    // A week off or holiday worked, where their overtime template gives a comp-off day for it by itself.
+    compOffFromOffDaysWorkedOf(userId, start, end),
   ]);
-  return round(approved.reduce(
+  return round([...approved, ...worked].reduce(
     // Comp-off chosen: the days chosen; overtime pay: none; no choice: as before.
     (total, request) => total + compOffDaysOf(request, fullDay),
     0,
