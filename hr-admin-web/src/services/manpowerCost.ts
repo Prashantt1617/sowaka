@@ -11,9 +11,11 @@ export type CostPerson = Cost & { userId: string; employeeId: string; name: stri
 export type CostLocation = Cost & { name: string; people: number; rows: CostPerson[] };
 export type ManpowerCostReport = {
   period: string;
-  run: { id: string; status: string } | null;
+  /** The month's pay run the salary comes from; `automatic` when the nightly job made it. */
+  run: { id: string; status: string; updatedAt?: string; automatic?: boolean } | null;
   heads: ExpenseHead[];
-  totals: Cost & { people: number };
+  /** `people` is everyone who worked the month; `onPayRun` of them have a payslip on the run. */
+  totals: Cost & { people: number; onPayRun: number };
   locations: CostLocation[];
 };
 

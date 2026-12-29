@@ -1,4 +1,4 @@
-// Payroll › Manpower Costing › Expenses (features.manpowerCosting): each person's
+// Payroll › Manpower Expenses (features.manpowerCosting): each person's
 // expenses for the month under the company's own heads. Typed straight into the
 // grid, or imported from a sheet (the same columns as "Download sheet"): the
 // import shows what would change before anything is saved.
@@ -11,7 +11,9 @@ import type { LoadState } from '../ui';
 import { btn, btnClass, cellName, cellSub, inp, TH, toolbar, TR } from '../ds';
 import { IconDownload, IconPlus } from '../icons';
 import { periodLabel } from '../period';
+import { setLeaveGuard } from '../pageHead';
 import * as L from './look';
+import { monthFrom, monthInput } from './ManpowerCosting';
 import { Pager, usePaged } from './Pager';
 import { keyOf, readWorkbook } from './sheetRead';
 import {
@@ -34,7 +36,32 @@ const num: CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nu
 const scrim: CSSProperties = { position: 'fixed', inset: 0, zIndex: 70, background: 'var(--scrim)', display: 'grid', placeItems: 'center', padding: 16 };
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
-export function ManpowerExpenses({ period, onDirty }: { period: string; onDirty: (dirty: boolean) => void }) {
+export function ManpowerExpensesPage() {
+  const { viewParam } = useStore();
+  const [period, setPeriod] = useState(() => monthFrom(viewParam));
+  // Typed amounts not yet saved: changing the month or leaving the page asks first.
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    setLeaveGuard(dirty ? () => window.confirm('Leave without saving the amounts you typed?') : null);
+    return () => setLeaveGuard(null);
+  }, [dirty]);
+  const pick = (month: string) => {
+    if (!month || (dirty && !window.confirm('Leave without saving the amounts you typed?'))) return;
+    setDirty(false);
+    setPeriod(month);
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={toolbar}>
+        <input type="month" aria-label="Month" value={period} onChange={(e) => pick(e.target.value)} className="ds-inp" style={monthInput} />
+      </div>
+      <ManpowerExpenses period={period} onDirty={setDirty} />
+    </div>
+  );
+}
+
+function ManpowerExpenses({ period, onDirty }: { period: string; onDirty: (dirty: boolean) => void }) {
   const { flash } = useStore();
   const [data, setData] = useState<MonthExpenses | null>(null);
   const [state, setState] = useState<LoadState>('loading');

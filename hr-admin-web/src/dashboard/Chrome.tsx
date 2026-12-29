@@ -93,7 +93,8 @@ const PAYROLL: NavItem[] = [
   { key: 'paiddays', label: 'Paid Days Templates', hidden: true },
   { key: 'payruns', label: 'Payroll Runs' },
   { key: 'payrollreports', label: 'Payroll Reports' },
-  // Only where the company has features.manpowerCosting (canOpen hides it elsewhere).
+  // Only where the company has features.manpowerCosting (canOpen hides them elsewhere).
+  { key: 'manpowerexpenses', label: 'Manpower Expenses' },
   { key: 'manpowercost', label: 'Manpower Costing' },
   { key: 'payrollbulk', label: 'Bulk Assign', hidden: true },
 ];

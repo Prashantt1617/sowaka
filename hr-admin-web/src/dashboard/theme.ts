@@ -55,6 +55,7 @@ export type View =
   | 'payrollbulk'
   | 'payrollreports'
   | 'manpowercost'
+  | 'manpowerexpenses'
   | 'statutorycomponents'
   | 'payruns'
   | 'investmentproofs'
@@ -240,6 +241,7 @@ export const TITLES: Record<View, [string, string]> = {
   payrollbulk: ['Bulk Assign', 'Payroll · through Suwi'],
   payrollreports: ['Payroll Reports', 'Payroll · summaries, registers and statutory reports'],
   manpowercost: ['Manpower Costing', 'Payroll · a month’s cost by location: salary and expenses'],
+  manpowerexpenses: ['Manpower Expenses', 'Payroll · each person’s expenses for a month'],
   statutorycomponents: ['Statutory & tax', 'Setup · the company’s choices and the law’s figures'],
   payruns: ['Payroll Runs', 'Payroll · monthly runs and payslips'],
   payrollconfig: ['Statutory & tax', 'Setup · the company’s choices and the law’s figures'],

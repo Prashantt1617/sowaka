@@ -52,6 +52,8 @@ const person = (userId: string, employeeId: string, location: string | undefined
     person('gone', 'E6', 'Plant 01', { lifecycleStatus: 'offboarded', endDate: new Date('2026-10-20T00:00:00Z') }),
     person('later', 'E7', 'Plant 01', { joiningDate: new Date('2026-12-05T00:00:00Z') }),
     person('svc', 'S1', 'Plant 01', { hiddenFromDirectory: true } as never),
+    // Added by HR and never finished onboarding in the app: works here all the same (most of a company can be like this).
+    person('new', 'E11', 'Plant 02', { lifecycleStatus: 'onboarding' }),
     // Two people on one employee ID: a sheet can't say which.
     person('twin1', 'E8', 'Plant 02'),
     person('twin2', 'e8', 'Plant 02'),
@@ -80,7 +82,10 @@ const person = (userId: string, employeeId: string, location: string | undefined
 
   console.log('A month, typed');
   const empty = await getMonthExpenses('hr', P);
-  ok('the grid lists who worked that month, by location then employee ID', JSON.stringify(empty.people.map((p) => p.employeeId)) === '["H1","E1","E2","E3","E8","e8","E10","E5"]', empty.people.map((p) => `${p.location}:${p.employeeId}`));
+  ok('the grid lists who worked that month, by location then employee ID', JSON.stringify(empty.people.map((p) => p.employeeId)) === '["H1","E1","E2","E3","E8","e8","E10","E11","E5"]', empty.people.map((p) => `${p.location}:${p.employeeId}`));
+  ok('someone still "onboarding" in the app is listed: the joining date decides', empty.people.some((p) => p.userId === 'new'));
+  ok('joins next month: not on this one, on the next', !empty.people.some((p) => p.userId === 'later') && (await getMonthExpenses('hr', '2026-12')).people.some((p) => p.userId === 'later'));
+  ok('a service account is never listed and can\'t be saved for', !empty.people.some((p) => p.userId === 'svc') && (await refusal(() => saveMonthExpenses('hr', { period: P, rows: [{ userId: 'svc', amounts: { [stay.id]: 100 } }] }))).status === 400);
   ok('nobody on record without a location is hidden: "No location", last', empty.people.at(-1)?.location === 'No location');
   await saveMonthExpenses('hr', { period: P, rows: [
     { userId: 'a', amounts: { [stay.id]: 6_000_00, [food.id]: 2_500_00 } },
@@ -137,13 +142,17 @@ const person = (userId: string, employeeId: string, location: string | undefined
   await payslips().insertMany([slip('a', 'E1', 30_000_00, 3_600_00), slip('b', 'E2', 20_000_00, 2_400_00), slip('c', 'E3', 25_000_00), slip('e', 'E5', 18_000_00), slip('ghost', 'E77', 10_000_00)].map((s) => ({ ...s, runId: paid.insertedId.toHexString() })) as never);
   const r = await manpowerCostReport('hr', P);
   ok('the furthest-along run of the month is used', r.run?.status === 'approved' && r.run.id === paid.insertedId.toHexString());
-  ok('locations in order, "No location" last', JSON.stringify(r.locations.map((l) => l.name)) === '["Plant 01","Plant 02","No location"]', r.locations.map((l) => l.name));
-  const p1 = r.locations[0];
+  ok('locations in order, "No location" last', JSON.stringify(r.locations.map((l) => l.name)) === '["Head office","Plant 01","Plant 02","No location"]', r.locations.map((l) => l.name));
+  const p1 = r.locations[1];
+  const p2 = r.locations[2];
+  ok('everyone who worked the month is listed, as on the expenses page: with no payslip, no salary', p2.people === 5 && p2.rows.filter((x) => !x.onPayRun).length === 4 && p2.rows.some((x) => x.userId === 'new' && x.salaryPaise === 0 && x.totalPaise === 0) && p2.salaryPaise === 25_000_00, p2.rows.map((x) => `${x.employeeId}:${x.onPayRun}`));
+  ok('the same people as the expenses page, and whoever is only on the run', (() => { const grid = new Set(month.people.map((x) => x.userId)); const all = r.locations.flatMap((l) => l.rows.map((x) => x.userId)); return all.length === grid.size + 1 && [...grid].every((id) => all.includes(id)) && all.includes('ghost'); })());
+  ok('left before the month, joins after it, a service account: not listed', !r.locations.some((l) => l.rows.some((x) => ['gone', 'later', 'svc'].includes(x.userId))));
   ok('Plant 01: two people, salary, employer share and expenses add up', p1.people === 2 && p1.salaryPaise === 50_000_00 && p1.employerPaise === 6_000_00 && p1.expensesPaise === 6_000_00 + 1_500_50 + 3_000_00 + 3_000_00 && p1.totalPaise === p1.salaryPaise + p1.employerPaise + p1.expensesPaise, p1);
   ok('Plant 01 by head', p1.expenses[stay.id] === 9_000_00 && p1.expenses[travel.id] === 1_500_50 && p1.expenses[food.id] === 3_000_00);
   ok('a person row: salary, expenses and total', (() => { const a = p1.rows.find((x) => x.userId === 'a'); return !!a && a.salaryPaise === 30_000_00 && a.employerPaise === 3_600_00 && a.expensesPaise === 10_500_50 && a.totalPaise === 44_100_50 && a.onPayRun; })());
-  ok('someone on the run no longer in the company still counts, under "No location"', r.locations[2].rows.some((x) => x.employeeId === 'E77' && x.salaryPaise === 10_000_00) && r.locations[2].people === 2);
-  ok('the total is the locations added up', r.totals.people === 5 && r.totals.totalPaise === r.locations.reduce((t, l) => t + l.totalPaise, 0) && r.totals.salaryPaise === 1_03_000_00 && r.totals.employerPaise === 6_000_00);
+  ok('someone on the run no longer in the company still counts, under "No location"', r.locations[3].rows.some((x) => x.employeeId === 'E77' && x.name === 'Employee E77' && x.salaryPaise === 10_000_00) && r.locations[3].people === 2);
+  ok('the total is the locations added up', r.totals.people === 10 && r.totals.onPayRun === 5 && r.totals.totalPaise === r.locations.reduce((t, l) => t + l.totalPaise, 0) && r.totals.salaryPaise === 1_03_000_00 && r.totals.employerPaise === 6_000_00);
   ok('the total by head is the locations by head', r.heads.every((h) => (r.totals.expenses[h.id] ?? 0) === r.locations.reduce((t, l) => t + (l.expenses[h.id] ?? 0), 0)));
 
   console.log('A head taken off the list');

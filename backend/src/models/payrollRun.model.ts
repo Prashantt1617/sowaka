@@ -40,6 +40,8 @@ export interface PayrollRun {
   /** Rejection / recall note (PRD §6). */
   note?: string;
   createdByUserId: string;
+  /** Made by the nightly job where manpower costing is on (manpowerCostDrafts.service), not by someone pressing Create run. */
+  createdAutomatically?: boolean;
   submittedByUserId?: string;
   decidedByUserId?: string;
   decidedAt?: Date;
