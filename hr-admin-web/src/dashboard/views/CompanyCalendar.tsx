@@ -11,7 +11,8 @@ import { clearCalendarDay, expandReport, getAttendanceReport, getEmployeeCalenda
 import type { AttendanceReportDTO, CalendarDayDTO, HolidayDTO, HrDayStatus, OutOfLocationDTO, ReportRow } from '../../services/hrms';
 import { CAL_TONE, MarkDay } from './MarkDay';
 import { LoadError, Pill, Skeleton, SkeletonRows } from '../ui';
-import { LabeledSelect } from './LabeledSelect';
+import { LabeledMulti, LabeledSelect } from './LabeledSelect';
+import { Headcount } from './Headcount';
 import { PersonAvatar } from '../PersonAvatar';
 import { btn, btnClass, iconBtn } from '../ds';
 import { IconDownload, IconEye } from '../icons';
@@ -162,12 +163,14 @@ export function CompanyCalendar() {
     return { dept: of('dept'), mgr: of('manager'), loc: of('loc'), source: of('source') };
   }, [people]);
 
+  // Location takes several at once: they travel as one value, a line each ('all' is every location).
+  const locs = useMemo(() => new Set(loc === 'all' ? [] : loc.split('\n')), [loc]);
   const filtered = dept !== 'all' || mgr !== 'all' || loc !== 'all' || source !== 'all';
   const inScope = (userId: string) => {
     if (!filtered) return true;
     const p = people.get(userId);
     if (!p) return false;
-    return (dept === 'all' || p.dept === dept) && (mgr === 'all' || p.manager === mgr) && (loc === 'all' || p.loc === loc) && (source === 'all' || p.source === source);
+    return (dept === 'all' || p.dept === dept) && (mgr === 'all' || p.manager === mgr) && (loc === 'all' || locs.has(p.loc)) && (source === 'all' || p.source === source);
   };
   const activeFilters = [dept, mgr, loc, source].filter((v) => v !== 'all').length;
   // The filters in force, named beside the Filters button ("Location: Plant 01 ×"); × takes one off.
@@ -175,10 +178,10 @@ export function CompanyCalendar() {
     ({ dept: setDept, mgr: setMgr, loc: setLoc, source: setSource })[key]('all');
     setDraft((d) => ({ ...d, [key]: 'all' }));
   };
-  const appliedFilters = ([['dept', 'Department', dept], ['mgr', 'Manager', mgr], ['loc', 'Location', loc], ['source', 'Attendance source', source]] as const)
+  const appliedFilters = ([['dept', 'Department', dept], ['mgr', 'Manager', mgr], ['loc', 'Location', loc.split('\n').join(', ')], ['source', 'Attendance source', source]] as const)
     .filter(([, , value]) => value !== 'all');
   const scopeName = filtered
-    ? [dept !== 'all' && dept, mgr !== 'all' && `${mgr}’s team`, loc !== 'all' && loc, source !== 'all' && source].filter(Boolean).join(' · ')
+    ? [dept !== 'all' && dept, mgr !== 'all' && `${mgr}’s team`, loc !== 'all' && loc.split('\n').join(', '), source !== 'all' && source].filter(Boolean).join(' · ')
     : 'Whole company';
 
   // Every hit, by metric and day, for the chosen scope.
@@ -334,6 +337,7 @@ export function CompanyCalendar() {
 
   return (
     <div style={{ animation: 'fade .3s ease both', display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <Headcount />
       <section className="pd-card">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
           <div className="pd-calnav">
@@ -360,7 +364,7 @@ export function CompanyCalendar() {
           <div className="ar-filters compact">
             <LabeledSelect label="Department" value={draft.dept} onChange={(v) => setDraft((d) => ({ ...d, dept: v }))} options={[['all', 'All departments'], ...choices.dept.map((d): [string, string] => [d, d])]} />
             <LabeledSelect label="Manager" value={draft.mgr} onChange={(v) => setDraft((d) => ({ ...d, mgr: v }))} options={[['all', 'All managers'], ...choices.mgr.map((m): [string, string] => [m, m])]} />
-            <LabeledSelect label="Location" value={draft.loc} onChange={(v) => setDraft((d) => ({ ...d, loc: v }))} options={[['all', 'All locations'], ...choices.loc.map((l): [string, string] => [l, l])]} />
+            <LabeledMulti label="Location" all="All locations" values={draft.loc === 'all' ? [] : draft.loc.split('\n')} onChange={(v) => setDraft((d) => ({ ...d, loc: v.length ? v.join('\n') : 'all' }))} options={choices.loc} />
             <LabeledSelect label="Attendance source" value={draft.source} onChange={(v) => setDraft((d) => ({ ...d, source: v }))} options={[['all', 'All sources'], ...choices.source.map((f): [string, string] => [f, f])]} />
             <button type="button" onClick={applyFilters} className="pd-btn primary">Apply</button>
             {(filtered || Object.values(draft).some((v) => v !== 'all')) && <button type="button" onClick={clearFilters} className="pd-btn ghost">Clear</button>}
