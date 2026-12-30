@@ -145,7 +145,7 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
   ok('a bad CTC is refused', (await refusal(() => offersSvc.createOffer(HR, { candidate: { name: 'X', personalEmail: 'x@example.com' }, fields: fields({ ctc: -1 }) }))).status === 400);
   ok('an offer without a reporting manager is refused', (await refusal(() => offersSvc.createOffer(HR, { candidate: { name: 'X', personalEmail: 'x@example.com' }, fields: fields({ managerUserId: undefined }) }))).status === 400);
   ok('a manager from another company is refused', (await refusal(() => offersSvc.createOffer(HR, { candidate: { name: 'X', personalEmail: 'x@example.com' }, fields: fields({ managerUserId: 'hr2' }) }))).status === 400);
-  const created = await offersSvc.createOffer(HR, { candidate: { name: 'Kabir Mehta', personalEmail: KABIR, phone: '+91 98765 43210' }, fields: fields() });
+  const created = await offersSvc.createOffer(HR, { candidate: { name: 'Kabir Mehta', personalEmail: KABIR, phone: '+91 98765 43210', fatherName: ' Arvind Mehta ' }, fields: fields() });
   const A = created.journeyId;
   let journeyA = (await db.journeys().findOne({ id: A }))!;
   ok('the journey starts as a draft with the offer', journeyA.status === 'draft' && journeyA.offerId === (await db.offers().findOne({ journeyId: A }))?.id);
@@ -625,6 +625,7 @@ const at10 = (day: string) => new Date(`${day}T10:00:00+05:30`);
   const user = (await db.users().findOne({ userId: joined.userId }))!;
   ok('the employee is created from the accepted offer', user.email === 'kabir.mehta@sowaka.test' && user.org === ORG && user.designation === 'Product Designer' && user.managerUserId === 'mgr' && user.employeeId === 'SWT-101' && user.joiningDate?.toISOString().slice(0, 10) === newTj, user);
   ok('with the personal email kept for later', user.personalEmail === KABIR);
+  ok('and the father\'s name HR typed on Add user', user.fatherName === 'Arvind Mehta', user.fatherName);
   const welcome = lastMail(KABIR);
   ok('Mark joined emails the joiner: sign in to the app with the work email, the work address copied',
     Boolean(welcome?.subject.includes('sign in to the Sowaka app') && welcome.html.includes('kabir.mehta@sowaka.test') && welcome.html.includes('go.getsowaka.com/open')
