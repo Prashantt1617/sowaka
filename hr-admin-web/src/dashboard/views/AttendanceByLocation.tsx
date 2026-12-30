@@ -12,6 +12,7 @@ import * as L from './look';
 import { LabeledMulti, LabeledSelect } from './LabeledSelect';
 import { MON, WD, addDays, dateOf, daysBetween, daysIn, todayISO } from './leaveDays';
 import { PlantAttendanceSheet } from './PlantAttendanceSheet';
+import { PLANT_SHEET_EVENT, PLANT_SHEET_KEY } from '../GoTo';
 
 type Count = 'present' | 'absent' | 'leave' | 'late' | 'missed';
 const COUNTS: [Count, string][] = [['present', 'Present'], ['absent', 'Absent'], ['leave', 'On leave'], ['late', 'Late'], ['missed', 'Missed punch']];
@@ -42,7 +43,13 @@ export function AttendanceByLocation() {
   const [failed, setFailed] = useState(false);
   const [list, setList] = useState<{ loc: string | null; date: string } | null>(null);
   // A location opened as its own sheet: its people down, the days across.
-  const [sheet, setSheet] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<string | null>(() => { try { const asked = sessionStorage.getItem(PLANT_SHEET_KEY); sessionStorage.removeItem(PLANT_SHEET_KEY); return asked || null; } catch { return null; } });
+  // The Go to box asks for a plant's sheet while this page is already open.
+  useEffect(() => {
+    const onAsk = (e: Event) => { const loc = (e as CustomEvent<string>).detail; if (loc) setSheet(loc); try { sessionStorage.removeItem(PLANT_SHEET_KEY); } catch { /* nothing kept */ } };
+    window.addEventListener(PLANT_SHEET_EVENT, onAsk);
+    return () => window.removeEventListener(PLANT_SHEET_EVENT, onAsk);
+  }, []);
 
   useEffect(() => {
     let live = true;
