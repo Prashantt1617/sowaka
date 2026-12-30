@@ -9,7 +9,7 @@
  *   npm run payroll:working-days-check
  */
 import {
-  companies, connectDb, getDb, holidays, overtimeRequests, paidDaysTemplates, payHeads, payslips as payslipRows, salaryStructures,
+  attendanceOverrides, companies, connectDb, getDb, holidays, overtimeRequests, paidDaysTemplates, payHeads, payslips as payslipRows, salaryStructures,
   salaryTemplates, shiftTemplates, statutoryConfigs, tdsConfigs, users,
 } from '../config/db';
 import type { User } from '../models/user.model';
@@ -17,6 +17,7 @@ import { DEFAULT_ORG_SHIFT_POLICY } from '../models/shift.model';
 import { createRun } from '../services/payrollRun.service';
 import { listPaidDaysTemplates, updatePaidDaysTemplate } from '../services/paidDaysTemplate.service';
 import { workingDaysOf } from '../services/payroll-inputs.service';
+import { offDayCounts } from '../services/deduction.service';
 import { STATUTORY_SEED, TDS_SEED } from './payroll-config-seed-data';
 import { ZOHO_CATALOG, ZOHO_TEMPLATES } from './payroll-zoho-check';
 
@@ -136,6 +137,83 @@ const rupee = (paise: number) => Math.round(paise / 100) * 100;
   ok('Amit: 1 day lost is 23 days at salary ÷ 20', near(paid('amit'), (gross * 23) / 20), { paid: paid('amit'), expected: (gross * 23) / 20 });
   ok('Amit: 10 h of overtime at gross ÷ (20 × 8)', Math.abs(a.inputs.overtimePaise - (gross / (20 * 8)) * 10) <= 200, { got: a.inputs.overtimePaise, expected: (gross / (20 * 8)) * 10 });
   ok('Ravi, on working days without fixed days: no fixed days on his slip', r.inputs.fixedMonthDays === undefined);
+
+  // ── sandwich leave (30 Dec 2026): a week off or holiday between two absences counts as a day of the month ──
+  console.log('sandwich leave: the off days between two absences');
+  const st = (days: Record<string, string>) => new Map(Object.entries(days));
+  const facts = (status: Record<string, string>, off: string[], marked: string[] = []) => offDayCounts(st(status), off, marked, '2026-11-01', '2026-11-30');
+  ok('Saturday and Monday absent: the Sunday counts', facts({ '2026-11-14': 'absent', '2026-11-16': 'absent' }, ['2026-11-15']).sandwichDays === 1);
+  ok('only the Monday absent: it does not', facts({ '2026-11-14': 'present', '2026-11-16': 'absent' }, ['2026-11-15']).sandwichDays === 0);
+  ok('a Sunday and a holiday together, absent either side: both count', facts({ '2026-11-07': 'absent', '2026-11-10': 'absent' }, ['2026-11-08', '2026-11-09']).sandwichDays === 2);
+  ok('leave without pay either side counts too', facts({ '2026-11-14': 'unpaid_leave', '2026-11-16': 'absent' }, ['2026-11-15']).sandwichDays === 1);
+  ok('paid leave either side does not', facts({ '2026-11-14': 'on_leave', '2026-11-16': 'absent' }, ['2026-11-15']).sandwichDays === 0);
+  ok('the month\'s first Sunday is not counted (the day before it is not known)', facts({ '2026-11-02': 'absent' }, ['2026-11-01']).sandwichDays === 0);
+  const markedSunday = facts({ '2026-11-14': 'absent', '2026-11-15': 'absent', '2026-11-16': 'absent' }, [], ['2026-11-15']);
+  ok('a Sunday the register marked absent is still an off day: counted once, and known as marked', markedSunday.sandwichDays === 1 && markedSunday.sandwichMarkedAbsent === 1 && markedSunday.absentOnOff === 1, markedSunday);
+  const workedSunday = facts({ '2026-11-14': 'absent', '2026-11-15': 'present', '2026-11-16': 'absent' }, []);
+  ok('a Sunday worked is not an off day', workedSunday.sandwichDays === 0 && workedSunday.absentOnOff === 0, workedSunday);
+
+  console.log('sandwich leave on a run, from the marks of the month');
+  await payslipRows().deleteMany({ org: ORG });
+  await getDb().collection('payroll_runs').deleteMany({ org: ORG });
+  const SAND = ['gita', 'hari', 'indu', 'jai', 'kavi', 'lata', 'mira'];
+  await users().insertMany(SAND.map((userId, i) => person(userId, { employeeId: `S${i + 1}` })));
+  const tpl = (code: string, extra: Record<string, unknown>) => ({ org: ORG, code, name: code, allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, isDefault: false, createdAt: now, updatedAt: now, ...extra });
+  await paidDaysTemplates().insertMany([
+    tpl('SAND_FIXED', { fixedMonthDays: 24, sandwichLeave: true }),
+    tpl('SAND_WORKING', { payOnWorkingDays: true, sandwichLeave: true }),
+    tpl('SAND_MONTH', { sandwichLeave: true }),
+    tpl('PLAIN_WORKING', { payOnWorkingDays: true }),
+  ] as never[]);
+  const on: Record<string, string> = { gita: 'SAND_FIXED', hari: 'SAND_FIXED', indu: 'SAND_FIXED', jai: 'SAND_WORKING', kavi: 'SAND_MONTH', lata: 'SAND_MONTH', mira: 'PLAIN_WORKING' };
+  await salaryStructures().insertMany(SAND.map((userId) => ({ org: ORG, userId, salaryTemplateCode: CODE, annualCtcPaise: 6_00_000_00, status: 'active' as const, paidDaysTemplateCode: on[userId], createdAt: now, updatedAt: now })));
+  // The register's marks: present every working day (Sundays and the 9th are off), then each person's own days.
+  const OFF = new Set([1, 8, 9, 15, 22, 29]);
+  const own: Record<string, Record<number, 'absent' | 'present'>> = {
+    gita: { 14: 'absent', 15: 'absent', 16: 'absent' },   // Saturday, the Sunday marked A, Monday
+    hari: { 7: 'absent', 10: 'absent' },                  // either side of the Sunday and the holiday
+    indu: { 15: 'absent', 16: 'absent' },                 // the Sunday marked A and Monday only: no sandwich
+    jai: { 14: 'absent', 16: 'absent' },
+    kavi: { 14: 'absent', 16: 'absent' },
+    lata: { 14: 'absent', 15: 'absent', 16: 'absent' },
+    mira: { 14: 'absent', 15: 'absent', 16: 'absent' },
+  };
+  const marks = SAND.flatMap((userId) => Array.from({ length: 30 }, (_, i) => i + 1).flatMap((d) => {
+    const status = own[userId][d] ?? (OFF.has(d) ? null : 'present');
+    return status ? [{ org: ORG, userId, workDate: `2026-11-${String(d).padStart(2, '0')}`, status, source: 'register', setByUserId: 'hr', setAt: now }] : [];
+  }));
+  await attendanceOverrides().insertMany(marks as never[]);
+  await createRun('hr', { period: PERIOD, lopDays: { ravi: 1, mohan: 1, amit: 1 } });
+  const slips2 = await payslipRows().find({ org: ORG, period: PERIOD }).toArray();
+  const of2 = (userId: string) => slips2.find((x) => x.userId === userId)!;
+  const paid2 = (userId: string) => of2(userId).earnings.reduce((t, e) => t + e.paidPaise, 0);
+  const close = (x: number, y: number) => Math.abs(x - y) <= 100 * of2('gita').earnings.length;
+
+  const g = of2('gita').inputs;
+  ok('fixed 24 days, Saturday and Monday absent: a day is the salary ÷ 25', g.fixedMonthDays === 25 && g.sandwichDays === 1 && g.workingDays === 24, g);
+  ok('…2 days lost (the A on the Sunday is not a third), 22 days at salary ÷ 25', g.lopDays === 2 && close(paid2('gita'), (gross * 22) / 25), { lop: g.lopDays, paid: paid2('gita'), expected: (gross * 22) / 25 });
+  const h = of2('hari').inputs;
+  ok('fixed 24 days, absent either side of a Sunday and a holiday: salary ÷ 26, 22 days', h.fixedMonthDays === 26 && h.sandwichDays === 2 && h.lopDays === 2 && close(paid2('hari'), (gross * 22) / 26), { h, paid: paid2('hari') });
+  const n = of2('indu').inputs;
+  ok('fixed 24 days, Sunday marked A and Monday absent: no sandwich, 23 days at salary ÷ 24', n.fixedMonthDays === 24 && n.sandwichDays === undefined && n.lopDays === 1 && close(paid2('indu'), (gross * 23) / 24), { n, paid: paid2('indu') });
+  const j = of2('jai').inputs;
+  ok('on working days: the Sunday joins the month and is lost (22 of 25)', j.workingDays === 25 && j.lopDays === 3 && j.sandwichDays === 1 && close(paid2('jai'), (gross * 22) / 25), { j, paid: paid2('jai') });
+  ok('…with a line of its own', (j.attendanceDeductions ?? []).some((l) => l.label === 'Sandwich leave' && l.days === 1), j.attendanceDeductions);
+  const k = of2('kavi').inputs;
+  ok('on the whole month: the Sunday is lost like an absence (27 of 30)', k.workingDays === 30 && k.lopDays === 3 && close(paid2('kavi'), (gross * 27) / 30), { k, paid: paid2('kavi') });
+  const l = of2('lata').inputs;
+  ok('…and once only when the register already marked it absent', l.lopDays === 3 && close(paid2('lata'), (gross * 27) / 30), { l, paid: paid2('lata') });
+  const mi = of2('mira').inputs;
+  ok('no sandwich leave on the template: 24 working days, the A on the Sunday not lost (22 of 24)', mi.workingDays === 24 && mi.lopDays === 2 && mi.sandwichDays === undefined && close(paid2('mira'), (gross * 22) / 24), { mi, paid: paid2('mira') });
+  ok('the people of the first run are paid as before', of2('ravi').inputs.workingDays === 24 && of2('amit').inputs.fixedMonthDays === 20 && of2('mohan').inputs.workingDays === 30);
+
+  console.log('HR sets sandwich leave on a template');
+  const sv = (await listPaidDaysTemplates('hr')).find((t) => t.code === 'PLAIN_WORKING')!;
+  const ss = { name: sv.name, description: sv.description, allDaysPaid: sv.allDaysPaid, deductionRules: sv.deductionRules, monthlyPaidLeaveDays: sv.monthlyPaidLeaveDays };
+  ok('off until set', sv.sandwichLeave === false);
+  ok('saved on', (await updatePaidDaysTemplate('hr', 'PLAIN_WORKING', { ...ss, sandwichLeave: true })).sandwichLeave === true);
+  ok('a save that leaves it out keeps it', (await updatePaidDaysTemplate('hr', 'PLAIN_WORKING', ss)).sandwichLeave === true);
+  ok('saved off clears it', (await updatePaidDaysTemplate('hr', 'PLAIN_WORKING', { ...ss, sandwichLeave: false })).sandwichLeave === false);
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

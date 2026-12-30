@@ -63,6 +63,13 @@ export interface PaidDaysTemplate {
    * Not read when every day is paid.
    */
   fixedMonthDays?: number;
+  /**
+   * Sandwich leave (30 Dec 2026, Purshotam: "absent on Saturday and on Monday, the Sunday is counted too"): a week
+   * off or holiday whose working day before and working day after are both absent counts as a day of the month.
+   * On fixed days the day's pay becomes the salary ÷ (the fixed days + those days); on working days they join the
+   * month and are lost; otherwise they are lost like an absence. Absent = off days are never counted.
+   */
+  sandwichLeave?: boolean;
   /** The company's default: anyone without another is on it. Exactly one per org. */
   isDefault: boolean;
   createdAt: Date;
