@@ -34,7 +34,9 @@ const rupees = (paise: number) => Math.round(paise) / 100;
 const share = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 1000) / 10}%` : '0%');
 export const previousMonth = () => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth() - 1, 1)).toISOString().slice(0, 7); };
 /** The month a page opens on: the one it was sent (`#view/2026-11`), else last month. */
-export const monthFrom = (param: string) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(param) ? param : previousMonth());
+/** The month a report opens on: the one asked for, else the month we are in. */
+export const monthFrom = (param: string) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(param) ? param : thisMonth());
+const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const num: CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
 export const monthInput: CSSProperties = { height: 40, borderRadius: 999, fontSize: 13, fontWeight: 500, padding: '0 14px', border: '1px solid var(--line-2)', background: 'var(--surface)', color: 'var(--ink)' };
 

@@ -110,9 +110,9 @@ function standsOut(d: Month): string[] {
   if (bills.length) {
     const b = bills[0];
     const most = [...d.rows].sort((x, y) => (y.amounts[b.id] ?? 0) - (x.amounts[b.id] ?? 0))[0];
-    out.push(`${b.name} is the largest bill: ${money(t.amounts[b.id])}, ${share(t.amounts[b.id], t.billsPaise)} of all bills. ${lineName(most.line)} has the most of it, ${money(most.amounts[b.id] ?? 0)}.`);
+    out.push(`${b.name} is the largest expense: ${money(t.amounts[b.id])}, ${share(t.amounts[b.id], t.billsPaise)} of all expenses. ${lineName(most.line)} has the most of it, ${money(most.amounts[b.id] ?? 0)}.`);
   }
-  if (t.totalPaise > 0 && t.billsPaise > 0) out.push(`Bills are ${share(t.billsPaise, t.totalPaise)} of the cost and payroll ${share(t.payrollPaise, t.totalPaise)}.`);
+  if (t.totalPaise > 0 && t.billsPaise > 0) out.push(`Expenses are ${share(t.billsPaise, t.totalPaise)} of the cost and payroll ${share(t.payrollPaise, t.totalPaise)}.`);
   // The figures that rose most on the month before, by amount.
   if (d.previousPeriod) {
     const rises = d.rows.flatMap((r) => d.columns.filter((c) => c.counts).map((c) => ({ r, c, now: r.amounts[c.id] ?? 0, was: r.previous?.amounts[c.id] ?? 0 })))
@@ -309,8 +309,8 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
             <div role="group" aria-label="Sheet layout" style={L.seg}>
               {!editing && <button type="button" aria-pressed={view === 'sheet'} onClick={() => turn('sheet')} style={L.segBtn(view === 'sheet')}>Sheet</button>}
               {!editing && <button type="button" aria-pressed={view === 'summary'} onClick={() => turn('summary')} style={L.segBtn(view === 'summary')}>Summary</button>}
-              <button type="button" aria-pressed={view === 'lines'} onClick={() => turn('lines')} style={L.segBtn(view === 'lines')}>Lines down</button>
-              <button type="button" aria-pressed={view === 'heads'} onClick={() => turn('heads')} style={L.segBtn(view === 'heads')}>Columns down</button>
+              <button type="button" aria-pressed={view === 'lines'} onClick={() => turn('lines')} style={L.segBtn(view === 'lines')}>Plant wise</button>
+              <button type="button" aria-pressed={view === 'heads'} onClick={() => turn('heads')} style={L.segBtn(view === 'heads')}>Expense wise</button>
             </div>
           </div>
           {view === 'sheet' ? (
@@ -379,7 +379,7 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
           <div style={{ ...TILES, gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
             <SummaryCard label="Total cost" value={money(t.totalPaise)} sub={hasLast && change(t.totalPaise, t.previousTotalPaise) !== null ? `${changeText(change(t.totalPaise, t.previousTotalPaise)!)} on ${periodLabel(data.previousPeriod!)}` : `${withFigures} ${withFigures === 1 ? 'line' : 'lines'}`} />
             <SummaryCard label="Payroll" value={money(t.payrollPaise)} sub={share(t.payrollPaise, t.totalPaise)} />
-            <SummaryCard label="Bills" value={money(t.billsPaise)} sub={share(t.billsPaise, t.totalPaise)} />
+            <SummaryCard label="Expenses" value={money(t.billsPaise)} sub={share(t.billsPaise, t.totalPaise)} />
             {t.perKg !== null && <SummaryCard label="Cost per kg" value={perKgText(t.perKg)} sub={`${t.productionTonnes.toLocaleString('en-IN')} t produced`} />}
           </div>
 
@@ -422,8 +422,8 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
                 <div role="group" aria-label="Sheet layout" style={L.seg}>
                   {!editing && <button type="button" aria-pressed={view === 'sheet'} onClick={() => turn('sheet')} style={L.segBtn(view === 'sheet')}>Sheet</button>}
                   {!editing && <button type="button" aria-pressed={view === 'summary'} onClick={() => turn('summary')} style={L.segBtn(view === 'summary')}>Summary</button>}
-                  <button type="button" aria-pressed={view === 'lines'} onClick={() => turn('lines')} style={L.segBtn(view === 'lines')}>Lines down</button>
-                  <button type="button" aria-pressed={view === 'heads'} onClick={() => turn('heads')} style={L.segBtn(view === 'heads')}>Columns down</button>
+                  <button type="button" aria-pressed={view === 'lines'} onClick={() => turn('lines')} style={L.segBtn(view === 'lines')}>Plant wise</button>
+                  <button type="button" aria-pressed={view === 'heads'} onClick={() => turn('heads')} style={L.segBtn(view === 'heads')}>Expense wise</button>
                 </div>
               </div>
               {view === 'sheet' ? (
@@ -493,7 +493,7 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
                 <h2 style={cardTitle}>Cost by line</h2>
                 <div style={{ flex: 1 }} />
                 <Legend colour={PAYROLL_COLOUR} name="Payroll" />
-                <Legend colour={BILLS_COLOUR} name="Bills" />
+                <Legend colour={BILLS_COLOUR} name="Expenses" />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 220px) 1fr auto', gap: '8px 14px', alignItems: 'center' }}>
                 {data.rows.filter((r) => r.totalPaise > 0).sort((a, b) => b.totalPaise - a.totalPaise).map((r) => (
@@ -550,7 +550,7 @@ function Summary({ data, hasLast, okCell }: { data: Month; hasLast: boolean; okC
         <div style={TH(grid)}>
           <Th>LINE</Th>
           <Th align="right">PAYROLL</Th>
-          <Th align="right">BILLS</Th>
+          <Th align="right">EXPENSES</Th>
           <Th align="right">TOTAL</Th>
           {hasLast && <Th align="right">CHANGE</Th>}
           {showKg && <><Th align="right">TONNES</Th><Th align="right">PER KG</Th></>}
@@ -576,7 +576,7 @@ function Summary({ data, hasLast, okCell }: { data: Month; hasLast: boolean; okC
               {isOpen && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px 32px', padding: '14px 18px 16px', margin: '0 0 8px', background: 'var(--surface-2)', borderRadius: 12 }}>
                   {list('Payroll', r, data.columns.filter((c) => c.group === 'payroll' && c.counts), r.payrollPaise)}
-                  {list('Bills', r, data.columns.filter((c) => c.group === 'bill' && c.counts), r.billsPaise)}
+                  {list('Expenses', r, data.columns.filter((c) => c.group === 'bill' && c.counts), r.billsPaise)}
                   {list('Not in the total', r, data.columns.filter((c) => !c.counts), null)}
                 </div>
               )}
