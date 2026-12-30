@@ -25,6 +25,7 @@ import {
   getMonthlyCostingHandler,
   saveCostingSetupHandler,
   saveMonthlyCostingHandler,
+  saveCostingProductionHandler,
 } from '../controllers/monthlyCosting.controller';
 import {
   assignPaidDaysTemplateHandler,
@@ -221,6 +222,7 @@ payrollRouter.put('/monthly-costing/setup', saveCostingSetupHandler);
 payrollRouter.get('/monthly-costing/month', getMonthlyCostingHandler);
 payrollRouter.put('/monthly-costing/month', saveMonthlyCostingHandler);
 payrollRouter.post('/monthly-costing/check', checkCostingLineHandler);
+payrollRouter.put('/monthly-costing/production', saveCostingProductionHandler);
 // The company's codes for the bank's bulk-payment file (Payroll Runs › Bank file).
 payrollRouter.put('/bank-file-settings', saveBankFileSettingsHandler);
 // A payslip's TDS work sheet, as Zoho lays it out.

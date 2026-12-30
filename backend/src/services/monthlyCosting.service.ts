@@ -8,7 +8,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { companies, monthlyCostingMonths, monthlyCostingSetups, users } from '../config/db';
-import type { CostingColumn, CostingLine, CostingMonth, CostingMonthLine, CostingSetup } from '../models/monthlyCosting.model';
+import type { CostingColumn, CostingLine, CostingMonth, CostingMonthLine, CostingProduction, CostingSetup, ProductionRow } from '../models/monthlyCosting.model';
 import { PayrollRunError, requireAdminOrg } from './payrollRun.service';
 
 type Body = Record<string, unknown>;
@@ -53,7 +53,7 @@ async function setupOf(org: string): Promise<Pick<CostingSetup, 'lines' | 'colum
 }
 
 async function monthOf(org: string, period: string): Promise<Record<string, CostingMonthLine>> {
-  return (await monthlyCostingMonths().findOne({ org, period }))?.lines ?? {};
+  return (await monthlyCostingMonths().findOne({ org, period }, { projection: { lines: 1 } }))?.lines ?? {};
 }
 
 // ————————————————————————————————————————————————— Lines and columns
@@ -162,7 +162,7 @@ export async function getMonthlyCosting(viewer: string, periodIn: unknown) {
   const org = await orgOf(viewer);
   const period = periodOf(periodIn);
   const before = monthBefore(period);
-  const [setup, month, last] = await Promise.all([setupOf(org), monthOf(org, period), monthOf(org, before)]);
+  const [setup, month, last, production] = await Promise.all([setupOf(org), monthOf(org, period), monthOf(org, before), productionOf(org, period)]);
   const usedColumns = new Set(Object.values(month).flatMap((l) => Object.keys(l.amounts ?? {})));
   const columns = setup.columns.filter((c) => !c.removedAt || usedColumns.has(c.id));
   const lines = setup.lines.filter((l) => !l.removedAt || filled(month[l.id]));
@@ -195,6 +195,7 @@ export async function getMonthlyCosting(viewer: string, periodIn: unknown) {
     columns: columns.map(columnDto),
     rows,
     totals: { ...totals, productionTonnes: Math.round(totals.productionTonnes * 1000) / 1000, perKg: perKg(totals.totalPaise, totals.productionTonnes), lines: rows.length },
+    production,
   };
 }
 
@@ -274,6 +275,71 @@ export async function checkCostingLine(viewer: string, body: Body) {
   const checked = { at: new Date(), by: viewer, name: who?.name ?? '' };
   await monthlyCostingMonths().updateOne({ org, period }, { $set: { [`lines.${lineId}.checked`]: checked } });
   return { checked: { at: checked.at, name: checked.name } };
+}
+
+// ————————————————————————————————————————————————— Production
+
+const MOST_PRODUCTION_ROWS = 100;
+/** A sheet figure: tonnes up to ten lakh, efficiency up to 100 (10,000%). */
+const MOST_FIGURE = 10_00_000;
+const FIGURES = ['achieved', 'cumulative', 'dailyTarget', 'monthTarget', 'projection', 'requiredDaily', 'average', 'dayEfficiency', 'cumulativeEfficiency'] as const;
+
+async function productionOf(org: string, period: string) {
+  const held = (await monthlyCostingMonths().findOne({ org, period }, { projection: { production: 1 } }))?.production;
+  if (!held) return null;
+  const who = held.updatedBy ? await users().findOne({ userId: held.updatedBy }, { projection: { _id: 0, name: 1 } }) : null;
+  return { asOf: held.asOf, workingDays: held.workingDays, daysPast: held.daysPast, rows: held.rows, fileName: held.fileName ?? null, updatedAt: held.updatedAt, updatedByName: who?.name ?? '' };
+}
+
+function figureOf(value: unknown, label: string): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > MOST_FIGURE) throw new PayrollRunError(400, `${label} is not a figure`);
+  return Math.round(value * 10_000) / 10_000;
+}
+function dayCount(value: unknown, label: string): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > 31) throw new PayrollRunError(400, `${label} is a number of days`);
+  return value as number;
+}
+
+/**
+ * The month's production sheet, as the company keeps it (plants, totals, every column), from the
+ * dashboard's import of their Excel. It replaces the month's sheet whole; no rows takes it away.
+ * The figures are kept as the sheet has them: nothing is worked out again here.
+ */
+export async function saveCostingProduction(viewer: string, body: Body) {
+  const org = await orgOf(viewer);
+  const period = periodOf(body.period);
+  const rowsIn = Array.isArray(body.rows) ? (body.rows as Body[]) : null;
+  if (!rowsIn) throw new PayrollRunError(400, 'Send the production rows');
+  if (rowsIn.length === 0) {
+    await monthlyCostingMonths().updateOne({ org, period }, { $unset: { production: '' } });
+    return { rows: 0 };
+  }
+  if (rowsIn.length > MOST_PRODUCTION_ROWS) throw new PayrollRunError(400, `At most ${MOST_PRODUCTION_ROWS} production rows`);
+  const asOf = String(body.asOf ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || Number.isNaN(Date.parse(`${asOf}T00:00:00Z`))) throw new PayrollRunError(400, 'Say which day the production sheet runs to');
+  if (asOf.slice(0, 7) !== period) throw new PayrollRunError(400, `The sheet runs to ${asOf}, which is not in ${period}`);
+  const rows: ProductionRow[] = rowsIn.map((r, i) => {
+    const name = tidy(r.name);
+    if (!name || name.length > 60) throw new PayrollRunError(400, `Row ${i + 1} needs a name of up to 60 characters`);
+    const location = tidy(r.location);
+    if (location.length > 40) throw new PayrollRunError(400, `Keep ${name}'s location within 40 characters`);
+    const row: ProductionRow = { name, ...(location ? { location } : {}), ...(r.total === true ? { total: true as const } : {}) } as ProductionRow;
+    for (const k of FIGURES) row[k] = figureOf(r[k], `${name}: ${k}`);
+    return row;
+  });
+  const production: CostingProduction = {
+    asOf, workingDays: dayCount(body.workingDays, 'Working days'), daysPast: dayCount(body.daysPast, 'Days past'), rows,
+    ...(typeof body.fileName === 'string' && body.fileName.trim() ? { fileName: body.fileName.trim().slice(0, 120) } : {}),
+    updatedAt: new Date(), updatedBy: viewer,
+  };
+  await monthlyCostingMonths().updateOne(
+    { org, period },
+    { $set: { production }, $setOnInsert: { lines: {}, updatedAt: production.updatedAt, updatedBy: viewer } },
+    { upsert: true },
+  );
+  return { rows: rows.length };
 }
 
 export type { CostingMonth };

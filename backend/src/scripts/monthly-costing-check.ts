@@ -10,7 +10,7 @@
  */
 import { companies, connectDb, getDb, monthlyCostingMonths, users } from '../config/db';
 import type { User } from '../models/user.model';
-import { checkCostingLine, getCostingSetup, getMonthlyCosting, monthBefore, saveCostingSetup, saveMonthlyCosting } from '../services/monthlyCosting.service';
+import { checkCostingLine, getCostingSetup, getMonthlyCosting, monthBefore, saveCostingProduction, saveCostingSetup, saveMonthlyCosting } from '../services/monthlyCosting.service';
 
 let passed = 0;
 let failed = 0;
@@ -146,6 +146,35 @@ const admin = (userId: string, org: string): User => ({
   const gone = await saveCostingSetup('hr', { lines: [roll, back.lines[2]], columns: [salary, bank, rent] });
   ok('a line no month has figures for is simply gone', gone.lines.length === 2 && (await getMonthlyCosting('hr', NOV)).rows.every((r) => r.line.id !== office.id));
   ok('one document per month', (await monthlyCostingMonths().countDocuments({ org: ORG })) === 2);
+
+  console.log('Production sheet');
+  const plantA = { name: 'A. Plant one', location: 'North', achieved: 64.4373, cumulative: 1598, dailyTarget: 95, monthTarget: 3000, projection: 1769.43, requiredDaily: 467, average: 57.14, dayEfficiency: 0.6783, cumulativeEfficiency: 0.6008 };
+  const plantB = { name: 'B. Plant two', location: 'North', achieved: 0, cumulative: 0, dailyTarget: 0, monthTarget: 0, projection: 0, requiredDaily: 0, average: 0, dayEfficiency: null, cumulativeEfficiency: null };
+  const sum = { name: 'Production Total', total: true, achieved: 64.44, cumulative: 1598, dailyTarget: 95, monthTarget: 3000, projection: 1769.43, requiredDaily: 467, average: 57.14, dayEfficiency: 0.68, cumulativeEfficiency: 0.6 };
+  ok('none to begin with', (await getMonthlyCosting('hr', NOV)).production === null);
+  ok('the sheet needs its day', (await refusal(() => saveCostingProduction('hr', { period: NOV, rows: [plantA] }))).status === 400);
+  ok('a day in another month is refused', (await refusal(() => saveCostingProduction('hr', { period: NOV, asOf: '2026-12-28', rows: [plantA] }))).status === 400);
+  ok('a figure that is not a number is refused', (await refusal(() => saveCostingProduction('hr', { period: NOV, asOf: '2026-11-28', rows: [{ ...plantA, cumulative: '1598' }] }))).status === 400);
+  ok('a row needs a name', (await refusal(() => saveCostingProduction('hr', { period: NOV, asOf: '2026-11-28', rows: [{ ...plantA, name: ' ' }] }))).status === 400);
+  ok('days past is a number of days', (await refusal(() => saveCostingProduction('hr', { period: NOV, asOf: '2026-11-28', daysPast: 40, rows: [plantA] }))).status === 400);
+  const before = await getMonthlyCosting('hr', NOV);
+  ok('saved', (await saveCostingProduction('hr', { period: NOV, asOf: '2026-11-28', workingDays: 30, daysPast: 28, rows: [plantA, plantB, sum], fileName: 'sheet.xlsx' })).rows === 3);
+  const p1 = (await getMonthlyCosting('hr', NOV)).production!;
+  ok('kept as the sheet has it, day and days with it', p1.asOf === '2026-11-28' && p1.workingDays === 30 && p1.daysPast === 28 && p1.rows.length === 3 && p1.rows[0].cumulative === 1598 && p1.rows[0].achieved === 64.4373 && p1.rows[0].location === 'North' && p1.fileName === 'sheet.xlsx', p1);
+  ok('blank figures stay blank, totals are marked', p1.rows[1].dayEfficiency === null && p1.rows[2].total === true && p1.rows[0].total === undefined);
+  ok('who imported it', p1.updatedByName === 'Admin hr');
+  const after = await getMonthlyCosting('hr', NOV);
+  ok('the costing figures are untouched', after.totals.totalPaise === before.totals.totalPaise && after.rows.length === before.rows.length);
+  await saveCostingProduction('hr', { period: NOV, asOf: '2026-11-29', workingDays: 30, daysPast: 29, rows: [{ ...plantA, cumulative: 1660 }] });
+  const p2 = (await getMonthlyCosting('hr', NOV)).production!;
+  ok('a newer sheet replaces it whole', p2.asOf === '2026-11-29' && p2.rows.length === 1 && p2.rows[0].cumulative === 1660);
+  ok('another month has none', (await getMonthlyCosting('hr', OCT)).production === null);
+  await saveCostingProduction('hr', { period: '2026-09', asOf: '2026-09-30', rows: [plantA] });
+  ok('a month with no costing yet can hold a sheet', (await getMonthlyCosting('hr', '2026-09')).production?.rows.length === 1 && (await getMonthlyCosting('hr', '2026-09')).totals.totalPaise === 0);
+  ok('no rows takes it away', (await saveCostingProduction('hr', { period: NOV, rows: [] })).rows === 0 && (await getMonthlyCosting('hr', NOV)).production === null);
+  ok('another company never sees it', (await getMonthlyCosting('them', NOV)).production === null);
+  await companies().updateOne({ id: ORG }, { $set: { 'features.monthlyCosting': false } });
+  ok('switch off: 403', (await refusal(() => saveCostingProduction('hr', { period: NOV, asOf: '2026-11-28', rows: [plantA] }))).status === 403);
 
   console.log(`\n${passed} passed, ${failed} failed`);
   await db.dropDatabase();

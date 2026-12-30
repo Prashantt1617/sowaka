@@ -18,6 +18,15 @@ export type CostingRow = Sums & {
   /** The same line the month before; null when that month has no figures at all. */
   previous: (Sums & { amounts: Record<string, number>; productionTonnes: number | null }) | null;
 };
+/** A row of the company's production sheet as imported: tonnes, efficiencies as fractions, null where the sheet has none. */
+export type ProductionRow = {
+  name: string; location?: string; total?: true;
+  achieved: number | null; cumulative: number | null; dailyTarget: number | null; monthTarget: number | null;
+  projection: number | null; requiredDaily: number | null; average: number | null; dayEfficiency: number | null; cumulativeEfficiency: number | null;
+};
+export type CostingProduction = { asOf: string; workingDays: number | null; daysPast: number | null; rows: ProductionRow[]; fileName: string | null; updatedAt: string; updatedByName: string };
+export type ProductionInput = { asOf: string; workingDays: number | null; daysPast: number | null; rows: ProductionRow[]; fileName?: string };
+
 export type MonthlyCosting = {
   period: string;
   previousPeriod: string | null;
@@ -25,6 +34,8 @@ export type MonthlyCosting = {
   columns: CostingColumn[];
   rows: CostingRow[];
   totals: Sums & { amounts: Record<string, number>; productionTonnes: number; previousTotalPaise: number; checked: number; perKg: number | null; lines: number };
+  /** The month's production sheet as last imported; null when none was. */
+  production: CostingProduction | null;
 };
 
 const BASE = '/admin/payroll/monthly-costing';
@@ -37,3 +48,5 @@ export const saveMonthlyCosting = (period: string, rows: { lineId: string; amoun
   result(api<{ result: { saved: number } }>(`${BASE}/month`, { method: 'PUT', body: { period, rows } }));
 export const checkCostingLine = (period: string, lineId: string, checked: boolean) =>
   result(api<{ result: { checked: { at: string; name: string } | null } }>(`${BASE}/check`, { method: 'POST', body: { period, lineId, checked } }));
+export const saveCostingProduction = (period: string, sheet: ProductionInput) =>
+  result(api<{ result: { rows: number } }>(`${BASE}/production`, { method: 'PUT', body: { period, ...sheet } }));

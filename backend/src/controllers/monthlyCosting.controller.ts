@@ -1,7 +1,7 @@
 // Monthly costing (features.monthlyCosting; 403 elsewhere): services/monthlyCosting.service.ts.
 import type { NextFunction, Request, Response } from 'express';
 import { PayrollRunError } from '../services/payrollRun.service';
-import { checkCostingLine, getCostingSetup, getMonthlyCosting, saveCostingSetup, saveMonthlyCosting } from '../services/monthlyCosting.service';
+import { checkCostingLine, getCostingSetup, getMonthlyCosting, saveCostingProduction, saveCostingSetup, saveMonthlyCosting } from '../services/monthlyCosting.service';
 
 function requireUserId(req: Request): string {
   if (!req.auth?.userId) throw new PayrollRunError(401, 'Authentication required');
@@ -22,3 +22,4 @@ export const saveCostingSetupHandler = handle((u, req) => saveCostingSetup(u, bo
 export const getMonthlyCostingHandler = handle((u, req) => getMonthlyCosting(u, req.query.period));
 export const saveMonthlyCostingHandler = handle((u, req) => saveMonthlyCosting(u, body(req)));
 export const checkCostingLineHandler = handle((u, req) => checkCostingLine(u, body(req)));
+export const saveCostingProductionHandler = handle((u, req) => saveCostingProduction(u, body(req)));

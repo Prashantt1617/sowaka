@@ -49,6 +49,43 @@ export interface CostingMonthLine {
   checked?: { at: Date; by: string; name: string };
 }
 
+/**
+ * One row of the company's production sheet (30 Dec 2026): a plant, or a total the sheet adds up,
+ * with every column as the sheet has it. Tonnes; efficiencies are fractions (0.68 is 68%). A figure
+ * the sheet leaves blank or shows as an error (#DIV/0!, NA) is null.
+ */
+export interface ProductionRow {
+  /** As written: "A. GZB", "PPPL Production Total". */
+  name: string;
+  location?: string;
+  /** A total row of the sheet (PPPL, job work, grand, slitting), shown as it is, not added up again. */
+  total?: true;
+  /** Produced on the sheet's date. */
+  achieved: number | null;
+  cumulative: number | null;
+  dailyTarget: number | null;
+  /** The month's target ("Cumulative Target"). */
+  monthTarget: number | null;
+  projection: number | null;
+  requiredDaily: number | null;
+  /** The average per day so far ("Avg of Last 28 Days"). */
+  average: number | null;
+  dayEfficiency: number | null;
+  cumulativeEfficiency: number | null;
+}
+
+/** The month's production sheet as last imported: replaced whole by the next import. */
+export interface CostingProduction {
+  /** YYYY-MM-DD: the day the sheet runs to. */
+  asOf: string;
+  workingDays: number | null;
+  daysPast: number | null;
+  rows: ProductionRow[];
+  fileName?: string;
+  updatedAt: Date;
+  updatedBy: string;
+}
+
 export interface CostingMonth {
   _id?: ObjectId;
   org: string;
@@ -56,6 +93,7 @@ export interface CostingMonth {
   period: string;
   /** Line id to its figures. */
   lines: Record<string, CostingMonthLine>;
+  production?: CostingProduction;
   updatedAt: Date;
   updatedBy: string;
 }
