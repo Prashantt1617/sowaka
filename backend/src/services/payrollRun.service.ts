@@ -564,13 +564,19 @@ async function buildRunPayslips(
     const settingsOf = dailyRatePaise > 0 ? { ...settings, epf: { ...settings.epf, includeEmployer: false }, esi: { ...settings.esi, includeEmployer: false } } : settings;
     // One salary (as in force on some day) worked out for a pay month. A salary from before a
     // revision whose template or own changes no longer resolve is worked out on the current ones.
+    // On fixed days the month's salary is the salary × its days ÷ the fixed days. A person's own fixed amounts (a
+    // Basic typed for them) are part of that salary, so they scale the same way: without this a month of fewer days
+    // than the fixed ones (or a day's pay lowered by sandwich days) still paid the amounts in full.
+    const ownAmounts = (values: Record<string, number> | undefined): Record<string, number> => (fixedDays > 0 && baseDays !== fixedDays && values
+      ? Object.fromEntries(Object.entries(values).map(([code, paise]) => [code, Math.round((paise * baseDays) / fixedDays)]))
+      : values ?? {});
     const calcOf = (state: SalaryState, p: string, from: string | undefined, cfg: StatutoryConfig, rs: ResolvedRuleSet, paid: Record<string, number>): SalaryCalcResult => {
       const work = (st: SalaryState) => {
         const { tpl, resolvedComponents } = componentsFor(st, paid);
         return calculateSalaryStructure({
           monthlyCtcPaise: monthlyOf(st.annualCtcPaise),
           payHeads: resolvedComponents,
-          componentValues: { ...(st.componentValues ?? {}), ...splitAmountsFor(splits.get(structure.userId), p), ...paid },
+          componentValues: { ...ownAmounts(st.componentValues), ...splitAmountsFor(splits.get(structure.userId), p), ...paid },
           balancingComponentCode: tpl.balancingComponentCode,
           ruleSet: rs,
           config: cfg,
