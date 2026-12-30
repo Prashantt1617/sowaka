@@ -87,6 +87,8 @@ export interface PayslipInputs {
   onWorkingDays?: true;
   /** The paid days template's fixed days a month, when it has them: a day's pay was the salary ÷ these. */
   fixedMonthDays?: number;
+  /** Sandwich leave: the week offs and holidays between two absences that counted as days of this month (inside fixedMonthDays, or workingDays and lopDays). */
+  sandwichDays?: number;
   /** A daily wage: the day rate the month was paid at (its pay = this × working days, less what attendance docked). */
   dailyRatePaise?: number;
   /** Of workingDays, the week offs and holidays a daily wage (or a fixed-days month) worked (each paid a day). */

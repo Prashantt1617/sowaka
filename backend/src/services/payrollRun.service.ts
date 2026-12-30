@@ -541,11 +541,18 @@ async function buildRunPayslips(
     // days and its pay is the day rate times them; what attendance docks comes off as for anyone else.
     const dailyRatePaise = structure.dailyRatePaise && structure.dailyRatePaise > 0 ? structure.dailyRatePaise : 0;
     // Fixed days a month: a day's pay is the salary ÷ those days, and the month is the working days at it.
-    const fixedDays = dailyRatePaise === 0 && !paidDays?.allDaysPaid && (paidDays?.fixedMonthDays ?? 0) > 0 ? paidDays!.fixedMonthDays! : 0;
+    // Sandwich leave (the template's switch): a week off or holiday between two absences counts as a day of the
+    // month too. On fixed days the day's pay is the salary ÷ (those days + the sandwich days); on working days
+    // they join the month and are lost; on the whole month they are lost like any absence.
+    const attendanceCounts = attendance.get(structure.userId);
+    const sandwichDays = paidDays?.sandwichLeave === true && !paidDays.allDaysPaid && dailyRatePaise === 0 && lopOverrides[structure.userId] === undefined ? attendanceCounts?.sandwichDays ?? 0 : 0;
+    const fixedDays = dailyRatePaise === 0 && !paidDays?.allDaysPaid && (paidDays?.fixedMonthDays ?? 0) > 0 ? paidDays!.fixedMonthDays! + sandwichDays : 0;
     const onWorkingDays = paidDays?.payOnWorkingDays === true || dailyRatePaise > 0 || fixedDays > 0;
+    // Of the sandwich days, the ones lost as days of their own: none on fixed days (only days present are paid there).
+    const sandwichLop = fixedDays > 0 ? 0 : onWorkingDays ? sandwichDays : Math.max(0, sandwichDays - (attendanceCounts?.sandwichMarkedAbsent ?? 0));
     // On a daily wage (or fixed days), a week off or holiday worked is a day paid too: it joins the month's days.
     const offWorked = dailyRatePaise > 0 || fixedDays > 0 ? await offDaysWorked(employee, employedFrom ?? range.from, left && left < range.to ? left : range.to) : 0;
-    const baseDays = (onWorkingDays ? (await workingDaysOf(employee, range.from, range.to)) || workingDays : workingDays) + offWorked;
+    const baseDays = (onWorkingDays ? (await workingDaysOf(employee, range.from, range.to)) || workingDays : workingDays) + offWorked + (onWorkingDays && fixedDays === 0 ? sandwichDays : 0);
     // The days before joining and after leaving, counted in the same days as the month.
     const beforeJoiningDays = onWorkingDays ? (employedFrom ? await workingDaysOf(employee, range.from, addDays(employedFrom, -1)) : 0) : notYetEmployedDays;
     const afterLeavingDays = onWorkingDays ? (leftDays > 0 && left ? await workingDaysOf(employee, addDays(left, 1), range.to) : 0) : leftDays;
@@ -635,7 +642,14 @@ async function buildRunPayslips(
     // the template's rules dock, unless HR typed a figure on the run.
     // A template can switch paid-days calculation off: every day is paid.
     const paidDaysOn = !(paidDays?.allDaysPaid ?? false);
-    const docked = paidDaysOn ? payrollDeductions(paidDays?.deductionRules, attendance.get(structure.userId), timeRulesOf(paidDays)) : { days: 0, lines: [] };
+    // On working days a week off or holiday is not in the month, so an absent or half-day mark on one is not lost.
+    const countsForPay = onWorkingDays && attendanceCounts && ((attendanceCounts.absentOnOff ?? 0) > 0 || (attendanceCounts.halfDayOnOff ?? 0) > 0)
+      ? { ...attendanceCounts, absent: Math.max(0, attendanceCounts.absent - (attendanceCounts.absentOnOff ?? 0)), half_day: Math.max(0, attendanceCounts.half_day - (attendanceCounts.halfDayOnOff ?? 0)) }
+      : attendanceCounts;
+    const dockedByRules = paidDaysOn ? payrollDeductions(paidDays?.deductionRules, countsForPay, timeRulesOf(paidDays)) : { days: 0, lines: [] };
+    const docked = sandwichLop > 0
+      ? { days: dockedByRules.days + sandwichLop, lines: [...dockedByRules.lines, { label: 'Sandwich leave', count: sandwichLop, days: sandwichLop, trigger: 'absent' as const, every: 1, deductDays: 1 }] }
+      : dockedByRules;
     // Leave without pay, on any template: the employee asked for it unpaid.
     const unpaidLeave = unpaidLeaveDeduction(attendance.get(structure.userId));
     // The template's paid-leave allowance covers the first days docked — not
@@ -821,6 +835,7 @@ async function buildRunPayslips(
         workingDays: baseDays,
         ...(onWorkingDays ? { onWorkingDays: true as const } : {}),
         ...(fixedDays > 0 ? { fixedMonthDays: fixedDays } : {}),
+        ...(sandwichDays > 0 ? { sandwichDays } : {}),
         ...(dailyRatePaise > 0 ? { dailyRatePaise } : {}),
         ...(offWorked > 0 ? { offDaysWorked: offWorked } : {}),
         lopDays,

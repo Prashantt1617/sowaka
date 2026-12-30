@@ -90,6 +90,12 @@ export type AttendanceReport = {
   offDays: ([string, string, 'week_off' | 'holiday'] | [string, string, 'week_off' | 'holiday', string])[];
   /** `userId|date` of the leave days in `days` (paid or unpaid) that were half a day off. */
   halfDayLeave: string[];
+  /**
+   * `userId|date` of the absent and half-day marks in `days` that HR or a company's register put on the person's
+   * own week off or holiday. Payroll reads it: for someone paid on working days such a day is not in their month,
+   * so it is not loss of pay, and it still counts as an off day between two absences (sandwich leave).
+   */
+  markedOnOff?: string[];
 };
 
 export class ReportError extends Error {
@@ -436,7 +442,7 @@ async function rangeData(org: string, { roster }: Pick<OrgSetup, 'roster'>, from
 /** One employee-day, graded: off (not owed) or a graded day. Null before they joined. */
 type GradedDay =
   | { key: string; off: 'week_off' | 'holiday'; note?: string }
-  | { key: string; day: ReportDay; halfDayLeave: boolean };
+  | { key: string; day: ReportDay; halfDayLeave: boolean; onOff?: boolean };
 
 /**
  * How every employee-day in a range grades, given the org's setup and the
@@ -480,16 +486,18 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     // HR's mark on the day outranks everything below it.
     const hrMark = marks.get(`${user.userId}|${key}`);
     if (hrMark) {
+      // An absent or half-day mark on a day the person's own calendar has off.
+      const markedOnOff = (status: string) => (status === 'absent' || status === 'half_day') && (isHoliday(user, key) || isWeekOffDay(day, onDay.weeklyOff));
       if (hrMark.status === 'week_off' || hrMark.status === 'holiday') return { key, off: hrMark.status, ...(hrMark.source === 'register' && hrMark.note ? { note: hrMark.note } : {}) };
       // The register's own day: its status, with the times written in the register.
       if (hrMark.source === 'register' && hrMark.status !== 'on_leave') {
         const record = punchesBy.get(`${user.userId}|${key}`) ?? punchesBy.get(`${user.employeeId ?? ''}|${key}`);
-        return { key, day: [user.userId, key, hrMark.status, 0, record?.punchIn ? new Date(record.punchIn).toISOString() : null, record?.punchOut ? new Date(record.punchOut).toISOString() : null, hrMark.wfh ? 'Work from home' : hrMark.note ?? null, record?.source ?? null, 0], halfDayLeave: false };
+        return { key, day: [user.userId, key, hrMark.status, 0, record?.punchIn ? new Date(record.punchIn).toISOString() : null, record?.punchOut ? new Date(record.punchOut).toISOString() : null, hrMark.wfh ? 'Work from home' : hrMark.note ?? null, record?.source ?? null, 0], halfDayLeave: false, ...(markedOnOff(hrMark.status) ? { onOff: true } : {}) };
       }
       if (hrMark.status === 'on_leave') {
         return { key, day: [user.userId, key, hrMark.unpaid ? 'unpaid_leave' : 'on_leave', 0, null, null, hrMark.leaveType ?? (hrMark.source === 'register' && hrMark.note ? hrMark.note : 'Marked by HR'), 'hr', 0], halfDayLeave: hrMark.halfDay === true };
       }
-      return { key, day: [user.userId, key, hrMark.status, 0, null, null, null, 'hr', 0], halfDayLeave: false };
+      return { key, day: [user.userId, key, hrMark.status, 0, null, null, null, 'hr', 0], halfDayLeave: false, ...(markedOnOff(hrMark.status) ? { onOff: true } : {}) };
     }
     // Not a day they owed us, so not a day to grade.
     if (isHoliday(user, key)) return { key, off: 'holiday' };
@@ -626,6 +634,7 @@ function teamPartOf(report: AttendanceReport, team: Set<string>): AttendanceRepo
     days: report.days.filter((d) => team.has(d[0])),
     offDays: report.offDays.filter((d) => team.has(d[0])),
     halfDayLeave: report.halfDayLeave.filter((k) => team.has(k.split('|')[0] ?? '')),
+    ...(report.markedOnOff ? { markedOnOff: report.markedOnOff.filter((k) => team.has(k.slice(0, k.lastIndexOf('|')))) } : {}),
   };
 }
 
@@ -692,7 +701,7 @@ async function orgAttendanceReport(
  * pay period, a megabyte at Convrse). Null when they are not on the roster the report is built from,
  * or left before the range. For payroll's estimate of one person's pay (deduction.service).
  */
-export async function reportDaysOfPerson(org: string, userId: string, from: string, to: string): Promise<Pick<AttendanceReport, 'days' | 'halfDayLeave'> | null> {
+export async function reportDaysOfPerson(org: string, userId: string, from: string, to: string): Promise<Pick<AttendanceReport, 'days' | 'halfDayLeave' | 'offDays' | 'markedOnOff'> | null> {
   if (!DATE.test(from) || !DATE.test(to)) throw new ReportError(400, 'from and to must be YYYY-MM-DD');
   if (from > to) throw new ReportError(400, 'from must not be after to');
   const setup = await orgSetup(org);
@@ -700,7 +709,7 @@ export async function reportDaysOfPerson(org: string, userId: string, from: stri
   if (!user) return null;
   const grader = graderFor(setup, await rangeData(org, { roster: [user] }, from, to));
   const part = gradePerson(grader, user, from, to, Date.now());
-  return part ? { days: part.days, halfDayLeave: part.halfDayLeave } : null;
+  return part ? { days: part.days, halfDayLeave: part.halfDayLeave, offDays: part.offDays, markedOnOff: part.markedOnOff } : null;
 }
 
 /**
@@ -762,7 +771,7 @@ async function punchedDays(org: string, userId: string, from: string, to: string
 }
 
 /** One person's part of a report: their row, graded days, days off and half-day leave. Null when they left before the range. */
-type PersonPart = { userId: string; person: ReportPerson; days: ReportDay[]; offDays: AttendanceReport['offDays']; halfDayLeave: string[] } | null;
+type PersonPart = { userId: string; person: ReportPerson; days: ReportDay[]; offDays: AttendanceReport['offDays']; halfDayLeave: string[]; markedOnOff: string[] } | null;
 
 type Grader = ReturnType<typeof dayGrader> & { nameOf: Map<string, string> };
 /** The day grader for this setup and range, and everyone's names (a row names its manager). Made once per report. */
@@ -797,6 +806,7 @@ function gradePerson({ policyOn, gradeDay, nameOf }: Grader, user: Person, from:
   const days: ReportDay[] = [];
   const offDays: AttendanceReport['offDays'] = [];
   const halfDayLeave: string[] = [];
+  const markedOnOff: string[] = [];
   for (let t = dayOf(from).getTime(); t <= dayOf(to).getTime(); t += DAY_MS) {
     const graded = gradeDay(user, new Date(t), now);
     if (!graded) continue;
@@ -806,8 +816,9 @@ function gradePerson({ policyOn, gradeDay, nameOf }: Grader, user: Person, from:
     }
     days.push(graded.day);
     if (graded.halfDayLeave) halfDayLeave.push(`${user.userId}|${graded.key}`);
+    if (graded.onOff) markedOnOff.push(`${user.userId}|${graded.key}`);
   }
-  return { userId: user.userId, person, days, offDays, halfDayLeave };
+  return { userId: user.userId, person, days, offDays, halfDayLeave, markedOnOff };
 }
 
 /** The report from each person's part, in roster order, with the filter lists worked out from the rows. */
@@ -816,6 +827,7 @@ function assembleReport(from: string, to: string, roster: Person[], parts: Perso
   const days: ReportDay[] = [];
   const offDays: AttendanceReport['offDays'] = [];
   const halfDayLeave: string[] = [];
+  const markedOnOff: string[] = [];
   const departments = new Set<string>();
   const templateNames = new Set<string>();
   const leaveTypes = new Set<string>();
@@ -833,6 +845,7 @@ function assembleReport(from: string, to: string, roster: Person[], parts: Perso
     for (const d of part.days) { if (d[6]) leaveTypes.add(d[6]); days.push(d); }
     offDays.push(...part.offDays);
     halfDayLeave.push(...part.halfDayLeave);
+    markedOnOff.push(...part.markedOnOff);
   });
   return {
     from,
@@ -846,6 +859,7 @@ function assembleReport(from: string, to: string, roster: Person[], parts: Perso
     days,
     offDays,
     halfDayLeave,
+    ...(markedOnOff.length ? { markedOnOff } : {}),
   };
 }
 
@@ -857,8 +871,10 @@ function partsOf(report: AttendanceReport, roster: Person[]): PersonPart[] {
   for (const o of report.offDays) { const list = offBy.get(o[0]); if (list) list.push(o); else offBy.set(o[0], [o]); }
   const halfBy = new Map<string, string[]>();
   for (const h of report.halfDayLeave) { const uid = h.slice(0, h.lastIndexOf('|')); const list = halfBy.get(uid); if (list) list.push(h); else halfBy.set(uid, [h]); }
+  const onOffBy = new Map<string, string[]>();
+  for (const h of report.markedOnOff ?? []) { const uid = h.slice(0, h.lastIndexOf('|')); const list = onOffBy.get(uid); if (list) list.push(h); else onOffBy.set(uid, [h]); }
   return roster.map((u) => (report.people[u.userId]
-    ? { userId: u.userId, person: report.people[u.userId], days: daysBy.get(u.userId) ?? [], offDays: offBy.get(u.userId) ?? [], halfDayLeave: halfBy.get(u.userId) ?? [] }
+    ? { userId: u.userId, person: report.people[u.userId], days: daysBy.get(u.userId) ?? [], offDays: offBy.get(u.userId) ?? [], halfDayLeave: halfBy.get(u.userId) ?? [], markedOnOff: onOffBy.get(u.userId) ?? [] }
     : null));
 }
 
