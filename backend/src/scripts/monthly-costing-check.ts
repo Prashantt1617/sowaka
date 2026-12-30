@@ -8,7 +8,8 @@
  * Scratch database only:
  *   MONGODB_URI=mongodb://127.0.0.1:27133 npm run monthly-costing:check
  */
-import { companies, connectDb, getDb, monthlyCostingMonths, users } from '../config/db';
+import { ObjectId } from 'mongodb';
+import { companies, connectDb, getDb, monthlyCostingMonths, users, payrollRuns, payslips } from '../config/db';
 import type { User } from '../models/user.model';
 import { addCostingBill, decideCostingBills, importCostingBills, listCostingBills } from '../services/monthlyCostingBills.service';
 import { checkCostingLine, getCostingSetup, getMonthlyCosting, monthBefore, saveCostingProduction, saveCostingSetup, saveMonthlyCosting } from '../services/monthlyCosting.service';
@@ -202,6 +203,24 @@ const admin = (userId: string, org: string): User => ({
   ok('a month with no costing yet can hold a sheet', (await getMonthlyCosting('hr', '2026-09')).production?.rows.length === 1 && (await getMonthlyCosting('hr', '2026-09')).totals.totalPaise === 0);
   ok('no rows takes it away', (await saveCostingProduction('hr', { period: NOV, rows: [] })).rows === 0 && (await getMonthlyCosting('hr', NOV)).production === null);
   ok('another company never sees it', (await getMonthlyCosting('them', NOV)).production === null);
+  // The sheet against the pay run: a line names its people's location, and the month sets its payroll beside what the run paid there.
+  ok('no line names a location: no payroll check', (await getMonthlyCosting('hr', NOV)).payrollCheck === null);
+  const linkSetup = await getCostingSetup('hr');
+  const linked = await saveCostingSetup('hr', { lines: linkSetup.lines.map((l, i) => ({ id: l.id, machine: l.machine, plant: l.plant, location: i === 0 ? 'Plant 01' : '' })), columns: linkSetup.columns.map((c) => ({ id: c.id, name: c.name, group: c.group, counts: c.counts })) });
+  ok('a line keeps the location it is given', linked.lines[0].location === 'Plant 01' && linked.lines.slice(1).every((l) => !l.location));
+  const kept = await saveCostingSetup('hr', { lines: linked.lines.map((l) => ({ id: l.id, machine: l.machine, plant: l.plant })), columns: linked.columns.map((c) => ({ id: c.id, name: c.name, group: c.group, counts: c.counts })) });
+  ok('a save that does not mention the location keeps it', kept.lines[0].location === 'Plant 01');
+  await users().insertMany([{ ...admin('w1', ORG), dashboardAdmin: false, location: 'Plant 01' }, { ...admin('w2', ORG), dashboardAdmin: false, location: 'Plant 09' }] as never);
+  const runId = new ObjectId();
+  await payrollRuns().insertOne({ _id: runId, org: ORG, period: NOV, status: 'draft', createdAt: new Date(), updatedAt: new Date() } as never);
+  await payslips().insertMany([{ org: ORG, runId: runId.toHexString(), userId: 'w1', grossPaise: 20_000_00, employer: { totalPaise: 2_600_00 } }, { org: ORG, runId: runId.toHexString(), userId: 'w2', grossPaise: 15_000_00, employer: { totalPaise: 0 } }] as never);
+  const pc = (await getMonthlyCosting('hr', NOV)).payrollCheck!;
+  const plant1 = pc?.rows.find((r) => r.location === 'Plant 01');
+  ok('the linked location: the run\'s gross, employer share and people', pc?.run?.status === 'draft' && plant1?.runGrossPaise === 20_000_00 && plant1?.runEmployerPaise === 2_600_00 && plant1?.people === 1, pc);
+  ok('the difference is the sheet less the run', plant1 !== undefined && plant1.differencePaise === plant1.sheetPaise - 22_600_00, plant1);
+  ok('a location paid on the run with no line is listed', pc.notOnSheet.some((x) => x.location === 'Plant 09' && x.runGrossPaise === 15_000_00), pc.notOnSheet);
+  ok('lines with no location are listed', pc.unlinkedLines.length === linked.lines.length - 1);
+  ok('another month has no run: the sheet stands alone', (await getMonthlyCosting('hr', OCT)).payrollCheck?.run === null);
   // Who settles the costing: lines, heads and the OK are a dashboard admin's; the page's other users enter.
   await users().insertOne({ ...admin('clerk', ORG), dashboardAdmin: false } as never);
   const setupNow = await getCostingSetup('hr');

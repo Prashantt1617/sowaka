@@ -23,6 +23,7 @@ import { BillsView } from './MonthlyCostingBills';
 import {
   checkCostingLine, getCostingSetup, getMonthlyCosting, saveCostingSetup, saveMonthlyCosting,
   type CostingColumn, type CostingRow, type CostingSetupInput, type MonthlyCosting as Month,
+  type PayrollCheck,
 } from '../../services/monthlyCosting';
 
 const PAYROLL_COLOUR = 'var(--p-blue)';
@@ -387,6 +388,8 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
             {t.perKg !== null && <SummaryCard label="Cost per kg" value={perKgText(t.perKg)} sub={`${t.productionTonnes.toLocaleString('en-IN')} t produced`} />}
           </div>
 
+          {data.payrollCheck && <PayrollCheckCard check={data.payrollCheck} />}
+
           {notes.length > 0 && (
             <Card padded>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -709,7 +712,7 @@ function Dialog({ title, width, onClose, children, foot }: { title: string; widt
   );
 }
 
-type LineDraft = { key: string; id?: string; machine: string; plant: string };
+type LineDraft = { key: string; id?: string; machine: string; plant: string; location: string };
 type ColumnDraft = { key: string; id?: string; name: string; group: 'payroll' | 'bill'; counts: boolean };
 let draftKey = 0;
 const nextKey = () => `new-${draftKey += 1}`;
@@ -722,8 +725,56 @@ const moved = <T,>(list: T[], i: number, by: number): T[] => {
 };
 
 /** The company's lines and columns, edited as two lists and saved together. */
+/** The sheet's payroll columns beside the month's pay run, location by location: where the two differ, and by how much. */
+function PayrollCheckCard({ check }: { check: PayrollCheck }) {
+  const grid = 'minmax(140px,1.1fr) minmax(160px,1.6fr) repeat(4, minmax(110px,1fr))';
+  const total = check.rows.reduce((t, r) => ({ sheet: t.sheet + r.sheetPaise, gross: t.gross + r.runGrossPaise, employer: t.employer + r.runEmployerPaise, diff: t.diff + r.differencePaise }), { sheet: 0, gross: 0, employer: 0, diff: 0 });
+  const diffText = (paise: number) => (paise === 0 ? 'Same' : `${paise > 0 ? '+' : '−'}₹${rupees(Math.abs(paise)).toLocaleString('en-IN')}`);
+  const tone = (paise: number): CSSProperties => ({ ...num, fontWeight: 500, color: paise === 0 ? 'var(--ok)' : 'var(--warn)' });
+  return (
+    <Card padded>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+          <h2 style={cardTitle}>Payroll on this sheet and the pay run</h2>
+          <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>{check.run ? (check.run.status === 'draft' ? 'Draft pay run' : 'Pay run') : 'No pay run for this month yet'}</span>
+        </div>
+        <div style={{ overflowX: 'auto' }}>
+          <div style={{ minWidth: 820 }}>
+            <div style={TH(grid)}>
+              <Th>LOCATION</Th><Th>LINES</Th><Th align="right">ON THIS SHEET</Th><Th align="right">PAY RUN: GROSS</Th><Th align="right">PAY RUN: EMPLOYER SHARE</Th><Th align="right">DIFFERENCE</Th>
+            </div>
+            {check.rows.map((r) => (
+              <div key={r.location} style={TR(grid)}>
+                <span style={cellName}>{r.location}<span style={{ fontSize: 12, color: 'var(--ink-3)', fontWeight: 400, marginLeft: 8 }}>{r.people} paid</span></span>
+                <span style={{ fontSize: 13, color: 'var(--ink-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.lines.join(', ')}>{r.lines.join(', ')}</span>
+                <span style={num}>{money(r.sheetPaise)}</span>
+                <span style={num}>{money(r.runGrossPaise)}</span>
+                <span style={num}>{money(r.runEmployerPaise)}</span>
+                <span style={tone(r.differencePaise)}>{diffText(r.differencePaise)}</span>
+              </div>
+            ))}
+            <div style={{ ...TR(grid, true), fontWeight: 600, background: 'var(--surface-2)' }}>
+              <span>Total</span><span />
+              <span style={num}>{money(total.sheet)}</span><span style={num}>{money(total.gross)}</span><span style={num}>{money(total.employer)}</span>
+              <span style={tone(total.diff)}>{diffText(total.diff)}</span>
+            </div>
+          </div>
+        </div>
+        {(check.notOnSheet.length > 0 || check.unlinkedLines.length > 0) && (
+          <div style={{ fontSize: 13, color: 'var(--ink-2)', display: 'grid', gap: 4 }}>
+            {check.notOnSheet.length > 0 && <div>Paid on the run, with no line here: {check.notOnSheet.map((x) => `${x.location} (${money(x.runGrossPaise + x.runEmployerPaise)}, ${x.people} paid)`).join(' · ')}</div>}
+            {check.unlinkedLines.length > 0 && <div>Lines not linked to a location: {check.unlinkedLines.join(' · ')}</div>}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function SetupDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
-  const { flash } = useStore();
+  const { flash, emps } = useStore();
+  // Where the company's people work: a line can name one, and its payroll is then checked against that location's pay run.
+  const places = useMemo(() => [...new Set(emps.map((e) => e.location).filter((x) => x && x !== '—'))].sort(), [emps]);
   const [lines, setLines] = useState<LineDraft[] | null>(null);
   const [columns, setColumns] = useState<ColumnDraft[]>([]);
   const [busy, setBusy] = useState(false);
@@ -732,7 +783,7 @@ function SetupDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   useEffect(() => {
     let live = true;
     getCostingSetup()
-      .then((s) => { if (!live) return; setLines(s.lines.map((l) => ({ key: l.id, id: l.id, machine: l.machine, plant: l.plant }))); setColumns(s.columns.map((c) => ({ key: c.id, id: c.id, name: c.name, group: c.group, counts: c.counts }))); })
+      .then((s) => { if (!live) return; setLines(s.lines.map((l) => ({ key: l.id, id: l.id, machine: l.machine, plant: l.plant, location: l.location ?? '' }))); setColumns(s.columns.map((c) => ({ key: c.id, id: c.id, name: c.name, group: c.group, counts: c.counts }))); })
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, []);
@@ -740,7 +791,7 @@ function SetupDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   const save = async () => {
     if (!lines) return;
     const input: CostingSetupInput = {
-      lines: lines.filter((l) => l.plant.trim() || l.machine.trim()).map((l) => ({ ...(l.id ? { id: l.id } : {}), machine: l.machine, plant: l.plant })),
+      lines: lines.filter((l) => l.plant.trim() || l.machine.trim()).map((l) => ({ ...(l.id ? { id: l.id } : {}), machine: l.machine, plant: l.plant, location: l.location })),
       columns: columns.filter((c) => c.name.trim()).map((c) => ({ ...(c.id ? { id: c.id } : {}), name: c.name, group: c.group, counts: c.counts })),
     };
     setBusy(true);
@@ -771,15 +822,19 @@ function SetupDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
           <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <h3 style={heading}>Lines</h3>
             {lines.map((l, i) => (
-              <div key={l.key} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto auto auto', gap: 8, alignItems: 'center' }}>
+              <div key={l.key} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 170px auto auto auto', gap: 8, alignItems: 'center' }}>
                 <input aria-label={`Machine of line ${i + 1}`} value={l.machine} maxLength={40} placeholder="Machine" onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, machine: e.target.value } : x)))} className="ds-inp" style={inp} />
                 <input aria-label={`Plant of line ${i + 1}`} value={l.plant} maxLength={40} placeholder="Plant" onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, plant: e.target.value } : x)))} className="ds-inp" style={inp} />
+                <SelectBox value={l.location} onChange={(v) => setLines(lines.map((x) => (x.key === l.key ? { ...x, location: v } : x)))}>
+                  <option value="">People at: not linked</option>
+                  {[...new Set([...places, l.location].filter(Boolean))].map((x) => <option key={x} value={x}>People at {x}</option>)}
+                </SelectBox>
                 <button type="button" aria-label={`Move line ${i + 1} up`} disabled={i === 0} onClick={() => setLines(moved(lines, i, -1))} className={btnClass('ghost')} style={{ ...small, opacity: i === 0 ? 0.4 : 1 }}>↑</button>
                 <button type="button" aria-label={`Move line ${i + 1} down`} disabled={i === lines.length - 1} onClick={() => setLines(moved(lines, i, 1))} className={btnClass('ghost')} style={{ ...small, opacity: i === lines.length - 1 ? 0.4 : 1 }}>↓</button>
                 <button type="button" onClick={() => setLines(lines.filter((x) => x.key !== l.key))} className={btnClass('no')} style={btn('no', 'sm')}>Remove</button>
               </div>
             ))}
-            <div><button type="button" onClick={() => setLines([...lines, { key: nextKey(), machine: '', plant: '' }])} className={btnClass()} style={btn('secondary', 'sm')}><IconPlus /> Add a line</button></div>
+            <div><button type="button" onClick={() => setLines([...lines, { key: nextKey(), machine: '', plant: '', location: '' }])} className={btnClass()} style={btn('secondary', 'sm')}><IconPlus /> Add a line</button></div>
           </section>
           <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <h3 style={heading}>Columns</h3>
