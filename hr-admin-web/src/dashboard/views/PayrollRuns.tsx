@@ -33,6 +33,7 @@ import { EmployeeCalendar } from './EmployeeProfile';
 import { MissingSalaryNotice } from './MissingSalaryNotice';
 import { exportStatutory, type StatutoryExport } from './PayrollReports';
 import { BankFileDialog } from './BankFile';
+import { RunSummaryDialog, runSummary } from './RunSummary';
 import { DeductionStrip, RunDeductionsDialog, deductionHeads } from './RunDeductions';
 import { EmployerShareStrip, RunEmployerShareDialog, employerShare } from './RunEmployerShare';
 import { getSalaryRegister } from '../../services/payroll';
@@ -273,6 +274,10 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
     ? payslips.filter((p) => { const text = [p.employeeName, p.employeeId, p.department].filter(Boolean).join(' ').toLowerCase(); return words.every((w) => text.includes(w)); })
     : payslips;
   const [saving, setSaving] = useState(false);
+  // The run on one page (plants down; gross, each deduction, net pay and the employer's share across).
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const { emps: summaryPeople } = useStore();
+  const summary = useMemo(() => { if (!summaryOpen) return null; const by = new Map(summaryPeople.map((e) => [e.id, e.location === '—' ? '' : e.location])); return runSummary(payslips, (userId) => by.get(userId) ?? ''); }, [summaryOpen, payslips, summaryPeople]);
   // Deductions by head (PF, ESI, TDS, advance…): the strip under the cards, and who each was cut from.
   const plantOf = useMemo(() => { const by = new Map(emps.map((e) => [e.id, e.location === '—' ? '' : e.location])); return (userId: string) => by.get(userId) ?? ''; }, [emps]);
   const heads = useMemo(() => deductionHeads(payslips, plantOf), [payslips, plantOf]);
@@ -419,6 +424,9 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
         {run.status !== 'paid' && run.status !== 'rejected' && (
           <button onClick={() => (checksOn && checks ? setConfirmSubmit(true) : void onAct(() => submitRun(run.id), 'Run submitted: payslips are out'))} disabled={busy || dirty || saving} title={dirty ? 'Save your changes first' : 'Final: payslips go to employees and the month is locked'} className="lk-btn-p" style={{ ...approveBtn, opacity: busy || dirty ? 0.55 : 1 }}>Submit</button>
         )}
+        <button onClick={() => setSummaryOpen(true)} disabled={payslips.length === 0} className="lk-btn" style={ghostBtn} title="Gross, every deduction, net pay and the employer's share, plant by plant">Summary</button>
+        {summary && <RunSummaryDialog period={run.period} status={run.status} data={summary} onClose={() => setSummaryOpen(false)}
+          onPerson={(userId) => { const slip = payslips.find((x) => x.userId === userId); setSummaryOpen(false); if (slip) { setSearch(slip.employeeName); setOpen(userId); setTab('payslips'); } }} />}
         <button onClick={() => setExportAsk(true)} disabled={exporting} className="lk-btn" style={ghostBtn}>{exporting ? 'Exporting…' : 'Export (Excel)'}</button>
         {checksOn && <SheetState checks={checks} />}
         {exportAsk && <ExportChoice period={run.period} onPick={(c) => void exportRun(c)} onClose={() => setExportAsk(false)} />}
