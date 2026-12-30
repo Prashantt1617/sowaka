@@ -395,6 +395,17 @@ export const EMPLOYEE_DOCUMENT_TYPES = [
   'Resume',
   // Appointment letters, employment agreements, PF forms.
   'Agreement',
+  // What a company files from its own joining set (30 Dec 2026): the forms, the KYC copies, a photograph.
+  'Joining form',
+  'Enrolment form',
+  'Form 11',
+  'Aadhaar card',
+  'PAN card',
+  'Bank detail',
+  'Photograph',
+  'Education certificate',
+  'Asset handover form',
+  'Other',
 ] as const;
 
 export interface EmployeeDocumentView {

@@ -27,6 +27,8 @@ import { periodLabel, periodShort } from '../period';
 import { EmployeeKpiPanel } from './KpiAssign';
 import { assignShift, clearCalendarDay, clearReportingManager, deleteEmployee, getCompanySettings, listExits, getEmployeeCalendar, getShifts, setCalendarDay, setReportingManager, updateEmployeeDetails } from '../../services/hrms';
 import type { EmployeeDetailsInput, ExitDTO, ShiftDTO } from '../../services/hrms';
+import { addEmployeeDocument, EMPLOYEE_DOCUMENT_TYPES } from '../../services/hrms';
+import { fileProblem, typeFromFileName } from './documentFiling';
 import { ExitBanner, ExitDialog } from './ExitDialog';
 import { ExitDetail } from './ExitDetail';
 import { StartExit } from './lifecycle/offboarding/StartExit';
@@ -274,6 +276,8 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, calendarMonth
   const seesExit = !isTeamScope(user) && user?.dashboardAdmin === true && user?.features?.exits === true && user.id !== emp.id;
   // Edit details: for someone given the right, on themselves and anyone below them.
   const [editingDetails, setEditingDetails] = useState(false);
+  // The form that files one document (a scan of the joining form, Form 11, a KYC copy) on this person.
+  const [filingDoc, setFilingDoc] = useState(false);
   // Documents and details (features.employeeDetails) list the onboarding uploads themselves.
   const [detailsOn, setDetailsOn] = useState(false);
   const seesDetails = !isTeamScope(user);
@@ -366,9 +370,14 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, calendarMonth
             )}
             {seesDetails && <EmployeeDetailsPanel userId={emp.id} firstName={emp.name.split(' ')[0] || emp.name} onEnabled={setDetailsOn} />}
             {/* Only when something is filed or uploaded; an empty box said nothing useful. */}
-            {(detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents).length > 0 && (
-            <Section title={detailsOn ? 'Filed by HR' : 'Documents'} icon={<PdFile />}>
-              <EmployeeDocuments documents={detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents} />
+            {/* Someone who can edit the person files documents here; otherwise only when something is filed. */}
+            {(canEditDetails || (detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents).length > 0) && (
+            <Section title={detailsOn ? 'Filed by HR' : 'Documents'} icon={<PdFile />}
+              action={canEditDetails && !filingDoc ? <button type="button" onClick={() => setFilingDoc(true)} className="pd-sec-act"><PdEdit /> File a document</button> : undefined}>
+              {filingDoc && <FileDocument userId={emp.id} onDone={() => setFilingDoc(false)} />}
+              {(detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents).length > 0
+                ? <EmployeeDocuments documents={detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents} />
+                : !filingDoc && <div style={{ fontSize: 13, color: 'var(--ink-3)' }}>Nothing filed yet.</div>}
             </Section>
             )}
             <div data-focus="bank"><PaymentDetails userId={emp.id} /></div>
@@ -1062,6 +1071,41 @@ function EpfBalance({ userId }: { userId: string }) {
       )}
       <div className="pd-subnote" style={{ marginTop: 8 }}>From the EPFO passbook. The app adds the PF paid through payroll after this date.</div>
     </Section>
+  );
+}
+
+/** Files one document on the person: what it is (read from the file's name when it says), then the file. */
+function FileDocument({ userId, onDone }: { userId: string; onDone: () => void }) {
+  const s = useStore();
+  const [type, setType] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pick = (f: File | null) => { setFile(f); if (f && !type) setType(typeFromFileName(f.name) ?? ''); };
+  const problem = file ? fileProblem(file) : undefined;
+  const save = async () => {
+    if (!type || !file || problem || busy) return;
+    setBusy(true);
+    try {
+      await addEmployeeDocument(userId, type, file);
+      s.flash(`${type} filed`);
+      void s.reload();
+      onDone();
+    } catch (e) { s.flash(e instanceof ApiError ? e.message : 'Could not upload the document', 'error'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '4px 0 16px' }}>
+      <label className="pd-btn" style={{ cursor: busy ? 'default' : 'pointer', maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {file ? file.name : 'Choose a PDF or photo'}
+        <input type="file" accept=".pdf,image/*" disabled={busy} style={{ display: 'none' }} onChange={(e) => { pick(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+      </label>
+      <div style={{ width: 240 }}>
+        <Select value={type} onChange={setType} placeholder="Select document type" options={[...EMPLOYEE_DOCUMENT_TYPES]} />
+      </div>
+      <button type="button" disabled={busy || !type || !file || Boolean(problem)} onClick={() => void save()} className="pd-btn primary" style={{ opacity: busy || !type || !file || problem ? 0.6 : 1 }}>{busy ? 'Uploading…' : 'File it'}</button>
+      <button type="button" disabled={busy} onClick={onDone} className="pd-btn">Cancel</button>
+      {problem && <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{problem}</span>}
+    </div>
   );
 }
 
