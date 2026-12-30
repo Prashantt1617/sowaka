@@ -53,9 +53,11 @@ const td: CSSProperties = { padding: '5px 3px', fontSize: 12, textAlign: 'center
 const first: CSSProperties = { position: 'sticky', left: 0, zIndex: 1, textAlign: 'left', background: 'var(--surface)', minWidth: 200, maxWidth: 260, padding: '7px 12px' };
 const chip = (t: Tone): CSSProperties => ({ display: 'inline-block', minWidth: 30, padding: '4px 4px', borderRadius: 7, background: TONE[t].bg, color: TONE[t].fg, fontWeight: 600, fontSize: 11.5, lineHeight: 1.2 });
 
-export function PlantAttendanceSheet({ location, report, people, dates, onBack, onPerson }: {
+export function PlantAttendanceSheet({ location, report, people, dates, onBack, onPerson, locations, onLocation }: {
   location: string; report: AttendanceReportDTO | null; people: SheetPerson[]; dates: string[];
   onBack: () => void; onPerson: (userId: string) => void;
+  /** Every location, so the name is a picker: another plant's register opens without going back. */
+  locations?: string[]; onLocation?: (location: string) => void;
 }) {
   const [search, setSearch] = useState('');
   // Each person's days in the range, as marks.
@@ -90,7 +92,15 @@ export function PlantAttendanceSheet({ location, report, people, dates, onBack, 
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', margin: '4px 0 14px' }}>
         <button type="button" onClick={onBack} className={btnClass()} style={btn('ghost', 'sm')}>← All locations</button>
-        <span style={{ fontSize: 16, fontWeight: 600, letterSpacing: '-.01em' }}>{location}</span>
+        {locations && onLocation ? (
+          <label style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', height: 36, padding: '0 10px 0 14px', borderRadius: 999, border: '1px solid var(--line-2)', background: 'var(--surface)', cursor: 'pointer' }}>
+            <select aria-label="Location" value={location} onChange={(e) => onLocation(e.target.value)}
+              style={{ appearance: 'none', WebkitAppearance: 'none', border: 0, outline: 'none', background: 'none', font: 'inherit', fontSize: 16, fontWeight: 600, letterSpacing: '-.01em', color: 'var(--ink)', padding: '0 22px 0 0', cursor: 'pointer' }}>
+              {[...new Set([...locations, location])].map((l) => <option key={l} value={l}>{l}</option>)}
+            </select>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ink-2)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ position: 'absolute', right: 10, pointerEvents: 'none' }}><path d="m6 9 6 6 6-6" /></svg>
+          </label>
+        ) : <span style={{ fontSize: 16, fontWeight: 600, letterSpacing: '-.01em' }}>{location}</span>}
         <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>{people.length} {people.length === 1 ? 'person' : 'people'} · {span}</span>
         <span style={{ flex: 1 }} />
         <SearchInput value={search} onChange={setSearch} placeholder="Search name or ID…" width={240} />
