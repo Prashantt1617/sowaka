@@ -612,6 +612,29 @@ const CAL_TONE: Record<CalendarDayStatus, { bg: string; fg: string; label: strin
   // Not theirs yet: an empty day, like one still to come.
   before_joining: { bg: 'var(--surface)', fg: 'var(--ink-4)', label: 'Before joining' },
 };
+/**
+ * A day loaded from the company's own attendance register or salary sheet, as the sheet writes it:
+ * P, A, HD, W/O, C/OFF (comp-off), OD (on duty), WFH, L, ML (medical leave), H. Anything else the
+ * sheet said is shown as it was written.
+ */
+function registerMark(day: CalendarDayDTO): { code: string; name: string } {
+  const note = (day.hr?.note ?? (day.register ? day.label : '') ?? '').trim();
+  if (day.wfh || day.hr?.wfh) return { code: 'WFH', name: 'Work from home' };
+  if (/^on duty$/i.test(note)) return { code: 'OD', name: 'On duty' };
+  if (/^comp[- ]?off$/i.test(note)) return { code: 'C/OFF', name: 'Comp-off' };
+  if (/^medical leave$/i.test(note)) return { code: 'ML', name: 'Medical leave' };
+  if (note) return { code: note, name: note };
+  switch (day.status) {
+    case 'present': return { code: 'P', name: 'Present' };
+    case 'absent': return { code: 'A', name: 'Absent' };
+    case 'half_day': return { code: 'HD', name: 'Half day' };
+    case 'week_off': return { code: 'W/O', name: 'Week off' };
+    case 'holiday': return { code: 'H', name: 'Holiday' };
+    case 'on_leave': return { code: 'L', name: 'Leave' };
+    case 'unpaid_leave': return { code: 'LWP', name: 'Leave without pay' };
+    default: return { code: CAL_TONE[day.status].label, name: CAL_TONE[day.status].label };
+  }
+}
 /** A day drawn empty: still to come, or before the person joined. */
 const blankDay = (status: CalendarDayStatus) => status === 'upcoming' || status === 'before_joining';
 const LEAVE_NAMES: Record<string, string> = { sick: 'Sick leave', casual: 'Casual leave', earned: 'Earned leave', comp_off: 'Comp off' };
@@ -844,7 +867,10 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
               : day.status === 'holiday' || day.status === 'week_off' ? day.label
                 : blankDay(day.status) ? ''
                   : day.label ?? (day.punchIn ? `${clockOf(day.punchIn)} – ${clockOf(day.punchOut)}` : '');
-            const prev = day.hr ? CAL_TONE[day.hr.previousStatus] : null;
+            // From the register: drawn as the sheet's own mark, not as a change HR made.
+            const sheet = day.register || day.hr?.register ? registerMark(day) : null;
+            const prev = day.hr && !sheet ? CAL_TONE[day.hr.previousStatus] : null;
+            const sheetHours = sheet && (day.punchIn || day.punchOut) ? `${clockOf(day.punchIn)} – ${clockOf(day.punchOut)}` : '';
             const ring = highlight?.(day) ?? null;
             // A half-day leave: the hours worked in the other half, under the leave.
             const halfLeave = day.status === 'on_leave' && day.halfDay === true;
@@ -854,22 +880,24 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
             return (
               <div
                 key={day.date}
-                title={`${day.date}${day.status === 'before_joining' ? ' · before joining' : ''}${detail ? ` · ${detail}` : ''}${halfLeave ? ' · half day' : ''}${halfHours ? ` · worked ${halfHours}` : ''}${halfUnworked ? ' · no punch for the other half' : ''}${day.hr ? ` · marked by ${day.hr.setByName ?? 'HR'}, was ${prev?.label}` : ''}${dayEditable(day) ? ' · click to mark' : ''}`}
+                title={sheet ? `${day.date} · ${sheet.name}${sheetHours ? ` · ${sheetHours}` : ''} · from the attendance register` : `${day.date}${day.status === 'before_joining' ? ' · before joining' : ''}${detail ? ` · ${detail}` : ''}${halfLeave ? ' · half day' : ''}${halfHours ? ` · worked ${halfHours}` : ''}${halfUnworked ? ' · no punch for the other half' : ''}${day.hr ? ` · marked by ${day.hr.setByName ?? 'HR'}, was ${prev?.label}` : ''}${dayEditable(day) ? ' · click to mark' : ''}`}
                 onClick={dayEditable(day) ? () => setEditing(day) : undefined}
                 className={blankDay(day.status) ? 'pd-cd future' : 'pd-cd'}
-                style={{ background: blankDay(day.status) ? undefined : tone.bg, color: blankDay(day.status) ? undefined : tone.fg, borderColor: day.status === 'week_off' ? 'var(--line)' : undefined, cursor: dayEditable(day) ? 'pointer' : 'default', boxShadow: ring ? 'inset 0 0 0 2px var(--bad)' : day.hr ? 'inset 0 0 0 2px var(--accent)' : undefined }}
+                style={{ background: blankDay(day.status) ? undefined : tone.bg, color: blankDay(day.status) ? undefined : tone.fg, borderColor: day.status === 'week_off' ? 'var(--line)' : undefined, cursor: dayEditable(day) ? 'pointer' : 'default', boxShadow: ring ? 'inset 0 0 0 2px var(--bad)' : day.hr && !sheet ? 'inset 0 0 0 2px var(--accent)' : undefined }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 4 }}>
                   <b>{Number(day.date.slice(8))}</b>
                   {ring ? <span style={{ fontSize: 10.5, fontWeight: 600, color: '#fff', background: 'var(--p-red)', borderRadius: 999, padding: '1px 6px' }}>{ring}</span>
-                    : day.hr ? <span style={{ fontSize: 10.5, fontWeight: 600, color: '#fff', background: 'var(--p-blue)', borderRadius: 999, padding: '1px 6px' }}>HR</span>
+                    : day.hr && !sheet ? <span style={{ fontSize: 10.5, fontWeight: 600, color: '#fff', background: 'var(--p-blue)', borderRadius: 999, padding: '1px 6px' }}>HR</span>
                     : day.lateByMinutes > 0 && <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--t-lilac-i)' }}>late {day.lateByMinutes}m</span>}
                 </div>
                 {day.hr && prev && (
                   <div style={{ fontSize: 11, fontWeight: 400, color: prev.fg, textDecoration: 'line-through', opacity: .75 }}>{prev.label}</div>
                 )}
-                {!blankDay(day.status) && <div style={{ fontSize: 11, fontWeight: 400 }}>{day.hr ? '→ ' : ''}{tone.label}{halfLeave ? ' · ½ day' : ''}</div>}
-                {detail && !(day.hr && detail === tone.label) && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{detail}</div>}
+                {sheet && <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: '.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sheet.code}</div>}
+                {sheet && sheetHours && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sheetHours}</div>}
+                {!sheet && !blankDay(day.status) && <div style={{ fontSize: 11, fontWeight: 400 }}>{day.hr ? '→ ' : ''}{tone.label}{halfLeave ? ' · ½ day' : ''}</div>}
+                {!sheet && detail && !(day.hr && detail === tone.label) && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{detail}</div>}
                 {halfHours && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{halfHours}</div>}
                 {halfUnworked && <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--bad)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Other half: no punch</div>}
               </div>

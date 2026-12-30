@@ -918,7 +918,11 @@ export interface CalendarDay {
   /** The holiday's name, the leave type, or which punch is missing. */
   label: string | null;
   /** Set when HR marked the day: what it would have been, and who changed it. */
-  hr?: { previousStatus: CalendarDayStatus; previousLabel: string | null; note?: string; setByName?: string; setAt: string; leaveType?: string; wfh?: true };
+  hr?: { previousStatus: CalendarDayStatus; previousLabel: string | null; note?: string; setByName?: string; setAt: string; leaveType?: string; wfh?: true; /** Loaded from the company's own attendance register or salary sheet: the calendar shows it as the sheet's mark, not as a change by HR. */ register?: true };
+  /** Loaded from the company's own attendance register or salary sheet (a plain day, not HR's change): the calendar shows the sheet's own mark. */
+  register?: true;
+  /** A register day written as worked from home. */
+  wfh?: true;
   /** A missed punch: what the shift says that gap counts as, which is what payroll pays it as. */
   countsAs?: DayMark;
   /** Leave for half the day (paid, or without pay: half a day of loss of pay, not a whole one). */
@@ -983,6 +987,7 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
         punchIn: record?.punchIn ? new Date(record.punchIn).toISOString() : null,
         punchOut: record?.punchOut ? new Date(record.punchOut).toISOString() : null,
         lateByMinutes: 0, earlyByMinutes: 0,
+        register: true, ...(found.wfh ? { wfh: true as const } : {}),
       });
       return;
     }
@@ -1012,6 +1017,7 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
           ...(mark.setByName ? { setByName: mark.setByName } : {}),
           ...(mark.leaveType ? { leaveType: mark.leaveType } : {}),
           ...(mark.wfh ? { wfh: true as const } : {}),
+          ...(mark.source === 'register' ? { register: true as const } : {}),
           // Some marks hold the time as text (14 of Convrse's from 26–27 Oct 2026): read both, never crash the calendar.
           setAt: new Date(mark.setAt).toISOString(),
         },
