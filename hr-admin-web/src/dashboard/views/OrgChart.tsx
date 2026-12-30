@@ -161,7 +161,7 @@ function buildGroupRoots(emps: Emp[], key: 'helpers' | 'guards'): OrgNode[] {
 }
 
 /** Everyone under a node, however deep. */
-const headcount = (n: OrgNode): number => n.children.reduce((sum, k) => sum + 1 + headcount(k), 0);
+const headcount = (n: OrgNode): number => n.children.reduce((sum, k) => sum + (k.group ? 0 : 1) + headcount(k), 0);
 
 /**
  * Tidy tree, rotated: depth runs outward from the root, siblings stack top to
@@ -576,7 +576,7 @@ function OrgChartBody() {
   return (
     <div style={fullBleed}>
       <div style={headerBar}>
-        <div style={{ minWidth: 0 }}>
+        <div style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
           <div style={{ fontSize: 16.4, fontWeight: 500, lineHeight: 1.5, color: 'var(--ink)' }}>
             {user?.company ?? 'Organisation'} chart
           </div>
@@ -586,7 +586,7 @@ function OrgChartBody() {
               : `${groupRoots.reduce((n, r) => n + r.children.length, 0)} ${tab} · under ${groupRoots.length} ${groupRoots.length === 1 ? 'head' : 'heads'}`}
           </div>
         </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
           <div style={searchWrap}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
               <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -824,7 +824,7 @@ const fullBleed: CSSProperties = {
   overflow: 'hidden',
 };
 const headerBar: CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 10, padding: '16px 18px',
+  display: 'flex', alignItems: 'center', gap: '10px 16px', flexWrap: 'wrap', padding: '16px 18px',
   borderBottom: '1px solid var(--line)', flexShrink: 0,
   // Solid: this bar carries text, and a company backdrop can be dark.
   background: 'var(--surface)',
@@ -837,7 +837,7 @@ const canvas: CSSProperties = {
 };
 const searchWrap: CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 6, background: 'var(--surface)', color: 'var(--ink-3)',
-  border: '1px solid var(--line-2)', borderRadius: 999, padding: '0 12px', height: 40, width: 290, boxSizing: 'border-box',
+  border: '1px solid var(--line-2)', borderRadius: 999, padding: '0 12px', height: 40, width: 250, boxSizing: 'border-box',
 };
 const searchInput: CSSProperties = {
   flex: 1, minWidth: 0, height: '100%', border: 0, outline: 0, background: 'transparent',
