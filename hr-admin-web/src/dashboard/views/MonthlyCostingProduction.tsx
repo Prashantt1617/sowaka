@@ -25,6 +25,7 @@ const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.m
 export function ProductionCard({ period, production, onSaved }: { period: string; production: CostingProduction | null; onSaved: () => void }) {
   const { flash } = useStore();
   const [busy, setBusy] = useState(false);
+  const [showIdle, setShowIdle] = useState(false);
 
   const upload = async (file: File) => {
     setBusy(true);
@@ -49,7 +50,13 @@ export function ProductionCard({ period, production, onSaved }: { period: string
     </label>
   );
 
-  const rows = production?.rows ?? [];
+  const allRows = production?.rows ?? [];
+  // A line that is closed or idle (nothing made, no target): folded away until asked for.
+  const idle = (r: typeof allRows[number]) => !r.total && !(r.achieved ?? 0) && !(r.cumulative ?? 0) && !(r.dailyTarget ?? 0) && !(r.monthTarget ?? 0);
+  const idleCount = allRows.filter(idle).length;
+  const rows = showIdle ? allRows : allRows.filter((r) => !idle(r));
+  // The sheet's own totals (its production, job work, the grand total, slitting), as the summary at the top.
+  const totals = allRows.filter((r) => r.total);
   const days = production?.daysPast;
   const grid = 'minmax(84px,.8fr) minmax(140px,1.3fr) repeat(9, minmax(64px,1fr))';
   // The plants added up by location, as the sheet's own "Location Wise" block does.
@@ -77,8 +84,38 @@ export function ProductionCard({ period, production, onSaved }: { period: string
           <div style={{ flex: 1 }} />
           {importButton}
         </div>
-        {rows.length === 0 ? <EmptyRow text="No production sheet for this month yet." /> : (
+        {allRows.length === 0 ? <EmptyRow text="No production sheet for this month yet." /> : (
           <>
+            {totals.length > 0 && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
+                {totals.map((t) => (
+                  <div key={t.name} style={{ padding: '14px 16px', borderRadius: 14, background: 'var(--surface-2)', display: 'grid', gap: 8 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{t.name.replace(/\s+total\s*$/i, '').trim() || t.name}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                      <span style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>Yesterday</span>
+                      <span style={{ fontSize: 15, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{tonnes(t.achieved)} t{t.dayEfficiency != null ? <span style={{ fontSize: 12.5, color: 'var(--ink-3)', marginLeft: 6 }}>{pct(t.dayEfficiency)}</span> : null}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                      <span style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>Month so far</span>
+                      <span style={{ fontSize: 15, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{tonnes(t.cumulative)} t{t.cumulativeEfficiency != null ? <span style={{ fontSize: 12.5, color: 'var(--ink-3)', marginLeft: 6 }}>{pct(t.cumulativeEfficiency)}</span> : null}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                      <span style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>Month target</span>
+                      <span style={{ fontSize: 15, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{tonnes(t.monthTarget)} t</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                      <span style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>Projected for the month</span>
+                      <span style={{ fontSize: 15, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{tonnes(t.projection)} t</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {idleCount > 0 && (
+              <div>
+                <button type="button" onClick={() => setShowIdle((v) => !v)} className={btnClass()} style={btn('ghost', 'sm')}>{showIdle ? `Hide the ${idleCount} idle ${idleCount === 1 ? 'line' : 'lines'}` : `Show ${idleCount} idle ${idleCount === 1 ? 'line' : 'lines'}`}</button>
+              </div>
+            )}
             <div style={{ overflowX: 'auto' }}>
               <div style={{ minWidth: 940 }}>
                 <div style={{ ...TH(grid), alignItems: 'end' }}>
