@@ -262,11 +262,12 @@ async function buildPortalOfferView(offer: Offer, version: OfferVersion, journey
 
 // ─── HR: create, revise, PDF, send ──────────────────────────────────────────
 
-export async function createOffer(hr: HrActor, input: { candidate?: { name?: unknown; personalEmail?: unknown; phone?: unknown }; fields?: unknown; templateId?: unknown }): Promise<{ journeyId: string; offer: OfferView }> {
+export async function createOffer(hr: HrActor, input: { candidate?: { name?: unknown; personalEmail?: unknown; phone?: unknown; fatherName?: unknown }; fields?: unknown; templateId?: unknown }): Promise<{ journeyId: string; offer: OfferView }> {
   if (!hr.seesPay) throw new LifecycleOfferError(403, 'Making an offer needs access to pay');
   const name = String(input.candidate?.name ?? '').trim();
   const personalEmail = String(input.candidate?.personalEmail ?? '').trim().toLowerCase();
   const phone = String(input.candidate?.phone ?? '').trim();
+  const fatherName = String(input.candidate?.fatherName ?? '').trim().slice(0, 120);
   if (!name || name.length > 120) throw new LifecycleOfferError(400, "The candidate's full name is required");
   if (!/^\S+@\S+\.\S+$/.test(personalEmail)) throw new LifecycleOfferError(400, "A valid personal email is required");
   if (phone && !/^\+?[\d\s-]{8,20}$/.test(phone)) throw new LifecycleOfferError(400, 'Phone number is invalid');
@@ -276,7 +277,7 @@ export async function createOffer(hr: HrActor, input: { candidate?: { name?: unk
   const templateId = typeof input.templateId === 'string' && input.templateId ? input.templateId : undefined;
   const made: { tasks?: JourneyTask[] } = {};
   const journey = await createOnboardingJourney(hr.org, hr.userId, {
-    candidate: { name, personalEmail, ...(phone ? { phone } : {}) }, tj: fields.tj, managerUserId: fields.managerUserId,
+    candidate: { name, personalEmail, ...(phone ? { phone } : {}), ...(fatherName ? { fatherName } : {}) }, tj: fields.tj, managerUserId: fields.managerUserId,
     designation: fields.designation, department: fields.department, location: fields.location, templateId,
   }, made);
   // The template's probation, when HR did not give one.

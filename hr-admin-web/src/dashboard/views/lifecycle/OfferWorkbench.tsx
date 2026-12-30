@@ -61,6 +61,7 @@ export function OfferWorkbench({ person, people, onPerson, pay, company, logo, h
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [fatherName, setFatherName] = useState('');
   const [fields, setFields] = useState<OfferFields>(blankOfferFields);
   const [saved, setSaved] = useState('');
   const [errors, setErrors] = useState<Errors>({});
@@ -94,9 +95,9 @@ export function OfferWorkbench({ person, people, onPerson, pay, company, logo, h
   // Add user's form hands its details over in the same stash (templateId included): the template's own
   // probation and notice then do not overwrite what HR already chose there.
   const keptChoices = useRef(false);
-  const dropStash = useFormStash(journeyId ? `lf-docs:offer:${journeyId}` : NEW_OFFER_STASH_KEY, Boolean(isNew || detail), { name, email, phone, fields, edits, bodyEdit, templateId },
+  const dropStash = useFormStash(journeyId ? `lf-docs:offer:${journeyId}` : NEW_OFFER_STASH_KEY, Boolean(isNew || detail), { name, fatherName, email, phone, fields, edits, bodyEdit, templateId },
     (k) => {
-      setName(k.name ?? ''); setEmail(k.email ?? ''); setPhone(k.phone ?? ''); setFields((f) => ({ ...f, ...k.fields })); setEdits(k.edits ?? {}); setBodyEdit(k.bodyEdit ?? null);
+      setName(k.name ?? ''); setFatherName(k.fatherName ?? ''); setEmail(k.email ?? ''); setPhone(k.phone ?? ''); setFields((f) => ({ ...f, ...k.fields })); setEdits(k.edits ?? {}); setBodyEdit(k.bodyEdit ?? null);
       if (k.templateId) { keptChoices.current = true; setTemplateId(k.templateId); }
     });
 
@@ -113,6 +114,7 @@ export function OfferWorkbench({ person, people, onPerson, pay, company, logo, h
       setName(d.journey.candidate?.name ?? person?.name ?? '');
       setEmail(d.journey.candidate?.personalEmail ?? '');
       setPhone(d.journey.candidate?.phone ?? '');
+      setFatherName(d.journey.candidate?.fatherName ?? '');
       if (d.offer) {
         // The view adds the manager's name; the offer itself keeps only their id.
         const f: OfferFields & { managerName?: string } = { ...blankOfferFields(), ...d.offer.fields };
@@ -244,7 +246,7 @@ export function OfferWorkbench({ person, people, onPerson, pay, company, logo, h
       let id = idRef.current;
       if (!id) {
         const r = await createOffer({
-          candidate: { name: name.trim(), personalEmail: email.trim(), phone: phone.trim() || undefined }, fields: clean,
+          candidate: { name: name.trim(), personalEmail: email.trim(), phone: phone.trim() || undefined, fatherName: fatherName.trim() || undefined }, fields: clean,
           templateId: templateId || undefined,
         }, { allowNonWorkingDay: allow });
         id = r.journeyId;
@@ -391,6 +393,9 @@ export function OfferWorkbench({ person, people, onPerson, pay, company, logo, h
               {isNew && <>
                 <Field label="Personal email" required error={errors.email}>
                   <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); if (errors.email) setErrors((x) => ({ ...x, email: undefined })); }} placeholder="name@example.com" style={{ ...inputStyle, ...(errors.email ? missingInput : null) }} />
+                </Field>
+                <Field label="Father's name">
+                  <input value={fatherName} maxLength={120} onChange={(e) => setFatherName(e.target.value)} placeholder="e.g. Arvind Mehta" style={inputStyle} />
                 </Field>
                 <Field label="Phone">
                   <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91" style={inputStyle} />

@@ -356,7 +356,7 @@ export type CreateEmployeeInput = {
   name: string; email: string; designation?: string; department?: string;
   location?: string; employeeType?: string; managerUserId?: string;
   birthday?: string; joiningDate?: string;
-  employeeId?: string; gender?: string; mobile?: string; branch?: string;
+  employeeId?: string; gender?: string; mobile?: string; branch?: string; fatherName?: string;
   /** Their own email: the joining portal and app onboarding use it. */
   personalEmail?: string;
   /** The onboarding template for someone who joined within the last month. */

@@ -118,7 +118,7 @@ export async function createJoinerAccount(hr: { userId: string }, journey: Journ
     const employee = await createEmployeeForAdmin(hr.userId, {
       name: journey.candidate?.name, email: account.workEmail, designation: journey.designation ?? f.designation, department: journey.department ?? f.department,
       location: journey.location ?? f.location, employeeType: journey.employeeType ?? f.employeeType, managerUserId: journey.managerUserId ?? f.managerUserId,
-      joiningDate: journey.tj ?? f.tj, employeeId: account.employeeId, mobile: journey.candidate?.phone,
+      joiningDate: journey.tj ?? f.tj, employeeId: account.employeeId, mobile: journey.candidate?.phone, fatherName: journey.candidate?.fatherName,
     }, { forJourneyId: journey.id });
     userId = employee.userId;
   } catch (error) {

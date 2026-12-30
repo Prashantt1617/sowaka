@@ -235,7 +235,7 @@ export const AGENDA_TASK_LABEL: Record<AgendaTaskKey, string> = {
   welcome_induction: 'Welcome and induction', meet_manager: 'Meet your manager', meet_team: 'Meet your team', vision_culture: 'Company vision and culture',
 };
 
-export interface CandidateDetails { name: string; personalEmail: string; phone?: string; workEmail?: string }
+export interface CandidateDetails { name: string; personalEmail: string; phone?: string; fatherName?: string; workEmail?: string }
 
 export interface Day1Pass {
   date?: string;
@@ -584,14 +584,14 @@ export const recordDecision = (id: string, body: Omit<ConfirmationDecision, 'dec
 export const NON_WORKING_DAY = 'non_working_day';
 type OfferSave = { allowNonWorkingDay?: boolean };
 const withAllow = (fields: OfferFields, opts: OfferSave) => (opts.allowNonWorkingDay ? { ...fields, allowNonWorkingDay: true } : fields);
-export const createOffer = (input: { candidate: { name: string; personalEmail: string; phone?: string }; fields: OfferFields; templateId?: string }, opts: OfferSave = {}) =>
+export const createOffer = (input: { candidate: { name: string; personalEmail: string; phone?: string; fatherName?: string }; fields: OfferFields; templateId?: string }, opts: OfferSave = {}) =>
   api<{ journeyId: string; offer: OfferView }>(`${L}/offers`, json('POST', { ...input, fields: withAllow(input.fields, opts) }));
 /**
  * Add user › Confirm new user: someone who accepted an offer outside the app. The offer's own details and
  * checks; the joiner is made confirmed (finalised) with no offer letter and no email, unless `emailPortal`
  * asks for the joining portal sign-in to go to their personal email.
  */
-export const confirmOffer = (input: { candidate: { name: string; personalEmail: string; phone?: string }; fields: OfferFields; templateId?: string; emailPortal?: boolean }, opts: OfferSave = {}) =>
+export const confirmOffer = (input: { candidate: { name: string; personalEmail: string; phone?: string; fatherName?: string }; fields: OfferFields; templateId?: string; emailPortal?: boolean }, opts: OfferSave = {}) =>
   api<{ journeyId: string; offer: OfferView }>(`${L}/offers/confirm`, json('POST', { ...input, fields: withAllow(input.fields, opts) }));
 export const updateOffer = (journeyId: string, fields: OfferFields, opts: OfferSave = {}) =>
   api<{ offer: OfferView }>(`${L}/offers/${journeyId}`, json('PUT', { fields: withAllow(fields, opts) })).then((r) => r.offer);
