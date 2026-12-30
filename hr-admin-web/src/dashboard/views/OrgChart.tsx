@@ -85,8 +85,10 @@ type Layout = { boxes: Box[]; lines: Line[]; width: number; height: number };
  * too, which is better than hiding them.
  */
 /** Helpers and guards, by designation (a supervisor or in-charge of guards is not one). */
-type GroupKey = 'helpers' | 'guards' | 'plantstaff' | 'rollingstaff';
-const GROUPS: { key: GroupKey; name: string; test: RegExp }[] = [
+type GroupKey = 'plantheads' | 'helpers' | 'guards' | 'plantstaff' | 'rollingstaff';
+/** `heads`: a group of people who each have a team of their own (the plant heads under one manager), opened to show each with their plant. */
+const GROUPS: { key: GroupKey; name: string; test: RegExp; heads?: true }[] = [
+  { key: 'plantheads', name: 'Plant heads', test: /\bplant\s*head\b/i, heads: true },
   { key: 'helpers', name: 'Helpers', test: /\bhelper\b/i },
   { key: 'guards', name: 'Guards', test: /\b(guard|security)\b/i },
   { key: 'plantstaff', name: 'Plant staff', test: /\bplant\s*staff\b/i },
@@ -120,9 +122,11 @@ function buildTree(emps: Emp[], grouped: Set<GroupKey> = new Set()): OrgNode[] {
     const kept: Emp[] = [];
     const bunches = new Map<GroupKey, Emp[]>();
     for (const r of reports) {
-      const g = GROUPS.find((x) => grouped.has(x.key) && x.test.test(r.role ?? '') && !NOT_IN_GROUP.test(r.role ?? '') && (childrenOf.get(r.id) ?? []).length === 0);
+      const g = GROUPS.find((x) => grouped.has(x.key) && x.test.test(r.role ?? '') && (x.heads || (!NOT_IN_GROUP.test(r.role ?? '') && (childrenOf.get(r.id) ?? []).length === 0)));
       if (g) bunches.set(g.key, [...(bunches.get(g.key) ?? []), r]); else kept.push(r);
     }
+    // One plant head under a manager is no group: they stay a card of their own.
+    for (const g of GROUPS) if (g.heads && (bunches.get(g.key) ?? []).length === 1) { kept.push(...bunches.get(g.key)!); bunches.delete(g.key); }
     const groups: OrgNode[] = GROUPS.filter((g) => (bunches.get(g.key) ?? []).length > 0).map((g) => {
       const members = bunches.get(g.key)!;
       return { id: `group:${g.key}:${person.id}`, group: g.key, name: g.name, title: `${members.length} ${members.length === 1 ? 'person' : 'people'}`, team: '', photoUrl: '', children: members.map(toNode) };
@@ -133,7 +137,8 @@ function buildTree(emps: Emp[], grouped: Set<GroupKey> = new Set()): OrgNode[] {
       title: person.role || 'Team member',
       team: person.team === '—' ? '' : person.team,
       photoUrl: person.photoUrl,
-      children: [...kept.map(toNode), ...groups],
+      // The plant heads' group first, then the people, then the folded groups of staff.
+      children: [...groups.filter((g) => g.group === 'plantheads'), ...kept.map(toNode), ...groups.filter((g) => g.group !== 'plantheads')],
     };
   };
   const tree = roots.sort((a, b) => a.name.localeCompare(b.name)).map(toNode);
