@@ -92,17 +92,17 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
     setBusy(true);
     try {
       await addCostingBill({ period, lineId, columnId, amountPaise: paise, vendor }, file);
-      flash('Bill saved: it counts once it is OK’d');
+      flash('Expense saved: it counts once it is OK’d');
       setAmount(''); setVendor(''); setFile(null);
       reload();
-    } catch (e) { flash(errorText(e, 'Could not save the bill'), 'error'); } finally { setBusy(false); }
+    } catch (e) { flash(errorText(e, 'Could not save the expense'), 'error'); } finally { setBusy(false); }
   };
   const importSheet = async (f: File) => {
     setBusy(true);
     try {
       const bills = await billsFromSheet(f, heads.map((h) => h.name));
       const done = await importCostingBills(period, bills);
-      flash(`${done.saved} bills imported${done.skipped.length ? `, ${done.skipped.length} left out (${done.skipped.slice(0, 2).map((s) => s.reason).join('; ')})` : ''}`, done.skipped.length ? 'error' : undefined);
+      flash(`${done.saved} expenses imported${done.skipped.length ? `, ${done.skipped.length} left out (${done.skipped.slice(0, 2).map((s) => s.reason).join('; ')})` : ''}`, done.skipped.length ? 'error' : undefined);
       reload();
     } catch (e) { flash(errorText(e, 'Could not import the sheet'), 'error'); } finally { setBusy(false); }
   };
@@ -136,7 +136,7 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 380px) minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
       <Card padded>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <h2 style={{ ...cardTitle, display: 'flex', alignItems: 'center', gap: 10 }}>{step(1)} Add a bill</h2>
+          <h2 style={{ ...cardTitle, display: 'flex', alignItems: 'center', gap: 10 }}>{step(1)} Add an expense</h2>
           <label style={fieldLabel}>MONTH<input readOnly value={periodLabel(period)} style={{ ...field, color: 'var(--ink-2)' }} /></label>
           <label style={fieldLabel}>PLANT
             <select value={lineId} onChange={(e) => setLineId(e.target.value)} style={select}>
@@ -160,7 +160,7 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
             </span>
           </label>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <button type="button" disabled={busy} onClick={() => void save()} className={btnClass('primary')} style={{ ...btn('primary'), opacity: busy ? 0.6 : 1 }}>Save bill</button>
+            <button type="button" disabled={busy} onClick={() => void save()} className={btnClass('primary')} style={{ ...btn('primary'), opacity: busy ? 0.6 : 1 }}>Save expense</button>
             <label className={btnClass()} style={{ ...btn(), cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>
               Import all from Excel
               <input type="file" accept=".xlsx,.xls,.csv" disabled={busy} style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importSheet(f); }} />
@@ -173,8 +173,8 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
         <Card padded>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2 style={{ ...cardTitle, display: 'flex', alignItems: 'center', gap: 10 }}>{step(2)} Cross-check before it counts</h2>
-            {state !== 'ready' ? <ListPending state={state} errorText="The bills could not be loaded." onRetry={reload} rows={4} cols={6} avatar={false} rowHeight={44} />
-              : all.length === 0 ? <EmptyRow text={`No bills for ${periodLabel(period)} yet.`} />
+            {state !== 'ready' ? <ListPending state={state} errorText="The expenses could not be loaded." onRetry={reload} rows={4} cols={6} avatar={false} rowHeight={44} />
+              : all.length === 0 ? <EmptyRow text={`No expenses for ${periodLabel(period)} yet.`} />
               : (
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
@@ -188,7 +188,7 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
                           <tr key={key}>
                             <td style={{ ...td, fontWeight: 600 }}>
                               <button type="button" onClick={() => setOpen(open === key ? '' : key)} style={{ border: 0, background: 'none', padding: 0, font: 'inherit', fontWeight: 600, color: 'var(--ink)', cursor: 'pointer', textAlign: 'left' }}>
-                                {r.plant}{r.bills.length > 0 && <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--ink-3)', marginLeft: 6 }}>{r.bills.length} {r.bills.length === 1 ? 'bill' : 'bills'}</span>}
+                                {r.plant}{r.bills.length > 0 && <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--ink-3)', marginLeft: 6 }}>{r.bills.length} {r.bills.length === 1 ? 'expense' : 'expenses'}</span>}
                               </button>
                             </td>
                             <td style={td}>{r.head}</td>
