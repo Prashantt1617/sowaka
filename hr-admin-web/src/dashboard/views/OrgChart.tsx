@@ -21,6 +21,8 @@ import type { Emp } from '../seed';
 
 type OrgNode = {
   id: string;
+  /** A group of helpers or guards under one manager, folded into one card ('helpers' | 'guards'). */
+  group?: 'helpers' | 'guards';
   name: string;
   title: string;
   team: string;
@@ -47,6 +49,28 @@ const SPLIT_AT = 8;
 
 const sizeAt = (depth: number): [number, number] =>
   depth === 0 ? [ROOT_W, ROOT_H] : depth === 1 ? [LEAD_W, LEAD_H] : [MEMBER_W, MEMBER_H];
+/** The widest a card grows for a long name. */
+const MAX_W = 560;
+let measurer: CanvasRenderingContext2D | null = null;
+const textWidth = (text: string, font: string): number => {
+  if (!measurer) measurer = document.createElement('canvas').getContext('2d');
+  if (!measurer) return text.length * 8;
+  measurer.font = `${font} ${getComputedStyle(document.body).fontFamily}`;
+  return measurer.measureText(text).width;
+};
+const widths = new Map<string, number>();
+/** A card as wide as its name needs (the title wraps), never narrower than the usual card. */
+function widthOf(n: OrgNode, depth: number): number {
+  const key = `${n.id}|${n.name}|${n.title}|${depth}`;
+  const held = widths.get(key);
+  if (held) return held;
+  const under = headcount(n);
+  const text = Math.max(textWidth(n.name, '500 15px'), Math.min(textWidth(n.title, '12.5px'), 200));
+  const buttons = under > 0 ? 12 + 30 + 12 + 26 + String(under).length * 8 + 16 : 0;
+  const w = Math.min(MAX_W, Math.max(sizeAt(depth)[0], Math.ceil(4 + 14 + 44 + 12 + text + buttons + 14 + 6)));
+  widths.set(key, w);
+  return w;
+}
 const kindAt = (depth: number): Box['kind'] => (depth === 0 ? 'root' : depth === 1 ? 'lead' : 'row');
 
 /** Where a person's card ended up on the canvas. */
@@ -60,7 +84,14 @@ type Layout = { boxes: Box[]; lines: Line[]; width: number; height: number };
  * head of the company in practice, but anyone whose manager has left counts
  * too, which is better than hiding them.
  */
-function buildTree(emps: Emp[]): OrgNode[] {
+/** Helpers and guards, by designation (a supervisor or in-charge of guards is not one). */
+const GROUPS: { key: 'helpers' | 'guards'; name: string; test: RegExp }[] = [
+  { key: 'helpers', name: 'Helpers', test: /\bhelper\b/i },
+  { key: 'guards', name: 'Guards', test: /\b(guard|security)\b/i },
+];
+const NOT_IN_GROUP = /supervisor|head|in-?charge|manager|officer|executive|admin/i;
+
+function buildTree(emps: Emp[], grouped: Set<'helpers' | 'guards'> = new Set()): OrgNode[] {
   const byId = new Map(emps.map((e) => [e.id, e]));
   const childrenOf = new Map<string, Emp[]>();
   const roots: Emp[] = [];
@@ -81,13 +112,24 @@ function buildTree(emps: Emp[]): OrgNode[] {
         const bHas = (childrenOf.get(b.id) ?? []).length > 0 ? 0 : 1;
         return aHas - bHas || a.name.localeCompare(b.name);
       });
+    // Helpers and guards under this person fold into one card each, opened like a team.
+    const kept: Emp[] = [];
+    const bunches = new Map<'helpers' | 'guards', Emp[]>();
+    for (const r of reports) {
+      const g = GROUPS.find((x) => grouped.has(x.key) && x.test.test(r.role ?? '') && !NOT_IN_GROUP.test(r.role ?? '') && (childrenOf.get(r.id) ?? []).length === 0);
+      if (g) bunches.set(g.key, [...(bunches.get(g.key) ?? []), r]); else kept.push(r);
+    }
+    const groups: OrgNode[] = GROUPS.filter((g) => (bunches.get(g.key) ?? []).length > 0).map((g) => {
+      const members = bunches.get(g.key)!;
+      return { id: `group:${g.key}:${person.id}`, group: g.key, name: g.name, title: `${members.length} ${members.length === 1 ? 'person' : 'people'}`, team: '', photoUrl: '', children: members.map(toNode) };
+    });
     return {
       id: person.id,
       name: person.name,
       title: person.role || 'Team member',
       team: person.team === '—' ? '' : person.team,
       photoUrl: person.photoUrl,
-      children: reports.map(toNode),
+      children: [...kept.map(toNode), ...groups],
     };
   };
   const tree = roots.sort((a, b) => a.name.localeCompare(b.name)).map(toNode);
@@ -128,7 +170,7 @@ function layout(roots: OrgNode[], collapsed: Set<string>): Layout {
   const stack = (parent: Box, list: OrgNode[], depth: number, top: number, dir: 1 | -1) => {
     let cy = top;
     for (const k of list) {
-      const [cw] = sizeAt(depth);
+      const cw = widthOf(k, depth);
       const cx = dir > 0 ? parent.x + parent.w + LINK_W : parent.x - LINK_W - cw;
       const child = place(k, depth, cx, cy, dir);
       links.push({
@@ -141,7 +183,8 @@ function layout(roots: OrgNode[], collapsed: Set<string>): Layout {
   };
 
   const place = (n: OrgNode, depth: number, x: number, top: number, dir: 1 | -1): Box => {
-    const [w, h] = sizeAt(depth);
+    const [, h] = sizeAt(depth);
+    const w = widthOf(n, depth);
     const ks = kids(n);
     let total = spans.get(n.id) ?? h + GAP;
 
@@ -235,7 +278,10 @@ export function OrgChart() {
 
 function OrgChartBody() {
   const { emps, user, setEmpDrawerId, orgChartFocus, setOrgChartFocus } = useStore();
-  const fullRoots = useMemo(() => buildTree(emps), [emps]);
+  // Helpers and guards start folded into one card per manager; a button shows them one by one.
+  const [grouped, setGrouped] = useState<Set<'helpers' | 'guards'>>(() => new Set(['helpers', 'guards']));
+  const fullRoots = useMemo(() => buildTree(emps, grouped), [emps, grouped]);
+  const flipGroup = (g: 'helpers' | 'guards') => setGrouped((prev) => { const next = new Set(prev); if (next.has(g)) next.delete(g); else next.add(g); return next; });
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [query, setQuery] = useState('');
 
@@ -278,6 +324,16 @@ function OrgChartBody() {
     seeded.current = true;
     setCollapsed(new Set(foldable));
   }, [roots, foldable]);
+
+  // A group card starts folded, whenever it appears.
+  useEffect(() => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      const walk = (n: OrgNode) => { if (n.group) next.add(n.id); n.children.forEach(walk); };
+      fullRoots.forEach(walk);
+      return next.size === prev.size ? prev : next;
+    });
+  }, [fullRoots]);
 
   // ── search ────────────────────────────────────────────────────────────
   const needle = query.trim().toLowerCase();
@@ -506,7 +562,13 @@ function OrgChartBody() {
             />
             {matches.size > 0 && <span style={matchCount}>{matches.size}</span>}
           </div>
-          <button type="button" className="pd-btn" onClick={() => setCollapsed(new Set())}>Expand all</button>
+          {GROUPS.map((g) => (
+            <button key={g.key} type="button" className="pd-btn" aria-pressed={grouped.has(g.key)} onClick={() => flipGroup(g.key)}
+              style={grouped.has(g.key) ? { background: 'var(--ink)', color: 'var(--surface)', borderColor: 'var(--ink)' } : undefined}>
+              {grouped.has(g.key) ? `${g.name} grouped` : `Group ${g.name.toLowerCase()}`}
+            </button>
+          ))}
+          <button type="button" className="pd-btn" onClick={() => { const groups = new Set<string>(); const walk = (n: OrgNode) => { if (n.group) groups.add(n.id); n.children.forEach(walk); }; roots.forEach(walk); setCollapsed(groups); }}>Expand all</button>
           <button type="button" className="pd-btn" onClick={() => setCollapsed(new Set(foldable))}>Collapse teams</button>
         </div>
       </div>
@@ -536,11 +598,11 @@ function OrgChartBody() {
                 open: !collapsed.has(b.node.id),
                 dimmed: needle.length > 0 && !matches.has(b.node.id),
                 highlighted: matches.has(b.node.id),
-                onOpen: () => openPerson(b.node.id),
+                onOpen: () => (b.node.group ? toggle(b.node.id) : openPerson(b.node.id)),
                 onToggle: () => toggle(b.node.id),
                 // The head of the full chart is already the centre; anyone
                 // else with a team can become it.
-                onFocus: b.kind === 'root' && !focused && fullRoots.length === 1 ? undefined : b.node.id === focusId ? focusBack : () => focusOn(b.node.id),
+                onFocus: b.node.group ? undefined : b.kind === 'root' && !focused && fullRoots.length === 1 ? undefined : b.node.id === focusId ? focusBack : () => focusOn(b.node.id),
                 focusActive: b.node.id === focusId,
               };
               return (
@@ -630,6 +692,16 @@ function CountToggle({ under, open, onToggle }: { under: number; open: boolean; 
 
 /** The avatar with an "open profile" badge that shows when the card is hovered. */
 function AvatarWithOpen({ node, size, font, onOpen }: { node: OrgNode; size: number; font: number; onOpen: () => void }) {
+  // A group of helpers or guards: a people mark, and no profile to open.
+  if (node.group) {
+    return (
+      <div aria-hidden style={{ flexShrink: 0, width: size, height: size, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--ink-2)', border: '1px solid var(--line)' }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="9" cy="8" r="3" /><path d="M3.5 19c.5-3 2.7-5 5.5-5s5 2 5.5 5" /><circle cx="17" cy="9" r="2.4" /><path d="M16 14.2c2.4.1 4 1.8 4.5 4.8" />
+        </svg>
+      </div>
+    );
+  }
   return (
     <div style={{ position: 'relative', flexShrink: 0 }}>
       <Avatar name={node.name} size={size} font={font} src={node.photoUrl} />
@@ -756,8 +828,7 @@ const rootCard: CSSProperties = {
 const rowCard: CSSProperties = { ...headCard };
 const highlightCard: CSSProperties = { border: '2px solid var(--warn)', background: 'var(--warn-bg)' };
 const nameStyle: CSSProperties = {
-  fontSize: 15, fontWeight: 500, color: 'var(--ink)', lineHeight: 1.5,
-  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+  fontSize: 15, fontWeight: 500, color: 'var(--ink)', lineHeight: 1.5, whiteSpace: 'nowrap',
 };
 const titleStyle: CSSProperties = {
   fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.5,

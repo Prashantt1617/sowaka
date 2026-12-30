@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import multer from 'multer';
+import { MULTER_FILE_LIMIT, UTF8_FILE_NAMES } from '../services/lifecycle/files';
 import {
   liabilitySummaryHandler,
   paymentDetailsHandler,
@@ -26,6 +28,11 @@ import {
   saveCostingSetupHandler,
   saveMonthlyCostingHandler,
   saveCostingProductionHandler,
+  addCostingBillHandler,
+  importCostingBillsHandler,
+  listCostingBillsHandler,
+  decideCostingBillsHandler,
+  costingBillFileHandler,
 } from '../controllers/monthlyCosting.controller';
 import {
   assignPaidDaysTemplateHandler,
@@ -223,6 +230,13 @@ payrollRouter.get('/monthly-costing/month', getMonthlyCostingHandler);
 payrollRouter.put('/monthly-costing/month', saveMonthlyCostingHandler);
 payrollRouter.post('/monthly-costing/check', checkCostingLineHandler);
 payrollRouter.put('/monthly-costing/production', saveCostingProductionHandler);
+// Bills per line and head, with a copy, OK'd before they count.
+const billCopy = multer({ storage: multer.memoryStorage(), limits: { fileSize: MULTER_FILE_LIMIT, files: 1 }, ...UTF8_FILE_NAMES }).single('file');
+payrollRouter.get('/monthly-costing/bills', listCostingBillsHandler);
+payrollRouter.post('/monthly-costing/bills', billCopy, addCostingBillHandler);
+payrollRouter.post('/monthly-costing/bills/import', importCostingBillsHandler);
+payrollRouter.post('/monthly-costing/bills/decide', decideCostingBillsHandler);
+payrollRouter.get('/monthly-costing/bills/:id/file', costingBillFileHandler);
 // The company's codes for the bank's bulk-payment file (Payroll Runs › Bank file).
 payrollRouter.put('/bank-file-settings', saveBankFileSettingsHandler);
 // A payslip's TDS work sheet, as Zoho lays it out.
