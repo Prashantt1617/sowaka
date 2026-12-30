@@ -208,14 +208,14 @@ function EmployeesBody() {
 
       {rows.length > 0 && (
         <div className="pd-pager">
-          <div>
+          <div style={{ whiteSpace: 'nowrap' }}>
             Showing {firstShown}–{lastShown} of {rows.length}
           </div>
           <div className="pages">
             <button onClick={() => setPage(curPage - 1)} disabled={curPage === 1}>
               ← Prev
             </button>
-            {Array.from({ length: pageCount }, (_, i) => i + 1).map((p) => (
+            {Array.from({ length: pageCount }, (_, i) => i + 1).filter((p) => Math.abs(p - curPage) <= 2).map((p) => (
               <button key={p} onClick={() => setPage(p)} className={p === curPage ? 'on' : undefined}>
                 {p}
               </button>

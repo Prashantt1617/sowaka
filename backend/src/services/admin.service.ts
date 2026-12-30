@@ -57,7 +57,7 @@ const EMPLOYEE_LIST_FIELDS = [
   'userId', 'name', 'email', 'profilePhotoKey', 'profilePhotoUrl', 'documents', 'department', 'designation', 'state', 'role',
   'isLeadership', 'dashboardAccess', 'overtimeEligible', 'managerUserId', 'lifecycleStatus',
   'exit.lastWorkingDay', 'exit.kind', 'exit.accessEndedAt', 'employeeId', 'location', 'branch', 'recognition.label',
-  'employeeType', 'joiningDate', 'birthday', 'gender', 'phone', 'isDirector',
+  'employeeType', 'vendor', 'joiningDate', 'birthday', 'gender', 'phone', 'isDirector',
 ];
 
 /**

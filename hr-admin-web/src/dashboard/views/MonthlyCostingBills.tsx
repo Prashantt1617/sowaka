@@ -123,8 +123,14 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
     try { window.open((await costingBillFile(id)).url, '_blank', 'noopener'); } catch (e) { flash(errorText(e, 'Could not open the copy'), 'error'); }
   };
 
-  const billCols = heads.filter((c) => (data.totals.amounts[c.id] ?? 0) > 0);
-  const billRows = data.rows.filter((r) => billCols.some((c) => (r.amounts[c.id] ?? 0) > 0));
+  // Everything under a bill head this month: the bills entered here, and the figures already in the
+  // costing (typed on the sheet or loaded from the company's own), each against the month before.
+  const withBills = new Set(rows.map((r) => `${r.lineId}|${r.columnId}`));
+  const counted: CostingBillRow[] = data.rows.flatMap((r) => heads.filter((c) => (r.amounts[c.id] ?? 0) > 0 && !withBills.has(`${r.line.id}|${c.id}`)).map((c) => {
+    const now = r.amounts[c.id] ?? 0, was = r.previous?.amounts[c.id] ?? 0;
+    return { lineId: r.line.id, columnId: c.id, machine: r.line.machine, plant: r.line.plant, head: c.name, thisMonthPaise: now, lastMonthPaise: was, waitingPaise: 0, changePct: was > 0 ? Math.round(((now - was) / was) * 1000) / 10 : null, status: 'ok' as const, question: null, bills: [] };
+  })).sort((a, b) => (b.changePct ?? -Infinity) - (a.changePct ?? -Infinity) || b.thisMonthPaise - a.thisMonthPaise);
+  const all = [...rows, ...counted];
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 380px) minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
@@ -168,7 +174,7 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2 style={{ ...cardTitle, display: 'flex', alignItems: 'center', gap: 10 }}>{step(2)} Cross-check before it counts</h2>
             {state !== 'ready' ? <ListPending state={state} errorText="The bills could not be loaded." onRetry={reload} rows={4} cols={6} avatar={false} rowHeight={44} />
-              : rows.length === 0 ? <EmptyRow text={`No bills entered for ${periodLabel(period)} yet.`} />
+              : all.length === 0 ? <EmptyRow text={`No bills for ${periodLabel(period)} yet.`} />
               : (
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
@@ -176,13 +182,13 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
                       <th style={th}>Plant</th><th style={th}>Head</th><th style={{ ...th, textAlign: 'right' }}>This month</th><th style={{ ...th, textAlign: 'right' }}>Last month</th><th style={{ ...th, textAlign: 'center' }}>Change</th><th style={{ ...th, textAlign: 'right' }}>Decision</th>
                     </tr></thead>
                     <tbody>
-                      {rows.map((r) => {
+                      {all.map((r) => {
                         const key = `${r.lineId}|${r.columnId}`;
                         return [
                           <tr key={key}>
                             <td style={{ ...td, fontWeight: 600 }}>
                               <button type="button" onClick={() => setOpen(open === key ? '' : key)} style={{ border: 0, background: 'none', padding: 0, font: 'inherit', fontWeight: 600, color: 'var(--ink)', cursor: 'pointer', textAlign: 'left' }}>
-                                {r.plant}<span style={{ fontWeight: 400, fontSize: 12, color: 'var(--ink-3)', marginLeft: 6 }}>{r.bills.length} {r.bills.length === 1 ? 'bill' : 'bills'}</span>
+                                {r.plant}{r.bills.length > 0 && <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--ink-3)', marginLeft: 6 }}>{r.bills.length} {r.bills.length === 1 ? 'bill' : 'bills'}</span>}
                               </button>
                             </td>
                             <td style={td}>{r.head}</td>
@@ -191,7 +197,7 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
                             <td style={{ ...td, textAlign: 'center' }}><ChangePill pct={r.changePct} /></td>
                             <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>
                               {r.status === 'ok'
-                                ? <span style={{ fontSize: 12, fontWeight: 600, padding: '3px 9px', borderRadius: 99, background: 'var(--ok-bg)', color: 'var(--ok)' }}>OK’d ✓</span>
+                                ? <span style={{ fontSize: 12, fontWeight: 600, padding: '3px 9px', borderRadius: 99, background: 'var(--ok-bg)', color: 'var(--ok)' }}>{r.bills.length ? 'OK’d ✓' : 'In costing ✓'}</span>
                                 : <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
                                     {r.status === 'asked' && <span title={r.question ?? ''} style={{ fontSize: 12, color: 'var(--warn)' }}>Asked</span>}
                                     <button type="button" onClick={() => void decide(r, 'ok')} className={btnClass()} style={btn('secondary', 'sm')}>OK</button>
@@ -199,7 +205,7 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
                                   </span>}
                             </td>
                           </tr>,
-                          open === key && (
+                          open === key && r.bills.length > 0 && (
                             <tr key={`${key}-bills`}><td colSpan={6} style={{ padding: '4px 10px 12px', background: 'var(--surface-2)' }}>
                               {r.question && <div style={{ fontSize: 12.5, color: 'var(--warn)', padding: '6px 0' }}>Asked: {r.question}</div>}
                               {r.bills.map((b) => (
@@ -221,26 +227,6 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
           </div>
         </Card>
 
-        <Card padded>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <h2 style={{ ...cardTitle, display: 'flex', alignItems: 'center', gap: 10 }}>{step(3)} {periodLabel(period).split(' ')[0]} bills, plant by head</h2>
-            {billRows.length === 0 ? <EmptyRow text="No bills counted this month yet." /> : (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 200 + billCols.length * 96 }}>
-                  <thead><tr><th style={th}>Plant</th>{billCols.map((c) => <th key={c.id} style={{ ...th, textAlign: 'right', whiteSpace: 'normal' }}>{c.name}</th>)}</tr></thead>
-                  <tbody>
-                    {billRows.map((r) => (
-                      <tr key={r.line.id}>
-                        <td style={{ ...td, fontWeight: 600, whiteSpace: 'nowrap' }}>{r.line.plant}</td>
-                        {billCols.map((c) => <td key={c.id} style={{ ...td, ...num }}>{plain(r.amounts[c.id] ?? 0)}</td>)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </Card>
       </div>
     </div>
   );
