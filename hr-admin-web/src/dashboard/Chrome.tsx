@@ -1,5 +1,5 @@
 // Sidebar, topbar and toast — the persistent shell around the views.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { SOWAKA_MARK, SOWAKA_WORDMARK, useBrand } from './brand';
 import { useAuth } from './auth/AuthContext';
 import type { ReactNode } from 'react';
@@ -22,6 +22,7 @@ import { PAGE_ACTIONS_ID } from './ds';
 import { usePageHeadOverride } from './pageHead';
 import { BULK_VIEWS, SETUP_VIEWS } from './setupGroups';
 import { useLifecycleOn } from './lifecycleSwitch';
+import { GoTo, type GoToPage } from './GoTo';
 import { TEAM_NAME, useOffboardingCount } from './views/lifecycle/offboarding/badge';
 import { useOnboardingBadge } from './onboardingBadge';
 import { useApplicantsBadge } from './applicantsBadge';
@@ -579,6 +580,17 @@ export function Topbar() {
   const lifecycleOn = useLifecycleOn(Boolean(user?.dashboardAccess));
   const offViewer = useOffboardingCount(lifecycleOn === true && canOpen(user, 'offboarding'))?.viewer;
   const roleLabel = isTeamScope(user) ? 'Manager' : offViewer?.kind === 'team' && offViewer.team ? TEAM_NAME[offViewer.team] : 'HR';
+  // Every page this person may open, for the Go to box: the sidebar's, and the ones reached from Setup.
+  const goToPages = useMemo<GoToPage[]>(() => {
+    const name = (title: string) => title.charAt(0) + title.slice(1).toLowerCase();
+    const replaced = (key: View) => key === 'exits' && (user?.features?.lifecycle === true || lifecycleOn === true);
+    const out: GoToPage[] = [OVERVIEW_ITEM, SETUP_ITEM, BULK_ITEM].filter((i) => canOpen(user, i.key)).map((i) => ({ key: i.key, label: i.label, section: 'Home' }));
+    for (const sec of SECTIONS) {
+      if (sec.title === LIFECYCLE_SECTION && lifecycleOn !== true) continue;
+      for (const i of sec.items) if (!replaced(i.key) && canOpen(user, i.key)) out.push({ key: i.key, label: i.label, section: i.hidden ? `Setup · ${name(sec.title)}` : name(sec.title) });
+    }
+    return out;
+  }, [user, lifecycleOn]);
   const iconBtn = {
     position: 'relative' as const,
     width: 42,
@@ -609,6 +621,7 @@ export function Topbar() {
           gap: 12,
         }}
       >
+        <GoTo pages={goToPages} plantSheets={canOpen(user, 'attendancebylocation')} />
         <div style={{ flex: 1 }} />
         {!suwiOff && (
           <button type="button" onClick={() => setSuwiOpen(!suwiOpen)} aria-expanded={suwiOpen} title="Ask Suwi, your HR assistant" className="ds-suwi-btn"
