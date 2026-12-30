@@ -1,6 +1,6 @@
 // A plant's attendance register, opened from anywhere a plant is named (30 Dec 2026, HR: "from Attendance by
 // location I click a plant, its register opens, and so on"): the Go to box, Attendance by location, Headcount,
-// Manpower costing, Monthly costing and a person's profile all ask the same way. The Attendance register page
+// Monthly costing and a person's profile all ask the same way. The Attendance register page
 // reads the ask when it opens, or at once if it is already open.
 import type { CSSProperties } from 'react';
 import { useStore } from '../store';
