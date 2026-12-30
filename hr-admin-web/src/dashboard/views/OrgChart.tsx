@@ -281,7 +281,9 @@ export function OrgChart() {
 }
 
 function OrgChartBody() {
-  const { emps, user, setEmpDrawerId, orgChartFocus, setOrgChartFocus } = useStore();
+  const { emps: everyone, user, setEmpDrawerId, orgChartFocus, setOrgChartFocus } = useStore();
+  // Contractors' workers (anyone with a vendor) are not on the company's chart.
+  const emps = useMemo(() => everyone.filter((e) => !e.vendor), [everyone]);
   // Helpers, guards, plant staff and rolling staff are always one folded card per manager.
   const fullRoots = useMemo(() => buildTree(emps, ALL_GROUPS), [emps]);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());

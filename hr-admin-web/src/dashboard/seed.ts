@@ -240,6 +240,8 @@ export type Emp = {
   branch: string;
   recognition: string;
   empType: EmpType;
+  /** The contractor (vendor) who supplies them; empty for the company's own employees. */
+  vendor?: string;
   manager: string;
   managerId: string;
   dob: string;

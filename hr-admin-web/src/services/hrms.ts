@@ -336,6 +336,8 @@ export type EmployeeDTO = {
   /** `User.recognition.label`, when they hold one. */
   recognition?: string;
   employeeType?: string;
+  /** The contractor (vendor) who supplies this person; set only for contractors' workers. */
+  vendor?: string;
   /** YYYY-MM-DD */
   joiningDate?: string;
   /** YYYY-MM-DD */
