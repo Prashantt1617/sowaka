@@ -11,6 +11,8 @@ export const attendance: FeatureGuide = {
   how: [
     'A day\'s mark (Present, Half Day, Absent, late, early) is worked out from the punches each time it is read, by the rules of the shift template the person was on that day. Nothing stores it.',
     'The one exception is a mark HR sets by hand (prepare_correct_day, prepare_bulk_mark_day): it outranks the worked-out mark until HR clears it (prepare_clear_day_mark).',
+    'A day loaded from the company\'s own attendance register shows the register\'s mark (P, A, HD, W/O, C/OFF, OD, WFH, L, ML, H) on the person\'s Calendar and on Time office › Attendance register.',
+    'A plant\'s name on Attendance by location, Headcount today, the costing pages and a profile opens that plant\'s attendance register.',
     'The rules themselves (grace, half-day hours, week offs) are on shift templates: the shifts guide. How marks become loss of pay is on paid days templates: the payroll guide.',
     'Today\'s numbers change as people punch; say the date and that it is as of now.',
     'Approved leave shows in attendance for days that are over; who is (or will be) on leave over any dates, future ones too, is leave_on_dates.',

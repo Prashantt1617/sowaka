@@ -15,6 +15,8 @@ export const payroll: FeatureGuide = {
     'A salary template holds the components and their rules; a person\'s pay comes from the template they are on and their CTC. Changing a template changes the pay of everyone on it: preview first (preview_salary_template).',
     'Changes that move one person\'s pay can be switched off for Suwi at a company. Then say so in one line and give the page to do it on; do not look for another way.',
     'Payroll data is only for people with payroll access. Without it, say "you don\'t have access to that".',
+    'A run\'s Employee deductions and Cost to company cards open each head with its people; Summary is the run on one page.',
+    'Monthly costing: only a dashboard admin adds an expense category or OKs a bill; the sheet\'s payroll is compared with the pay run by location.',
   ],
   recipes: [
     { ask: 'set up payroll from a sheet of people with their salary and paid days (a company\'s first payroll, or a month\'s paid days)', do: 'prepare_payroll_from_sheet: one card for the people, their salaries, the month\'s draft and sign-in emails (where the company has payroll from a sheet).' },
