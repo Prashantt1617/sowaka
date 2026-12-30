@@ -18,6 +18,7 @@ import { reimbursementRouter } from './reimbursement.routes';
 import { notificationRouter } from './notification.routes';
 import { attendanceRouter } from './attendance.routes';
 import { devicePunchRouter } from './device-punch.routes';
+import { integrationRouter } from './integration.routes';
 import { faceRouter } from './face.routes';
 import { mediaRouter } from './media.routes';
 import { facesRouter } from './faces.routes';
@@ -68,6 +69,8 @@ export const router = Router();
 router.use(forgetReadsOnWrite);
 
 router.use('/auth', authRouter);
+// A company's own server reading its data with an integration key (no sign-in, read-only).
+router.use('/integrations', integrationRouter);
 // Suwi, the HR assistant: dashboard users only; each tool checks the asker's tabs.
 router.use('/suwi', suwiRouter);
 router.use('/suwi', suwiPeopleRouter);
