@@ -39,6 +39,7 @@ const LOADERS: Partial<Record<View, Loader>> = {
   attendancereport: () => import('./views/AttendanceReport').then((m) => ({ default: m.AttendanceReport })),
   companycalendar: () => import('./views/CompanyCalendar').then((m) => ({ default: m.CompanyCalendar })),
   attendancebylocation: () => import('./views/AttendanceByLocation').then((m) => ({ default: m.AttendanceByLocation })),
+  attendanceregister: () => import('./views/AttendanceRegister').then((m) => ({ default: m.AttendanceRegister })),
   punchlog: () => import('./views/PunchLog').then((m) => ({ default: m.PunchLog })),
   orgchart: () => import('./views/OrgChart').then((m) => ({ default: m.OrgChart })),
   usersroles: () => import('./views/Accesses').then((m) => ({ default: m.Accesses })),

@@ -60,6 +60,8 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   if (user.features?.erpOnly === true && !ERP_VIEWS.includes(view) && !ERP_ONLY_PEOPLE.includes(view)) return false;
   // Attendance by location: a company feature (the Headcount switch), for whoever has the Company calendar.
   if (view === 'attendancebylocation') return user.features?.headcount === true && canOpen(user, 'companycalendar');
+  // The attendance register (each location's people, day by day): the same switch and the same people.
+  if (view === 'attendanceregister') return user.features?.headcount === true && canOpen(user, 'companycalendar');
   if (isTeamScope(user)) {
     // Tabs HR gave this manager (Claims, say) open exactly as they would for HR with those tabs.
     const given = user.dashboardGivenTabs ?? [];

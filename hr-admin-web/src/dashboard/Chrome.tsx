@@ -41,6 +41,7 @@ export const BULK_ITEM: NavItem = { key: 'bulkassign', label: 'Bulk assign' };
 const REQUESTS: NavItem[] = [
   { key: 'companycalendar', label: 'Company calendar' },
   { key: 'attendancebylocation', label: 'Attendance by location' },
+  { key: 'attendanceregister', label: 'Attendance register' },
   { key: 'punchlog', label: 'Punch log' },
   { key: 'attendance', label: 'Attendance corrections' },
   { key: 'leave', label: 'Leave requests' },
@@ -621,7 +622,7 @@ export function Topbar() {
           gap: 12,
         }}
       >
-        <GoTo pages={goToPages} plantSheets={canOpen(user, 'attendancebylocation')} />
+        <GoTo pages={goToPages} plantSheets={canOpen(user, 'attendanceregister')} />
         <div style={{ flex: 1 }} />
         {!suwiOff && (
           <button type="button" onClick={() => setSuwiOpen(!suwiOpen)} aria-expanded={suwiOpen} title="Ask Suwi, your HR assistant" className="ds-suwi-btn"

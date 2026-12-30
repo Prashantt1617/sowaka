@@ -1,7 +1,7 @@
 // The top bar's "Go to" box (30 Dec 2026, HR: "I should not have to go up and open pages one by one: type, and
 // it opens"). Type part of a page's name, a person's name or employee ID, or a plant: Enter opens the first
 // match. Pages are the ones this person may open; a person opens their profile; a plant opens its attendance
-// sheet (Attendance by location). "/" or Ctrl/⌘+K puts the cursor in the box.
+// register (Time office › Attendance register). "/" or Ctrl/⌘+K puts the cursor in the box.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useStore } from './store';
@@ -10,7 +10,7 @@ import type { View } from './theme';
 export type GoToPage = { key: View; label: string; section: string };
 type Hit = { id: string; kind: 'page' | 'person' | 'plant'; title: string; sub: string; go: () => void };
 
-/** Where the sheet of a plant is asked for; Attendance by location reads it when it opens, or at once if it is open. */
+/** Where the register of a plant is asked for; the Attendance register page reads it when it opens, or at once if it is open. */
 export const PLANT_SHEET_KEY = 'sowaka.goto.plantSheet';
 export const PLANT_SHEET_EVENT = 'sowaka:goto-plant-sheet';
 
@@ -47,8 +47,8 @@ export function GoTo({ pages, plantSheets }: { pages: GoToPage[]; /** Whether th
     const by = (a: Hit, b: Hit) => rank(a.title, first) - rank(b.title, first) || a.title.localeCompare(b.title);
     const pageHits = pages.filter((p) => fits(`${p.label} ${p.section}`, ws)).map((p): Hit => ({ id: `page:${p.key}`, kind: 'page', title: p.label, sub: p.section, go: () => setView(p.key) })).sort(by).slice(0, 6);
     const plantHits = plantSheets ? plants.filter((l) => fits(l, ws)).map((l): Hit => ({
-      id: `plant:${l}`, kind: 'plant', title: l, sub: 'Attendance sheet',
-      go: () => { try { sessionStorage.setItem(PLANT_SHEET_KEY, l); } catch { /* private mode: the event below still opens it */ } setView('attendancebylocation'); window.dispatchEvent(new CustomEvent(PLANT_SHEET_EVENT, { detail: l })); },
+      id: `plant:${l}`, kind: 'plant', title: l, sub: 'Attendance register',
+      go: () => { try { sessionStorage.setItem(PLANT_SHEET_KEY, l); } catch { /* private mode: the event below still opens it */ } setView('attendanceregister'); window.dispatchEvent(new CustomEvent(PLANT_SHEET_EVENT, { detail: l })); },
     })).sort(by).slice(0, 5) : [];
     const personHits = emps.filter((e) => fits(`${e.name} ${e.employeeId}`, ws)).map((e): Hit => ({ id: `person:${e.id}`, kind: 'person', title: e.name, sub: [e.employeeId !== '—' ? e.employeeId : '', e.role !== '—' ? e.role : '', e.location !== '—' ? e.location : ''].filter(Boolean).join(' · '), go: () => openProfile(e.id) })).sort(by).slice(0, 7);
     return [...pageHits, ...plantHits, ...personHits];
