@@ -140,6 +140,7 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
   const [busyLine, setBusyLine] = useState('');
   const [setup, setSetup] = useState(false);
   const [tab, setTab] = useState<'costing' | 'bills'>('costing');
+  const [showCols, setShowCols] = useState(false);
   const [way, setWay] = useState<'sheet' | 'summary' | 'lines' | 'heads'>(() => {
     const kept = window.localStorage.getItem(SHEET_KEY);
     return kept === 'summary' || kept === 'lines' || kept === 'heads' ? kept : 'sheet';
@@ -243,8 +244,10 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
   // The full sheet, read: only the lines and columns that hold a figure this month. Typing shows them all.
   const sheetCols = editing ? cols : cols.filter((c) => (t.amounts[c.id] ?? 0) > 0);
   const sheetRows = editing ? data.rows : data.rows.filter((r) => r.totalPaise > 0 || r.productionTonnes || sheetCols.some((c) => (r.amounts[c.id] ?? 0) > 0));
-  const grid = `170px ${sheetCols.map(() => `minmax(${box}px,1fr)`).join(' ')} minmax(92px,1fr) ${hasLast ? '70px ' : ''}${showKg ? `minmax(${box}px,.9fr) 66px ` : ''}72px`;
-  const minWidth = 170 + sheetCols.length * box + 92 + (hasLast ? 70 : 0) + (showKg ? box + 66 : 0) + 72 + (sheetCols.length + 2 + (hasLast ? 1 : 0) + (showKg ? 2 : 0)) * GAP + 24;
+  // Plant wise opens on the totals alone; "View columns" (or typing figures) brings every column in.
+  const linesCols = editing || showCols ? sheetCols : [];
+  const grid = `170px minmax(92px,1fr) ${linesCols.map(() => `minmax(${box}px,1fr)`).join(' ')} ${hasLast ? '70px ' : ''}${showKg ? `minmax(${box}px,.9fr) 66px ` : ''}72px`;
+  const minWidth = 170 + linesCols.length * box + 92 + (hasLast ? 70 : 0) + (showKg ? box + 66 : 0) + 72 + (linesCols.length + 2 + (hasLast ? 1 : 0) + (showKg ? 2 : 0)) * GAP + 24;
   const boxOf = (lineId: string, columnId: string, saved: string) => edits.get(`${lineId}|${columnId}`) ?? saved;
   const setBox = (lineId: string, columnId: string, text: string) => setEdits((was) => new Map(was).set(`${lineId}|${columnId}`, text));
   const boxStyle = (invalid: boolean, changed: boolean): CSSProperties => ({ ...inp, height: 34, padding: '0 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', ...(invalid ? { borderColor: 'var(--bad)', background: 'var(--bad-bg)' } : changed ? { borderColor: 'var(--accent)' } : null) });
@@ -306,6 +309,7 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <h2 style={cardTitle}>Costing sheet (₹)</h2>
             <div style={{ flex: 1 }} />
+            {view === 'lines' && !editing && <button type="button" aria-pressed={showCols} onClick={() => setShowCols(!showCols)} className={btnClass()} style={btn()}>{showCols ? 'Hide columns' : 'View columns'}</button>}
             <div role="group" aria-label="Sheet layout" style={L.seg}>
               {!editing && <button type="button" aria-pressed={view === 'sheet'} onClick={() => turn('sheet')} style={L.segBtn(view === 'sheet')}>Sheet</button>}
               {!editing && <button type="button" aria-pressed={view === 'summary'} onClick={() => turn('summary')} style={L.segBtn(view === 'summary')}>Summary</button>}
@@ -324,15 +328,15 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
             <div style={{ minWidth }}>
               <div style={{ ...TH(grid), columnGap: GAP }}>
                 <div style={{ ...pinned('var(--surface-2)'), borderRadius: '12px 0 0 12px' }}><Th>LINE</Th></div>
-                {sheetCols.map((c) => <div key={c.id} title={c.name} style={{ textAlign: 'right', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...(c.counts ? null : { fontStyle: 'italic' }) }}>{c.name}{c.removed ? ' (removed)' : ''}</div>)}
                 <Th align="right">TOTAL</Th>
+                {linesCols.map((c) => <div key={c.id} title={c.name} style={{ textAlign: 'right', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...(c.counts ? null : { fontStyle: 'italic' }) }}>{c.name}{c.removed ? ' (removed)' : ''}</div>)}
                 {hasLast && <Th align="right">CHANGE</Th>}
                 {showKg && <><Th align="right">TONNES</Th><Th align="right">PER KG</Th></>}
                 <Th align="center">CHECKED</Th>
               </div>
               {sheetRows.map((r, i) => {
                 const lineEditable = editing && !r.line.removed;
-                const boxes = sheetCols.map((c) => ({ c, text: boxOf(r.line.id, c.id, typed(r.amounts[c.id])) }));
+                const boxes = linesCols.map((c) => ({ c, text: boxOf(r.line.id, c.id, typed(r.amounts[c.id])) }));
                 const total = editing ? boxes.reduce((s, b) => s + (b.c.counts ? paiseOf(b.text) ?? 0 : 0), 0) : r.totalPaise;
                 const pct = r.previous ? change(r.totalPaise, r.previous.totalPaise) : null;
                 const tonnesText = boxOf(r.line.id, '#t', r.productionTonnes ? String(r.productionTonnes) : '');
@@ -343,12 +347,12 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
                       {r.line.machine && r.line.machine.toLowerCase() !== r.line.plant.toLowerCase() && <span style={{ fontSize: 12.5, color: 'var(--ink-3)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.line.machine}</span>}
                       {r.line.removed && <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>(removed)</span>}
                     </div>
+                    <span style={{ ...num, fontWeight: 600 }}>{plain(total)}</span>
                     {boxes.map(({ c, text }) => {
                       if (!lineEditable || c.removed) return <span key={c.id} style={{ ...num, color: c.counts ? 'var(--ink)' : 'var(--ink-3)' }}>{plain(r.amounts[c.id] ?? 0)}</span>;
                       const now = paiseOf(text);
                       return <input key={c.id} inputMode="decimal" aria-label={`${c.name} for ${lineName(r.line)}`} aria-invalid={now === null} value={text} placeholder="0" onChange={(e) => setBox(r.line.id, c.id, e.target.value)} className="ds-inp" style={boxStyle(now === null, now !== (r.amounts[c.id] ?? 0))} />;
                     })}
-                    <span style={{ ...num, fontWeight: 600 }}>{plain(total)}</span>
                     {hasLast && <span style={{ ...num, fontSize: 12.5, color: pct === null ? 'var(--ink-4)' : pct > 0 ? 'var(--warn)' : pct < 0 ? 'var(--ok)' : 'var(--ink-3)' }}>{pct === null ? (r.totalPaise > 0 ? 'New' : '–') : changeText(pct)}</span>}
                     {!showKg ? null : lineEditable
                       ? <input inputMode="decimal" aria-label={`Production in tonnes for ${lineName(r.line)}`} aria-invalid={tonnesOf(tonnesText) === null} value={tonnesText} placeholder="0" onChange={(e) => setBox(r.line.id, '#t', e.target.value)} className="ds-inp" style={boxStyle(tonnesOf(tonnesText) === null, tonnesOf(tonnesText) !== (r.productionTonnes ?? 0))} />
@@ -362,8 +366,8 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
               })}
               <div style={{ ...TR(grid, true), columnGap: GAP, fontWeight: 600, background: 'var(--surface-2)', borderRadius: 12, marginTop: 6 }}>
                 <div style={{ ...pinned('var(--surface-2)'), borderRadius: '12px 0 0 12px' }}>Total</div>
-                {sheetCols.map((c) => <span key={c.id} style={{ ...num, color: c.counts ? 'var(--ink)' : 'var(--ink-3)' }}>{plain(t.amounts[c.id] ?? 0)}</span>)}
                 <span style={num}>{plain(t.totalPaise)}</span>
+                {linesCols.map((c) => <span key={c.id} style={{ ...num, color: c.counts ? 'var(--ink)' : 'var(--ink-3)' }}>{plain(t.amounts[c.id] ?? 0)}</span>)}
                 {hasLast && <span style={{ ...num, fontSize: 12.5 }}>{change(t.totalPaise, t.previousTotalPaise) === null ? '–' : changeText(change(t.totalPaise, t.previousTotalPaise)!)}</span>}
                 {showKg && <><span style={num}>{t.productionTonnes ? t.productionTonnes.toLocaleString('en-IN') : '–'}</span><span style={num}>{perKgText(t.perKg)}</span></>}
                 <span />
@@ -419,7 +423,8 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <h2 style={cardTitle}>Costing sheet (₹)</h2>
                 <div style={{ flex: 1 }} />
-                <div role="group" aria-label="Sheet layout" style={L.seg}>
+                {view === 'lines' && !editing && <button type="button" aria-pressed={showCols} onClick={() => setShowCols(!showCols)} className={btnClass()} style={btn()}>{showCols ? 'Hide columns' : 'View columns'}</button>}
+            <div role="group" aria-label="Sheet layout" style={L.seg}>
                   {!editing && <button type="button" aria-pressed={view === 'sheet'} onClick={() => turn('sheet')} style={L.segBtn(view === 'sheet')}>Sheet</button>}
                   {!editing && <button type="button" aria-pressed={view === 'summary'} onClick={() => turn('summary')} style={L.segBtn(view === 'summary')}>Summary</button>}
                   <button type="button" aria-pressed={view === 'lines'} onClick={() => turn('lines')} style={L.segBtn(view === 'lines')}>Plant wise</button>
@@ -437,15 +442,15 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
                 <div style={{ minWidth }}>
                   <div style={{ ...TH(grid), columnGap: GAP }}>
                     <div style={{ ...pinned('var(--surface-2)'), borderRadius: '12px 0 0 12px' }}><Th>LINE</Th></div>
-                    {sheetCols.map((c) => <div key={c.id} title={c.name} style={{ textAlign: 'right', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...(c.counts ? null : { fontStyle: 'italic' }) }}>{c.name}{c.removed ? ' (removed)' : ''}</div>)}
                     <Th align="right">TOTAL</Th>
+                    {linesCols.map((c) => <div key={c.id} title={c.name} style={{ textAlign: 'right', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...(c.counts ? null : { fontStyle: 'italic' }) }}>{c.name}{c.removed ? ' (removed)' : ''}</div>)}
                     {hasLast && <Th align="right">CHANGE</Th>}
                     {showKg && <><Th align="right">TONNES</Th><Th align="right">PER KG</Th></>}
                     <Th align="center">CHECKED</Th>
                   </div>
                   {sheetRows.map((r, i) => {
                     const lineEditable = editing && !r.line.removed;
-                    const boxes = sheetCols.map((c) => ({ c, text: boxOf(r.line.id, c.id, typed(r.amounts[c.id])) }));
+                    const boxes = linesCols.map((c) => ({ c, text: boxOf(r.line.id, c.id, typed(r.amounts[c.id])) }));
                     const total = editing ? boxes.reduce((s, b) => s + (b.c.counts ? paiseOf(b.text) ?? 0 : 0), 0) : r.totalPaise;
                     const pct = r.previous ? change(r.totalPaise, r.previous.totalPaise) : null;
                     const tonnesText = boxOf(r.line.id, '#t', r.productionTonnes ? String(r.productionTonnes) : '');
@@ -456,12 +461,12 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
                           {r.line.machine && r.line.machine.toLowerCase() !== r.line.plant.toLowerCase() && <span style={{ fontSize: 12.5, color: 'var(--ink-3)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.line.machine}</span>}
                           {r.line.removed && <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>(removed)</span>}
                         </div>
+                        <span style={{ ...num, fontWeight: 600 }}>{plain(total)}</span>
                         {boxes.map(({ c, text }) => {
                           if (!lineEditable || c.removed) return <span key={c.id} style={{ ...num, color: c.counts ? 'var(--ink)' : 'var(--ink-3)' }}>{plain(r.amounts[c.id] ?? 0)}</span>;
                           const now = paiseOf(text);
                           return <input key={c.id} inputMode="decimal" aria-label={`${c.name} for ${lineName(r.line)}`} aria-invalid={now === null} value={text} placeholder="0" onChange={(e) => setBox(r.line.id, c.id, e.target.value)} className="ds-inp" style={boxStyle(now === null, now !== (r.amounts[c.id] ?? 0))} />;
                         })}
-                        <span style={{ ...num, fontWeight: 600 }}>{plain(total)}</span>
                         {hasLast && <span style={{ ...num, fontSize: 12.5, color: pct === null ? 'var(--ink-4)' : pct > 0 ? 'var(--warn)' : pct < 0 ? 'var(--ok)' : 'var(--ink-3)' }}>{pct === null ? (r.totalPaise > 0 ? 'New' : '–') : changeText(pct)}</span>}
                         {!showKg ? null : lineEditable
                           ? <input inputMode="decimal" aria-label={`Production in tonnes for ${lineName(r.line)}`} aria-invalid={tonnesOf(tonnesText) === null} value={tonnesText} placeholder="0" onChange={(e) => setBox(r.line.id, '#t', e.target.value)} className="ds-inp" style={boxStyle(tonnesOf(tonnesText) === null, tonnesOf(tonnesText) !== (r.productionTonnes ?? 0))} />
@@ -475,8 +480,8 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
                   })}
                   <div style={{ ...TR(grid, true), columnGap: GAP, fontWeight: 600, background: 'var(--surface-2)', borderRadius: 12, marginTop: 6 }}>
                     <div style={{ ...pinned('var(--surface-2)'), borderRadius: '12px 0 0 12px' }}>Total</div>
-                    {sheetCols.map((c) => <span key={c.id} style={{ ...num, color: c.counts ? 'var(--ink)' : 'var(--ink-3)' }}>{plain(t.amounts[c.id] ?? 0)}</span>)}
                     <span style={num}>{plain(t.totalPaise)}</span>
+                    {linesCols.map((c) => <span key={c.id} style={{ ...num, color: c.counts ? 'var(--ink)' : 'var(--ink-3)' }}>{plain(t.amounts[c.id] ?? 0)}</span>)}
                     {hasLast && <span style={{ ...num, fontSize: 12.5 }}>{change(t.totalPaise, t.previousTotalPaise) === null ? '–' : changeText(change(t.totalPaise, t.previousTotalPaise)!)}</span>}
                     {showKg && <><span style={num}>{t.productionTonnes ? t.productionTonnes.toLocaleString('en-IN') : '–'}</span><span style={num}>{perKgText(t.perKg)}</span></>}
                     <span />
