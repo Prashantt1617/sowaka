@@ -135,12 +135,12 @@ function EmployeesBody() {
               </SelectBox>
             </>
           )}
-          <SelectBox value={s.empTeam} onChange={s.setEmpTeam}>
+          {!(hasContractors && kind === 'contractors' && !showPreboarding) && <SelectBox value={s.empTeam} onChange={s.setEmpTeam}>
             <option value="all">All teams</option>
             {teams.map((t) => (
               <option key={t} value={t}>{t}</option>
             ))}
-          </SelectBox>
+          </SelectBox>}
           {(leftCount > 0 || working.some((e) => e.exit) || preboarding) && (
             <SelectBox value={showPreboarding ? 'preboarding' : who === 'preboarding' ? 'working' : who} onChange={(v) => {
               // Teams differ between the two lists: moving to or from Pre-boarding starts on All teams.
@@ -163,7 +163,7 @@ function EmployeesBody() {
             <tr>
               <Th>Employee</Th>
               <Th width="16%">Role</Th>
-              <Th width="11%">Team</Th>
+              <Th width="11%">{hasContractors && kind === 'contractors' ? 'Vendor' : 'Team'}</Th>
               <Th width="11%">Location</Th>
               <Th width={110}>Type</Th>
               <Th width="13%">Manager</Th>
@@ -186,7 +186,7 @@ function EmployeesBody() {
                   </span>
                 </Td>
                 <Td>{r.role}</Td>
-                <Td>{r.team && r.team !== '—' ? <span className="pd-tag">{r.team}</span> : r.team}</Td>
+                <Td>{hasContractors && kind === 'contractors' ? <span className="pd-tag">{r.vendor}</span> : r.team && r.team !== '—' ? <span className="pd-tag">{r.team}</span> : r.team}</Td>
                 <Td>{r.location}</Td>
                 <Td><Pill label={r.empType} tone={ETYPE[r.empType]} /></Td>
                 <Td>{r.manager}</Td>
@@ -251,6 +251,7 @@ async function exportEmployees(rows: Emp[]) {
     'Work email': e.email,
     Designation: e.role,
     Department: e.team,
+    Vendor: e.vendor ?? '',
     Location: e.location,
     'Employment type': e.empType,
     'Reporting manager': e.manager,
