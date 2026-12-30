@@ -1293,7 +1293,8 @@ export type AttendanceReportDTO = {
   people: Record<string, ReportPersonDTO>;
   days: ReportDayDTO[];
   /** Days each person did not owe (left out of `days`); absent from an older server. */
-  offDays?: [string, string, 'week_off' | 'holiday'][];
+  /** [userId, date, kind, note?]: the note is what a company's register wrote for the day ("Comp-off"). */
+  offDays?: ([string, string, 'week_off' | 'holiday'] | [string, string, 'week_off' | 'holiday', string])[];
   /** `userId|date` of the leave days (paid or unpaid) that were half a day off. */
   halfDayLeave?: string[];
 };

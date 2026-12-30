@@ -86,7 +86,8 @@ export type AttendanceReport = {
    * [userId, date, 'week_off' | 'holiday'], HR's own such marks included.
    * Only the dashboard's week grid reads it; payroll and Suwi grade `days`.
    */
-  offDays: [string, string, 'week_off' | 'holiday'][];
+  /** [userId, date, kind, note?]: the note is what a company's register wrote for the day ("Comp-off"). */
+  offDays: ([string, string, 'week_off' | 'holiday'] | [string, string, 'week_off' | 'holiday', string])[];
   /** `userId|date` of the leave days in `days` (paid or unpaid) that were half a day off. */
   halfDayLeave: string[];
 };
@@ -434,7 +435,7 @@ async function rangeData(org: string, { roster }: Pick<OrgSetup, 'roster'>, from
 
 /** One employee-day, graded: off (not owed) or a graded day. Null before they joined. */
 type GradedDay =
-  | { key: string; off: 'week_off' | 'holiday' }
+  | { key: string; off: 'week_off' | 'holiday'; note?: string }
   | { key: string; day: ReportDay; halfDayLeave: boolean };
 
 /**
@@ -479,14 +480,14 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     // HR's mark on the day outranks everything below it.
     const hrMark = marks.get(`${user.userId}|${key}`);
     if (hrMark) {
-      if (hrMark.status === 'week_off' || hrMark.status === 'holiday') return { key, off: hrMark.status };
+      if (hrMark.status === 'week_off' || hrMark.status === 'holiday') return { key, off: hrMark.status, ...(hrMark.source === 'register' && hrMark.note ? { note: hrMark.note } : {}) };
       // The register's own day: its status, with the times written in the register.
       if (hrMark.source === 'register' && hrMark.status !== 'on_leave') {
         const record = punchesBy.get(`${user.userId}|${key}`) ?? punchesBy.get(`${user.employeeId ?? ''}|${key}`);
-        return { key, day: [user.userId, key, hrMark.status, 0, record?.punchIn ? new Date(record.punchIn).toISOString() : null, record?.punchOut ? new Date(record.punchOut).toISOString() : null, hrMark.note ?? null, record?.source ?? null, 0], halfDayLeave: false };
+        return { key, day: [user.userId, key, hrMark.status, 0, record?.punchIn ? new Date(record.punchIn).toISOString() : null, record?.punchOut ? new Date(record.punchOut).toISOString() : null, hrMark.wfh ? 'Work from home' : hrMark.note ?? null, record?.source ?? null, 0], halfDayLeave: false };
       }
       if (hrMark.status === 'on_leave') {
-        return { key, day: [user.userId, key, hrMark.unpaid ? 'unpaid_leave' : 'on_leave', 0, null, null, hrMark.leaveType ?? 'Marked by HR', 'hr', 0], halfDayLeave: hrMark.halfDay === true };
+        return { key, day: [user.userId, key, hrMark.unpaid ? 'unpaid_leave' : 'on_leave', 0, null, null, hrMark.leaveType ?? (hrMark.source === 'register' && hrMark.note ? hrMark.note : 'Marked by HR'), 'hr', 0], halfDayLeave: hrMark.halfDay === true };
       }
       return { key, day: [user.userId, key, hrMark.status, 0, null, null, null, 'hr', 0], halfDayLeave: false };
     }
@@ -800,7 +801,7 @@ function gradePerson({ policyOn, gradeDay, nameOf }: Grader, user: Person, from:
     const graded = gradeDay(user, new Date(t), now);
     if (!graded) continue;
     if ('off' in graded) {
-      offDays.push([user.userId, graded.key, graded.off]);
+      offDays.push(graded.note ? [user.userId, graded.key, graded.off, graded.note] : [user.userId, graded.key, graded.off]);
       continue;
     }
     days.push(graded.day);
