@@ -32,7 +32,7 @@ defineTools({
     const existing = await attendanceOverrides().findOne({ org: ctx.org, userId, workDate: date }, { projection: { _id: 0 } });
     const first = person.name.split(' ')[0];
     if (!existing) return { data: { nothingToDo: true, message: `${first}'s ${niceDate(date)} has no HR mark: it already shows what the punches say.` } };
-    const { month, M } = await markableMonth(ctx.org, date);
+    const { month, M } = await markableMonth(ctx.org, date, ctx.userId);
     const cal = await employeeCalendar(ctx.userId, userId, month);
     const day = cal.days.find((d) => d.date === date);
     const under = day?.hr?.previousStatus;

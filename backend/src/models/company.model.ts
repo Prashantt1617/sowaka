@@ -381,6 +381,14 @@ export interface CompanyFeatures {
    */
   leaveCreditRules?: boolean;
   /**
+   * HR may mark any day up to today on an employee's calendar, not only the current month or pay
+   * period and months whose payroll run is still open (attendance-override.service.ts). A day a
+   * submitted payroll run paid stays closed, and so does any day before the person joined. For HR
+   * only: a manager on the dashboard keeps the open period. Maxima first (30 Dec 2026), whose
+   * attendance was loaded from April 2026 with no payroll runs for those months.
+   */
+  correctPastDays?: boolean;
+  /**
    * WhatsApp messages to this company's people from Sowaka's number
    * (services/whatsapp.service.ts). Off: nothing is sent. The server's
    * WHATSAPP_ORGS must also name the company. Sowaka Test first (9 Dec 2026).

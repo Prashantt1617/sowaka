@@ -1,15 +1,17 @@
 /**
  * HR marks on an employee's calendar: tap a day on the dashboard, say what it
  * was. One mark per person per day, in the current month or in a month whose
- * payroll run is still open (a draft run being checked). Every place that
+ * payroll run is still open (a draft run being checked). A company with
+ * `features.correctPastDays` lets HR mark any earlier day as well. Every place that
  * grades a day reads these first (see `overridesFor`), and the org report's
  * cache is dropped on every write so payroll and the report see it at once.
  */
 import { ObjectId } from 'mongodb';
-import { attendanceMarkRemovals, attendanceOverrides, leaves, payrollRuns, users } from '../config/db';
+import { attendanceMarkRemovals, attendanceOverrides, companies, leaves, payrollRuns, users } from '../config/db';
 import { AttendanceOverride, HR_DAY_STATUSES, HrDayStatus } from '../models/attendance.model';
 import { leaveYearOf } from '../models/shift.model';
 import { invalidateAttendanceReport, joinedOn } from './attendance-report.service';
+import { scopedUserIds } from './manager-scope';
 import { payrollPeriodHolding } from './payroll-inputs.service';
 import { leaveTypeRulesFor, todayIso } from './shift.service';
 
@@ -58,15 +60,27 @@ async function adminAndEmployee(adminUserId: string, userId: string) {
  * a run made before runs kept them paid its calendar month.
  */
 type RunWindow = { period: string; periodFrom?: string; periodTo?: string; status: string };
-interface DateContext { runs: RunWindow[]; current: { from: string; to: string } | null; today: string; month: string }
+interface DateContext {
+  runs: RunWindow[]; current: { from: string; to: string } | null; today: string; month: string;
+  /** Any day up to today is open, whatever its month (`features.correctPastDays`, for HR). */
+  pastDays: boolean;
+}
 
-async function dateContext(org: string): Promise<DateContext> {
+/**
+ * `byUserId` is who is marking. In a company with `features.correctPastDays` (Maxima, 30 Dec 2026:
+ * "allow HR to correct the calendar for all the data that is present") HR may mark any day up to
+ * today, so attendance loaded from before the company's first payroll run can be settled. A manager
+ * on the dashboard (their team only) keeps the open month or pay period.
+ */
+async function dateContext(org: string, byUserId: string): Promise<DateContext> {
   const today = todayIso();
-  const [runs, current] = await Promise.all([
+  const [runs, current, company] = await Promise.all([
     payrollRuns().find({ org, status: { $in: ['approved', 'paid', 'draft', 'pending_approval'] } }, { projection: { _id: 0, period: 1, periodFrom: 1, periodTo: 1, status: 1 } }).toArray() as Promise<RunWindow[]>,
     payrollPeriodHolding(org, today),
+    companies().findOne({ id: org }, { projection: { _id: 0, 'features.correctPastDays': 1 } }),
   ]);
-  return { runs, current: current ? { from: current.from, to: current.to } : null, today, month: currentMonthIst() };
+  const pastDays = company?.features?.correctPastDays === true && (await scopedUserIds(byUserId)) === null;
+  return { runs, current: current ? { from: current.from, to: current.to } : null, today, month: currentMonthIst(), pastDays };
 }
 
 /** Why this day can't be marked now, or null when it can (one rule for saving and for the calendar). */
@@ -79,6 +93,7 @@ function refusal(workDate: string, ctx: DateContext): AttendanceOverrideError | 
   const finished = ctx.runs.find((r) => (r.status === 'approved' || r.status === 'paid') && pays(r));
   if (finished) return new AttendanceOverrideError(409, `Payroll for ${finished.period} is submitted: its days can no longer be changed`);
   if (month === ctx.month) return null;
+  if (ctx.pastDays && workDate <= ctx.today) return null;
   if (ctx.current && ctx.current.from <= workDate && workDate <= ctx.current.to) return null;
   const open = workDate < ctx.today && ctx.runs.some((r) => (r.status === 'draft' || r.status === 'pending_approval') && pays(r));
   if (!open) return new AttendanceOverrideError(400, 'Only the current month or pay period, or one whose payroll run is still open, can be corrected');
@@ -86,15 +101,20 @@ function refusal(workDate: string, ctx: DateContext): AttendanceOverrideError | 
 }
 
 /** For each day, why HR can't mark it now (the calendar's own rule, pay cycles included), or nothing: Suwi checks a card's days up front. */
-export async function markRefusals(org: string, days: string[]): Promise<Map<string, string>> {
-  const c = await dateContext(org);
-  const out = new Map<string, string>();
-  for (const d of days) { const e = refusal(d, c); if (e) out.set(d, e.message); }
-  return out;
+export async function markRefusals(org: string, days: string[], byUserId: string): Promise<Map<string, string>> {
+  return (await markRules(org, days, byUserId)).refused;
 }
 
-async function checkDate(workDate: string, org: string) {
-  const error = refusal(workDate, await dateContext(org));
+/** The same, and whether earlier days are open to this person as such (`features.correctPastDays`), for the card's wording. */
+export async function markRules(org: string, days: string[], byUserId: string): Promise<{ refused: Map<string, string>; pastDays: boolean }> {
+  const c = await dateContext(org, byUserId);
+  const refused = new Map<string, string>();
+  for (const d of days) { const e = refusal(d, c); if (e) refused.set(d, e.message); }
+  return { refused, pastDays: c.pastDays };
+}
+
+async function checkDate(workDate: string, org: string, byUserId: string) {
+  const error = refusal(workDate, await dateContext(org, byUserId));
   if (error) throw error;
 }
 
@@ -112,7 +132,7 @@ export async function markableDates(adminUserId: string, userId: string, dates: 
   } catch {
     return out;
   }
-  const ctx = await dateContext(who.org);
+  const ctx = await dateContext(who.org, adminUserId);
   for (const date of dates) {
     if (who.joined && date < who.joined) continue;
     if (!refusal(date, ctx)) out.add(date);
@@ -212,7 +232,7 @@ export async function setAttendanceOverride(
   }
   const note = typeof input.note === 'string' ? input.note.trim().slice(0, 200) : '';
   const { org, adminName, joined } = await adminAndEmployee(adminUserId, userId);
-  await checkDate(workDate, org);
+  await checkDate(workDate, org, adminUserId);
   // Not theirs to mark: payroll counts the days before joining on its own.
   if (joined && workDate < joined) throw new AttendanceOverrideError(400, `They joined on ${joined}: days before that cannot be marked`);
   const prev = await attendanceOverrides().findOne({ org, userId, workDate }, { projection: { _id: 0 } }) as AttendanceOverride | null;
@@ -236,7 +256,7 @@ export async function setAttendanceOverride(
 
 export async function clearAttendanceOverride(adminUserId: string, userId: string, workDate: string) {
   const { org } = await adminAndEmployee(adminUserId, userId);
-  await checkDate(workDate, org);
+  await checkDate(workDate, org, adminUserId);
   const prev = await attendanceOverrides().findOne({ org, userId, workDate }, { projection: { _id: 0 } }) as AttendanceOverride | null;
   const result = await attendanceOverrides().deleteOne({ org, userId, workDate });
   // An "On leave" mark's own leave goes with it: the day returns to their balance.
@@ -256,7 +276,7 @@ export async function setMarkRemoved(adminUserId: string, userId: string, workDa
   if (!mark) throw new AttendanceOverrideError(400, 'Say which mark: late or early');
   const removed = input.removed !== false;
   const { org, adminName, joined } = await adminAndEmployee(adminUserId, userId);
-  await checkDate(workDate, org);
+  await checkDate(workDate, org, adminUserId);
   if (joined && workDate < joined) throw new AttendanceOverrideError(400, `They joined on ${joined}: days before that cannot be changed`);
   if (removed) {
     await attendanceMarkRemovals().updateOne(

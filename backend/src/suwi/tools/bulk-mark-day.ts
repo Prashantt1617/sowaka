@@ -16,7 +16,7 @@ import { proposalsCol } from '../store';
 import { ObjectId } from 'mongodb';
 import { isDate, niceDate } from './team';
 import { resolveBulk } from './bulk';
-import { LABEL, markableMonth } from './correct-day';
+import { earlierMonthNote, LABEL, markableMonth } from './correct-day';
 
 /** What someone's day was on the date that picks them. `present` is anyone who came in at all. */
 const HAD = ['present', 'full_day', 'late', 'half_day', 'absent', 'on_leave', 'missed_punch'] as const;
@@ -79,7 +79,7 @@ async function prepareRange(ctx: SuwiContext, i: Record<string, unknown>, from: 
   const days: string[] = [];
   for (let d = from; d <= to; d = plusDay(d)) days.push(d);
   if (days.length > 62) throw new Error('Mark at most 62 days in one card; split the range');
-  const refused = await markRefusals(ctx.org, days);
+  const refused = await markRefusals(ctx.org, days, ctx.userId);
   const open = days.filter((d) => !refused.has(d));
   if (!open.length) throw new Error([...refused.values()][0] ?? 'None of these days can be marked');
   const who = await resolveBulk(ctx, i);
@@ -187,7 +187,7 @@ defineTools({
     if (date > ctx.today) throw new Error(`${niceDate(date)} has not happened yet`);
     const leaveType = str(i.leaveType);
     if (status === 'on_leave' && !leaveType) throw new Error('Say which leave type the day comes out of (casual, sick, earned, or leave without pay): marking "On leave" takes a day from that balance');
-    const { M, openRun } = await markableMonth(ctx.org, date);
+    const { M, openRun, pastDays } = await markableMonth(ctx.org, date, ctx.userId);
     const onDate = str(i.onDate);
     const had = (HAD.includes(str(i.hadStatus) as Had) ? str(i.hadStatus) : 'present') as Had;
     if (onDate && !isDate(onDate)) throw new Error('onDate must be YYYY-MM-DD');
@@ -239,7 +239,7 @@ defineTools({
         { text: `Who: ${how}. ${chosen.length} ${chosen.length === 1 ? 'person' : 'people'} in the table below.` },
         { text: `New: ${niceDate(date)} becomes ${LABEL[status]}${status === 'on_leave' ? ` (${leaveType}: one day from each person's balance; anyone with none left is reported when you confirm)` : ''}, marked by ${ctx.user.name}${note ? ` with the note "${note}"` : ''}. HR's mark replaces the graded day everywhere: the report, the calendar, payroll and the app.` },
         { text: gained > 0 ? `Pay: up to +${gained} paid day${gained === 1 ? '' : 's'} in all for ${M}, from days that were absent or half days (a paid-days template that pays every day is not affected).` : `Pay: no loss of pay changes for ${M} from what the days show now.`, tone: 'info' },
-        { text: openRun ? `${M} is an earlier month, allowed because its payroll run is still open; the run picks up the change when it is recalculated.` : `Only the current month can be marked; after ${M}'s payroll is submitted, these days can no longer be changed.` },
+        { text: openRun ? earlierMonthNote(M, pastDays) : `Only the current month can be marked; after ${M}'s payroll is submitted, these days can no longer be changed.` },
         ...(skipped.length ? [{ text: `Left out: ${skipped.length} (listed under the table).`, tone: 'warn' as const }] : []),
         { text: 'Undo puts every day back as it was (HR\'s earlier mark, or what the punches say).', tone: 'info' },
       ],
