@@ -176,7 +176,7 @@ defineTools({
       const name = nameOf.get(o.userId) ?? o.userId;
       if (o.userId === ctx.userId) { skipped.push({ who: `${name}, ${o.workDate}`, reason: 'Your own attendance: another admin has to' }); continue; }
       const month = o.workDate.slice(0, 7);
-      if (!months.has(month)) months.set(month, await markableMonth(ctx.org, o.workDate).catch((e: Error) => e));
+      if (!months.has(month)) months.set(month, await markableMonth(ctx.org, o.workDate, ctx.userId).catch((e: Error) => e));
       const ok = months.get(month)!;
       if (ok instanceof Error) { skipped.push({ who: `${name}, ${o.workDate}`, reason: ok.message }); continue; }
       const key = `${o.userId}|${month}`;

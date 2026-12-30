@@ -5,7 +5,7 @@
 // run is still open). Undo clears the mark, or puts back the one it replaced.
 import { attendanceOverrides, paidDaysTemplates, salaryStructures, users } from '../../config/db';
 import { HR_DAY_STATUSES, HrDayStatus } from '../../models/attendance.model';
-import { clearAttendanceOverride, currentMonthIst, markRefusals, setAttendanceOverride } from '../../services/attendance-override.service';
+import { clearAttendanceOverride, currentMonthIst, markRules, setAttendanceOverride } from '../../services/attendance-override.service';
 import { payrollPeriodHolding } from '../../services/payroll-inputs.service';
 import { CalendarDay, employeeCalendar, employeeDayStatuses } from '../../services/attendance-report.service';
 import { leaveTypeRulesFor, policyForUser, shiftPolicyViewOf } from '../../services/shift.service';
@@ -31,18 +31,24 @@ const ist = (iso: string) => new Date(Date.parse(iso) + 5.5 * 3_600_000).toISOSt
 export const lopOfMark = (s: HrDayStatus) => (s === 'absent' ? 1 : s === 'half_day' ? 0.5 : 0);
 const describe = (day: CalendarDay) => `${LABEL[day.status] ?? day.status}${day.label ? ` (${day.label}${day.status === 'missed_punch' && day.countsAs ? `, counts as ${day.countsAs}` : ''})` : ''}${day.hr ? ', marked by HR' : ''}`;
 
+/** Why a day of an earlier month may be marked: its run is still open, or the company lets HR correct earlier days. */
+export const earlierMonthNote = (M: string, pastDays: boolean) => (pastDays
+  ? `${M} is an earlier month, which HR may still correct here; a payroll run for it that is still open picks up the change when it is recalculated.`
+  : `${M} is an earlier month, allowed because its payroll run is still open; the run picks up the change when it is recalculated.`);
+
 /** The same month rule the calendar applies, checked up front so a card never promises what Confirm would refuse. */
-export async function markableMonth(org: string, date: string) {
+export async function markableMonth(org: string, date: string, byUserId: string) {
   // The calendar's own rule, so a company paying 26th to 25th can mark 26–31 Oct in the open November run
   // (25 Nov 2026, Convrse: "mark everyone present from 26 Oct" was refused as "October is submitted").
-  const why = (await markRefusals(org, [date])).get(date);
+  const { refused, pastDays } = await markRules(org, [date], byUserId);
+  const why = refused.get(date);
   if (why) throw new Error(why);
   const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
   const [held, now] = await Promise.all([payrollPeriodHolding(org, date), payrollPeriodHolding(org, today)]);
   const key = (r?: { year: number; month: number }) => (r ? `${r.year}-${String(r.month).padStart(2, '0')}` : undefined);
   const month = key(held) ?? date.slice(0, 7);
   const thisMonth = key(now) ?? currentMonthIst();
-  return { month, thisMonth, openRun: month < thisMonth, M: monthName(month) };
+  return { month, thisMonth, openRun: month < thisMonth, pastDays, M: monthName(month) };
 }
 
 defineTools(
@@ -64,7 +70,7 @@ defineTools(
       if (date > ctx.today) throw new Error(`${niceDate(date)} has not happened yet`);
       const person = await users().findOne({ org: ctx.org, userId }, { projection: { _id: 0, name: 1 } });
       if (!person) throw new Error('That person is not in this company');
-      const { month, thisMonth, openRun, M } = await markableMonth(ctx.org, date);
+      const { month, thisMonth, openRun, pastDays, M } = await markableMonth(ctx.org, date, ctx.userId);
 
       // "On leave" takes a day from a leave type (24 Nov 2026): which one, unless an approved leave already covers the day.
       const leaveRules = status === 'on_leave' ? await leaveTypeRulesFor(userId) : [];
@@ -104,7 +110,7 @@ defineTools(
           { text: `Now: ${describe(day)}${day.punchIn ? `, in ${ist(day.punchIn)}` : ''}${day.punchOut ? `, out ${ist(day.punchOut)}` : ''}${day.lateByMinutes ? `, late by ${day.lateByMinutes} min` : ''}.`, why: `Graded by ${cal.shift} (${cal.window}, ${cal.punchFormat}). HR's mark replaces the graded day everywhere: the report, the calendar, payroll and the app.` },
           { text: `New: ${LABEL[status]}${leaveRule ? ` (${leaveRule.name}${leaveRule.unpaid ? ', unpaid' : ', one day taken from that balance'})` : ''}, marked by ${ctx.user.name}${str(i.note) ? ` with the note "${str(i.note)}"` : ''}.` },
           { text: payLine, why: 'Loss of pay = calendar absences + ½ per half day (+ missed punches as the shift counts them), on top of the rules in their paid-days template; the base is the days in the month.', tone: allPaid || delta >= 0 ? 'info' : 'warn' },
-          { text: openRun ? `${M} is an earlier month, allowed because its payroll run is still open; the run picks up the change when it is recalculated.` : `Only the current month can be marked (${monthName(thisMonth)}); after ${M}'s payroll is submitted, this day can no longer be changed.`, why: 'A mark moves pay, so it can only land where pay has not been settled.' },
+          { text: openRun ? earlierMonthNote(M, pastDays) : `Only the current month can be marked (${monthName(thisMonth)}); after ${M}'s payroll is submitted, this day can no longer be changed.`, why: 'A mark moves pay, so it can only land where pay has not been settled.' },
           { text: `Their app shows ${niceDate(date)} as ${LABEL[status]} (marked by HR) from the moment you confirm; the shift stays ${policy.name} (${policy.startTime}–${policy.endTime}).` },
           ...(existing ? [{ text: `This replaces HR's earlier mark (${LABEL[existing.status]}${existing.setByName ? ` by ${existing.setByName}` : ''}); Undo puts that mark back.`, tone: 'info' as const }] : [{ text: 'Undo removes the mark and the day goes back to what the punches say.', tone: 'info' as const }]),
         ],
