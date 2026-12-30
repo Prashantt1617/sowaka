@@ -11,6 +11,7 @@ import type { LoadState } from '../ui';
 import { btn, btnClass, cardTitle, cellName, note as noteBox, TH, TILES, toolbar, TR } from '../ds';
 import { IconChevronDown, IconChevronRight, IconDownload } from '../icons';
 import { periodLabel } from '../period';
+import { PlantLink } from './plantRegister';
 import { InfoTip } from './InfoTip';
 import { getManpowerCostReport, type CostLocation, type ExpenseHead, type ManpowerCostReport } from '../../services/manpowerCost';
 
@@ -164,7 +165,7 @@ function Report({ period, onAddExpenses }: { period: string; onAddExpenses: () =
                       <div key={l.name}>
                         <div {...(opens ? { role: 'button', tabIndex: 0, 'aria-expanded': on, onClick: () => toggle(l.name), onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(l.name); } } } : {})} className="dc-row" style={{ ...TR(cols, on), cursor: opens ? 'pointer' : 'default' }}>
                           <span style={{ display: 'inline-flex' }}>{opens && (on ? <IconChevronDown size={15} stroke="var(--ink-2)" /> : <IconChevronRight size={15} stroke="var(--ink-2)" />)}</span>
-                          <span style={{ ...cellName, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.name}</span>
+                          <span style={{ ...cellName, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><PlantLink location={l.name} month={period} /></span>
                           <span style={num}>{l.people}</span>
                           <span style={num}>{money(l.salaryPaise)}</span>
                           {employer && <span style={num}>{money(l.employerPaise)}</span>}

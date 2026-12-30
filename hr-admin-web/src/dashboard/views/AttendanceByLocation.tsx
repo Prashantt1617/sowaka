@@ -11,6 +11,7 @@ import { btn, btnClass, cellName } from '../ds';
 import * as L from './look';
 import { LabeledMulti, LabeledSelect } from './LabeledSelect';
 import { MON, WD, addDays, dateOf, daysBetween, daysIn, todayISO } from './leaveDays';
+import { PlantLink } from './plantRegister';
 
 type Count = 'present' | 'absent' | 'leave' | 'late' | 'missed';
 const COUNTS: [Count, string][] = [['present', 'Present'], ['absent', 'Absent'], ['leave', 'On leave'], ['late', 'Late'], ['missed', 'Missed punch']];
@@ -140,7 +141,7 @@ export function AttendanceByLocation() {
           <tbody>
             {rows.map((loc) => (
               <tr key={loc}>
-                <td style={{ ...td, ...first, ...cellName }} title={loc}>{loc}</td>
+                <td style={{ ...td, ...first, ...cellName }}><PlantLink location={loc} month={to.slice(0, 7)} /></td>
                 <td style={td}>{onRoll(loc).toLocaleString('en-IN')}</td>
                 {dates.map((d) => cell(loc, d))}
               </tr>

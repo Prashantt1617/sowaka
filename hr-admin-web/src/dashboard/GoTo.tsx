@@ -6,13 +6,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useStore } from './store';
 import type { View } from './theme';
+import { askPlantRegister } from './views/plantRegister';
 
 export type GoToPage = { key: View; label: string; section: string };
 type Hit = { id: string; kind: 'page' | 'person' | 'plant'; title: string; sub: string; go: () => void };
-
-/** Where the register of a plant is asked for; the Attendance register page reads it when it opens, or at once if it is open. */
-export const PLANT_SHEET_KEY = 'sowaka.goto.plantSheet';
-export const PLANT_SHEET_EVENT = 'sowaka:goto-plant-sheet';
 
 const words = (q: string) => q.trim().toLowerCase().split(/\s+/).filter(Boolean);
 const fits = (text: string, ws: string[]) => { const t = text.toLowerCase(); return ws.every((w) => t.includes(w)); };
@@ -48,7 +45,7 @@ export function GoTo({ pages, plantSheets }: { pages: GoToPage[]; /** Whether th
     const pageHits = pages.filter((p) => fits(`${p.label} ${p.section}`, ws)).map((p): Hit => ({ id: `page:${p.key}`, kind: 'page', title: p.label, sub: p.section, go: () => setView(p.key) })).sort(by).slice(0, 6);
     const plantHits = plantSheets ? plants.filter((l) => fits(l, ws)).map((l): Hit => ({
       id: `plant:${l}`, kind: 'plant', title: l, sub: 'Attendance register',
-      go: () => { try { sessionStorage.setItem(PLANT_SHEET_KEY, l); } catch { /* private mode: the event below still opens it */ } setView('attendanceregister'); window.dispatchEvent(new CustomEvent(PLANT_SHEET_EVENT, { detail: l })); },
+      go: () => askPlantRegister(setView, l),
     })).sort(by).slice(0, 5) : [];
     const personHits = emps.filter((e) => fits(`${e.name} ${e.employeeId}`, ws)).map((e): Hit => ({ id: `person:${e.id}`, kind: 'person', title: e.name, sub: [e.employeeId !== '—' ? e.employeeId : '', e.role !== '—' ? e.role : '', e.location !== '—' ? e.location : ''].filter(Boolean).join(' · '), go: () => openProfile(e.id) })).sort(by).slice(0, 7);
     return [...pageHits, ...plantHits, ...personHits];
