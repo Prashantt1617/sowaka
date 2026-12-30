@@ -137,6 +137,29 @@ function buildTree(emps: Emp[], grouped: Set<'helpers' | 'guards'> = new Set()):
   return [...tree, ...orphans];
 }
 
+/**
+ * Helpers or guards on their own: each head who has some becomes a centre, with every one of
+ * them linked to that head and nobody else on the canvas. Heads with the most come first.
+ */
+function buildGroupRoots(emps: Emp[], key: 'helpers' | 'guards'): OrgNode[] {
+  const g = GROUPS.find((x) => x.key === key)!;
+  const byId = new Map(emps.map((e) => [e.id, e]));
+  const under = new Map<string, Emp[]>();
+  for (const e of emps) {
+    if (!g.test.test(e.role ?? '') || NOT_IN_GROUP.test(e.role ?? '')) continue;
+    const head = e.managerId && byId.has(e.managerId) ? e.managerId : '';
+    under.set(head, [...(under.get(head) ?? []), e]);
+  }
+  const leaf = (e: Emp): OrgNode => ({ id: e.id, name: e.name, title: e.role || 'Team member', team: e.team === '—' ? '' : e.team, photoUrl: e.photoUrl, children: [] });
+  return [...under].sort((a, b) => b[1].length - a[1].length).map(([headId, members]) => {
+    const head = byId.get(headId);
+    const children = members.sort((a, b) => a.name.localeCompare(b.name)).map(leaf);
+    return head
+      ? { id: head.id, name: head.name, title: head.role || 'Team member', team: head.team === '—' ? '' : head.team, photoUrl: head.photoUrl, children }
+      : { id: `group:${key}:none`, group: key, name: `${g.name} with no manager`, title: `${members.length} ${members.length === 1 ? 'person' : 'people'}`, team: '', photoUrl: '', children };
+  });
+}
+
 /** Everyone under a node, however deep. */
 const headcount = (n: OrgNode): number => n.children.reduce((sum, k) => sum + 1 + headcount(k), 0);
 
@@ -295,7 +318,10 @@ function OrgChartBody() {
   /** Where each centring came from, so the spotlight on the centre card steps back. */
   const focusStack = useRef<(string | null)[]>([]);
   const focused = useMemo(() => (focusId ? findNode(fullRoots, focusId) : null), [fullRoots, focusId]);
-  const roots = useMemo(() => (focused ? [focused] : fullRoots), [focused, fullRoots]);
+  // Everyone, or helpers / guards alone around their heads.
+  const [tab, setTab] = useState<'all' | 'helpers' | 'guards'>('all');
+  const groupRoots = useMemo(() => (tab === 'all' ? [] : buildGroupRoots(emps, tab)), [emps, tab]);
+  const roots = useMemo(() => (tab !== 'all' ? groupRoots : focused ? [focused] : fullRoots), [tab, groupRoots, focused, fullRoots]);
   const trail = useMemo(
     () => (focused ? [...ancestorsOf(fullRoots, focused.id).map((id) => findNode(fullRoots, id)), focused].filter((n): n is OrgNode => !!n) : []),
     [fullRoots, focused],
@@ -532,6 +558,15 @@ function OrgChartBody() {
     anchor.current = null;
     interacted.current = false;
   };
+  /** Everyone, or helpers / guards alone: all open, search cleared, view refitted. */
+  const pickTab = (k: 'all' | 'helpers' | 'guards') => {
+    if (k === tab) return;
+    setTab(k);
+    setQuery('');
+    anchor.current = null;
+    interacted.current = false;
+    if (k === 'all') focusOn(null, false); else { setFocusId(null); focusStack.current = []; setCollapsed(new Set()); }
+  };
   /** The spotlight on the centre card: back to wherever the chart was before. */
   const focusBack = () => {
     const prev = focusStack.current.pop();
@@ -546,7 +581,9 @@ function OrgChartBody() {
             {user?.company ?? 'Organisation'} chart
           </div>
           <div style={{ fontSize: 11.7, lineHeight: 1.5, color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums' }}>
-            {`${emps.length} people · ${managers} managers · ${teams} departments`}
+            {tab === 'all'
+              ? `${emps.length} people · ${managers} managers · ${teams} departments`
+              : `${groupRoots.reduce((n, r) => n + r.children.length, 0)} ${tab} · under ${groupRoots.length} ${groupRoots.length === 1 ? 'head' : 'heads'}`}
           </div>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -562,7 +599,15 @@ function OrgChartBody() {
             />
             {matches.size > 0 && <span style={matchCount}>{matches.size}</span>}
           </div>
-          {GROUPS.map((g) => (
+          <div role="group" aria-label="Who to show" style={{ display: 'inline-flex', padding: 3, borderRadius: 999, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+            {([['all', 'Everyone'], ['helpers', 'Helpers'], ['guards', 'Guards']] as const).map(([k, label]) => (
+              <button key={k} type="button" aria-pressed={tab === k} onClick={() => pickTab(k)}
+                style={{ border: 0, borderRadius: 999, padding: '7px 14px', font: 'inherit', fontSize: 13, fontWeight: 500, cursor: 'pointer', background: tab === k ? 'var(--ink)' : 'transparent', color: tab === k ? 'var(--surface)' : 'var(--ink-2)' }}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {tab === 'all' && GROUPS.map((g) => (
             <button key={g.key} type="button" className="pd-btn" aria-pressed={grouped.has(g.key)} onClick={() => flipGroup(g.key)}
               style={grouped.has(g.key) ? { background: 'var(--ink)', color: 'var(--surface)', borderColor: 'var(--ink)' } : undefined}>
               {grouped.has(g.key) ? `${g.name} grouped` : `Group ${g.name.toLowerCase()}`}
@@ -576,7 +621,7 @@ function OrgChartBody() {
       <div ref={viewport} onMouseDown={onMouseDown} style={canvas}>
         {roots.length === 0 ? (
           <div style={{ padding: '60px 24px', textAlign: 'center', color: 'var(--ink-4)', fontSize: 13.5 }}>
-            Nobody on the roster yet.
+            {tab === 'all' ? 'Nobody on the roster yet.' : `No ${tab} on the roster.`}
           </div>
         ) : (
           <div
@@ -602,7 +647,7 @@ function OrgChartBody() {
                 onToggle: () => toggle(b.node.id),
                 // The head of the full chart is already the centre; anyone
                 // else with a team can become it.
-                onFocus: b.node.group ? undefined : b.kind === 'root' && !focused && fullRoots.length === 1 ? undefined : b.node.id === focusId ? focusBack : () => focusOn(b.node.id),
+                onFocus: b.node.group || tab !== 'all' ? undefined : b.kind === 'root' && !focused && fullRoots.length === 1 ? undefined : b.node.id === focusId ? focusBack : () => focusOn(b.node.id),
                 focusActive: b.node.id === focusId,
               };
               return (
@@ -614,7 +659,7 @@ function OrgChartBody() {
           </div>
         )}
 
-        {focused && (
+        {tab === 'all' && focused && (
           <div style={trailBar} onMouseDown={(e) => e.stopPropagation()}>
             <button type="button" style={trailBtn} onClick={() => focusOn(null)}>
               {user?.company ?? 'Everyone'}
