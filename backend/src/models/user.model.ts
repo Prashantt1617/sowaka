@@ -275,6 +275,8 @@ export interface User {
   org?: string; // -> Company.id
   hrPrimaryUserId?: string; // -> User.userId
   employeeType?: EmployeeType;
+  /** Father's (or husband's) name, as on the joining form: tells two people of the same name apart. */
+  fatherName?: string;
   /** The contractor (vendor) who supplies this person: set, they are a contractor's worker, not the company's employee. */
   vendor?: string;
   onboardingStatus?: OnboardingStatus;

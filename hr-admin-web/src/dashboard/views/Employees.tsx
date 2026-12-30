@@ -86,7 +86,11 @@ function EmployeesBody() {
     if (place !== 'all') rows = rows.filter((r) => r.location === place);
   }
   const q = s.empSearch.trim().toLowerCase();
-  if (q) rows = rows.filter((r) => r.name.toLowerCase().includes(q) || r.employeeId.toLowerCase().includes(q) || r.role.toLowerCase().includes(q));
+  if (q) rows = rows.filter((r) => r.name.toLowerCase().includes(q) || r.employeeId.toLowerCase().includes(q) || r.role.toLowerCase().includes(q) || r.fatherName.toLowerCase().includes(q));
+  // Two people of the same name: the father's name beside each tells them apart.
+  const nameCount = new Map<string, number>();
+  for (const e of pool) { const k = e.name.trim().toLowerCase(); nameCount.set(k, (nameCount.get(k) ?? 0) + 1); }
+  const shared = (name: string) => (nameCount.get(name.trim().toLowerCase()) ?? 0) > 1;
   if (s.empTeam !== 'all') rows = rows.filter((r) => r.team === s.empTeam);
   // A Suwi link's own filters (a manager's team, any field).
   const fitsLink = linkFit(s.linkFilters, 'employees', EMP_FIELDS, s.teamIds, (r) => r.id);
@@ -179,7 +183,7 @@ function EmployeesBody() {
                     <span className="txt">
                       <b>{r.name}</b>
                       <span className="sub">
-                        {r.employeeId}
+                        {r.employeeId}{r.fatherName && shared(r.name) ? ` · Father: ${r.fatherName}` : ''}
                         {r.exit && <ExitTag exit={r.exit} />}
                       </span>
                     </span>
@@ -248,6 +252,7 @@ async function exportEmployees(rows: Emp[]) {
   const ws = XLSX.utils.json_to_sheet(rows.map((e) => ({
     'Employee ID': e.employeeId,
     Name: e.name,
+    "Father's name": e.fatherName,
     'Work email': e.email,
     Designation: e.role,
     Department: e.team,

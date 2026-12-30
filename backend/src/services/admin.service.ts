@@ -57,7 +57,7 @@ const EMPLOYEE_LIST_FIELDS = [
   'userId', 'name', 'email', 'profilePhotoKey', 'profilePhotoUrl', 'documents', 'department', 'designation', 'state', 'role',
   'isLeadership', 'dashboardAccess', 'overtimeEligible', 'managerUserId', 'lifecycleStatus',
   'exit.lastWorkingDay', 'exit.kind', 'exit.accessEndedAt', 'employeeId', 'location', 'branch', 'recognition.label',
-  'employeeType', 'vendor', 'joiningDate', 'birthday', 'gender', 'phone', 'isDirector',
+  'employeeType', 'vendor', 'joiningDate', 'birthday', 'gender', 'fatherName', 'phone', 'isDirector',
 ];
 
 /**
@@ -107,6 +107,7 @@ export async function listAllEmployeesForAdmin(adminUserId: string, viewer?: { s
     joiningDate: e.joiningDate ? e.joiningDate.toISOString().slice(0, 10) : undefined,
     birthday: e.birthday ? e.birthday.toISOString().slice(0, 10) : undefined,
     gender: e.gender,
+    fatherName: e.fatherName,
     phone: e.phone,
     isDirector: e.isDirector === true,
   }));
@@ -139,7 +140,7 @@ export interface CreateEmployeeInput {
   name?: string; email?: string; designation?: string; department?: string;
   location?: string; employeeType?: string; managerUserId?: string;
   birthday?: string; joiningDate?: string;
-  employeeId?: string; gender?: string; mobile?: string; branch?: string;
+  employeeId?: string; gender?: string; mobile?: string; branch?: string; fatherName?: string;
   /** Their own email (Add user's form): the onboarding portal and app onboarding use it. */
   personalEmail?: string;
   /** The onboarding template a recent joiner's journey follows (the company default when left out). */
@@ -197,6 +198,7 @@ export async function createEmployeeForAdmin(adminUserId: string, input: CreateE
     // and the unique index then refuses the second employee without an id.
     ...(employeeId ? { employeeId } : {}),
     gender: input.gender?.trim() || undefined,
+    ...(input.fatherName?.trim() ? { fatherName: input.fatherName.trim().slice(0, 120) } : {}),
     phone: input.mobile?.trim() || undefined,
     ...(personalEmail ? { personalEmail } : {}),
     branch: input.branch?.trim() || undefined,
@@ -265,7 +267,7 @@ export async function setOvertimeEligibilityForAdmin(
 export interface EmployeeDetailsInput {
   name?: string; email?: string; employeeId?: string; joiningDate?: string; birthday?: string;
   mobile?: string; gender?: string; designation?: string; department?: string; location?: string;
-  employeeType?: string; isDirector?: boolean;
+  employeeType?: string; isDirector?: boolean; fatherName?: string;
 }
 
 /**
@@ -306,7 +308,7 @@ export async function updateEmployeeDetailsForAdmin(editorUserId: string, employ
   const set: Partial<User> = {};
   const unset: Record<string, ''> = {};
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : undefined);
-  const optional = (key: 'phone' | 'gender' | 'designation' | 'department' | 'location', value: unknown) => {
+  const optional = (key: 'phone' | 'gender' | 'designation' | 'department' | 'location' | 'fatherName', value: unknown) => {
     const v = text(value);
     if (v === undefined) return;
     if (v) set[key] = v.slice(0, 120);
@@ -358,6 +360,7 @@ export async function updateEmployeeDetailsForAdmin(editorUserId: string, employ
   else if (birthday === null) unset.birthday = '';
   optional('phone', input.mobile);
   optional('gender', input.gender);
+  optional('fatherName', input.fatherName);
   optional('designation', input.designation);
   optional('department', input.department);
   optional('location', input.location);

@@ -343,6 +343,8 @@ export type EmployeeDTO = {
   /** YYYY-MM-DD */
   birthday?: string;
   gender?: string;
+  /** Father's (or husband's) name, as on the joining form. */
+  fatherName?: string;
   phone?: string;
   isDirector?: boolean;
 };
@@ -505,7 +507,7 @@ export const getAccountLimit = () =>
 export type EmployeeDetailsInput = {
   name?: string; email?: string; employeeId?: string; joiningDate?: string; birthday?: string;
   mobile?: string; gender?: string; designation?: string; department?: string; location?: string;
-  employeeType?: 'full_time' | 'contract' | 'intern'; isDirector?: boolean;
+  employeeType?: 'full_time' | 'contract' | 'intern'; isDirector?: boolean; fatherName?: string;
 };
 /** Only for someone given the right, on themselves and the people below them; the server checks. */
 export const updateEmployeeDetails = (userId: string, input: EmployeeDetailsInput) =>
