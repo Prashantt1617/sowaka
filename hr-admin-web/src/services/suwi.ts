@@ -52,7 +52,8 @@ export async function askSuwi(question: string, page: string, history: SuwiHisto
     const next = await api<Reply>(`/suwi/ask/${encodeURIComponent(first.pending)}`, { signal: new AbortController().signal });
     if (next.answer) return next.answer;
     if (next.checking) onChecking?.(next.checking);
-    if (next.partial) onPartial?.(next.partial);
+    // No partial in the reply means none stands: a half-written answer the server took back is cleared here.
+    onPartial?.(next.partial ?? '');
   }
   throw new Error('Suwi is taking too long to answer. Try again in a moment.');
 }
