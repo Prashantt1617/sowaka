@@ -34,6 +34,7 @@ import { MissingSalaryNotice } from './MissingSalaryNotice';
 import { exportStatutory, type StatutoryExport } from './PayrollReports';
 import { BankFileDialog } from './BankFile';
 import { DeductionStrip, RunDeductionsDialog, deductionHeads } from './RunDeductions';
+import { EmployerShareStrip, RunEmployerShareDialog, employerShare } from './RunEmployerShare';
 import { getSalaryRegister } from '../../services/payroll';
 import * as L from './look';
 import './look.css';
@@ -276,6 +277,9 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
   const plantOf = useMemo(() => { const by = new Map(emps.map((e) => [e.id, e.location === '—' ? '' : e.location])); return (userId: string) => by.get(userId) ?? ''; }, [emps]);
   const heads = useMemo(() => deductionHeads(payslips, plantOf), [payslips, plantOf]);
   const [headOpen, setHeadOpen] = useState<string | null>(null);
+  // What the company pays on top (PF, pension, EDLI, admin, ESI), by head and plant by plant.
+  const share = useMemo(() => { const by = new Map(emps.map((e) => [e.id, e.location === '—' ? '' : e.location])); return employerShare(payslips, (userId) => by.get(userId) ?? ''); }, [payslips, emps]);
+  const [shareOpen, setShareOpen] = useState(false);
   useEffect(() => setEdits({}), [detail]);
   const dirty = Object.keys(edits).length > 0;
 
@@ -396,9 +400,12 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
         {/* Held pay (people on notice) goes with their final settlement, not this payout. */}
         <SummaryCard label="Net payout" value={inr(t.netPaise + t.reimbursementsPaise - (t.heldPaise ?? 0))} color="var(--ok)" />
         {(t.heldCount ?? 0) > 0 && <SummaryCard label={`Held · ${t.heldCount} on notice`} value={inr(t.heldPaise ?? 0)} color="var(--warn)" />}
-        <SummaryCard label="Cost to company" value={inr(t.employerCostPaise)} />
+        <SummaryCard label="Cost to company" value={inr(t.employerCostPaise)} onClick={share.people ? () => setShareOpen(true) : undefined} />
       </div>
       <DeductionStrip heads={heads} onOpen={setHeadOpen} />
+      <EmployerShareStrip share={share} onOpen={() => setShareOpen(true)} />
+      {shareOpen && <RunEmployerShareDialog period={run.period} share={share} onClose={() => setShareOpen(false)}
+        onPerson={(userId) => { const slip = payslips.find((x) => x.userId === userId); setShareOpen(false); if (slip) { setSearch(slip.employeeName); setOpen(userId); setTab('payslips'); } }} />}
       {headOpen && <RunDeductionsDialog period={run.period} heads={heads} start={headOpen} onClose={() => setHeadOpen(null)}
         onPerson={(userId) => { const slip = payslips.find((x) => x.userId === userId); setHeadOpen(null); if (slip) { setSearch(slip.employeeName); setOpen(userId); setTab('payslips'); } }} />}
 
