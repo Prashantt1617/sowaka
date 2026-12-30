@@ -399,6 +399,8 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
     const onText = (soFar: string) => {
       const t = soFar.trimStart();
       if (!streaming && (t.length < 5 || /^NEED\b/i.test(t))) return;
+      // A NEED line after a sentence (30 Dec 2026): what was shown so far is not the answer. Take it back and show no more.
+      if (/^NEED\b/im.test(t)) { if (streaming) input.onPartial?.(''); streaming = false; return; }
       streaming = true;
       if (firstTextMs === undefined && t) firstTextMs = Date.now() - input.started;
       input.onPartial?.(input.voice ? streamable(soFar) : soFar);
@@ -414,7 +416,7 @@ export async function routeAndWrite(ctx: SuwiContext, input: {
   let text = await write(false);
   const need = /^NEED:\s*(.+)$/im.exec(text);
   // A NEED line anywhere (18 Dec 2026: written after a sentence) sends it on, with the first read on.
-  if (need && input.first) return null;
+  if (need && input.first) { input.onPartial?.(''); return null; }
   if (need && text.trimStart().toUpperCase().startsWith('NEED')) {
     // With the first read on, the full loop takes it at once (18 Dec 2026): it works the missing figure out with query_data.
     if (input.first) return null;
