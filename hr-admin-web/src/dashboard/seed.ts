@@ -250,6 +250,8 @@ export type Emp = {
   joiningDate: string;
   birthday: string;
   gender: string;
+  /** Father's (or husband's) name; empty when not on record. */
+  fatherName: string;
   phone: string;
   isDirector: boolean;
   /** What HR has filed against them — offer letter, ID proof and the like. */

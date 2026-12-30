@@ -355,7 +355,7 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, calendarMonth
             <BasicDetailsGrid d={{
               name: emp.name, employeeId: emp.employeeId, joining: emp.joining, workEmail: d.workEmail, designation: emp.role, department: emp.team,
               workLocation: d.workLocation, employeeType: emp.empType, mobile: emp.phone, gender: emp.gender, dob: showDate(emp.birthday),
-              manager: emp.manager, isDirector: emp.isDirector,
+              manager: emp.manager, isDirector: emp.isDirector, fatherName: emp.fatherName,
             }} />
             )}
           </Section></div>
@@ -1149,7 +1149,7 @@ function DeleteEmployee({ emp, onClose, onDeleted }: { emp: Emp; onClose: () => 
 type DetailsForm = {
   firstName: string; middleName: string; lastName: string; employeeId: string; joiningDate: string;
   email: string; mobile: string; gender: string; location: string; designation: string; department: string;
-  empType: string; birthday: string; isDirector: boolean;
+  empType: string; birthday: string; isDirector: boolean; fatherName: string;
 };
 
 function detailsOf(emp: Emp): DetailsForm {
@@ -1160,7 +1160,7 @@ function detailsOf(emp: Emp): DetailsForm {
     employeeId: dash(emp.employeeId), joiningDate: emp.joiningDate, email: emp.email,
     mobile: emp.phone, gender: emp.gender, location: dash(emp.location),
     designation: dash(emp.role), department: dash(emp.team),
-    empType: emp.empType, birthday: emp.birthday, isDirector: emp.isDirector,
+    empType: emp.empType, birthday: emp.birthday, isDirector: emp.isDirector, fatherName: emp.fatherName,
   };
 }
 
@@ -1245,6 +1245,7 @@ export function BasicDetailsEditor({ emp, onDone }: { emp: Emp; onDone: () => vo
     if (form.birthday !== before.birthday) changes.birthday = form.birthday;
     if (form.mobile.trim() !== before.mobile) changes.mobile = form.mobile.trim();
     if (form.gender !== before.gender) changes.gender = form.gender;
+    if (form.fatherName.trim() !== before.fatherName) changes.fatherName = form.fatherName.trim();
     if (form.location.trim() !== before.location) changes.location = form.location.trim();
     if (form.designation.trim() !== before.designation) changes.designation = form.designation.trim();
     if (form.department.trim() !== before.department) changes.department = form.department.trim();
@@ -1326,7 +1327,9 @@ export function BasicDetailsEditor({ emp, onDone }: { emp: Emp; onDone: () => vo
         <Field label="Reporting manager">
           <ManagerPicker emp={emp} value={manager} onChange={setManager} />
         </Field>
-        <div />
+        <Field label="Father's name">
+          <input value={form.fatherName} onChange={(e) => set('fatherName', e.target.value)} maxLength={120} style={inputStyle} />
+        </Field>
       </div>
       <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, fontWeight: 400, color: 'var(--ink-2)', cursor: 'pointer', marginBottom: 16 }}>
         <input type="checkbox" checked={form.isDirector} onChange={(e) => set('isDirector', e.target.checked)} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} />

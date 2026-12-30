@@ -135,6 +135,8 @@ export interface BasicDetails {
   /** Left out (undefined) where there is none to speak of yet, e.g. before joining. */
   manager?: string;
   isDirector?: boolean;
+  /** Left out (undefined) where the card does not carry it (a candidate before joining). */
+  fatherName?: string;
 }
 
 /** The Basic details card's rows, the same for an employee and for a candidate before joining. */
@@ -156,6 +158,7 @@ export function BasicDetailsGrid({ d }: { d: BasicDetails }) {
       <Row label="Mobile number" value={v(d.mobile)} />
       <Row label="Gender" value={v(d.gender)} />
       <Row label="Date of birth" value={v(d.dob)} />
+      {d.fatherName !== undefined && <Row label="Father's name" value={v(d.fatherName)} />}
       {d.manager !== undefined && <Row label="Reporting manager" value={v(d.manager)} />}
       {d.isDirector !== undefined && <Row label="Director / substantial interest" value={d.isDirector ? 'Yes' : 'No'} />}
     </Grid>
