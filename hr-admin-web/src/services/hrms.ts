@@ -465,7 +465,7 @@ export const setDayMarkRemoved = (userId: string, date: string, mark: 'late' | '
   api<{ removed: boolean }>(`/admin/employees/${userId}/calendar/${date}/marks`, { method: 'PUT', body: { mark, removed } });
 
 /** What HR may file against an employee. Mirrors the server's list. */
-export const EMPLOYEE_DOCUMENT_TYPES = ['Offer letter', 'ID proof', 'Address proof', 'Experience letter', 'Resume', 'Agreement'] as const;
+export const EMPLOYEE_DOCUMENT_TYPES = ['Offer letter', 'ID proof', 'Address proof', 'Experience letter', 'Resume', 'Agreement', 'Joining form', 'Enrolment form', 'Form 11', 'Aadhaar card', 'PAN card', 'Bank detail', 'Photograph', 'Education certificate', 'Asset handover form', 'Other'] as const;
 
 export type EmployeeDocumentDTO = {
   id: string;

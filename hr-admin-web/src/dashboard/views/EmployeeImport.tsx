@@ -10,12 +10,25 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useStore } from '../store';
 import { ApiError } from '../../services/http';
+import { StatusTabs } from '../ui';
+import { EmployeeDocumentsImport } from './EmployeeDocumentsImport';
 import './people.css';
 import { keyOf, readWorkbook } from './sheetRead';
 import { ImportRiskLine } from '../suwi/ImportRiskLine';
 import { applyEmployeeImport, cancelEmployeeImport, getEmployeeImportTemplate, previewEmployeeImport, type EmployeeImportColumn, type EmployeeImportPreview, type EmployeeImportResult } from '../../services/hrms';
 
+/** People › Import: details from an Excel, or people's documents from files. */
 export function EmployeeImport() {
+  const [tab, setTab] = useState<'details' | 'documents'>('details');
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <div><StatusTabs options={['details', 'documents']} active={tab} onSelect={setTab} labels={{ details: 'Details (Excel)', documents: 'Documents (files)' }} /></div>
+      {tab === 'details' ? <EmployeeDetailsImport /> : <EmployeeDocumentsImport />}
+    </div>
+  );
+}
+
+function EmployeeDetailsImport() {
   const s = useStore();
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
