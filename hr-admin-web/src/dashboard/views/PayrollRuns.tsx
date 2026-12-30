@@ -33,6 +33,7 @@ import { EmployeeCalendar } from './EmployeeProfile';
 import { MissingSalaryNotice } from './MissingSalaryNotice';
 import { exportStatutory, type StatutoryExport } from './PayrollReports';
 import { BankFileDialog } from './BankFile';
+import { DeductionStrip, RunDeductionsDialog, deductionHeads } from './RunDeductions';
 import { getSalaryRegister } from '../../services/payroll';
 import * as L from './look';
 import './look.css';
@@ -233,7 +234,7 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
   explain: PayslipDTO | null;
   onReload: () => Promise<void>;
 }) {
-  const { flash } = useStore();
+  const { flash, emps } = useStore();
   const { run, payslips } = detail;
   const isDraft = run.status === 'draft';
   // One-time earnings (Bonus…) and deductions (Hold Amount, Salary Advance…)
@@ -271,6 +272,10 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
     ? payslips.filter((p) => { const text = [p.employeeName, p.employeeId, p.department].filter(Boolean).join(' ').toLowerCase(); return words.every((w) => text.includes(w)); })
     : payslips;
   const [saving, setSaving] = useState(false);
+  // Deductions by head (PF, ESI, TDS, advance…): the strip under the cards, and who each was cut from.
+  const plantOf = useMemo(() => { const by = new Map(emps.map((e) => [e.id, e.location === '—' ? '' : e.location])); return (userId: string) => by.get(userId) ?? ''; }, [emps]);
+  const heads = useMemo(() => deductionHeads(payslips, plantOf), [payslips, plantOf]);
+  const [headOpen, setHeadOpen] = useState<string | null>(null);
   useEffect(() => setEdits({}), [detail]);
   const dirty = Object.keys(edits).length > 0;
 
@@ -387,12 +392,15 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, margin: '16px 0 20px' }}>
         <SummaryCard label="Gross pay" value={inr(t.grossPaise)} />
-        <SummaryCard label="Employee deductions" value={inr(t.employeeDeductionsPaise)} color="var(--bad)" />
+        <SummaryCard label="Employee deductions" value={inr(t.employeeDeductionsPaise)} color="var(--bad)" onClick={heads.length ? () => setHeadOpen(heads[0].key) : undefined} />
         {/* Held pay (people on notice) goes with their final settlement, not this payout. */}
         <SummaryCard label="Net payout" value={inr(t.netPaise + t.reimbursementsPaise - (t.heldPaise ?? 0))} color="var(--ok)" />
         {(t.heldCount ?? 0) > 0 && <SummaryCard label={`Held · ${t.heldCount} on notice`} value={inr(t.heldPaise ?? 0)} color="var(--warn)" />}
         <SummaryCard label="Cost to company" value={inr(t.employerCostPaise)} />
       </div>
+      <DeductionStrip heads={heads} onOpen={setHeadOpen} />
+      {headOpen && <RunDeductionsDialog period={run.period} heads={heads} start={headOpen} onClose={() => setHeadOpen(null)}
+        onPerson={(userId) => { const slip = payslips.find((x) => x.userId === userId); setHeadOpen(null); if (slip) { setSearch(slip.employeeName); setOpen(userId); setTab('payslips'); } }} />}
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
         {isDraft && (
