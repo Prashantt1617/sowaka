@@ -79,6 +79,7 @@ export type View =
   | 'attendancereport'
   | 'companycalendar'
   | 'attendancebylocation'
+  | 'attendanceregister'
   | 'punchlog'
   | 'usersroles'
   | 'cycle'
@@ -268,6 +269,7 @@ export const TITLES: Record<View, [string, string]> = {
   attendancereport: ['Attendance report', 'Reports'],
   companycalendar: ['Company calendar', 'Time office'],
   attendancebylocation: ['Attendance by location', 'Time office'],
+  attendanceregister: ['Attendance register', 'Time office'],
   punchlog: ['Punch log', 'Time office'],
   usersroles: ['Accesses', 'People · users, roles and permissions'],
   cycle: ['Cycle', 'Performance · the monthly review cycle'],
