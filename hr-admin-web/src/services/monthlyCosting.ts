@@ -2,11 +2,12 @@
 // All money crosses the wire as INTEGER PAISE; production is tonnes; cost per kg is rupees.
 import { api, apiUpload } from './http';
 
-export type CostingLine = { id: string; machine: string; plant: string; removed?: true };
+/** `location`: the work location whose people this line's payroll figures are about (lets the month be checked against the pay run). */
+export type CostingLine = { id: string; machine: string; plant: string; location?: string; removed?: true };
 export type CostingColumn = { id: string; name: string; group: 'payroll' | 'bill'; counts: boolean; removed?: true };
 export type CostingSetup = { lines: CostingLine[]; columns: CostingColumn[] };
 /** What the set-up dialog sends: an entry with an id is that line or column, one without is new. */
-export type CostingSetupInput = { lines: { id?: string; machine: string; plant: string }[]; columns: { id?: string; name: string; group: 'payroll' | 'bill'; counts: boolean }[] };
+export type CostingSetupInput = { lines: { id?: string; machine: string; plant: string; location?: string }[]; columns: { id?: string; name: string; group: 'payroll' | 'bill'; counts: boolean }[] };
 
 type Sums = { payrollPaise: number; billsPaise: number; totalPaise: number };
 export type CostingRow = Sums & {
@@ -36,6 +37,14 @@ export type MonthlyCosting = {
   totals: Sums & { amounts: Record<string, number>; productionTonnes: number; previousTotalPaise: number; checked: number; perKg: number | null; lines: number };
   /** The month's production sheet as last imported; null when none was. */
   production: CostingProduction | null;
+  /** The payroll columns against the month's pay run, location by location; null until a line names its people's location. */
+  payrollCheck?: PayrollCheck | null;
+};
+export type PayrollCheck = {
+  run: { status: string } | null;
+  rows: { location: string; lines: string[]; sheetPaise: number; runGrossPaise: number; runEmployerPaise: number; people: number; differencePaise: number }[];
+  unlinkedLines: string[];
+  notOnSheet: { location: string; runGrossPaise: number; runEmployerPaise: number; people: number }[];
 };
 
 const BASE = '/admin/payroll/monthly-costing';

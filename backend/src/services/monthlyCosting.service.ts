@@ -7,7 +7,7 @@
  * ("OK'd") each line. Nothing is per person. Amounts are paise.
  */
 import { randomUUID } from 'node:crypto';
-import { companies, monthlyCostingMonths, monthlyCostingSetups, users } from '../config/db';
+import { companies, monthlyCostingMonths, monthlyCostingSetups, payrollRuns, payslips, users } from '../config/db';
 import type { CostingColumn, CostingLine, CostingMonth, CostingMonthLine, CostingProduction, CostingSetup, ProductionRow } from '../models/monthlyCosting.model';
 import { PayrollRunError, requireAdminOrg } from './payrollRun.service';
 
@@ -58,9 +58,9 @@ async function monthOf(org: string, period: string): Promise<Record<string, Cost
 
 // ————————————————————————————————————————————————— Lines and columns
 
-type LineDTO = { id: string; machine: string; plant: string; removed?: true };
+type LineDTO = { id: string; machine: string; plant: string; location?: string; removed?: true };
 type ColumnDTO = { id: string; name: string; group: 'payroll' | 'bill'; counts: boolean; removed?: true };
-const lineDto = (l: CostingLine): LineDTO => ({ id: l.id, machine: l.machine, plant: l.plant, ...(l.removedAt ? { removed: true as const } : {}) });
+const lineDto = (l: CostingLine): LineDTO => ({ id: l.id, machine: l.machine, plant: l.plant, ...(l.location ? { location: l.location } : {}), ...(l.removedAt ? { removed: true as const } : {}) });
 const columnDto = (c: CostingColumn): ColumnDTO => ({ id: c.id, name: c.name, group: c.group, counts: c.counts, ...(c.removedAt ? { removed: true as const } : {}) });
 
 export async function getCostingSetup(viewer: string) {
@@ -107,7 +107,9 @@ export async function saveCostingSetup(viewer: string, body: Body) {
     const id = typeof l.id === 'string' ? l.id : '';
     const held = was.lines.find((x) => x.id === id) ?? was.lines.find((x) => x.removedAt && lineKey(x) === key);
     if (id && !held) throw new PayrollRunError(400, 'A line in this save is not on the list any more');
-    lines.push({ id: held?.id ?? randomUUID(), machine, plant });
+    // The people's location: kept when the save does not mention it (a form that only knows machine and plant), cleared when sent empty.
+    const location = l.location === undefined ? held?.location : tidy(l.location).slice(0, 80);
+    lines.push({ id: held?.id ?? randomUUID(), machine, plant, ...(location ? { location } : {}) });
   }
   if (new Set(lines.map((l) => l.id)).size !== lines.length) throw new PayrollRunError(409, 'A line is on the list twice');
 
@@ -207,6 +209,52 @@ export async function getMonthlyCosting(viewer: string, periodIn: unknown) {
     rows,
     totals: { ...totals, productionTonnes: Math.round(totals.productionTonnes * 1000) / 1000, perKg: perKg(totals.totalPaise, totals.productionTonnes), lines: rows.length },
     production,
+    payrollCheck: await payrollCheckOf(org, period, rows.map((r) => ({ line: lines.find((l) => l.id === r.line.id)!, payrollPaise: r.payrollPaise }))),
+  };
+}
+
+const RUN_RANK: Record<string, number> = { paid: 4, approved: 3, pending_approval: 2, draft: 1 };
+
+/**
+ * The month's payroll columns against the month's pay run, location by location (30 Dec 2026, HR: "this is a copy of
+ * our sheet; link it to payroll"). A line that names its people's location is added up with the other lines of that
+ * location and set beside what the run paid there: gross pay and what the company pays on top. Null until a line
+ * names a location. The costing's own figures are never changed by this.
+ */
+async function payrollCheckOf(org: string, period: string, held: { line: CostingLine; payrollPaise: number }[]) {
+  const linked = held.filter((h) => h.line.location && !h.line.removedAt);
+  if (linked.length === 0) return null;
+  const runs = await payrollRuns().find({ org, period } as never, { projection: { status: 1 } }).toArray();
+  const run = runs.sort((a, b) => (RUN_RANK[b.status] ?? 0) - (RUN_RANK[a.status] ?? 0))[0] ?? null;
+  const paid = new Map<string, { grossPaise: number; employerPaise: number; people: number }>();
+  if (run) {
+    // Only the figures come off the payslips: a whole payslip is twenty times the size.
+    const slips = (await payslips().find({ org, runId: run._id.toHexString() }, { projection: { _id: 0, userId: 1, grossPaise: 1, 'employer.totalPaise': 1 } }).toArray()) as unknown as { userId: string; grossPaise?: number; employer?: { totalPaise?: number } }[];
+    const where = new Map((await users().find({ org, userId: { $in: slips.map((s) => s.userId) } }, { projection: { _id: 0, userId: 1, location: 1 } }).toArray()).map((u) => [u.userId, u.location ?? '']));
+    for (const s of slips) {
+      if (!((s.grossPaise ?? 0) > 0)) continue;
+      const at = where.get(s.userId) ?? '';
+      const p = paid.get(at) ?? { grossPaise: 0, employerPaise: 0, people: 0 };
+      p.grossPaise += s.grossPaise ?? 0; p.employerPaise += s.employer?.totalPaise ?? 0; p.people += 1;
+      paid.set(at, p);
+    }
+  }
+  const by = new Map<string, { lines: string[]; sheetPaise: number }>();
+  for (const h of linked) {
+    const b = by.get(h.line.location!) ?? { lines: [], sheetPaise: 0 };
+    b.lines.push(lineName(h.line)); b.sheetPaise += h.payrollPaise;
+    by.set(h.line.location!, b);
+  }
+  const rows = [...by].map(([location, b]) => {
+    const p = paid.get(location) ?? { grossPaise: 0, employerPaise: 0, people: 0 };
+    return { location, lines: b.lines, sheetPaise: b.sheetPaise, runGrossPaise: p.grossPaise, runEmployerPaise: p.employerPaise, people: p.people, differencePaise: b.sheetPaise - p.grossPaise - p.employerPaise };
+  });
+  return {
+    run: run ? { status: run.status } : null,
+    rows,
+    unlinkedLines: held.filter((h) => !h.line.location && !h.line.removedAt).map((h) => lineName(h.line)),
+    // Paid on the run at a location no line names.
+    notOnSheet: [...paid].filter(([location]) => !by.has(location)).map(([location, p]) => ({ location: location || 'No location', runGrossPaise: p.grossPaise, runEmployerPaise: p.employerPaise, people: p.people })),
   };
 }
 

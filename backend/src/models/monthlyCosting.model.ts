@@ -17,6 +17,11 @@ export interface CostingLine {
   /** The machine or kind of work (Roll forming, Slitting); may be empty. */
   machine: string;
   plant: string;
+  /**
+   * The work location (users.location) whose people this line's payroll figures are about. With it set, the
+   * month's payroll columns are checked against the pay run of that location (30 Dec 2026: "link it to payroll").
+   */
+  location?: string;
   /** Taken off the list: months that hold its figures still show it. */
   removedAt?: Date;
 }
