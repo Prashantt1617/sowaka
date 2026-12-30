@@ -292,7 +292,7 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
         </div>
         {withFigures > 0 && <Pill label={`${t.checked} of ${withFigures} lines OK’d`} tone={t.checked >= withFigures ? OK_TONE : WARN_TONE} />}
         <div style={{ flex: 1 }} />
-        <button type="button" disabled={dirty} onClick={() => setSetup(true)} className={btnClass()} style={{ ...btn(), opacity: dirty ? 0.55 : 1 }}>Lines and columns</button>
+        {tab === 'costing' && editing && <button type="button" disabled={dirty} onClick={() => setSetup(true)} className={btnClass()} style={{ ...btn(), opacity: dirty ? 0.55 : 1 }}>Lines and columns</button>}
         <button type="button" disabled={!anyFigures} onClick={() => { void exportMonth(data).catch(() => flash('Could not make the sheet', 'error')); }} className={btnClass()} style={{ ...btn(), opacity: anyFigures ? 1 : 0.55 }}><IconDownload stroke="currentColor" /> Export (Excel)</button>
         {editing
           ? <button type="button" onClick={stopEditing} className={btnClass()} style={btn()}>Stop editing</button>
