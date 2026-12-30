@@ -10,6 +10,7 @@ import { Card, SummaryCard, Th } from '../ui';
 import { btn, btnClass, cardTitle, cellName, TH, TILES, TR } from '../ds';
 import * as L from './look';
 import { todayISO } from './leaveDays';
+import { PlantLink } from './plantRegister';
 import { useAuth } from '../auth/AuthContext';
 
 type Count = 'roll' | 'in' | 'now' | 'leave' | 'out';
@@ -98,7 +99,7 @@ function HeadcountCard() {
               </div>
               {locations.map((loc) => (
                 <div key={loc} style={TR(GRID)}>
-                  <span style={{ ...cellName, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{loc}</span>
+                  <span style={{ ...cellName, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><PlantLink location={loc} /></span>
                   {COUNTS.map((c) => cell(c.key, loc))}
                 </div>
               ))}

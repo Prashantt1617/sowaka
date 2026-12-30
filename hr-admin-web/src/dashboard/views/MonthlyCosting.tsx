@@ -17,6 +17,7 @@ import { IconDownload, IconPlus } from '../icons';
 import { periodLabel } from '../period';
 import { setLeaveGuard } from '../pageHead';
 import * as L from './look';
+import { PlantLink } from './plantRegister';
 import { monthFrom, monthInput } from './ManpowerCosting';
 import { CostSheet } from './MonthlyCostingSheet';
 import { BillsView } from './MonthlyCostingBills';
@@ -388,7 +389,7 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
             {t.perKg !== null && <SummaryCard label="Cost per kg" value={perKgText(t.perKg)} sub={`${t.productionTonnes.toLocaleString('en-IN')} t produced`} />}
           </div>
 
-          {data.payrollCheck && <PayrollCheckCard check={data.payrollCheck} />}
+          {data.payrollCheck && <PayrollCheckCard check={data.payrollCheck} period={period} />}
 
           {notes.length > 0 && (
             <Card padded>
@@ -726,7 +727,7 @@ const moved = <T,>(list: T[], i: number, by: number): T[] => {
 
 /** The company's lines and columns, edited as two lists and saved together. */
 /** The sheet's payroll columns beside the month's pay run, location by location: where the two differ, and by how much. */
-function PayrollCheckCard({ check }: { check: PayrollCheck }) {
+function PayrollCheckCard({ check, period }: { check: PayrollCheck; period: string }) {
   const grid = 'minmax(140px,1.1fr) minmax(160px,1.6fr) repeat(4, minmax(110px,1fr))';
   const total = check.rows.reduce((t, r) => ({ sheet: t.sheet + r.sheetPaise, gross: t.gross + r.runGrossPaise, employer: t.employer + r.runEmployerPaise, diff: t.diff + r.differencePaise }), { sheet: 0, gross: 0, employer: 0, diff: 0 });
   const diffText = (paise: number) => (paise === 0 ? 'Same' : `${paise > 0 ? '+' : '−'}₹${rupees(Math.abs(paise)).toLocaleString('en-IN')}`);
@@ -745,7 +746,7 @@ function PayrollCheckCard({ check }: { check: PayrollCheck }) {
             </div>
             {check.rows.map((r) => (
               <div key={r.location} style={TR(grid)}>
-                <span style={cellName}>{r.location}<span style={{ fontSize: 12, color: 'var(--ink-3)', fontWeight: 400, marginLeft: 8 }}>{r.people} paid</span></span>
+                <span style={cellName}><PlantLink location={r.location} month={period} /><span style={{ fontSize: 12, color: 'var(--ink-3)', fontWeight: 400, marginLeft: 8 }}>{r.people} paid</span></span>
                 <span style={{ fontSize: 13, color: 'var(--ink-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.lines.join(', ')}>{r.lines.join(', ')}</span>
                 <span style={num}>{money(r.sheetPaise)}</span>
                 <span style={num}>{money(r.runGrossPaise)}</span>

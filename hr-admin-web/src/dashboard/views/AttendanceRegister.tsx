@@ -10,9 +10,9 @@ import type { AttendanceReportDTO } from '../../services/hrms';
 import { Card, EmptyRow } from '../ui';
 import { MON, daysIn, todayISO } from './leaveDays';
 import { PlantAttendanceSheet } from './PlantAttendanceSheet';
-import { PLANT_SHEET_EVENT, PLANT_SHEET_KEY } from '../GoTo';
+import { NO_LOCATION, PLANT_SHEET_EVENT, plantName, takePlantAsk } from './plantRegister';
+import type { PlantAsk } from './plantRegister';
 
-const NO_LOCATION = 'No location';
 const memo = new Map<string, AttendanceReportDTO>();
 const monthBox: CSSProperties = { appearance: 'none', border: 0, background: 'none', font: 'inherit', fontSize: 15, fontWeight: 500, color: 'var(--ink)', outline: 'none', padding: 0 };
 const lastDayOf = (month: string) => { const [y, m] = month.split('-').map(Number); return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`; };
@@ -20,15 +20,17 @@ const lastDayOf = (month: string) => { const [y, m] = month.split('-').map(Numbe
 export function AttendanceRegister() {
   const s = useStore();
   const today = todayISO();
-  const [month, setMonth] = useState(today.slice(0, 7));
+  // A plant asked for from elsewhere (the Go to box, Attendance by location, a costing page…) opens straight away, on its month.
+  const [asked] = useState(takePlantAsk);
+  const monthOf = (m?: string) => (m && m <= today.slice(0, 7) ? m : today.slice(0, 7));
+  const [month, setMonth] = useState(() => monthOf(asked?.month));
   const from = `${month}-01`;
   const to = lastDayOf(month) > today ? today : lastDayOf(month);
   const [report, setReport] = useState<AttendanceReportDTO | null>(memo.get(month) ?? null);
   const [failed, setFailed] = useState(false);
-  // A location asked for from the Go to box opens straight away.
-  const [sheet, setSheet] = useState<string | null>(() => { try { const asked = sessionStorage.getItem(PLANT_SHEET_KEY); sessionStorage.removeItem(PLANT_SHEET_KEY); return asked || null; } catch { return null; } });
+  const [sheet, setSheet] = useState<string | null>(asked?.location ?? null);
   useEffect(() => {
-    const onAsk = (e: Event) => { const loc = (e as CustomEvent<string>).detail; if (loc) setSheet(loc); try { sessionStorage.removeItem(PLANT_SHEET_KEY); } catch { /* nothing kept */ } };
+    const onAsk = (e: Event) => { const ask = (e as CustomEvent<PlantAsk>).detail; takePlantAsk(); if (!ask?.location) return; setSheet(ask.location); if (ask.month) setMonth(monthOf(ask.month)); };
     window.addEventListener(PLANT_SHEET_EVENT, onAsk);
     return () => window.removeEventListener(PLANT_SHEET_EVENT, onAsk);
   }, []);
@@ -49,7 +51,7 @@ export function AttendanceRegister() {
     const out: { userId: string; name: string; code: string; dept: string; loc: string }[] = [];
     for (const e of s.empRaw) {
       if (e.lifecycleStatus === 'offboarded' || e.lifecycleStatus === 'terminated') continue;
-      out.push({ userId: e.userId, name: e.name, code: e.employeeId ?? '', dept: e.department || '', loc: [e.location, report?.people[e.userId]?.location].find((x) => x && x !== '—') || NO_LOCATION });
+      out.push({ userId: e.userId, name: e.name, code: e.employeeId ?? '', dept: e.department || '', loc: plantName([e.location, report?.people[e.userId]?.location].find((x) => x && x !== '—')) });
     }
     return out;
   }, [s.empRaw, report]);

@@ -19,6 +19,7 @@ import { Avatar, ListPending, LoadError, LoadingFigure, Pill, Skeleton, Skeleton
 import { BasicDetailsGrid, Connector, DocumentList, Fact, GhostNode, Grid, LockedField, OrgNode, ProfileHeader, Row, Section, SkeletonGrid } from './profileParts';
 import { EMP_TYPE_VALUE, nameParts, showDate } from './profileWords';
 import type { ProfileDocItem } from './profileParts';
+import { PlantLink } from './plantRegister';
 import type { LoadState } from '../ui';
 import { useLoad } from '../useLoad';
 import { PdBank, PdCalendar, PdChart, PdClock, PdEdit, PdFile, PdStar, PdTarget, PdTrash, PdUser } from './pdIcons';
@@ -335,7 +336,7 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, calendarMonth
         </>}>
         <Fact label="Work email" value={d.workEmail} />
         <Fact label="Employee ID" value={emp.employeeId} />
-        <Fact label="Work location" value={d.workLocation} />
+        <Fact label="Work location" value={emp.location && emp.location !== '—' ? <PlantLink location={emp.location} label={d.workLocation} style={{ fontWeight: 'inherit' }} /> : d.workLocation} />
         <Fact label="Reporting manager" value={emp.manager} />
         <Fact label="Date of joining" value={emp.joining} />
         <Fact label="Shift" value={<LoadingFigure state={currentMonthState} w={140} h={12}>{currentMonth ? `${currentMonth.shift} · ${currentMonth.window}` : '—'}</LoadingFigure>} />
