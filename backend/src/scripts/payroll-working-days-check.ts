@@ -156,7 +156,7 @@ const rupee = (paise: number) => Math.round(paise / 100) * 100;
   console.log('sandwich leave on a run, from the marks of the month');
   await payslipRows().deleteMany({ org: ORG });
   await getDb().collection('payroll_runs').deleteMany({ org: ORG });
-  const SAND = ['gita', 'hari', 'indu', 'jai', 'kavi', 'lata', 'mira'];
+  const SAND = ['gita', 'hari', 'indu', 'jai', 'kavi', 'lata', 'mira', 'nila', 'omar'];
   await users().insertMany(SAND.map((userId, i) => person(userId, { employeeId: `S${i + 1}` })));
   const tpl = (code: string, extra: Record<string, unknown>) => ({ org: ORG, code, name: code, allDaysPaid: false, deductionRules: [], monthlyPaidLeaveDays: 0, isDefault: false, createdAt: now, updatedAt: now, ...extra });
   await paidDaysTemplates().insertMany([
@@ -165,8 +165,11 @@ const rupee = (paise: number) => Math.round(paise / 100) * 100;
     tpl('SAND_MONTH', { sandwichLeave: true }),
     tpl('PLAIN_WORKING', { payOnWorkingDays: true }),
   ] as never[]);
-  const on: Record<string, string> = { gita: 'SAND_FIXED', hari: 'SAND_FIXED', indu: 'SAND_FIXED', jai: 'SAND_WORKING', kavi: 'SAND_MONTH', lata: 'SAND_MONTH', mira: 'PLAIN_WORKING' };
-  await salaryStructures().insertMany(SAND.map((userId) => ({ org: ORG, userId, salaryTemplateCode: CODE, annualCtcPaise: 6_00_000_00, status: 'active' as const, paidDaysTemplateCode: on[userId], createdAt: now, updatedAt: now })));
+  // A Basic typed for the person (a fixed amount of their own), as a company loaded from its salary sheet has.
+  await salaryTemplates().insertOne({ ...ZOHO_TEMPLATES[CODE], code: 'FLAT', name: 'Flat', components: [{ payHeadCode: 'BASIC', calculation: { mode: 'flat_amount' } }, { payHeadCode: 'FIXED_ALLOWANCE', calculation: { mode: 'flat_amount' } }], org: ORG } as never);
+  const on: Record<string, string> = { nila: 'SAND_FIXED', omar: 'SAND_FIXED', gita: 'SAND_FIXED', hari: 'SAND_FIXED', indu: 'SAND_FIXED', jai: 'SAND_WORKING', kavi: 'SAND_MONTH', lata: 'SAND_MONTH', mira: 'PLAIN_WORKING' };
+  const flat = new Set(['nila', 'omar']);
+  await salaryStructures().insertMany(SAND.map((userId) => ({ org: ORG, userId, salaryTemplateCode: flat.has(userId) ? 'FLAT' : CODE, annualCtcPaise: 6_00_000_00, ...(flat.has(userId) ? { componentValues: { BASIC: 50_000_00 } } : {}), status: 'active' as const, paidDaysTemplateCode: on[userId], createdAt: now, updatedAt: now })));
   // The register's marks: present every working day (Sundays and the 9th are off), then each person's own days.
   const OFF = new Set([1, 8, 9, 15, 22, 29]);
   const own: Record<string, Record<number, 'absent' | 'present'>> = {
@@ -177,6 +180,8 @@ const rupee = (paise: number) => Math.round(paise / 100) * 100;
     kavi: { 14: 'absent', 16: 'absent' },
     lata: { 14: 'absent', 15: 'absent', 16: 'absent' },
     mira: { 14: 'absent', 15: 'absent', 16: 'absent' },
+    nila: { 14: 'absent', 16: 'absent' },                 // her Basic is a typed ₹50,000
+    omar: {},
   };
   const marks = SAND.flatMap((userId) => Array.from({ length: 30 }, (_, i) => i + 1).flatMap((d) => {
     const status = own[userId][d] ?? (OFF.has(d) ? null : 'present');
@@ -205,6 +210,8 @@ const rupee = (paise: number) => Math.round(paise / 100) * 100;
   ok('…and once only when the register already marked it absent', l.lopDays === 3 && close(paid2('lata'), (gross * 27) / 30), { l, paid: paid2('lata') });
   const mi = of2('mira').inputs;
   ok('no sandwich leave on the template: 24 working days, the A on the Sunday not lost (22 of 24)', mi.workingDays === 24 && mi.lopDays === 2 && mi.sandwichDays === undefined && close(paid2('mira'), (gross * 22) / 24), { mi, paid: paid2('mira') });
+  ok('a Basic typed for the person scales too: 22 days at ₹50,000 ÷ 25 = ₹44,000', of2('nila').inputs.fixedMonthDays === 25 && Math.abs(paid2('nila') - 44_000_00) <= 200, { inputs: of2('nila').inputs, paid: paid2('nila') });
+  ok('…and a full month of the fixed days pays it as typed', of2('omar').inputs.lopDays === 0 && paid2('omar') === 50_000_00, { paid: paid2('omar') });
   ok('the people of the first run are paid as before', of2('ravi').inputs.workingDays === 24 && of2('amit').inputs.fixedMonthDays === 20 && of2('mohan').inputs.workingDays === 30);
 
   console.log('HR sets sandwich leave on a template');
