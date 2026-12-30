@@ -12,7 +12,7 @@ import { btn, btnClass, cardTitle, fieldLabel, inp } from '../ds';
 import { periodLabel } from '../period';
 import { keyOf } from './sheetRead';
 import {
-  addCostingBill, costingBillFile, decideCostingBills, importCostingBills, listCostingBills,
+  addCostingBill, costingBillFile, decideCostingBills, getCostingSetup, importCostingBills, listCostingBills, saveCostingSetup,
   type CostingBillRow, type MonthlyCosting as Month,
 } from '../../services/monthlyCosting';
 
@@ -86,6 +86,22 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
     return () => { live = false; };
   }, [period, attempt]);
 
+  /** A new expense head, added to the company's list at once; it is then picked for the expense being typed. */
+  const addHead = async () => {
+    const name = (window.prompt('Name of the new expense category') ?? '').replace(/\s+/g, ' ').trim();
+    if (!name) return;
+    setBusy(true);
+    try {
+      const setup = await getCostingSetup();
+      if (setup.columns.some((c) => c.name.toLowerCase() === name.toLowerCase())) { flash(`${name} is already on the list`, 'error'); return; }
+      const saved = await saveCostingSetup({ lines: setup.lines.map((l) => ({ id: l.id, machine: l.machine, plant: l.plant })), columns: [...setup.columns.map((c) => ({ id: c.id, name: c.name, group: c.group, counts: c.counts })), { name, group: 'bill', counts: true }] });
+      const made = saved.columns.find((c) => c.name.toLowerCase() === name.toLowerCase());
+      flash(`${name} added`);
+      onChanged();
+      if (made) setColumnId(made.id);
+    } catch (e) { flash(errorText(e, 'Could not add the category'), 'error'); } finally { setBusy(false); }
+  };
+
   const paise = (() => { const t = amount.replace(/[,₹\s]/g, ''); return /^\d+(\.\d{1,2})?$/.test(t) && Number(t) > 0 ? Math.round(Number(t) * 100) : 0; })();
   const save = async () => {
     if (!lineId || !columnId || !paise) { flash('Pick the plant and head, and type the amount', 'error'); return; }
@@ -150,6 +166,7 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
               {heads.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
+          <button type="button" disabled={busy} onClick={() => void addHead()} style={{ alignSelf: 'flex-start', border: 0, background: 'none', padding: 0, marginTop: -6, font: 'inherit', fontSize: 13, fontWeight: 500, color: 'var(--accent)', cursor: busy ? 'default' : 'pointer' }}>+ Add new expense category</button>
           <label style={fieldLabel}>AMOUNT (₹)<input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="1,37,200" style={{ ...field, ...num, textAlign: 'left' }} /></label>
           <label style={fieldLabel}>VENDOR / BILL NO.<input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="Landlord, Nov rent · R-1126" style={field} /></label>
           <label style={fieldLabel}>BILL COPY
