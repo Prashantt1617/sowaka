@@ -75,8 +75,19 @@ export async function getCostingSetup(viewer: string) {
  * month holds figures for is kept for those months; with none it is gone. The same name added
  * again is the same line or column, its earlier months with it.
  */
+/**
+ * Who settles the costing (30 Dec 2026, HR: "a new head, or OK-ing an expense: who may do it?"): a dashboard admin.
+ * Anyone with the page enters expenses and figures; the lines and heads, and the OK that makes an expense count,
+ * are an admin's.
+ */
+export async function requireCostingApprover(viewer: string, what: string): Promise<void> {
+  const user = await users().findOne({ userId: viewer }, { projection: { _id: 0, dashboardAdmin: 1 } });
+  if (user?.dashboardAdmin !== true) throw new PayrollRunError(403, `Only a dashboard admin can ${what}`);
+}
+
 export async function saveCostingSetup(viewer: string, body: Body) {
   const org = await orgOf(viewer);
+  await requireCostingApprover(viewer, 'change the costing lines and heads');
   const was = await setupOf(org);
   const linesIn = Array.isArray(body.lines) ? (body.lines as Body[]) : null;
   const columnsIn = Array.isArray(body.columns) ? (body.columns as Body[]) : null;

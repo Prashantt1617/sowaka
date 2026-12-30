@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useStore } from '../store';
+import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../../services/http';
 import { Card, EmptyRow, ListPending } from '../ui';
 import type { LoadState } from '../ui';
@@ -76,6 +77,8 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   // The new expense category being typed, under the head picker.
+  // Lines and heads, and the OK that makes an expense count, are a dashboard admin's.
+  const approver = useAuth().user?.dashboardAdmin === true;
   const [addingHead, setAddingHead] = useState(false);
   const [newHead, setNewHead] = useState('');
   const [rows, setRows] = useState<CostingBillRow[]>([]);
@@ -171,7 +174,7 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
               {heads.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          {addingHead ? (
+          {!approver ? null : addingHead ? (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: -6 }}>
               <input autoFocus value={newHead} maxLength={60} onChange={(e) => setNewHead(e.target.value)} placeholder="New expense category" aria-label="New expense category"
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addHead(); } if (e.key === 'Escape') { setAddingHead(false); setNewHead(''); } }} style={{ ...field, flex: 1, minWidth: 0 }} />
@@ -231,8 +234,9 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
                                 ? <span style={{ fontSize: 12, fontWeight: 600, padding: '3px 9px', borderRadius: 99, background: 'var(--ok-bg)', color: 'var(--ok)' }}>{r.bills.length ? 'OK’d ✓' : 'In costing ✓'}</span>
                                 : <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
                                     {r.status === 'asked' && <span title={r.question ?? ''} style={{ fontSize: 12, color: 'var(--warn)' }}>Asked</span>}
-                                    <button type="button" onClick={() => void decide(r, 'ok')} className={btnClass()} style={btn('secondary', 'sm')}>OK</button>
-                                    {r.status === 'pending' && <button type="button" onClick={() => void decide(r, 'ask')} className={btnClass()} style={btn('secondary', 'sm')}>Ask reason</button>}
+                                    {approver && <button type="button" onClick={() => void decide(r, 'ok')} className={btnClass()} style={btn('secondary', 'sm')}>OK</button>}
+                                    {approver && r.status === 'pending' && <button type="button" onClick={() => void decide(r, 'ask')} className={btnClass()} style={btn('secondary', 'sm')}>Ask reason</button>}
+                                    {!approver && r.status === 'pending' && <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Waiting for an admin’s OK</span>}
                                   </span>}
                             </td>
                           </tr>,
