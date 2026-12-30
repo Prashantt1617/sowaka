@@ -12,7 +12,7 @@ import { btn, btnClass, cardTitle, fieldLabel, inp } from '../ds';
 import { periodLabel } from '../period';
 import { keyOf } from './sheetRead';
 import {
-  addCostingBill, costingBillFile, decideCostingBills, importCostingBills, listCostingBills,
+  addCostingBill, costingBillFile, decideCostingBills, getCostingSetup, importCostingBills, listCostingBills, saveCostingSetup,
   type CostingBillRow, type MonthlyCosting as Month,
 } from '../../services/monthlyCosting';
 
@@ -75,6 +75,9 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
   const [vendor, setVendor] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  // The new expense category being typed, under the head picker.
+  const [addingHead, setAddingHead] = useState(false);
+  const [newHead, setNewHead] = useState('');
   const [rows, setRows] = useState<CostingBillRow[]>([]);
   const [state, setState] = useState<LoadState>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -85,6 +88,24 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
     listCostingBills(period).then((r) => { if (live) { setRows(r.rows); setState('ready'); } }).catch(() => { if (live) setState('error'); });
     return () => { live = false; };
   }, [period, attempt]);
+
+  /** A new expense head, added to the company's list at once; it is then picked for the expense being typed. */
+  const addHead = async () => {
+    const name = newHead.replace(/\s+/g, ' ').trim();
+    if (!name) return;
+    setBusy(true);
+    try {
+      const setup = await getCostingSetup();
+      const there = setup.columns.find((c) => c.name.toLowerCase() === name.toLowerCase() && c.group === 'bill');
+      if (there) { flash(`${there.name} is already on the list`, 'error'); setColumnId(there.id); setAddingHead(false); setNewHead(''); return; }
+      const saved = await saveCostingSetup({ lines: setup.lines.map((l) => ({ id: l.id, machine: l.machine, plant: l.plant })), columns: [...setup.columns.map((c) => ({ id: c.id, name: c.name, group: c.group, counts: c.counts })), { name, group: 'bill', counts: true }] });
+      const made = saved.columns.find((c) => c.name.toLowerCase() === name.toLowerCase() && c.group === 'bill');
+      flash(`${name} added`);
+      onChanged();
+      if (made) setColumnId(made.id);
+      setAddingHead(false); setNewHead('');
+    } catch (e) { flash(errorText(e, 'Could not add the category'), 'error'); } finally { setBusy(false); }
+  };
 
   const paise = (() => { const t = amount.replace(/[,₹\s]/g, ''); return /^\d+(\.\d{1,2})?$/.test(t) && Number(t) > 0 ? Math.round(Number(t) * 100) : 0; })();
   const save = async () => {
@@ -150,6 +171,16 @@ export function BillsView({ period, data, onChanged }: { period: string; data: M
               {heads.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
+          {addingHead ? (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: -6 }}>
+              <input autoFocus value={newHead} maxLength={60} onChange={(e) => setNewHead(e.target.value)} placeholder="New expense category" aria-label="New expense category"
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addHead(); } if (e.key === 'Escape') { setAddingHead(false); setNewHead(''); } }} style={{ ...field, flex: 1, minWidth: 0 }} />
+              <button type="button" disabled={busy || !newHead.trim()} onClick={() => void addHead()} className={btnClass('primary')} style={{ ...btn('primary'), opacity: busy || !newHead.trim() ? 0.6 : 1 }}>Add</button>
+              <button type="button" disabled={busy} onClick={() => { setAddingHead(false); setNewHead(''); }} className={btnClass()} style={btn()}>Cancel</button>
+            </div>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => setAddingHead(true)} style={{ alignSelf: 'flex-start', border: 0, background: 'none', padding: 0, marginTop: -6, font: 'inherit', fontSize: 13, fontWeight: 500, color: 'var(--accent)', cursor: busy ? 'default' : 'pointer' }}>+ Add new expense category</button>
+          )}
           <label style={fieldLabel}>AMOUNT (₹)<input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="1,37,200" style={{ ...field, ...num, textAlign: 'left' }} /></label>
           <label style={fieldLabel}>VENDOR / BILL NO.<input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="Landlord, Nov rent · R-1126" style={field} /></label>
           <label style={fieldLabel}>BILL COPY
