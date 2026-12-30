@@ -2,15 +2,17 @@
 // production sheet for the month, imported from their Excel and shown column for column as they
 // keep it (each plant that day and so far, targets, projection, the daily rate still needed,
 // efficiency, the sheet's own totals), then the plants added up by location.
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useStore } from '../store';
 import { ApiError } from '../../services/http';
-import { Card, EmptyRow, Th } from '../ui';
-import { btn, btnClass, cardTitle, cellName, TH, TR } from '../ds';
+import { Card, EmptyRow, ListPending, Th } from '../ui';
+import type { LoadState } from '../ui';
+import { btn, btnClass, cardTitle, cellName, TH, toolbar, TR } from '../ds';
 import { periodLabel } from '../period';
 import { readProductionSheet } from './productionSheet';
-import { saveCostingProduction, type CostingProduction } from '../../services/monthlyCosting';
+import { getMonthlyCosting, saveCostingProduction, type CostingProduction } from '../../services/monthlyCosting';
+import { monthFrom, monthInput } from './ManpowerCosting';
 
 /** A header cell that wraps to two lines instead of cutting the sheet's long column names. */
 const Head = ({ children, right }: { children: string; right?: boolean }) => <div style={{ textAlign: right ? 'right' : undefined, whiteSpace: 'normal', lineHeight: 1.25, minWidth: 0 }}>{children}</div>;
@@ -131,5 +133,33 @@ export function ProductionCard({ period, production, onSaved }: { period: string
         )}
       </div>
     </Card>
+  );
+}
+
+/** Reports › Production: the month's production sheet on a page of its own. */
+export function ProductionPage() {
+  const { viewParam } = useStore();
+  const [period, setPeriod] = useState(() => monthFrom(viewParam));
+  const [production, setProduction] = useState<CostingProduction | null>(null);
+  const [state, setState] = useState<LoadState>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  useEffect(() => {
+    let live = true;
+    setState('loading');
+    getMonthlyCosting(period)
+      .then((d) => { if (live) { setProduction(d.production ?? null); setState('ready'); } })
+      .catch(() => { if (live) setState('error'); });
+    return () => { live = false; };
+  }, [period, attempt]);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={toolbar}>
+        <input type="month" aria-label="Month" value={period} onChange={(e) => { if (e.target.value) setPeriod(e.target.value); }} className="ds-inp" style={monthInput} />
+      </div>
+      {state === 'ready'
+        ? <ProductionCard period={period} production={production} onSaved={reload} />
+        : <Card padded><ListPending state={state} errorText="The production sheet could not be loaded." onRetry={reload} rows={8} cols={8} avatar={false} rowHeight={42} /></Card>}
+    </div>
   );
 }

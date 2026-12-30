@@ -5,7 +5,7 @@ export const payroll: FeatureGuide = {
   title: 'Payroll',
   area: 'payroll',
   covers: 'payroll runs and their steps, payslips and why someone\'s pay changed, salary templates and components, a person\'s salary or CTC, paid days templates and loss of pay, the pay schedule, PF, ESI, PT, LWF, TDS and tax declarations, FBP, investment proofs, Form 16, payroll reports and the salary register, manpower costing (monthly cost by location: salary plus stay, travel and food expenses), monthly costing (cost by machine line and plant, bills, cost per kg), bank and payment details',
-  views: ['payschedule', 'payheads', 'templates', 'paiddays', 'taxdetails', 'statutorycomponents', 'payrollconfig', 'payroll', 'payrolldash', 'payruns', 'payrollreports', 'manpowercost', 'manpowerexpenses', 'monthlycosting', 'fbprequests', 'fbpsplits', 'investmentproofs', 'payrollbulk', 'app:payroll', 'app:payslips', 'app:tax', 'app:fbp'],
+  views: ['payschedule', 'payheads', 'templates', 'paiddays', 'taxdetails', 'statutorycomponents', 'payrollconfig', 'payroll', 'payrolldash', 'payruns', 'payrollreports', 'manpowercost', 'manpowerexpenses', 'monthlycosting', 'production', 'fbprequests', 'fbpsplits', 'investmentproofs', 'payrollbulk', 'app:payroll', 'app:payslips', 'app:tax', 'app:fbp'],
   apis: [/^\/admin\/payroll(\/|$)/, /^\/admin\/pay-cycle(\/|$)/, /^\/admin\/employees\/[^/]+\/payslips(\/|$)/],
   tools: ['final_settlement', 'prepare_hold_salary', 'prepare_settlement_step'],
   how: [

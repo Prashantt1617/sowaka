@@ -18,7 +18,7 @@ import { periodLabel } from '../period';
 import { setLeaveGuard } from '../pageHead';
 import * as L from './look';
 import { monthFrom, monthInput } from './ManpowerCosting';
-import { ProductionCard } from './MonthlyCostingProduction';
+import { CostSheet } from './MonthlyCostingSheet';
 import {
   checkCostingLine, getCostingSetup, getMonthlyCosting, saveCostingSetup, saveMonthlyCosting,
   type CostingColumn, type CostingRow, type CostingSetupInput, type MonthlyCosting as Month,
@@ -138,9 +138,9 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
   const [saving, setSaving] = useState(false);
   const [busyLine, setBusyLine] = useState('');
   const [setup, setSetup] = useState(false);
-  const [way, setWay] = useState<'summary' | 'lines' | 'heads'>(() => {
+  const [way, setWay] = useState<'sheet' | 'summary' | 'lines' | 'heads'>(() => {
     const kept = window.localStorage.getItem(SHEET_KEY);
-    return kept === 'lines' || kept === 'heads' ? kept : 'summary';
+    return kept === 'summary' || kept === 'lines' || kept === 'heads' ? kept : 'sheet';
   });
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
@@ -214,7 +214,6 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
         </div>
         {setupDialog}
       </Card>
-      <ProductionCard period={period} production={data.production} onSaved={reload} />
       </div>
     );
   }
@@ -251,9 +250,9 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
   // More columns than lines reads better with the columns down the side, until someone picks.
   // The sheet opens as a summary: a line to a row, its columns behind a click. Figures are typed on the full
   // sheet, the way up that fits (more columns than lines: columns down the side).
-  const view = editing && way === 'summary' ? (cols.length > data.rows.length ? 'heads' : 'lines') : way;
+  const view = editing && (way === 'summary' || way === 'sheet') ? (cols.length > data.rows.length ? 'heads' : 'lines') : way;
   const headsDown = view === 'heads';
-  const turn = (to: 'summary' | 'lines' | 'heads') => { window.localStorage.setItem(SHEET_KEY, to); setWay(to); };
+  const turn = (to: 'sheet' | 'summary' | 'lines' | 'heads') => { window.localStorage.setItem(SHEET_KEY, to); setWay(to); };
   /** A line's sums as they stand, counting what is typed and not saved. */
   const sumsOf = (r: CostingRow) => {
     if (!editing) return { payroll: r.payrollPaise, bills: r.billsPaise, total: r.totalPaise };
@@ -284,7 +283,7 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--ink)' }}>{periodLabel(period)}</span>
+        <span style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-.01em', color: 'var(--ink)' }}>Monthly costing for the month of {periodLabel(period)}</span>
         {withFigures > 0 && <Pill label={`${t.checked} of ${withFigures} lines OK’d`} tone={t.checked >= withFigures ? OK_TONE : WARN_TONE} />}
         <div style={{ flex: 1 }} />
         <button type="button" disabled={dirty} onClick={() => setSetup(true)} className={btnClass()} style={{ ...btn(), opacity: dirty ? 0.55 : 1 }}>Lines and columns</button>
@@ -294,76 +293,21 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
           : <button type="button" onClick={() => setEditing(true)} className={btnClass('primary')} style={btn('primary')}>Enter figures</button>}
       </div>
 
-      {anyFigures && (
-        <>
-          <div style={{ ...TILES, gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
-            <SummaryCard label="Total cost" value={money(t.totalPaise)} sub={hasLast && change(t.totalPaise, t.previousTotalPaise) !== null ? `${changeText(change(t.totalPaise, t.previousTotalPaise)!)} on ${periodLabel(data.previousPeriod!)}` : `${withFigures} ${withFigures === 1 ? 'line' : 'lines'}`} />
-            <SummaryCard label="Payroll" value={money(t.payrollPaise)} sub={share(t.payrollPaise, t.totalPaise)} />
-            <SummaryCard label="Bills" value={money(t.billsPaise)} sub={share(t.billsPaise, t.totalPaise)} />
-            {t.perKg !== null && <SummaryCard label="Cost per kg" value={perKgText(t.perKg)} sub={`${t.productionTonnes.toLocaleString('en-IN')} t produced`} />}
-          </div>
-
-          {notes.length > 0 && (
-            <Card padded>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <h2 style={cardTitle}>What stands out</h2>
-                <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, lineHeight: 1.5, color: 'var(--ink)' }}>
-                  {notes.map((n) => <li key={n}>{n}</li>)}
-                </ul>
-              </div>
-            </Card>
-          )}
-
-          <Card padded>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <h2 style={cardTitle}>Cost breakdown</h2>
-              <div role="img" aria-label={parts.map((p) => `${p.name} ${share(p.paise, t.totalPaise)}`).join(', ')} style={{ display: 'flex', height: 12, borderRadius: 99, overflow: 'hidden', background: 'var(--surface-2)', gap: 2 }}>
-                {parts.filter((p) => p.paise > 0).map((p) => <div key={p.key} style={{ width: `${(p.paise / t.totalPaise) * 100}%`, minWidth: 3, background: p.colour }} />)}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px 24px' }}>
-                {parts.map((p) => (
-                  <div key={p.key} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
-                    <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: p.colour, marginTop: 5, flexShrink: 0 }} />
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 12.5, color: 'var(--ink-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</div>
-                      <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>{money(p.paise)} <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--ink-3)' }}>{share(p.paise, t.totalPaise)}</span></div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </Card>
-
-          <Card padded>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-                <h2 style={cardTitle}>Cost by line</h2>
-                <div style={{ flex: 1 }} />
-                <Legend colour={PAYROLL_COLOUR} name="Payroll" />
-                <Legend colour={BILLS_COLOUR} name="Bills" />
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 220px) 1fr auto', gap: '8px 14px', alignItems: 'center' }}>
-                {data.rows.filter((r) => r.totalPaise > 0).sort((a, b) => b.totalPaise - a.totalPaise).map((r) => (
-                  <BarRow key={r.line.id} name={lineName(r.line)} payroll={r.payrollPaise} bills={r.billsPaise} most={most} label={`${money(r.totalPaise)} · ${share(r.totalPaise, t.totalPaise)}`} />
-                ))}
-              </div>
-            </div>
-          </Card>
-        </>
-      )}
-
       <Card padded>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <h2 style={cardTitle}>Costing sheet (₹)</h2>
             <div style={{ flex: 1 }} />
             <div role="group" aria-label="Sheet layout" style={L.seg}>
+              {!editing && <button type="button" aria-pressed={view === 'sheet'} onClick={() => turn('sheet')} style={L.segBtn(view === 'sheet')}>Sheet</button>}
               {!editing && <button type="button" aria-pressed={view === 'summary'} onClick={() => turn('summary')} style={L.segBtn(view === 'summary')}>Summary</button>}
               <button type="button" aria-pressed={view === 'lines'} onClick={() => turn('lines')} style={L.segBtn(view === 'lines')}>Lines down</button>
               <button type="button" aria-pressed={view === 'heads'} onClick={() => turn('heads')} style={L.segBtn(view === 'heads')}>Columns down</button>
             </div>
           </div>
-          {view === 'summary' ? (
+          {view === 'sheet' ? (
+            <CostSheet data={data} />
+          ) : view === 'summary' ? (
             <Summary data={data} hasLast={hasLast} okCell={okCell} />
           ) : headsDown ? (
             <HeadsDown data={data} editing={editing} showKg={showKg} hasLast={hasLast} box={box} sumsOf={sumsOf} amountCell={amountCell} tonnesCell={tonnesCell} okCell={okCell} boxOf={boxOf} />
@@ -422,7 +366,63 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
         </div>
       </Card>
 
-      <ProductionCard period={period} production={data.production} onSaved={reload} />
+      {anyFigures && (
+        <>
+          <div style={{ ...TILES, gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
+            <SummaryCard label="Total cost" value={money(t.totalPaise)} sub={hasLast && change(t.totalPaise, t.previousTotalPaise) !== null ? `${changeText(change(t.totalPaise, t.previousTotalPaise)!)} on ${periodLabel(data.previousPeriod!)}` : `${withFigures} ${withFigures === 1 ? 'line' : 'lines'}`} />
+            <SummaryCard label="Payroll" value={money(t.payrollPaise)} sub={share(t.payrollPaise, t.totalPaise)} />
+            <SummaryCard label="Bills" value={money(t.billsPaise)} sub={share(t.billsPaise, t.totalPaise)} />
+            {t.perKg !== null && <SummaryCard label="Cost per kg" value={perKgText(t.perKg)} sub={`${t.productionTonnes.toLocaleString('en-IN')} t produced`} />}
+          </div>
+
+          {notes.length > 0 && (
+            <Card padded>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <h2 style={cardTitle}>What stands out</h2>
+                <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, lineHeight: 1.5, color: 'var(--ink)' }}>
+                  {notes.map((n) => <li key={n}>{n}</li>)}
+                </ul>
+              </div>
+            </Card>
+          )}
+
+          <Card padded>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <h2 style={cardTitle}>Cost breakdown</h2>
+              <div role="img" aria-label={parts.map((p) => `${p.name} ${share(p.paise, t.totalPaise)}`).join(', ')} style={{ display: 'flex', height: 12, borderRadius: 99, overflow: 'hidden', background: 'var(--surface-2)', gap: 2 }}>
+                {parts.filter((p) => p.paise > 0).map((p) => <div key={p.key} style={{ width: `${(p.paise / t.totalPaise) * 100}%`, minWidth: 3, background: p.colour }} />)}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px 24px' }}>
+                {parts.map((p) => (
+                  <div key={p.key} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
+                    <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: p.colour, marginTop: 5, flexShrink: 0 }} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 12.5, color: 'var(--ink-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</div>
+                      <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>{money(p.paise)} <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--ink-3)' }}>{share(p.paise, t.totalPaise)}</span></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Card>
+
+          <Card padded>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+                <h2 style={cardTitle}>Cost by line</h2>
+                <div style={{ flex: 1 }} />
+                <Legend colour={PAYROLL_COLOUR} name="Payroll" />
+                <Legend colour={BILLS_COLOUR} name="Bills" />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 220px) 1fr auto', gap: '8px 14px', alignItems: 'center' }}>
+                {data.rows.filter((r) => r.totalPaise > 0).sort((a, b) => b.totalPaise - a.totalPaise).map((r) => (
+                  <BarRow key={r.line.id} name={lineName(r.line)} payroll={r.payrollPaise} bills={r.billsPaise} most={most} label={`${money(r.totalPaise)} · ${share(r.totalPaise, t.totalPaise)}`} />
+                ))}
+              </div>
+            </div>
+          </Card>
+        </>
+      )}
 
       {dirty && (
         <div role="status" style={{ position: 'fixed', right: 40, bottom: 28, zIndex: 40, display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px 10px 20px', borderRadius: 999, background: 'var(--sel)', color: 'var(--on-sel)', boxShadow: 'var(--shadow-lg)' }}>

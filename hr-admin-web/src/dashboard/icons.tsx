@@ -479,6 +479,11 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M9 8h6M9 12h6M9 16h3" />
     </svg>
   ),
+  production: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M3 20h18M5 20V10l5 3V10l5 3V6h4v14" />
+    </svg>
+  ),
   monthlycosting: (
     <svg {...base(18, 'currentColor')}>
       <rect x="3" y="4" width="18" height="16" rx="2" />

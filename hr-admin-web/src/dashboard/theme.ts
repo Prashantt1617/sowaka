@@ -57,6 +57,7 @@ export type View =
   | 'manpowercost'
   | 'manpowerexpenses'
   | 'monthlycosting'
+  | 'production'
   | 'statutorycomponents'
   | 'payruns'
   | 'investmentproofs'
@@ -244,7 +245,8 @@ export const TITLES: Record<View, [string, string]> = {
   payrollreports: ['Payroll Reports', 'Payroll · summaries, registers and statutory reports'],
   manpowercost: ['Manpower Costing', 'Payroll · a month’s cost by location: salary and expenses'],
   manpowerexpenses: ['Manpower Expenses', 'Payroll · each person’s expenses for a month'],
-  monthlycosting: ['Monthly Costing', 'Payroll · a month’s cost line by line: payroll, bills and cost per kg'],
+  monthlycosting: ['Monthly Costing', 'Reports · a month’s cost line by line: payroll, bills and cost per kg'],
+  production: ['Production', 'Reports · each plant’s production, targets and efficiency'],
   statutorycomponents: ['Statutory & tax', 'Setup · the company’s choices and the law’s figures'],
   payruns: ['Payroll Runs', 'Payroll · monthly runs and payslips'],
   payrollconfig: ['Statutory & tax', 'Setup · the company’s choices and the law’s figures'],
