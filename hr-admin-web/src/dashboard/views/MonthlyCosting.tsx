@@ -18,6 +18,7 @@ import { periodLabel } from '../period';
 import { setLeaveGuard } from '../pageHead';
 import * as L from './look';
 import { monthFrom, monthInput } from './ManpowerCosting';
+import { ProductionCard } from './MonthlyCostingProduction';
 import {
   checkCostingLine, getCostingSetup, getMonthlyCosting, saveCostingSetup, saveMonthlyCosting,
   type CostingColumn, type CostingRow, type CostingSetupInput, type MonthlyCosting as Month,
@@ -205,6 +206,7 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
   const setupDialog = setup && <SetupDialog onClose={() => setSetup(false)} onSaved={() => { setSetup(false); reload(); }} />;
   if (!data.setUp && data.rows.length === 0) {
     return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Card padded>
         <EmptyRow text="Monthly costing is not set up yet. Add your lines (a machine at a plant) and the columns you cost them under." />
         <div style={{ display: 'flex', justifyContent: 'center', paddingBottom: 12 }}>
@@ -212,6 +214,8 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
         </div>
         {setupDialog}
       </Card>
+      <ProductionCard period={period} production={data.production} onSaved={reload} />
+      </div>
     );
   }
 
@@ -417,6 +421,8 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
           )}
         </div>
       </Card>
+
+      <ProductionCard period={period} production={data.production} onSaved={reload} />
 
       {dirty && (
         <div role="status" style={{ position: 'fixed', right: 40, bottom: 28, zIndex: 40, display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px 10px 20px', borderRadius: 999, background: 'var(--sel)', color: 'var(--on-sel)', boxShadow: 'var(--shadow-lg)' }}>
