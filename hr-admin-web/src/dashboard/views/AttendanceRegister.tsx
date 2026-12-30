@@ -85,7 +85,8 @@ export function AttendanceRegister() {
       </div>
       {failed && !report && <div style={{ padding: '10px 2px', fontSize: 13.5, color: 'var(--ink-3)' }}>Attendance could not be read. Change the month to try again.</div>}
       {sheet ? (
-        <PlantAttendanceSheet location={sheet} report={report} dates={dates} onBack={() => setSheet(null)} onPerson={(userId) => s.openProfile(userId)}
+        <PlantAttendanceSheet key={sheet} location={sheet} report={report} dates={dates} onBack={() => setSheet(null)} onPerson={(userId) => s.openProfile(userId)}
+          locations={places.map((p) => p.loc)} onLocation={setSheet}
           people={people.filter((p) => p.loc === sheet).map((p) => ({ userId: p.userId, name: p.name, code: p.code, dept: p.dept }))} />
       ) : places.length === 0 ? <EmptyRow text="Nobody to show." /> : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 }}>
