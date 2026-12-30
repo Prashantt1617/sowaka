@@ -42,6 +42,7 @@ app.use('/admin/employees/import', express.json({ limit: '5mb' }));
 app.use('/admin/leave-balances/import', express.json({ limit: '5mb' }));
 // A month of expenses for everyone (Manpower costing): the grid's save, or a sheet's rows.
 app.use('/admin/payroll/manpower-cost', express.json({ limit: '5mb' }));
+app.use('/admin/payroll/monthly-costing/bills/import', express.json({ limit: '5mb' }));
 // A question to Suwi may carry one file: an image up to 5 MB (base64) or a spreadsheet's rows.
 app.use('/suwi/ask', express.json({ limit: '8mb' }));
 // A drawn signature on the portal is an image (base64).

@@ -86,6 +86,34 @@ export interface CostingProduction {
   updatedBy: string;
 }
 
+/**
+ * One bill for a line under a bill column (30 Dec 2026): what it was, from whom, its copy, and
+ * whether it was passed. A bill adds to the month's figure only once it is OK'd; one asked
+ * about stays out until it is OK'd. monthly_costing_bills, one document per bill.
+ */
+export interface CostingBill {
+  _id?: ObjectId;
+  org: string;
+  period: string;
+  lineId: string;
+  columnId: string;
+  amountPaise: number;
+  /** "Landlord, Nov rent · R-1126": who sent it and its number, as typed. */
+  vendor?: string;
+  file?: { key: string; name: string; contentType: string; size: number };
+  status: 'pending' | 'asked' | 'ok';
+  /** What was asked when the figure looked wrong. */
+  question?: string;
+  createdAt: Date;
+  createdBy: string;
+  createdByName: string;
+  /** From an Excel import rather than typed. */
+  imported?: true;
+  decidedAt?: Date;
+  decidedBy?: string;
+  decidedByName?: string;
+}
+
 export interface CostingMonth {
   _id?: ObjectId;
   org: string;

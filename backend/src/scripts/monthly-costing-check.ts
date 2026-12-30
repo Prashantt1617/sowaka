@@ -10,6 +10,7 @@
  */
 import { companies, connectDb, getDb, monthlyCostingMonths, users } from '../config/db';
 import type { User } from '../models/user.model';
+import { addCostingBill, decideCostingBills, importCostingBills, listCostingBills } from '../services/monthlyCostingBills.service';
 import { checkCostingLine, getCostingSetup, getMonthlyCosting, monthBefore, saveCostingProduction, saveCostingSetup, saveMonthlyCosting } from '../services/monthlyCosting.service';
 
 let passed = 0;
@@ -146,6 +147,34 @@ const admin = (userId: string, org: string): User => ({
   const gone = await saveCostingSetup('hr', { lines: [roll, back.lines[2]], columns: [salary, bank, rent] });
   ok('a line no month has figures for is simply gone', gone.lines.length === 2 && (await getMonthlyCosting('hr', NOV)).rows.every((r) => r.line.id !== office.id));
   ok('one document per month', (await monthlyCostingMonths().countDocuments({ org: ORG })) === 2);
+
+  console.log('Bills');
+  {
+    const set = await getCostingSetup('hr');
+    const line = set.lines[0], bill = set.columns.find((c) => c.group === 'bill')!, pay = set.columns.find((c) => c.group === 'payroll')!;
+    const P = '2026-08';
+    ok('a bill needs an amount', (await refusal(() => addCostingBill('hr', { period: P, lineId: line.id, columnId: bill.id, amountPaise: 0 }))).status === 400);
+    ok('a bill goes under a bill head, not payroll', (await refusal(() => addCostingBill('hr', { period: P, lineId: line.id, columnId: pay.id, amountPaise: 100 }))).status === 400);
+    ok('a bill needs a plant on the list', (await refusal(() => addCostingBill('hr', { period: P, lineId: 'nope', columnId: bill.id, amountPaise: 100 }))).status === 400);
+    await addCostingBill('hr', { period: P, lineId: line.id, columnId: bill.id, amountPaise: 1_00_000_00, vendor: ' Landlord ·  R-1 ' });
+    await addCostingBill('hr', { period: P, lineId: line.id, columnId: bill.id, amountPaise: '3720000' });
+    const l1 = await listCostingBills('hr', P);
+    ok('listed, waiting, both bills on one row', l1.rows.length === 1 && l1.rows[0].status === 'pending' && l1.rows[0].bills.length === 2 && l1.rows[0].thisMonthPaise === 1_37_200_00 && l1.rows[0].bills[0].vendor === 'Landlord · R-1', l1.rows[0]);
+    ok('not in the costing until OK\'d', ((await getMonthlyCosting('hr', P)).totals.amounts[bill.id] ?? 0) === 0);
+    ok('asking needs the question', (await refusal(() => decideCostingBills('hr', { period: P, lineId: line.id, columnId: bill.id, decision: 'ask' }))).status === 400);
+    await decideCostingBills('hr', { period: P, lineId: line.id, columnId: bill.id, decision: 'ask', question: 'Why so high?' });
+    const l2 = await listCostingBills('hr', P);
+    ok('asked: still out, the question kept', l2.rows[0].status === 'asked' && l2.rows[0].question === 'Why so high?' && ((await getMonthlyCosting('hr', P)).totals.amounts[bill.id] ?? 0) === 0);
+    const done = await decideCostingBills('hr', { period: P, lineId: line.id, columnId: bill.id, decision: 'ok' });
+    ok('OK adds the bills to the month', done.status === 'ok' && (await getMonthlyCosting('hr', P)).totals.amounts[bill.id] === 1_37_200_00);
+    ok('a second OK adds nothing', (await refusal(() => decideCostingBills('hr', { period: P, lineId: line.id, columnId: bill.id, decision: 'ok' }))).status === 409 && (await getMonthlyCosting('hr', P)).totals.amounts[bill.id] === 1_37_200_00);
+    await addCostingBill('hr', { period: '2026-09', lineId: line.id, columnId: bill.id, amountPaise: 1_50_920_00 });
+    const l3 = await listCostingBills('hr', '2026-09');
+    ok('the month before and the change', l3.rows[0].lastMonthPaise === 1_37_200_00 && l3.rows[0].changePct === 10, l3.rows[0]);
+    const imp = await importCostingBills('hr', { period: P, rows: [{ plant: `${line.machine} ${line.plant}`, head: bill.name.toUpperCase(), amountPaise: 500_00 }, { plant: 'Nowhere', head: bill.name, amountPaise: 100 }, { plant: `${line.machine} ${line.plant}`, head: 'No such head', amountPaise: 100 }] });
+    ok('a sheet: matched rows saved, the rest named', imp.saved === 1 && imp.skipped.length === 2, imp);
+    ok('another company sees none', (await listCostingBills('them', P)).rows.length === 0);
+  }
 
   console.log('Production sheet');
   const plantA = { name: 'A. Plant one', location: 'North', achieved: 64.4373, cumulative: 1598, dailyTarget: 95, monthTarget: 3000, projection: 1769.43, requiredDaily: 467, average: 57.14, dayEfficiency: 0.6783, cumulativeEfficiency: 0.6008 };

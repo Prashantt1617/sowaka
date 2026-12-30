@@ -19,6 +19,7 @@ import { setLeaveGuard } from '../pageHead';
 import * as L from './look';
 import { monthFrom, monthInput } from './ManpowerCosting';
 import { CostSheet } from './MonthlyCostingSheet';
+import { BillsView } from './MonthlyCostingBills';
 import {
   checkCostingLine, getCostingSetup, getMonthlyCosting, saveCostingSetup, saveMonthlyCosting,
   type CostingColumn, type CostingRow, type CostingSetupInput, type MonthlyCosting as Month,
@@ -138,6 +139,7 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
   const [saving, setSaving] = useState(false);
   const [busyLine, setBusyLine] = useState('');
   const [setup, setSetup] = useState(false);
+  const [tab, setTab] = useState<'costing' | 'bills'>('costing');
   const [way, setWay] = useState<'sheet' | 'summary' | 'lines' | 'heads'>(() => {
     const kept = window.localStorage.getItem(SHEET_KEY);
     return kept === 'summary' || kept === 'lines' || kept === 'heads' ? kept : 'sheet';
@@ -283,7 +285,11 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-.01em', color: 'var(--ink)' }}>Monthly costing for the month of {periodLabel(period)}</span>
+        <span style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-.01em', color: 'var(--ink)' }}>{tab === 'bills' ? 'Entering the expenses' : 'Monthly costing for the month of'} {periodLabel(period)}</span>
+        <div role="group" aria-label="Monthly costing" style={L.seg}>
+          <button type="button" aria-pressed={tab === 'costing'} onClick={() => setTab('costing')} style={L.segBtn(tab === 'costing')}>Costing</button>
+          <button type="button" aria-pressed={tab === 'bills'} disabled={dirty} onClick={() => setTab('bills')} style={L.segBtn(tab === 'bills')}>Enter expenses</button>
+        </div>
         {withFigures > 0 && <Pill label={`${t.checked} of ${withFigures} lines OK’d`} tone={t.checked >= withFigures ? OK_TONE : WARN_TONE} />}
         <div style={{ flex: 1 }} />
         <button type="button" disabled={dirty} onClick={() => setSetup(true)} className={btnClass()} style={{ ...btn(), opacity: dirty ? 0.55 : 1 }}>Lines and columns</button>
@@ -293,6 +299,8 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
           : <button type="button" onClick={() => setEditing(true)} className={btnClass('primary')} style={btn('primary')}>Enter figures</button>}
       </div>
 
+      {tab === 'bills' && <BillsView period={period} data={data} onChanged={reload} />}
+      {tab === 'costing' && !anyFigures && (
       <Card padded>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -365,8 +373,8 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
           )}
         </div>
       </Card>
-
-      {anyFigures && (
+      )}
+      {tab === 'costing' && anyFigures && (
         <>
           <div style={{ ...TILES, gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
             <SummaryCard label="Total cost" value={money(t.totalPaise)} sub={hasLast && change(t.totalPaise, t.previousTotalPaise) !== null ? `${changeText(change(t.totalPaise, t.previousTotalPaise)!)} on ${periodLabel(data.previousPeriod!)}` : `${withFigures} ${withFigures === 1 ? 'line' : 'lines'}`} />
@@ -403,6 +411,79 @@ function MonthView({ period, onDirty }: { period: string; onDirty: (dirty: boole
                   </div>
                 ))}
               </div>
+            </div>
+          </Card>
+
+          <Card padded>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <h2 style={cardTitle}>Costing sheet (₹)</h2>
+                <div style={{ flex: 1 }} />
+                <div role="group" aria-label="Sheet layout" style={L.seg}>
+                  {!editing && <button type="button" aria-pressed={view === 'sheet'} onClick={() => turn('sheet')} style={L.segBtn(view === 'sheet')}>Sheet</button>}
+                  {!editing && <button type="button" aria-pressed={view === 'summary'} onClick={() => turn('summary')} style={L.segBtn(view === 'summary')}>Summary</button>}
+                  <button type="button" aria-pressed={view === 'lines'} onClick={() => turn('lines')} style={L.segBtn(view === 'lines')}>Lines down</button>
+                  <button type="button" aria-pressed={view === 'heads'} onClick={() => turn('heads')} style={L.segBtn(view === 'heads')}>Columns down</button>
+                </div>
+              </div>
+              {view === 'sheet' ? (
+                <CostSheet data={data} />
+              ) : view === 'summary' ? (
+                <Summary data={data} hasLast={hasLast} okCell={okCell} />
+              ) : headsDown ? (
+                <HeadsDown data={data} editing={editing} showKg={showKg} hasLast={hasLast} box={box} sumsOf={sumsOf} amountCell={amountCell} tonnesCell={tonnesCell} okCell={okCell} boxOf={boxOf} />
+              ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <div style={{ minWidth }}>
+                  <div style={{ ...TH(grid), columnGap: GAP }}>
+                    <div style={{ ...pinned('var(--surface-2)'), borderRadius: '12px 0 0 12px' }}><Th>LINE</Th></div>
+                    {sheetCols.map((c) => <div key={c.id} title={c.name} style={{ textAlign: 'right', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...(c.counts ? null : { fontStyle: 'italic' }) }}>{c.name}{c.removed ? ' (removed)' : ''}</div>)}
+                    <Th align="right">TOTAL</Th>
+                    {hasLast && <Th align="right">CHANGE</Th>}
+                    {showKg && <><Th align="right">TONNES</Th><Th align="right">PER KG</Th></>}
+                    <Th align="center">CHECKED</Th>
+                  </div>
+                  {sheetRows.map((r, i) => {
+                    const lineEditable = editing && !r.line.removed;
+                    const boxes = sheetCols.map((c) => ({ c, text: boxOf(r.line.id, c.id, typed(r.amounts[c.id])) }));
+                    const total = editing ? boxes.reduce((s, b) => s + (b.c.counts ? paiseOf(b.text) ?? 0 : 0), 0) : r.totalPaise;
+                    const pct = r.previous ? change(r.totalPaise, r.previous.totalPaise) : null;
+                    const tonnesText = boxOf(r.line.id, '#t', r.productionTonnes ? String(r.productionTonnes) : '');
+                    return (
+                      <div key={r.line.id} style={{ ...TR(grid, i === sheetRows.length - 1), columnGap: GAP }}>
+                        <div style={pinned('var(--surface)')} title={lineName(r.line)}>
+                          <span style={{ ...cellName, whiteSpace: 'nowrap' }}>{r.line.plant}</span>
+                          {r.line.machine && r.line.machine.toLowerCase() !== r.line.plant.toLowerCase() && <span style={{ fontSize: 12.5, color: 'var(--ink-3)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.line.machine}</span>}
+                          {r.line.removed && <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>(removed)</span>}
+                        </div>
+                        {boxes.map(({ c, text }) => {
+                          if (!lineEditable || c.removed) return <span key={c.id} style={{ ...num, color: c.counts ? 'var(--ink)' : 'var(--ink-3)' }}>{plain(r.amounts[c.id] ?? 0)}</span>;
+                          const now = paiseOf(text);
+                          return <input key={c.id} inputMode="decimal" aria-label={`${c.name} for ${lineName(r.line)}`} aria-invalid={now === null} value={text} placeholder="0" onChange={(e) => setBox(r.line.id, c.id, e.target.value)} className="ds-inp" style={boxStyle(now === null, now !== (r.amounts[c.id] ?? 0))} />;
+                        })}
+                        <span style={{ ...num, fontWeight: 600 }}>{plain(total)}</span>
+                        {hasLast && <span style={{ ...num, fontSize: 12.5, color: pct === null ? 'var(--ink-4)' : pct > 0 ? 'var(--warn)' : pct < 0 ? 'var(--ok)' : 'var(--ink-3)' }}>{pct === null ? (r.totalPaise > 0 ? 'New' : '–') : changeText(pct)}</span>}
+                        {!showKg ? null : lineEditable
+                          ? <input inputMode="decimal" aria-label={`Production in tonnes for ${lineName(r.line)}`} aria-invalid={tonnesOf(tonnesText) === null} value={tonnesText} placeholder="0" onChange={(e) => setBox(r.line.id, '#t', e.target.value)} className="ds-inp" style={boxStyle(tonnesOf(tonnesText) === null, tonnesOf(tonnesText) !== (r.productionTonnes ?? 0))} />
+                          : <span style={num}>{r.productionTonnes ? r.productionTonnes.toLocaleString('en-IN') : '–'}</span>}
+                        {showKg && <span style={num}>{perKgText(r.perKg)}</span>}
+                        <span style={{ display: 'flex', justifyContent: 'center' }}>
+                          {okCell(r)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <div style={{ ...TR(grid, true), columnGap: GAP, fontWeight: 600, background: 'var(--surface-2)', borderRadius: 12, marginTop: 6 }}>
+                    <div style={{ ...pinned('var(--surface-2)'), borderRadius: '12px 0 0 12px' }}>Total</div>
+                    {sheetCols.map((c) => <span key={c.id} style={{ ...num, color: c.counts ? 'var(--ink)' : 'var(--ink-3)' }}>{plain(t.amounts[c.id] ?? 0)}</span>)}
+                    <span style={num}>{plain(t.totalPaise)}</span>
+                    {hasLast && <span style={{ ...num, fontSize: 12.5 }}>{change(t.totalPaise, t.previousTotalPaise) === null ? '–' : changeText(change(t.totalPaise, t.previousTotalPaise)!)}</span>}
+                    {showKg && <><span style={num}>{t.productionTonnes ? t.productionTonnes.toLocaleString('en-IN') : '–'}</span><span style={num}>{perKgText(t.perKg)}</span></>}
+                    <span />
+                  </div>
+                </div>
+              </div>
+              )}
             </div>
           </Card>
 

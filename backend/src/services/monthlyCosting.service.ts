@@ -36,18 +36,18 @@ export async function monthlyCostingOn(org: string | undefined): Promise<boolean
   return company?.features?.monthlyCosting === true;
 }
 
-async function orgOf(viewer: string): Promise<string> {
+export async function orgOf(viewer: string): Promise<string> {
   const org = await requireAdminOrg(viewer);
   if (!(await monthlyCostingOn(org))) throw new PayrollRunError(403, 'Monthly costing is not switched on for this company');
   return org;
 }
 
-function periodOf(value: unknown): string {
+export function periodOf(value: unknown): string {
   if (!isPeriod(value)) throw new PayrollRunError(400, 'period is a month like 2026-11');
   return value;
 }
 
-async function setupOf(org: string): Promise<Pick<CostingSetup, 'lines' | 'columns'>> {
+export async function setupOf(org: string): Promise<Pick<CostingSetup, 'lines' | 'columns'>> {
   const held = await monthlyCostingSetups().findOne({ org });
   return { lines: held?.lines ?? [], columns: held?.columns ?? [] };
 }

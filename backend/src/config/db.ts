@@ -24,7 +24,7 @@ import { RecognitionNomination } from '../models/recognition.model';
 import { OvertimeRequest } from '../models/overtime.model';
 import type { ClaimProject, ClaimProjectWord } from '../models/claim-project.model';
 import type { ManpowerExpense, ManpowerExpenseHead } from '../models/manpowerCost.model';
-import type { CostingMonth, CostingSetup } from '../models/monthlyCosting.model';
+import type { CostingBill, CostingMonth, CostingSetup } from '../models/monthlyCosting.model';
 import { ReimbursementClaim } from '../models/reimbursement.model';
 import { ConnectPost } from '../models/connect.model';
 import { AudienceList } from '../models/audience-list.model';
@@ -434,6 +434,11 @@ export function monthlyCostingSetups(): Collection<CostingSetup> {
 }
 
 /** A month's figures line by line (features.monthlyCosting). */
+/** Bills entered per line and column, OK'd before they count (features.monthlyCosting). */
+export function monthlyCostingBills(): Collection<CostingBill> {
+  return getDb().collection<CostingBill>('monthly_costing_bills');
+}
+
 export function monthlyCostingMonths(): Collection<CostingMonth> {
   return getDb().collection<CostingMonth>('monthly_costing_months');
 }
@@ -641,6 +646,7 @@ export async function ensureIndexes(database: Db): Promise<void> {
   // Monthly costing: one set-up per company, one document per company per month.
   await database.collection('monthly_costing_setups').createIndex({ org: 1 }, { unique: true });
   await database.collection('monthly_costing_months').createIndex({ org: 1, period: 1 }, { unique: true });
+  await database.collection('monthly_costing_bills').createIndex({ org: 1, period: 1, lineId: 1, columnId: 1 });
   // One national statutory row per financial year.
   await database.collection('payroll_statutory_configs').createIndex({ fy: 1 }, { unique: true });
   // The app's Payroll screens: one split per person per starting month, one proof per declared item.

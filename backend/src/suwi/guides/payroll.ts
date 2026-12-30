@@ -31,6 +31,7 @@ export const payroll: FeatureGuide = {
     'GET /admin/payroll/runs/:runId/checks': 'where payroll run checks are on: the 21 checks of a run (passed, to review, to fix, not set up), its manual changes, and this month against the last',
     'GET /admin/payroll/runs/:runId/changes': 'where payroll run checks are on: every figure changed by hand on the run, before and after, who and why',
     'GET /admin/payroll/manpower-cost/report': 'where manpower costing is on (?period=2026-11): the month\'s cost by location and in total, split into salary, employer contributions and each expense head, down to the person',
+    'GET /admin/payroll/monthly-costing/bills': 'where monthly costing is on (?period=2026-11): the bills entered per plant and head, waiting, asked about or OK\'d, this month against the month before',
     'GET /admin/payroll/monthly-costing/month': 'where monthly costing is on (?period=2026-11): the month\'s cost line by line (a machine at a plant) under the company\'s own columns, payroll figures and bills, with production, cost per kg, the month before and who passed each line, and the month\'s production sheet as the company imported it (each plant\'s production that day and so far, targets, projection, required daily rate, efficiency, the sheet\'s totals)',
     'GET /admin/payroll/salary-templates': 'every salary template with its components',
     'GET /admin/payroll/paid-days-templates': 'the paid days templates and their rules',
