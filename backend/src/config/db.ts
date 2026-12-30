@@ -42,6 +42,7 @@ import {
 } from '../models/relay.model';
 import { AppNotification, DeviceToken } from '../models/notification.model';
 import { AttendanceDeviceKey, AttendanceMarkRemoval, AttendanceOverride, AttendanceRecord, AttendanceRegularization } from '../models/attendance.model';
+import type { IntegrationKey } from '../models/integration.model';
 import { PayHead } from '../models/payHead.model';
 import { StateStatutoryRule } from '../models/statutoryRule.model';
 import { StatutoryConfigRow } from '../models/statutoryConfig.model';
@@ -335,6 +336,11 @@ export function attendanceRecords(): Collection<AttendanceRecord> {
 /** Keys a company's own computer sends its attendance machine's punches with (device-punch.service.ts). */
 export function attendanceDeviceKeys(): Collection<AttendanceDeviceKey> {
   return getDb().collection<AttendanceDeviceKey>('attendance_device_keys');
+}
+
+/** Keys a company's own server reads its data with (integration.service.ts). */
+export function integrationKeys(): Collection<IntegrationKey> {
+  return getDb().collection<IntegrationKey>('integration_keys');
 }
 
 export function attendanceRegularizations(): Collection<AttendanceRegularization> {
@@ -862,6 +868,8 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await attendanceCollection.createIndex({ machineOutPending: 1, workDate: 1 }, { partialFilterExpression: { machineOutPending: true } });
   // A sender's key is looked up by its hash on every call.
   await database.collection('attendance_device_keys').createIndex({ keyHash: 1 }, { unique: true });
+  // An integration key is looked up by its hash on every call.
+  await database.collection('integration_keys').createIndex({ keyHash: 1 }, { unique: true });
   const regularizationsCollection =
     database.collection<AttendanceRegularization>('attendance_regularizations');
   await regularizationsCollection.createIndex({ userId: 1, workDate: 1, status: 1 });
