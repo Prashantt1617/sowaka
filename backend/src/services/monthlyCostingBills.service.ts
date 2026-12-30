@@ -12,7 +12,7 @@ import { env } from '../config/env';
 import { monthlyCostingBills, monthlyCostingMonths, users } from '../config/db';
 import type { CostingBill } from '../models/monthlyCosting.model';
 import { PayrollRunError } from './payrollRun.service';
-import { monthBefore, orgOf, periodOf, setupOf } from './monthlyCosting.service';
+import { monthBefore, orgOf, periodOf, requireCostingApprover, setupOf } from './monthlyCosting.service';
 import { hasReceiptStorage, presignReceiptDownload, uploadObjectAt } from './s3-receipt.service';
 
 type Body = Record<string, unknown>;
@@ -155,6 +155,7 @@ export async function listCostingBills(viewer: string, periodIn: unknown) {
 /** OK a line and column's bills (they are added to the month's figure) or ask a reason (they stay out). */
 export async function decideCostingBills(viewer: string, body: Body) {
   const org = await orgOf(viewer);
+  await requireCostingApprover(viewer, 'OK an expense or ask for its reason');
   const period = periodOf(body.period);
   const lineId = String(body.lineId ?? ''), columnId = String(body.columnId ?? '');
   const open = await monthlyCostingBills().find({ org, period, lineId, columnId, status: { $in: ['pending', 'asked'] } }).toArray();

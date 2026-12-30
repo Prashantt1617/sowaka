@@ -202,6 +202,14 @@ const admin = (userId: string, org: string): User => ({
   ok('a month with no costing yet can hold a sheet', (await getMonthlyCosting('hr', '2026-09')).production?.rows.length === 1 && (await getMonthlyCosting('hr', '2026-09')).totals.totalPaise === 0);
   ok('no rows takes it away', (await saveCostingProduction('hr', { period: NOV, rows: [] })).rows === 0 && (await getMonthlyCosting('hr', NOV)).production === null);
   ok('another company never sees it', (await getMonthlyCosting('them', NOV)).production === null);
+  // Who settles the costing: lines, heads and the OK are a dashboard admin's; the page's other users enter.
+  await users().insertOne({ ...admin('clerk', ORG), dashboardAdmin: false } as never);
+  const setupNow = await getCostingSetup('hr');
+  const asSent = { lines: setupNow.lines.map((l) => ({ id: l.id, machine: l.machine, plant: l.plant })), columns: setupNow.columns.map((c) => ({ id: c.id, name: c.name, group: c.group, counts: c.counts })) };
+  ok('someone who is not an admin cannot change the lines and heads', (await refusal(() => saveCostingSetup('clerk', asSent))).status === 403);
+  ok('nor OK an expense', (await refusal(() => decideCostingBills('clerk', { period: NOV, lineId: 'x', columnId: 'y', decision: 'ok' }))).status === 403);
+  ok('an admin still can change them', (await saveCostingSetup('hr', asSent)).columns.length === setupNow.columns.length);
+  ok('and they still read the month', (await getMonthlyCosting('clerk', NOV)).rows.length >= 0);
   await companies().updateOne({ id: ORG }, { $set: { 'features.monthlyCosting': false } });
   ok('switch off: 403', (await refusal(() => saveCostingProduction('hr', { period: NOV, asOf: '2026-11-28', rows: [plantA] }))).status === 403);
 
