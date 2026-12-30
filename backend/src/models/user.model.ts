@@ -275,6 +275,8 @@ export interface User {
   org?: string; // -> Company.id
   hrPrimaryUserId?: string; // -> User.userId
   employeeType?: EmployeeType;
+  /** The contractor (vendor) who supplies this person: set, they are a contractor's worker, not the company's employee. */
+  vendor?: string;
   onboardingStatus?: OnboardingStatus;
   noticeStatus?: NoticeStatus;
   leaveBalance?: number;

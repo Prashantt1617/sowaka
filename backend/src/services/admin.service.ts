@@ -103,6 +103,7 @@ export async function listAllEmployeesForAdmin(adminUserId: string, viewer?: { s
     branch: e.branch,
     recognition: e.recognition?.label,
     employeeType: e.employeeType,
+    vendor: e.vendor,
     joiningDate: e.joiningDate ? e.joiningDate.toISOString().slice(0, 10) : undefined,
     birthday: e.birthday ? e.birthday.toISOString().slice(0, 10) : undefined,
     gender: e.gender,

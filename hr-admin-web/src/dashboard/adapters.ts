@@ -373,6 +373,7 @@ export function adaptEmployees(dtos: EmployeeDTO[]): Emp[] {
     branch: e.branch || '',
     recognition: e.recognition || '',
     empType: empTypeOf(e.employeeType),
+    vendor: e.vendor || '',
     manager: e.managerName || '—',
     managerId: e.managerUserId || '',
     dob: fmtDate(e.birthday),

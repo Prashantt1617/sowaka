@@ -94,15 +94,15 @@ const PAYROLL: NavItem[] = [
   { key: 'paiddays', label: 'Paid Days Templates', hidden: true },
   { key: 'payruns', label: 'Payroll Runs' },
   { key: 'payrollreports', label: 'Payroll Reports' },
-  // Only where the company has features.manpowerCosting (canOpen hides them elsewhere).
-  { key: 'manpowerexpenses', label: 'Manpower Expenses' },
-  { key: 'manpowercost', label: 'Manpower Costing' },
   { key: 'payrollbulk', label: 'Bulk Assign', hidden: true },
 ];
 // Reports: the month's costing and production, plant by plant (only where the company has features.monthlyCosting).
 const REPORTS: NavItem[] = [
   { key: 'monthlycosting', label: 'Monthly Costing' },
   { key: 'production', label: 'Production' },
+  // Only where the company has features.manpowerCosting (canOpen hides them elsewhere).
+  { key: 'manpowercost', label: 'Manpower Costing' },
+  { key: 'manpowerexpenses', label: 'Manpower Expenses' },
 ];
 // What employees upload for tax: FBP bills and splits, and investment proofs. Its own
 // section in the sidebar, but given with Payroll Runs or Salary details (access.ts).

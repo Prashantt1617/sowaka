@@ -29,6 +29,10 @@ function EmployeesBody() {
   const s = useStore();
   const [selected, setSelected] = useState<Emp | null>(null);
   const [page, setPage] = useState(1);
+  // The company's own people, or contractors' workers (anyone with a vendor): employees unless asked.
+  const [kind, setKind] = useState<'employees' | 'contractors'>('employees');
+  const [vendor, setVendor] = useState('all');
+  const [place, setPlace] = useState('all');
   // Who the list shows: everyone working here (on notice included), only those on notice, those who left,
   // or those still to join (their pre-boarding profiles; where the employee lifecycle is on).
   const [who, setWho] = useState<'working' | 'notice' | 'left' | 'preboarding'>(() => (readHandoff(PREBOARDING_LIST_KEY) ? 'preboarding' : 'working'));
@@ -66,13 +70,21 @@ function EmployeesBody() {
 
   // Departments actually present in this org, rather than a fixed list that
   // may name teams the company does not have.
-  const teams = showPreboarding ? preTeams : [...new Set(s.emps.map((e) => e.team).filter((t) => t && t !== '—'))].sort();
+  const teams = showPreboarding ? preTeams : [...new Set(s.emps.filter((e) => !s.emps.some((x) => x.vendor) || (kind === 'contractors' ? !!e.vendor : !e.vendor)).map((e) => e.team).filter((t) => t && t !== '—'))].sort();
 
   // People who have left (access ended after their last day) are kept out unless asked for;
   // those on notice still work here, so they stay, tagged.
-  const working = s.emps.filter((e) => !e.exit?.left);
-  const leftCount = s.emps.length - working.length;
-  let rows = who === 'left' ? s.emps.filter((e) => e.exit?.left) : who === 'notice' ? working.filter((e) => e.exit) : working.slice();
+  const hasContractors = s.emps.some((e) => e.vendor);
+  const pool = !hasContractors ? s.emps : s.emps.filter((e) => (kind === 'contractors' ? !!e.vendor : !e.vendor));
+  const vendors = [...new Set(s.emps.map((e) => e.vendor).filter((v): v is string => !!v))].sort();
+  const places = [...new Set(s.emps.filter((e) => e.vendor).map((e) => e.location).filter((l) => l && l !== '—'))].sort();
+  const working = pool.filter((e) => !e.exit?.left);
+  const leftCount = pool.length - working.length;
+  let rows = who === 'left' ? pool.filter((e) => e.exit?.left) : who === 'notice' ? working.filter((e) => e.exit) : working.slice();
+  if (hasContractors && kind === 'contractors') {
+    if (vendor !== 'all') rows = rows.filter((r) => r.vendor === vendor);
+    if (place !== 'all') rows = rows.filter((r) => r.location === place);
+  }
   const q = s.empSearch.trim().toLowerCase();
   if (q) rows = rows.filter((r) => r.name.toLowerCase().includes(q) || r.employeeId.toLowerCase().includes(q) || r.role.toLowerCase().includes(q));
   if (s.empTeam !== 'all') rows = rows.filter((r) => r.team === s.empTeam);
@@ -101,6 +113,28 @@ function EmployeesBody() {
         <div className="pd-toolbar pd-grow-search">
           <SearchInput value={s.empSearch} onChange={s.setEmpSearch} placeholder="Search name, ID or role…" width={280} />
           {!showPreboarding && <LinkFilterChips view="employees" fields={EMP_FIELDS} />}
+          {!showPreboarding && hasContractors && (
+            <div role="group" aria-label="Employees or contractors" style={{ display: 'inline-flex', padding: 3, borderRadius: 999, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+              {(['employees', 'contractors'] as const).map((k) => (
+                <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setPage(1); s.setEmpTeam('all'); }}
+                  style={{ border: 0, borderRadius: 999, padding: '7px 14px', font: 'inherit', fontSize: 13, fontWeight: 500, cursor: 'pointer', background: kind === k ? 'var(--ink)' : 'transparent', color: kind === k ? 'var(--surface)' : 'var(--ink-2)' }}>
+                  {k === 'employees' ? 'Employees' : 'Contractors'}
+                </button>
+              ))}
+            </div>
+          )}
+          {!showPreboarding && hasContractors && kind === 'contractors' && (
+            <>
+              <SelectBox value={vendor} onChange={(v) => { setVendor(v); setPage(1); }}>
+                <option value="all">All vendors</option>
+                {vendors.map((v) => <option key={v} value={v}>{v}</option>)}
+              </SelectBox>
+              <SelectBox value={place} onChange={(v) => { setPlace(v); setPage(1); }}>
+                <option value="all">All locations</option>
+                {places.map((l) => <option key={l} value={l}>{l}</option>)}
+              </SelectBox>
+            </>
+          )}
           <SelectBox value={s.empTeam} onChange={s.setEmpTeam}>
             <option value="all">All teams</option>
             {teams.map((t) => (
