@@ -1294,6 +1294,9 @@ function ManagerPicker({ emp, value, onChange }: { emp: Emp; value: { id: string
  */
 export function BasicDetailsEditor({ emp, onDone }: { emp: Emp; onDone: () => void }) {
   const { emps, flash, reload } = useStore();
+  const { user } = useAuth();
+  // HR only, where the company has features.emailEdit; the server checks the same.
+  const canEditEmail = user?.dashboardAdmin === true && user?.features?.emailEdit === true;
   const before = detailsOf(emp);
   const [form, setForm] = useState<DetailsForm>(before);
   const [manager, setManager] = useState({ id: emp.managerId, name: emp.manager });
@@ -1307,12 +1310,14 @@ export function BasicDetailsEditor({ emp, onDone }: { emp: Emp; onDone: () => vo
   }, []);
   const uniq = (values: string[]) => [...new Set(values.map((v) => v.trim()).filter((v) => v && v !== '—'))].sort();
   const set = <K extends keyof DetailsForm>(k: K, v: DetailsForm[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const missing = { joiningDate: !form.joiningDate };
+  const emailChanged = canEditEmail && form.email.trim().toLowerCase() !== (before.email ?? '').toLowerCase();
+  const missing = { joiningDate: !form.joiningDate, email: emailChanged && !/^\S+@\S+\.\S+$/.test(form.email.trim()) };
 
   const save = async () => {
     setTouched(true);
     if (Object.values(missing).some(Boolean)) return;
     const changes: EmployeeDetailsInput = {};
+    if (emailChanged) changes.email = form.email.trim().toLowerCase();
     if (form.employeeId.trim() !== before.employeeId) changes.employeeId = form.employeeId.trim();
     if (form.joiningDate !== before.joiningDate) changes.joiningDate = form.joiningDate;
     if (form.birthday !== before.birthday) changes.birthday = form.birthday;
@@ -1361,11 +1366,23 @@ export function BasicDetailsEditor({ emp, onDone }: { emp: Emp; onDone: () => vo
         </Field>
       </div>
       <div style={grid2}>
-        <LockedField label="Work email" value={before.email} />
+        {canEditEmail ? (
+          <Field label="Work email" error={touched && missing.email}>
+            <input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="name@company.com" style={inputStyle} />
+          </Field>
+        ) : (
+          <LockedField label="Work email" value={before.email} />
+        )}
         <Field label="Mobile number">
           <input value={form.mobile} onChange={(e) => set('mobile', e.target.value)} placeholder="+91 98765 43210" style={inputStyle} />
         </Field>
       </div>
+      {emailChanged && (
+        <div style={{ ...infoCallout, marginBottom: 18 }}>
+          <span style={infoIcon}>i</span>
+          <span>This is how they sign in. Their next sign-in code goes to the new email; they stay signed in on their phone.</span>
+        </div>
+      )}
       {idChanged && (
         <div style={{ ...infoCallout, marginBottom: 18 }}>
           <span style={infoIcon}>i</span>

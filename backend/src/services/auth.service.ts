@@ -647,6 +647,8 @@ async function toAuthUser(
       headcount: company?.features?.headcount === true,
       // Grow › Received in the app (feedback from the manager, team, stakeholders and collaborators): only where switched on.
       feedback360: company?.features?.feedback360 === true,
+      // Work email editable in Edit basic details, by HR only: only where switched on.
+      emailEdit: company?.features?.emailEdit === true,
       // Suwi in the app (the floating orb and its chat): the company's switch or this person's own, and only
       // for someone who has Suwi on the dashboard.
       suwiApp: suwiAppFor(user, company, grant.access),
