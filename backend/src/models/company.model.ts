@@ -318,6 +318,13 @@ export interface CompanyFeatures {
    */
   feedback360?: boolean;
   /**
+   * Work email editable on the dashboard (31 Dec 2026, Purshotam): HR (dashboard admins) can change
+   * an employee's existing work email in Edit basic details. It is the sign-in address, so the next
+   * sign-in code goes to the new one. Off: the field stays locked and the API refuses a change
+   * (filling in a missing email, as Setup tracker does, still works).
+   */
+  emailEdit?: boolean;
+  /**
    * Payroll run checks (21 Dec 2026): a draft run is checked before it is submitted (people,
    * changes since last month, attendance, pay amounts, statutory set-up), every figure changed by
    * hand is kept with its reason, and Submit is refused while a check is "to fix"

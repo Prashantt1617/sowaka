@@ -290,6 +290,16 @@ async function isSelfOrBelow(editor: User, employee: User): Promise<boolean> {
 }
 
 /**
+ * Whether `editor` may change an existing work email: a dashboard admin (HR) in a
+ * company with features.emailEdit switched on. Nobody else, managers included.
+ */
+async function mayChangeWorkEmail(editor: User): Promise<boolean> {
+  if (editor.dashboardAdmin !== true || !editor.org) return false;
+  const company = await companies().findOne({ id: editor.org }, { projection: { _id: 0, features: 1 } });
+  return company?.features?.emailEdit === true;
+}
+
+/**
  * Edits an employee's profile details from the dashboard. Only someone given
  * `canEditEmployeeDetails`: a dashboard admin (HR) for anyone in the company,
  * anyone else for themselves and the people below them.
@@ -332,6 +342,11 @@ export async function updateEmployeeDetailsForAdmin(editorUserId: string, employ
     const email = text(input.email)?.toLowerCase();
     if (!email || !/^\S+@\S+\.\S+$/.test(email)) throw new AdminError(400, 'A valid work email is required');
     if (email !== employee.email) {
+      // Filling in a missing email (Setup tracker) is always allowed. Changing one is the
+      // sign-in address, so only HR, and only where the company has features.emailEdit.
+      if (employee.email && !(await mayChangeWorkEmail(editor))) {
+        throw new AdminError(403, 'Work email can\'t be changed');
+      }
       if (await users().findOne({ email, userId: { $ne: employee.userId } })) {
         throw new AdminError(409, 'An employee with this email already exists');
       }
@@ -378,6 +393,8 @@ export async function updateEmployeeDetailsForAdmin(editorUserId: string, employ
   if (!updated) throw new AdminError(404, 'Employee not found');
   // Days before a joining date are not graded: the calendar follows a new one at once.
   if (set.joiningDate && employee.org) invalidateAttendanceSetup(employee.org);
+  // Signed-in requests keep the user for a few seconds: show the new email at once.
+  if (set.email) forgetAuthUser(employee.userId);
   const changes = detailChanges(employee, set, unset);
   void logActivity({ org: employee.org ?? '', userId: employee.userId, byUserId: editorUserId, kind: 'details', title: detailsTitle(changes), changes });
   return { userId: updated.userId, changed: [...Object.keys(set), ...Object.keys(unset)] };
