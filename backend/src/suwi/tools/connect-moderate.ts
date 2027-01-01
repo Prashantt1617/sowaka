@@ -5,7 +5,7 @@
 // handled (dealt with elsewhere) (connect-moderation.service's reviewContentReport). Connect has no
 // "hide": content is either up or removed, and the card says which. Nothing changes until HR confirms.
 // A removal cannot be undone (the app's own delete); closing a report can be (Undo reopens it).
-import { users } from '../../config/db';
+import { connectPosts, users } from '../../config/db';
 import { listContentReports, reviewContentReport } from '../../services/connect-moderation.service';
 import { removeFeedComment, removeFeedPost } from '../../services/engagement-feed.service';
 import { defineTools, str } from '../tools';
@@ -141,3 +141,68 @@ defineExecutor('moderate_reports', {
     return `Reopened ${plural(n, 'report')}.`;
   },
 });
+
+// Deleting posts from the feed (1 Jan 2027, HR: "delete Chintu Kumar's birthday post", where Suwi found the post
+// and could only point at the page's Delete button). Any post, reported or not: ONE card for one or many, through
+// the page's own delete (removeFeedPost). The posts are found first with the feed's own search
+// (dashboard_api /admin/engagement/feed/posts, query q). Nothing is deleted until HR confirms; it cannot be undone.
+interface PostItem { id: string; author: string; about: string; tag: string; text: string; on: string }
+
+defineTools({
+  name: 'prepare_remove_posts',
+  area: 'connect',
+  acts: true,
+  label: () => 'Prepared: delete posts from the feed',
+  description: "Prepare ONE card that deletes one or many posts from the Connect feed, for everyone (each post's likes and comments go with it; it cannot be undone). postIds: the id of each post, read first with dashboard_api /admin/engagement/feed/posts and query {\"q\":\"<the person or words>\"} (q finds posts by their words, the person they are about, who posted them or their tag such as birthday). Nothing is deleted until HR confirms the card. For a post or comment someone REPORTED use prepare_moderate_reports.",
+  input_schema: {
+    type: 'object',
+    properties: { postIds: { type: 'array', items: { type: 'string' }, description: 'id of each post to delete, from /admin/engagement/feed/posts' } },
+    required: ['postIds'],
+  },
+  api: { method: 'DELETE', path: '/admin/engagement/feed/posts/x' },
+  async run(ctx, i) {
+    const ids = [...new Set(Array.isArray(i.postIds) ? i.postIds.map((x) => str(x, 80)).filter(Boolean) : [])].slice(0, 200);
+    if (!ids.length) throw new Error('Say which posts: their ids from /admin/engagement/feed/posts (query q finds them by words or person)');
+    const found = await connectPosts().find({ org: ctx.org, id: { $in: ids } }).project<{ id: string; tag: string; author: { name: string }; body: Record<string, unknown>; publishedAt: Date }>({ _id: 0, id: 1, tag: 1, author: 1, body: 1, publishedAt: 1 }).toArray();
+    const missing = ids.filter((id) => !found.some((p) => p.id === id));
+    if (!found.length) return { data: { prepared: false, message: 'None of those posts is in the feed (already deleted, or not a post id of this company).' } };
+    const words = (body: Record<string, unknown>) => str(['text', 'title', 'message', 'caption', 'question', 'subtitle'].map((k) => body?.[k]).find((v) => typeof v === 'string' && v.trim()) ?? '', 200);
+    const items: PostItem[] = found.sort((a, b) => +new Date(b.publishedAt) - +new Date(a.publishedAt)).map((p) => ({
+      id: p.id, author: p.author?.name ?? '', about: str(p.body?.personName, 80), tag: p.tag, text: words(p.body), on: new Date(p.publishedAt).toISOString().slice(0, 10),
+    }));
+    const name = (x: PostItem) => `${x.about ? `${x.about}: ` : ''}${x.tag} post${x.author ? ` by ${x.author}` : ''}, ${x.on}`;
+    const title = items.length === 1 ? `Delete ${items[0].about ? `${items[0].about}'s ` : ''}${items[0].tag.toLowerCase()} post` : `Delete ${plural(items.length, 'post')} from the feed`;
+    const proposalId = await propose(ctx, {
+      kind: 'remove_posts', area: 'connect', title,
+      summary: `${title}, for everyone.`,
+      lines: [
+        ...items.slice(0, 8).map((x) => ({ text: `${name(x)}${x.text ? `: "${x.text}"` : ''}.` })),
+        ...(items.length > 8 ? [{ text: `And ${items.length - 8} more (listed in the table).` }] : []),
+        { text: 'Each post goes with its likes and comments, and any open report about it is closed.' },
+        { text: 'Deleting cannot be undone.', tone: 'warn' as const },
+        ...(missing.length ? [{ text: `Not found, so left out: ${missing.length}.`, tone: 'warn' as const }] : []),
+      ],
+      preview: { field: 'Post', rows: items.map((x) => ({ name: x.about || x.author, current: `${x.tag}, ${x.on}${x.text ? `: ${x.text}` : ''}`, next: 'Deleted' })), skipped: missing.map((id) => ({ who: id, reason: 'Not in the feed' })) },
+      effectiveFrom: ctx.today, undoable: false, typeToConfirm: items.length >= 10 ? String(items.length) : undefined,
+      payload: { byUserId: ctx.userId, posts: items.map((x) => x.id) },
+    });
+    return {
+      data: { prepared: true, title, posts: items.map((x) => ({ postId: x.id, about: x.about, by: x.author, tag: x.tag, on: x.on })), notFound: missing, note: 'Nothing is deleted until HR presses Confirm on the card.' },
+      proposalId, links: [{ label: 'Open the feed', view: 'feed' }],
+    };
+  },
+});
+
+defineExecutor('remove_posts', {
+  async run(p) {
+    const { byUserId, posts } = p.payload as { byUserId: string; posts: string[] };
+    const admin = await adminOf(byUserId);
+    const failed: string[] = [];
+    let done = 0;
+    for (const id of posts) {
+      try { await removeFeedPost(admin, id); done++; } catch (e) { failed.push((e as Error).message); }
+    }
+    return { message: `Deleted ${done} of ${plural(posts.length, 'post')} from the feed.${failed.length ? ` Not done: ${failed.length} (${[...new Set(failed)].join('; ')}).` : ''}` };
+  },
+});
+
