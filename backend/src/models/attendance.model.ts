@@ -167,6 +167,10 @@ export interface AttendanceRegularization {
   decidedByUserId?: string;
   /** Whether the reporting manager or an HR admin settled it. */
   decidedByRole?: 'manager' | 'admin';
+  /** Each time HR changed a decision already made (features.hrChangesDecisions), oldest first. */
+  decisionChanges?: import('../services/decisionChange.service').DecisionChange[];
+  /** The day's punch record just before an approval wrote to it (`exists: false` = there was none), so a changed decision can put it back. */
+  dayBefore?: { exists: boolean; record?: Record<string, unknown> };
 }
 
 /** What HR can mark a day as from the employee's calendar. */

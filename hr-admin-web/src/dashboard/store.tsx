@@ -35,7 +35,7 @@ import { useAuth } from './auth/AuthContext';
 import { useRequestsLive } from './live';
 import type { LoadState } from './ui';
 import { combineLoad } from './useLoad';
-import { inboxAccess } from './access';
+import { inboxAccess, isTeamScope } from './access';
 import { mayLeavePage } from './pageHead';
 
 /** The shared lists the store loads, each with its own loading state. */
@@ -66,6 +66,8 @@ function useProvideStore() {
   const { user, signOut } = useAuth();
   const managerName = user?.name ?? '';
   const currentUserId = user?.id ?? '';
+  // HR may change a decision already made (features.hrChangesDecisions): someone who sees the whole company, not a manager's team-only dashboard.
+  const canChangeDecisions = user?.features?.hrChangesDecisions === true && !isTeamScope(user);
   // Rule 8: a dashboard user cannot override a request they themselves submitted.
   const blockSelfOverride = (submitterId?: string): boolean => {
     if (submitterId && submitterId === currentUserId) {
@@ -790,7 +792,7 @@ function useProvideStore() {
   };
 
   return {
-    view, setView, viewParam, openPage, viewNonce,
+    view, setView, viewParam, openPage, viewNonce, canChangeDecisions,
     toast, toastTone, flash, loading, loaded, reload, listState,
     user, signOut, currentUserId,
     // leave

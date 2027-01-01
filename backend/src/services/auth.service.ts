@@ -645,6 +645,8 @@ async function toAuthUser(
       monthlyCosting: company?.features?.monthlyCosting === true,
       // Headcount today (a card on Company calendar and the Payroll dashboard): only where switched on.
       headcount: company?.features?.headcount === true,
+      // HR may change a decision already made (leave, corrections, overtime): only where Sowaka switched it on.
+      hrChangesDecisions: company?.features?.hrChangesDecisions === true,
       // Grow › Received in the app (feedback from the manager, team, stakeholders and collaborators): only where switched on.
       feedback360: company?.features?.feedback360 === true,
       // Work email editable in Edit basic details, by HR only: only where switched on.

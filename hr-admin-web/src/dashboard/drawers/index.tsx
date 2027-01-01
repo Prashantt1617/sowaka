@@ -46,8 +46,11 @@ function ConfirmOverrideModal({
   onCancel,
   onConfirm,
   confirmLabel,
+  noteRequired = false,
 }: {
   action: 'approve' | 'decline';
+  /** A change of a decision already made: the reason must be typed. */
+  noteRequired?: boolean;
   title: string;
   summary: ReactNode;
   note: string;
@@ -67,7 +70,7 @@ function ConfirmOverrideModal({
         <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.5 }}>{title}</div>
         <div style={{ fontSize: 13.5, color: 'var(--ink-2)', fontWeight: 400, marginTop: 4, lineHeight: 1.55 }}>{summary}</div>
         <div style={{ ...eyebrow, marginTop: 16, marginBottom: 8 }}>
-          NOTE — WHY ARE YOU OVERRIDING THIS?
+          {noteRequired ? 'NOTE — WHY IS THE DECISION CHANGED? (NEEDED)' : 'NOTE — WHY ARE YOU OVERRIDING THIS?'}
         </div>
         <textarea
           value={note}
@@ -80,6 +83,7 @@ function ConfirmOverrideModal({
           <button onClick={onCancel} className={btnClass()} style={btn()}>Cancel</button>
           <button
             onClick={onConfirm}
+            disabled={noteRequired && !note.trim()}
             className={btnClass(isApprove ? 'primary' : 'danger')}
             style={btn(isApprove ? 'primary' : 'danger')}
           >
@@ -146,6 +150,9 @@ function LeaveDrawer() {
       </div>
       {d.status === 'Pending' && (
         <DecisionFooter onDecline={() => s.lvAsk(d.id, 'decline')} onApprove={() => s.lvAsk(d.id, 'approve')} approveLabel="Approve leave" />
+      )}
+      {s.canChangeDecisions && (d.status === 'Approved' || d.status === 'Declined') && d.cancelRequest?.status !== 'Pending' && (
+        <ChangeDecisionFooter was={d.status} onChange={() => s.lvAsk(d.id, d.status === 'Approved' ? 'decline' : 'approve')} />
       )}
       {d.status === 'Approved' && d.cancelRequest?.status === 'Pending' && (
         <DecisionFooter
@@ -250,6 +257,9 @@ function OvertimeDrawerBody({ d }: { d: Overtime }) {
         )}
         <RemarkBlock label="MANAGER REMARK" text={d.mRemark || 'No remark yet.'} filled={!!d.mRemark} />
       </div>
+      {s.canChangeDecisions && (d.status === 'Approved' || d.status === 'Declined') && (
+        <ChangeDecisionFooter was={d.status} onChange={() => s.otAsk(d.id, d.status === 'Approved' ? 'decline' : 'approve')} />
+      )}
       {d.status === 'Pending' && mayDecide && (
         <DecisionFooter onDecline={() => s.otAsk(d.id, 'decline')} onApprove={() => s.otAsk(d.id, 'approve', choice || undefined)} approveLabel={choice === 'pay' ? 'Approve as pay' : choice ? 'Approve as comp-off' : 'Approve overtime'} />
       )}
@@ -457,6 +467,15 @@ function RbBillModal() {
   );
 }
 
+/** A decided request, where HR may change decisions (features.hrChangesDecisions): the one button that changes it. */
+function ChangeDecisionFooter({ was, onChange }: { was: 'Approved' | 'Declined'; onChange: () => void }) {
+  return (
+    <div style={{ position: 'sticky', bottom: 0, marginTop: 'auto', background: 'var(--surface)', borderTop: '1px solid var(--line)', padding: '16px 20px', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+      <button onClick={onChange} className={btnClass(was === 'Approved' ? 'no' : 'primary')} style={btn(was === 'Approved' ? 'no' : 'primary')}>{was === 'Approved' ? 'Change to declined' : 'Change to approved'}</button>
+    </div>
+  );
+}
+
 // Confirm screens for overriding a request from the dashboard (rules 6/7).
 function LeaveConfirmModal() {
   const s = useStore();
@@ -494,6 +513,24 @@ function LeaveConfirmModal() {
       />
     );
   }
+  // A leave already decided: HR is changing the decision (features.hrChangesDecisions).
+  if (d.status !== 'Pending') {
+    return (
+      <ConfirmOverrideModal
+        action={c.action}
+        noteRequired
+        title={approve ? 'Change this leave to approved?' : 'Change this leave to declined?'}
+        summary={approve
+          ? <><b>{d.name}</b>’s {d.type.toLowerCase()} leave ({d.days}) was declined. Approved, the days come off their balance and show as leave on attendance and payroll. They are told.</>
+          : <><b>{d.name}</b>’s {d.type.toLowerCase()} leave ({d.days}) was approved. Declined, the days go back to their balance and come off attendance and payroll. They are told.</>}
+        note={s.lvNote}
+        onNote={s.setLvNote}
+        onCancel={s.lvCloseConfirm}
+        onConfirm={s.lvDecide}
+        confirmLabel={approve ? 'Change to approved' : 'Change to declined'}
+      />
+    );
+  }
   return (
     <ConfirmOverrideModal
       action={c.action}
@@ -517,13 +554,14 @@ function OvertimeConfirmModal() {
   return (
     <ConfirmOverrideModal
       action={c.action}
-      title={approve ? 'Approve this overtime?' : 'Decline this overtime?'}
+      noteRequired={d.status !== 'Pending'}
+      title={d.status !== 'Pending' ? (approve ? 'Change this overtime to approved?' : 'Change this overtime to declined?') : approve ? 'Approve this overtime?' : 'Decline this overtime?'}
       summary={<>You’re {approve ? 'approving' : 'declining'} <b>{d.name}</b>’s {d.duration.toLowerCase()} overtime on {d.otDate} as an admin override.{approve && c.choice ? <> Decision: <b>{OT_CHOICE_LABEL[c.choice]}</b>{c.choice === 'pay' ? <> — it is paid in payroll</> : <> — approving adds <b>{c.choice === 'comp_off_1' ? '+1' : '+0.5'} Comp-off</b> to their balance instead of overtime pay</>}{d.preference && c.choice !== d.preferredChoice ? <> (they preferred {d.preference})</> : null}.</> : null}</>}
       note={s.otNote}
       onNote={s.setOtNote}
       onCancel={s.otCloseConfirm}
       onConfirm={s.otDecide}
-      confirmLabel={approve ? 'Approve overtime' : 'Decline overtime'}
+      confirmLabel={d.status !== 'Pending' ? (approve ? 'Change to approved' : 'Change to declined') : approve ? 'Approve overtime' : 'Decline overtime'}
     />
   );
 }
