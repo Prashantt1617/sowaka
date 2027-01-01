@@ -59,8 +59,8 @@ export interface AuthUser {
   };
   /** The tabs this person's company shows in the app; see Company.enabledTabs. */
   enabledTabs?: string[];
-  /** The profile tabs this person's app hides, by the app's key (services/profile-tabs.ts). */
-  profileTabsHidden?: string[];
+  /** Tabs this person does not see on other people's profiles: on nobody's, or on their team's only (services/profile-tabs.ts). */
+  othersProfileTabs?: { hidden: string[]; teamOnly: string[]; people: Record<string, { hide: string[]; show: string[] }> };
   /** The games switched on for this person's company; see Company.enabledGames. */
   enabledGames?: string[];
   /** Face ID: whether they have set it up, and whether their punches are checked. */

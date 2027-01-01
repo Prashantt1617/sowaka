@@ -1,3 +1,71 @@
+/// What the server lets the signed-in person see on OTHER people's profiles,
+/// by [ProfileTab] name. Their own profile always has every tab.
+class OthersProfileTabs {
+  const OthersProfileTabs({
+    this.hidden = const [],
+    this.teamOnly = const [],
+    this.people = const {},
+  });
+
+  /// Every tab on every profile: a server that sends nothing.
+  static const none = OthersProfileTabs();
+
+  factory OthersProfileTabs.fromJson(Object? json) {
+    if (json is! Map) return none;
+    List<String> names(Object? value) => [
+      if (value is List)
+        for (final name in value) '$name',
+    ];
+    final people = json['people'];
+    return OthersProfileTabs(
+      hidden: names(json['hidden']),
+      teamOnly: names(json['teamOnly']),
+      people: {
+        if (people is Map)
+          for (final entry in people.entries)
+            if (entry.value is Map)
+              '${entry.key}': (
+                hide: names((entry.value as Map)['hide']),
+                show: names((entry.value as Map)['show']),
+              ),
+      },
+    );
+  }
+
+  /// Tabs they see on nobody else's profile.
+  final List<String> hidden;
+
+  /// Tabs they see only on the profiles of people below them in the
+  /// reporting line.
+  final List<String> teamOnly;
+
+  /// Named colleagues, by user id: tabs gone from, and tabs kept on, that one
+  /// profile, whatever the two lists above say.
+  final Map<String, ({List<String> hide, List<String> show})> people;
+
+  bool get isEmpty => hidden.isEmpty && teamOnly.isEmpty && people.isEmpty;
+
+  /// Whether the tab named [tab] is gone from [userId]'s profile; [onTeam]
+  /// when they are below the viewer in the reporting line.
+  bool hides(String tab, {required String userId, required bool onTeam}) {
+    final named = people[userId];
+    if (named != null) {
+      if (named.show.contains(tab)) return false;
+      if (named.hide.contains(tab)) return true;
+    }
+    return hidden.contains(tab) || (!onTeam && teamOnly.contains(tab));
+  }
+
+  Map<String, dynamic> toJson() => {
+    'hidden': hidden,
+    'teamOnly': teamOnly,
+    'people': {
+      for (final entry in people.entries)
+        entry.key: {'hide': entry.value.hide, 'show': entry.value.show},
+    },
+  };
+}
+
 class AuthUser {
   const AuthUser({
     required this.id,
@@ -21,7 +89,7 @@ class AuthUser {
     this.recognition,
     this.enabledTabs = const [],
     this.enabledGames,
-    this.profileTabsHidden = const [],
+    this.othersProfileTabs = OthersProfileTabs.none,
     this.canCreateContests = false,
     this.faceIdEnrolled = false,
     this.faceIdAtPunch = false,
@@ -72,11 +140,7 @@ class AuthUser {
       enabledGames: json['enabledGames'] is List
           ? [for (final value in json['enabledGames'] as List) '$value']
           : null,
-      profileTabsHidden: [
-        for (final value
-            in (json['profileTabsHidden'] as List<dynamic>? ?? const []))
-          '$value',
-      ],
+      othersProfileTabs: OthersProfileTabs.fromJson(json['othersProfileTabs']),
       canCreateContests: json['canCreateContests'] == true,
       faceIdEnrolled: _faceId(json, 'enrolled'),
       faceIdAtPunch: _faceId(json, 'atPunch'),
@@ -134,10 +198,9 @@ class AuthUser {
   /// server that predates the list: then the Games tab alone decides.
   final List<String>? enabledGames;
 
-  /// The profile tabs the server hides for this person, by [ProfileTab] name:
-  /// their company's list and their own. Empty, and every tab shown, from a
-  /// server that sends none.
-  final List<String> profileTabsHidden;
+  /// What the server lets this person see on other people's profiles; every
+  /// tab from a server that sends nothing.
+  final OthersProfileTabs othersProfileTabs;
 
   /// May start a contest (caption, photo, Most Likely) from the composer.
   /// Granted per person by the server, which refuses a contest without it.
@@ -209,7 +272,7 @@ class AuthUser {
     'recognition': recognition?.toJson(),
     'enabledTabs': enabledTabs,
     if (enabledGames != null) 'enabledGames': enabledGames,
-    'profileTabsHidden': profileTabsHidden,
+    'othersProfileTabs': othersProfileTabs.toJson(),
     'canCreateContests': canCreateContests,
     'faceId': {
       'enrolled': faceIdEnrolled,
@@ -241,7 +304,7 @@ class AuthUser {
     recognition: recognition,
     enabledTabs: enabledTabs,
     enabledGames: enabledGames,
-    profileTabsHidden: profileTabsHidden,
+    othersProfileTabs: othersProfileTabs,
     canCreateContests: canCreateContests,
     faceIdEnrolled: faceIdEnrolled,
     faceIdAtPunch: faceIdAtPunch,

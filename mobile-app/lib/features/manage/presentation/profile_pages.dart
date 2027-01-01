@@ -31,24 +31,32 @@ enum ProfileTab {
   final String label;
 }
 
-/// The tabs the server can never take away, whatever it sends: signing out is
-/// under Settings, and joining and leaving are steps the person has to take.
+/// The tabs the server can never take away, whatever it sends: a report's
+/// resignation is a step their manager has to take.
 const _alwaysShownProfileTabs = {
   ProfileTab.onboarding,
   ProfileTab.resignation,
   ProfileTab.settings,
 };
 
-/// A profile's [tabs] without the ones the server hides for the signed-in
-/// person (`AuthUser.profileTabsHidden`, by [ProfileTab] name): their own
-/// profile's, a report's and a colleague's alike. A name this build does not
-/// know is passed over. A profile is never left with no tab at all: were
-/// every one of them hidden, they all stay.
-List<ProfileTab> shownProfileTabs(List<ProfileTab> tabs, List<String> hidden) {
-  if (hidden.isEmpty) return tabs;
+/// Someone else's profile [tabs] without the ones the server hides from the
+/// signed-in person there (`AuthUser.othersProfileTabs`, by [ProfileTab]
+/// name): on nobody's profile, on anyone's outside their team ([onTeam]: the
+/// person is below them in the reporting line), or on [userId]'s alone. One's
+/// own profile is never passed through this: it always has every tab. A name
+/// this build does not know is passed over, and a profile is never left with
+/// no tab at all: were every one of them hidden, they all stay.
+List<ProfileTab> othersProfileTabsShown(
+  List<ProfileTab> tabs,
+  OthersProfileTabs rules, {
+  required String userId,
+  required bool onTeam,
+}) {
+  if (rules.isEmpty) return tabs;
   final shown = [
     for (final tab in tabs)
-      if (_alwaysShownProfileTabs.contains(tab) || !hidden.contains(tab.name))
+      if (_alwaysShownProfileTabs.contains(tab) ||
+          !rules.hides(tab.name, userId: userId, onTeam: onTeam))
         tab,
   ];
   return shown.isEmpty ? tabs : shown;
@@ -496,18 +504,27 @@ class _TeamMemberProfilePageState extends State<_TeamMemberProfilePage> {
     final present = member.todayStatus == TeamPresenceStatus.present;
     final today = DateTime.now();
     final posts = _posts;
+    final viewer = bloc.service.session.user;
+    final everyTab = widget.publicOnly
+        ? fetchedProfileTabs(inViewerChain: member.inViewerChain)
+        : memberProfileTabs(
+            inViewerChain: member.inViewerChain,
+            viewerCanManage: widget.canManage,
+            hasDocuments: member.documents.isNotEmpty,
+            hasResignation: _offboarding.hasLeaverTab(member.userId),
+          );
     final tabs = profileTabsOpeningOn([
-      for (final tab in shownProfileTabs(
-        widget.publicOnly
-            ? fetchedProfileTabs(inViewerChain: member.inViewerChain)
-            : memberProfileTabs(
-                inViewerChain: member.inViewerChain,
-                viewerCanManage: widget.canManage,
-                hasDocuments: member.documents.isNotEmpty,
-                hasResignation: _offboarding.hasLeaverTab(member.userId),
-              ),
-        bloc.service.session.user.profileTabsHidden,
-      ))
+      // What the server lets the viewer see on someone else's profile; their
+      // own, should it ever open here, keeps everything.
+      for (final tab
+          in member.isSelf || member.userId == viewer.id
+              ? everyTab
+              : othersProfileTabsShown(
+                  everyTab,
+                  viewer.othersProfileTabs,
+                  userId: member.userId,
+                  onTeam: member.inViewerChain,
+                ))
         if (tab != ProfileTab.posts || posts != null) tab,
     ], widget.openOn);
     final selected = _shownTab(tabs, _tab);
@@ -1534,15 +1551,12 @@ class _ProfileScreenState extends State<_ProfileScreen> {
     final showsOnboarding = LifecycleMeStore.instance.value.showsOnboarding;
     final tabs = profileTabsOpeningOn(
       [
-        for (final tab in shownProfileTabs(
-          ownProfileTabs(
-            hasManager: dashboard.hasManager,
-            showsHelp: helpHere,
-            showsResignation: _offboarding.showsResignationTab,
-            showsOnboarding: showsOnboarding,
-            showsDocuments: approvedDocumentFiles(_details).isNotEmpty,
-          ),
-          user.profileTabsHidden,
+        for (final tab in ownProfileTabs(
+          hasManager: dashboard.hasManager,
+          showsHelp: helpHere,
+          showsResignation: _offboarding.showsResignationTab,
+          showsOnboarding: showsOnboarding,
+          showsDocuments: approvedDocumentFiles(_details).isNotEmpty,
         ))
           if (tab != ProfileTab.posts || posts != null) tab,
         // Onboarding leads while it runs: the usual opening (Work detail) gives
