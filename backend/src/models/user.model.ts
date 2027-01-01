@@ -311,6 +311,11 @@ export interface User {
    * Only effective for someone who has Suwi on the dashboard. Absent: the company's switch decides.
    */
   suwiApp?: boolean;
+  /**
+   * This person's own profile tabs in the app (services/profile-tabs.ts): `hide` is added to the
+   * company's `profileTabsHidden`, `show` outranks it. Absent: the company's list decides.
+   */
+  profileTabs?: { hide?: string[]; show?: string[] };
   // Grants access to the HR dashboard (org-wide view + request overrides).
   // Independent of the reporting role — a manager/employee may or may not have it.
   dashboardAccess?: boolean;

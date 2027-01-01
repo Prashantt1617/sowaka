@@ -21,6 +21,7 @@ class AuthUser {
     this.recognition,
     this.enabledTabs = const [],
     this.enabledGames,
+    this.profileTabsHidden = const [],
     this.canCreateContests = false,
     this.faceIdEnrolled = false,
     this.faceIdAtPunch = false,
@@ -71,6 +72,11 @@ class AuthUser {
       enabledGames: json['enabledGames'] is List
           ? [for (final value in json['enabledGames'] as List) '$value']
           : null,
+      profileTabsHidden: [
+        for (final value
+            in (json['profileTabsHidden'] as List<dynamic>? ?? const []))
+          '$value',
+      ],
       canCreateContests: json['canCreateContests'] == true,
       faceIdEnrolled: _faceId(json, 'enrolled'),
       faceIdAtPunch: _faceId(json, 'atPunch'),
@@ -127,6 +133,11 @@ class AuthUser {
   /// The games switched on for the company, from the server. Null from a
   /// server that predates the list: then the Games tab alone decides.
   final List<String>? enabledGames;
+
+  /// The profile tabs the server hides for this person, by [ProfileTab] name:
+  /// their company's list and their own. Empty, and every tab shown, from a
+  /// server that sends none.
+  final List<String> profileTabsHidden;
 
   /// May start a contest (caption, photo, Most Likely) from the composer.
   /// Granted per person by the server, which refuses a contest without it.
@@ -198,6 +209,7 @@ class AuthUser {
     'recognition': recognition?.toJson(),
     'enabledTabs': enabledTabs,
     if (enabledGames != null) 'enabledGames': enabledGames,
+    'profileTabsHidden': profileTabsHidden,
     'canCreateContests': canCreateContests,
     'faceId': {
       'enrolled': faceIdEnrolled,
@@ -229,6 +241,7 @@ class AuthUser {
     recognition: recognition,
     enabledTabs: enabledTabs,
     enabledGames: enabledGames,
+    profileTabsHidden: profileTabsHidden,
     canCreateContests: canCreateContests,
     faceIdEnrolled: faceIdEnrolled,
     faceIdAtPunch: faceIdAtPunch,
