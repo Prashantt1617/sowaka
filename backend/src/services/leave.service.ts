@@ -1,6 +1,7 @@
 import { assertInTeam } from './manager-scope';
 import { ObjectId } from 'mongodb';
-import { attendanceRecords, leaveBalanceAdjustments, leaves, leaveYearEnds, overtimeRequests, users } from '../config/db';
+import { attendanceOverrides, attendanceRecords, leaveBalanceAdjustments, leaves, leaveYearEnds, overtimeRequests, users } from '../config/db';
+import { changeOf, changeRefusal } from './decisionChange.service';
 import { Leave, LeaveCancelRequest, LeaveStatus } from '../models/leave.model';
 import { User } from '../models/user.model';
 import { orgUsersWithRows, sortLikeMongo } from './admin-scope';
@@ -1330,8 +1331,16 @@ export async function adminDecideLeave(
   if (leave.status === 'cancelled') {
     throw new LeaveError(409, 'The employee cancelled this leave');
   }
-  if (leave.status !== 'pending') {
-    throw new LeaveError(409, 'Leave request has already been decided');
+  // A decided leave stays decided, unless the company lets HR change decisions (features.hrChangesDecisions).
+  const changing = leave.status !== 'pending';
+  if (changing) {
+    const refusal = await changeRefusal(adminUserId, leave.status, decision, input.managerNote);
+    if (refusal) throw new LeaveError(refusal.startsWith('needs') ? 400 : 409, `Leave request ${refusal === 'already been decided' ? 'has already been decided' : refusal}`);
+    if (leave.cancelRequest?.status === 'pending') throw new LeaveError(409, 'The employee has asked to cancel this leave: decide that request first');
+    // A leave HR put on the calendar is the day's mark: it is changed there, where the day is re-marked with it.
+    if (await attendanceOverrides().findOne({ leaveId: leaveId.toHexString() }, { projection: { _id: 1 } })) {
+      throw new LeaveError(409, "HR put this leave on the calendar: change the day's mark on the employee's calendar");
+    }
   }
   const employee = await users().findOne({ userId: leave.userId });
   if (!employee) throw new LeaveError(409, 'Leave has an invalid employee reference');
@@ -1355,8 +1364,13 @@ export async function adminDecideLeave(
   };
   if (managerNote) updateFields.managerNote = managerNote;
   const updated = await leaves().findOneAndUpdate(
-    { _id: leaveId, status: 'pending' },
-    { $set: updateFields },
+    { _id: leaveId, status: leave.status },
+    {
+      $set: updateFields,
+      ...(changing
+        ? { $push: { decisionChanges: changeOf(leave.status, decision, adminUserId, decidedAt, managerNote ?? '', { decidedByUserId: leave.decidedByUserId, decidedByRole: leave.decidedByRole, decidedAt: leave.decidedAt, note: leave.managerNote }) } }
+        : {}),
+    },
     { returnDocument: 'after' },
   );
   if (!updated) throw new LeaveError(409, 'Leave request has already been decided');

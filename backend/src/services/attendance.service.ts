@@ -4,6 +4,7 @@ import { activeManagerId } from './approver';
 import { correctionWindowDays } from './correction-grant';
 import { ObjectId, type WithId } from 'mongodb';
 import { attendanceRecords, attendanceRegularizations, companies, offices, users } from '../config/db';
+import { changeOf, changeRefusal } from './decisionChange.service';
 import { forgetSwrExcept } from './swr-cache';
 import { PunchLocation } from '../models/office.model';
 import { User } from '../models/user.model';
@@ -986,32 +987,76 @@ export async function adminDecideRegularization(
   if (pending.userId === adminUserId) {
     throw new AttendanceError(403, 'You cannot override your own request');
   }
-  if (pending.status !== 'pending') {
-    throw new AttendanceError(409, 'Correction request has already been decided');
-  }
   // Same org check the other dashboard overrides make: an admin decides for
   // their own company and nobody else's.
   const employees = await orgUsers(adminUserId, ['userId']);
   if (!employees.some((employee) => employee.userId === pending.userId)) {
     throw new AttendanceError(404, 'Correction request not found');
   }
+  // A decided request stays decided, unless the company lets HR change decisions (features.hrChangesDecisions).
+  const changing = pending.status !== 'pending';
+  if (changing) {
+    const refusal = await changeRefusal(adminUserId, pending.status, decision, managerNote);
+    if (refusal) throw new AttendanceError(refusal.startsWith('needs') ? 400 : 409, `Correction request ${refusal === 'already been decided' ? 'has already been decided' : refusal}`);
+    // An approval is taken back only when the day can be put back as it was before it.
+    if (pending.status === 'approved') {
+      const why = await cannotUndoApproval(pending);
+      if (why) throw new AttendanceError(409, why);
+    }
+  }
 
   const decidedAt = new Date();
   const result = await attendanceRegularizations().findOneAndUpdate(
-    { _id: new ObjectId(id), status: 'pending' },
+    { _id: new ObjectId(id), status: pending.status },
     {
       $set: {
         status: decision, managerNote, decidedAt, decidedByUserId: adminUserId, decidedByRole: 'admin' as const,
       },
+      ...(changing
+        ? { $push: { decisionChanges: changeOf(pending.status, decision, adminUserId, decidedAt, managerNote, { decidedByUserId: pending.decidedByUserId, decidedByRole: pending.decidedByRole, decidedAt: pending.decidedAt, note: pending.managerNote }) } }
+        : {}),
     },
     { returnDocument: 'after' },
   );
   if (!result) throw new AttendanceError(409, 'Correction request has already been decided');
 
+  // An approval changed to declined: the day goes back to what it was before the approval wrote to it.
+  if (changing && pending.status === 'approved') await undoApproval(pending);
   await applyRegularizationDecision(result, decision, decidedAt, managerNote);
   // A decided request shows on the Time office pages at once, not after their cache's minute.
   await forgetTimeOfficeFor(result.userId);
   return (await enrichRegularizations([result]))[0];
+}
+
+/** The day's punch record as it stood before an approval wrote to it (kept on the request from 1 Jan 2027). */
+type DayBefore = { exists: boolean; record?: Record<string, unknown> };
+
+/** The approval wrote the whole record itself: nothing was there before it. */
+const madeByApproval = (day: { sourceKey?: string } | null) => String(day?.sourceKey ?? '').startsWith('regularization|');
+
+/**
+ * Why an approved request's effect on the day cannot be taken back, or null when it can. With the day kept
+ * from before the approval it always can. Without it (approved before that was kept): when the approval made the
+ * day's record itself, or it is an out-of-location punch whose punch-in is the approved one.
+ */
+async function cannotUndoApproval(request: AttendanceRegularization): Promise<string | null> {
+  if ((request as { dayBefore?: DayBefore }).dayBefore) return null;
+  const day = await attendanceRecords().findOne({ employeeId: request.employeeId, workDate: request.workDate }, { projection: { _id: 0, sourceKey: 1, punchIn: 1 } });
+  if (!day || madeByApproval(day)) return null;
+  if (request.kind === 'out_of_location' && request.outsideLocation && day.punchIn && +new Date(day.punchIn) === +new Date(request.outsideLocation.at)) return null;
+  return "This was approved before the day's earlier punches were kept, so it cannot be put back from here: mark the day on the employee's calendar instead";
+}
+
+/** Puts the day back as it was before the approval (see cannotUndoApproval for when that is known). */
+async function undoApproval(request: AttendanceRegularization): Promise<void> {
+  const key = { employeeId: request.employeeId, workDate: request.workDate };
+  const before = (request as { dayBefore?: DayBefore }).dayBefore;
+  if (before?.exists && before.record) {
+    await attendanceRecords().replaceOne(key, { ...before.record, updatedAt: new Date() } as never, { upsert: true });
+    return;
+  }
+  // Nothing before the approval (kept so, or the approval made the record, or the approved out-of-location punch-in).
+  await attendanceRecords().deleteOne(key);
 }
 
 /** The work an approved or declined correction sets off, whoever decided it. */
@@ -1022,6 +1067,12 @@ async function applyRegularizationDecision(
   managerNote: string,
 ) {
   if (decision === 'approved') {
+    // The day as it stands now is kept on the request, so a changed decision can put it back (HR changes decisions).
+    const dayNow = await attendanceRecords().findOne({ employeeId: result.employeeId, workDate: result.workDate }, { projection: { _id: 0 } });
+    const requestId = (result as { _id?: ObjectId })._id;
+    if (requestId) {
+      await attendanceRegularizations().updateOne({ _id: requestId }, { $set: { dayBefore: dayNow ? { exists: true, record: dayNow } : { exists: false } } } as never);
+    }
     // Fold the decision into the canonical attendance record so the employee's
     // calendar reflects what was approved, not just the request. Corrections
     // raised before day types still carry punch times, so both are applied.

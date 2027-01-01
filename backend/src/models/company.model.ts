@@ -268,6 +268,12 @@ export interface CompanyFeatures {
    */
   employeeDetails?: boolean;
   /**
+   * HR may change a decision already made (1 Jan 2027): on the dashboard, an approved leave, attendance
+   * correction, out-of-location punch or overtime request can be turned into declined, and a declined one into
+   * approved, with a note (services/decisionChange.service.ts). Off: a decided request stays as decided.
+   */
+  hrChangesDecisions?: boolean;
+  /**
    * Attendance corrections may carry the punch-in and punch-out times the person worked
    * (18 Dec 2026, Maxima's ask), beside the day type. Approved, the times are written to
    * the day. Off: the app shows no time fields and the server refuses times with a day type.

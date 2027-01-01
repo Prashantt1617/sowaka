@@ -50,6 +50,8 @@ export interface Leave {
    * leave stays approved; approving it cancels the leave, declining it leaves it approved.
    */
   cancelRequest?: LeaveCancelRequest;
+  /** Each time HR changed a decision already made (features.hrChangesDecisions), oldest first. */
+  decisionChanges?: import('../services/decisionChange.service').DecisionChange[];
   createdAt?: number;
   updatedAt?: Date;
 }
