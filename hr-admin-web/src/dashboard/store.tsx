@@ -405,6 +405,23 @@ function useProvideStore() {
     setViewRaw(v, param);
   };
 
+  // Bumped when the page's own sidebar tab is clicked while it is open: the page is drawn afresh.
+  const [viewNonce, setViewNonce] = useState(0);
+  /**
+   * The sidebar's click on a page (1 Jan 2027, HR: "a profile is open, I click Employees again, the whole list
+   * should open; the same on every tab"). Another page opens as always. The page already open goes back to its
+   * first screen: whatever was opened inside it (a profile, a pay run, a plant's sheet) closes.
+   */
+  const openPage = (v: View) => {
+    if (v !== viewRef.current) { setView(v); return; }
+    // Unsaved edits on the page ask first, as leaving it would.
+    if (!mayLeavePage()) return;
+    closeAllOverlays();
+    setProfileRequest(null);
+    setViewRaw(v, '');
+    setViewNonce((n) => n + 1);
+  };
+
   // ---- leave ----
   const approve = async (id: string) => {
     const r = leaves.find((l) => l.id === id);
@@ -773,7 +790,7 @@ function useProvideStore() {
   };
 
   return {
-    view, setView, viewParam,
+    view, setView, viewParam, openPage, viewNonce,
     toast, toastTone, flash, loading, loaded, reload, listState,
     user, signOut, currentUserId,
     // leave
