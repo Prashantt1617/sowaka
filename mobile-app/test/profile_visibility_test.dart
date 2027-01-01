@@ -75,6 +75,7 @@ Future<ManagerBloc> boot(
   WidgetTester tester, {
   String? ownPhoto,
   bool phone = false,
+  List<String> hiddenTabs = const [],
 }) async {
   tester.view.physicalSize = phone
       ? const Size(393 * 2, 852 * 2)
@@ -175,6 +176,7 @@ Future<ManagerBloc> boot(
       employeeId: 'AC042',
       employmentType: 'full_time',
       profilePhotoUrl: ownPhoto,
+      profileTabsHidden: hiddenTabs,
     ),
   );
   final bloc = ManagerBloc(
@@ -312,6 +314,121 @@ void main() {
         ownProfileTabs(hasManager: true, showsHelp: true),
         containsAll([ProfileTab.grow, ProfileTab.counselor, ProfileTab.rank]),
       );
+    });
+  });
+
+  group('the tabs the server hides for the signed-in person', () {
+    const own = [
+      ProfileTab.workDetail,
+      ProfileTab.request,
+      ProfileTab.orgChart,
+      ProfileTab.rank,
+      ProfileTab.settings,
+    ];
+
+    test('none named: every tab, as before', () {
+      expect(shownProfileTabs(own, const []), own);
+    });
+
+    test('the named ones go, the rest keep their order', () {
+      expect(shownProfileTabs(own, const ['orgChart', 'rank']), [
+        ProfileTab.workDetail,
+        ProfileTab.request,
+        ProfileTab.settings,
+      ]);
+    });
+
+    test('Settings, Onboarding and Resignation cannot be taken away', () {
+      expect(
+        shownProfileTabs(
+          const [
+            ProfileTab.onboarding,
+            ProfileTab.resignation,
+            ProfileTab.settings,
+          ],
+          const ['onboarding', 'resignation', 'settings'],
+        ),
+        [ProfileTab.onboarding, ProfileTab.resignation, ProfileTab.settings],
+      );
+    });
+
+    test('a name this build does not know changes nothing', () {
+      expect(shownProfileTabs(own, const ['payslips', 'Org chart']), own);
+    });
+
+    test('a profile is never left with no tab', () {
+      expect(
+        shownProfileTabs(colleagueProfileTabs, [
+          for (final tab in colleagueProfileTabs) tab.name,
+        ]),
+        colleagueProfileTabs,
+      );
+    });
+
+    test('read from the server, and kept with the saved sign-in', () {
+      final user = AuthUser.fromJson({
+        'id': 'a',
+        'email': 'a@example.test',
+        'name': 'A',
+        'profileTabsHidden': ['orgChart', 'rank'],
+      });
+      expect(user.profileTabsHidden, ['orgChart', 'rank']);
+      expect(AuthUser.fromJson(user.toJson()).profileTabsHidden, [
+        'orgChart',
+        'rank',
+      ]);
+      expect(user.copyWith(profilePhotoUrl: 'x').profileTabsHidden, [
+        'orgChart',
+        'rank',
+      ]);
+      // A server from before the list: nothing hidden.
+      expect(AuthUser.fromJson({'id': 'a'}).profileTabsHidden, isEmpty);
+    });
+
+    testWidgets('one\'s own profile without Org chart', (tester) async {
+      final bloc = await boot(tester, hiddenTabs: ['orgChart']);
+      expect(openPersonProfile('pankaj'), isTrue);
+      await tester.pumpAndSettle();
+      final bar = tabBar(tester);
+      expect(bar.labels, isNot(contains('Org chart')));
+      expect(bar.labels, containsAll(['Work detail', 'Rank', 'Settings']));
+      await close(tester, bloc);
+    });
+
+    testWidgets('a report\'s and a colleague\'s without it too', (
+      tester,
+    ) async {
+      final bloc = await boot(tester, hiddenTabs: ['orgChart']);
+      expect(openPersonProfile('haider'), isTrue);
+      await tester.pumpAndSettle();
+      expect(tabBar(tester).labels, isNot(contains('Org chart')));
+      expect(tabBar(tester).labels, containsAll(['Work detail', 'Request']));
+      await close(tester, bloc);
+    });
+
+    testWidgets('opened from the Team tab: the usual first tab instead', (
+      tester,
+    ) async {
+      final bloc = await boot(tester, hiddenTabs: ['orgChart']);
+      expect(openPersonProfile('rana', from: ProfileEntry.team), isTrue);
+      await tester.pumpAndSettle();
+      final bar = tabBar(tester);
+      expect(bar.labels, isNot(contains('Org chart')));
+      expect(bar.labels.first, 'Work detail');
+      expect(bar.selected, 0);
+      await close(tester, bloc);
+    });
+
+    testWidgets('someone fetched by id without it', (tester) async {
+      final bloc = await boot(tester, hiddenTabs: ['orgChart', 'rank']);
+      expect(openPersonProfile('stranger'), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Stranger Person'), findsOneWidget);
+      final bar = tabBar(tester);
+      expect(bar.labels, isNot(contains('Org chart')));
+      expect(bar.labels, isNot(contains('Rank')));
+      expect(bar.labels, contains('Work detail'));
+      await close(tester, bloc);
     });
   });
 

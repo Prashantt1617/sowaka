@@ -112,6 +112,12 @@ export interface Company {
    */
   enabledTabs?: AppTab[];
   /**
+   * Profile tabs the app hides for everyone here, by the app's key (services/profile-tabs.ts). One
+   * person's `users.profileTabs.show` outranks it. Absent: every tab shows. Set by Sowaka with
+   * src/scripts/profile-tabs.ts.
+   */
+  profileTabsHidden?: string[];
+  /**
    * Which games from `game_catalog` this company's Games tab shows, by key.
    * Absent means the tab's original game, Gratitude Garden, for a company
    * that shows the tab, and nothing for one that does not; see

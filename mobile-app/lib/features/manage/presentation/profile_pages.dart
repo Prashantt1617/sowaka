@@ -31,6 +31,29 @@ enum ProfileTab {
   final String label;
 }
 
+/// The tabs the server can never take away, whatever it sends: signing out is
+/// under Settings, and joining and leaving are steps the person has to take.
+const _alwaysShownProfileTabs = {
+  ProfileTab.onboarding,
+  ProfileTab.resignation,
+  ProfileTab.settings,
+};
+
+/// A profile's [tabs] without the ones the server hides for the signed-in
+/// person (`AuthUser.profileTabsHidden`, by [ProfileTab] name): their own
+/// profile's, a report's and a colleague's alike. A name this build does not
+/// know is passed over. A profile is never left with no tab at all: were
+/// every one of them hidden, they all stay.
+List<ProfileTab> shownProfileTabs(List<ProfileTab> tabs, List<String> hidden) {
+  if (hidden.isEmpty) return tabs;
+  final shown = [
+    for (final tab in tabs)
+      if (_alwaysShownProfileTabs.contains(tab) || !hidden.contains(tab.name))
+        tab,
+  ];
+  return shown.isEmpty ? tabs : shown;
+}
+
 /// What anyone in the company sees on a colleague's profile: their
 /// attendance, who they are, where they sit, where they stand on points, and
 /// what they have posted. Nothing about their requests, their reviews or
@@ -474,15 +497,17 @@ class _TeamMemberProfilePageState extends State<_TeamMemberProfilePage> {
     final today = DateTime.now();
     final posts = _posts;
     final tabs = profileTabsOpeningOn([
-      for (final tab
-          in widget.publicOnly
-              ? fetchedProfileTabs(inViewerChain: member.inViewerChain)
-              : memberProfileTabs(
-                  inViewerChain: member.inViewerChain,
-                  viewerCanManage: widget.canManage,
-                  hasDocuments: member.documents.isNotEmpty,
-                  hasResignation: _offboarding.hasLeaverTab(member.userId),
-                ))
+      for (final tab in shownProfileTabs(
+        widget.publicOnly
+            ? fetchedProfileTabs(inViewerChain: member.inViewerChain)
+            : memberProfileTabs(
+                inViewerChain: member.inViewerChain,
+                viewerCanManage: widget.canManage,
+                hasDocuments: member.documents.isNotEmpty,
+                hasResignation: _offboarding.hasLeaverTab(member.userId),
+              ),
+        bloc.service.session.user.profileTabsHidden,
+      ))
         if (tab != ProfileTab.posts || posts != null) tab,
     ], widget.openOn);
     final selected = _shownTab(tabs, _tab);
@@ -1509,12 +1534,15 @@ class _ProfileScreenState extends State<_ProfileScreen> {
     final showsOnboarding = LifecycleMeStore.instance.value.showsOnboarding;
     final tabs = profileTabsOpeningOn(
       [
-        for (final tab in ownProfileTabs(
-          hasManager: dashboard.hasManager,
-          showsHelp: helpHere,
-          showsResignation: _offboarding.showsResignationTab,
-          showsOnboarding: showsOnboarding,
-          showsDocuments: approvedDocumentFiles(_details).isNotEmpty,
+        for (final tab in shownProfileTabs(
+          ownProfileTabs(
+            hasManager: dashboard.hasManager,
+            showsHelp: helpHere,
+            showsResignation: _offboarding.showsResignationTab,
+            showsOnboarding: showsOnboarding,
+            showsDocuments: approvedDocumentFiles(_details).isNotEmpty,
+          ),
+          user.profileTabsHidden,
         ))
           if (tab != ProfileTab.posts || posts != null) tab,
         // Onboarding leads while it runs: the usual opening (Work detail) gives

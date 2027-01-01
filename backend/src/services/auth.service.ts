@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { suwiAppFor } from './suwi-app';
+import { profileTabsHiddenFor } from './profile-tabs';
 import { forgetAuthToken, rememberAuth } from './auth-cache';
 import type { Filter } from 'mongodb';
 import { env } from '../config/env';
@@ -574,6 +575,8 @@ async function toAuthUser(
     // Which games, so the app shows only what is on — the garden's tree
     // included, which used to follow the Games tab alone.
     enabledGames: enabledGamesOf(company),
+    // The profile tabs this person's app hides: the company's list and the person's own.
+    profileTabsHidden: profileTabsHiddenFor(user, company),
     dashboardAccess: grant.access,
     dashboardAdmin: user.dashboardAdmin === true,
     // The dashboard tabs this person may open; null means every tab. A manager's are the manager tabs.
