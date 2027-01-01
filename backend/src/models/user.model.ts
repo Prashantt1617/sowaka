@@ -312,10 +312,13 @@ export interface User {
    */
   suwiApp?: boolean;
   /**
-   * This person's own profile tabs in the app (services/profile-tabs.ts): `hide` is added to the
-   * company's `profileTabsHidden`, `show` outranks it. Absent: the company's list decides.
+   * What this person sees on other people's profiles in the app (services/profile-tabs.ts): `hide`
+   * adds to the company's `profileTabsHidden`, `teamOnly` to its `profileTabsTeamOnly` (tabs seen only
+   * on their team's profiles), and `show` outranks both. `people` names colleagues (user ids) with
+   * their own `hide` / `show`, which outrank the rest on those profiles. Their own profile always has
+   * every tab.
    */
-  profileTabs?: { hide?: string[]; show?: string[] };
+  profileTabs?: { hide?: string[]; show?: string[]; teamOnly?: string[]; people?: { userIds: string[]; hide?: string[]; show?: string[] }[] };
   // Grants access to the HR dashboard (org-wide view + request overrides).
   // Independent of the reporting role — a manager/employee may or may not have it.
   dashboardAccess?: boolean;
