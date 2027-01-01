@@ -210,6 +210,7 @@ export type Reimb = {
   eRemark: string; // employee remark / note
   mRemark: string;
   refISO: string; // canonical date for range filtering (expense date)
+  appliedISO: string; // the day it was sent, India time (YYYY-MM-DD)
   submitterId?: string;
   byAdmin?: boolean;
   /** Every file sent with the claim (several where features.claimProjects is on). */
@@ -239,6 +240,8 @@ export type Emp = {
   branch: string;
   recognition: string;
   empType: EmpType;
+  /** The contractor (vendor) who supplies them; empty for the company's own employees. */
+  vendor?: string;
   manager: string;
   managerId: string;
   dob: string;
@@ -247,6 +250,8 @@ export type Emp = {
   joiningDate: string;
   birthday: string;
   gender: string;
+  /** Father's (or husband's) name; empty when not on record. */
+  fatherName: string;
   phone: string;
   isDirector: boolean;
   /** What HR has filed against them — offer letter, ID proof and the like. */

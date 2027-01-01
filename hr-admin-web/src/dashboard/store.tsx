@@ -35,7 +35,7 @@ import { useAuth } from './auth/AuthContext';
 import { useRequestsLive } from './live';
 import type { LoadState } from './ui';
 import { combineLoad } from './useLoad';
-import { inboxAccess } from './access';
+import { inboxAccess, isTeamScope } from './access';
 import { mayLeavePage } from './pageHead';
 
 /** The shared lists the store loads, each with its own loading state. */
@@ -66,6 +66,8 @@ function useProvideStore() {
   const { user, signOut } = useAuth();
   const managerName = user?.name ?? '';
   const currentUserId = user?.id ?? '';
+  // HR may change a decision already made (features.hrChangesDecisions): someone who sees the whole company, not a manager's team-only dashboard.
+  const canChangeDecisions = user?.features?.hrChangesDecisions === true && !isTeamScope(user);
   // Rule 8: a dashboard user cannot override a request they themselves submitted.
   const blockSelfOverride = (submitterId?: string): boolean => {
     if (submitterId && submitterId === currentUserId) {
@@ -198,6 +200,8 @@ function useProvideStore() {
   const [rbNote, setRbNote] = useState('');
   const [rbFrom, setRbFrom] = useState('');
   const [rbTo, setRbTo] = useState('');
+  /** Which date the range reads: the bill's or the day the claim was sent. */
+  const [rbDateBy, setRbDateBy] = useState('bill');
 
   // overtime
   const [ots, setOts] = useState<Overtime[]>([]);
@@ -401,6 +405,23 @@ function useProvideStore() {
     if (v !== viewRef.current && !mayLeavePage()) return;
     closeAllOverlays();
     setViewRaw(v, param);
+  };
+
+  // Bumped when the page's own sidebar tab is clicked while it is open: the page is drawn afresh.
+  const [viewNonce, setViewNonce] = useState(0);
+  /**
+   * The sidebar's click on a page (1 Jan 2027, HR: "a profile is open, I click Employees again, the whole list
+   * should open; the same on every tab"). Another page opens as always. The page already open goes back to its
+   * first screen: whatever was opened inside it (a profile, a pay run, a plant's sheet) closes.
+   */
+  const openPage = (v: View) => {
+    if (v !== viewRef.current) { setView(v); return; }
+    // Unsaved edits on the page ask first, as leaving it would.
+    if (!mayLeavePage()) return;
+    closeAllOverlays();
+    setProfileRequest(null);
+    setViewRaw(v, '');
+    setViewNonce((n) => n + 1);
   };
 
   // ---- leave ----
@@ -771,7 +792,7 @@ function useProvideStore() {
   };
 
   return {
-    view, setView, viewParam,
+    view, setView, viewParam, openPage, viewNonce, canChangeDecisions,
     toast, toastTone, flash, loading, loaded, reload, listState,
     user, signOut, currentUserId,
     // leave
@@ -791,7 +812,7 @@ function useProvideStore() {
     rbApprove, rbOpenDecline, rbCancelDecline, rbConfirmDecline,
     rbBillId, setRbBillId, rbConfirm, rbAsk, rbCloseConfirm, rbNote, setRbNote,
     rbDecideMany, rbPatch,
-    rbFrom, setRbFrom, rbTo, setRbTo,
+    rbFrom, setRbFrom, rbTo, setRbTo, rbDateBy, setRbDateBy,
     orgChartFocus, setOrgChartFocus,
     // attendance corrections
     corrs, corrSearch, setCorrSearch, corrStatus, setCorrStatus,

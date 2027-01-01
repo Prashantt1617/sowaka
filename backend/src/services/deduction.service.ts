@@ -12,7 +12,8 @@ import { DayMark } from '../models/shift.model';
 import { attendanceReport, employeeDayStatuses, reportDaysOfPerson, reportOrgOf } from './attendance-report.service';
 import { todayIso } from './shift.service';
 
-export type DeductionCounts = Record<DeductionTrigger, number> & {
+/** Per trigger, as the calendar counts them: 'late_or_early' is no count of its own, but late + early. */
+export type DeductionCounts = Record<Exclude<DeductionTrigger, 'late_or_early'>, number> & {
   /** Missed punches the shift counts as an absence or a half day, and the days they cost. */
   missedPunchLopCount: number;
   missedPunchLop: number;
@@ -22,6 +23,18 @@ export type DeductionCounts = Record<DeductionTrigger, number> & {
   lateMinutes?: number[];
   /** How early each early leave on a day graded present was, in minutes: what an early-by rule reads. */
   earlyMinutes?: number[];
+  /**
+   * Of `absent` and `half_day`, the marks HR or a register put on the person's own week offs and holidays.
+   * Someone paid on working days does not have those days in their month, so they are not loss of pay.
+   */
+  absentOnOff?: number;
+  halfDayOnOff?: number;
+  /**
+   * Sandwich leave: the week offs and holidays that fall between two absences (the working day before the off
+   * days and the one after both absent, or leave without pay), and how many of those already carry an absent mark.
+   */
+  sandwichDays?: number;
+  sandwichMarkedAbsent?: number;
 };
 
 export interface AttendanceDeductionLine {
@@ -32,6 +45,8 @@ export interface AttendanceDeductionLine {
   trigger: DeductionTrigger | typeof LATE_BY_TRIGGER | typeof EARLY_BY_TRIGGER;
   every: number;
   deductDays: number;
+  /** The first this many in the month were free. */
+  freePerMonth?: number;
   /** Late-by / early-by lines only: the minutes that count, up to the next rule's (absent = or more). */
   minutes?: number;
   upToMinutes?: number;
@@ -60,7 +75,7 @@ export async function attendanceCountsForPeriod(adminUserId: string, period: str
   const periodEnd = dates?.to ?? new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
   const to = periodEnd < today ? periodEnd : today;
   const report = onlyUserId
-    ? (await reportDaysOfPerson(await reportOrgOf(adminUserId), onlyUserId, from, to)) ?? { days: [], halfDayLeave: [] }
+    ? (await reportDaysOfPerson(await reportOrgOf(adminUserId), onlyUserId, from, to)) ?? { days: [], halfDayLeave: [], offDays: [] as Awaited<ReturnType<typeof attendanceReport>>['offDays'], markedOnOff: [] as string[] }
     : await attendanceReport(adminUserId, { from, to });
   const missedPunchMarks = await missedPunchMarksFor(adminUserId, report.days, from, to);
   const halfDayLeave = new Set(report.halfDayLeave);
@@ -92,7 +107,55 @@ export async function attendanceCountsForPeriod(adminUserId: string, period: str
     if (status === 'present' && (earlyBy ?? 0) > 0) (c.earlyMinutes ??= []).push(earlyBy!);
     counts.set(userId, c);
   }
+  // What each person's off days add: marks on them, and the ones caught between two absences.
+  const offBy = new Map<string, string[]>();
+  for (const off of report.offDays ?? []) offBy.set(off[0], [...(offBy.get(off[0]) ?? []), off[1]]);
+  const markedBy = new Map<string, string[]>();
+  for (const key of report.markedOnOff ?? []) { const at = key.lastIndexOf('|'); markedBy.set(key.slice(0, at), [...(markedBy.get(key.slice(0, at)) ?? []), key.slice(at + 1)]); }
+  const statusBy = new Map<string, Map<string, string>>();
+  for (const [userId, date, status] of report.days) { const of = statusBy.get(userId) ?? new Map<string, string>(); of.set(date, status); statusBy.set(userId, of); }
+  for (const userId of new Set([...offBy.keys(), ...markedBy.keys()])) {
+    const facts = offDayCounts(statusBy.get(userId) ?? new Map(), offBy.get(userId) ?? [], markedBy.get(userId) ?? [], from, to);
+    if (!facts.absentOnOff && !facts.halfDayOnOff && !facts.sandwichDays) continue;
+    counts.set(userId, { ...(counts.get(userId) ?? emptyCounts()), ...facts });
+  }
   return counts;
+}
+
+const nextDay = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * A person's off days in a range, for payroll: the absent and half-day marks sitting on them, and the sandwich
+ * days. `status` is each graded day's status by date, `offDays` the week offs and holidays the report left out,
+ * `markedOnOff` the dates in `status` whose absent or half-day mark is on a week off or holiday. An off day with an
+ * absent mark is still an off day; one worked (present, half day) is a day worked, and ends the run. A run of off
+ * days that touches either end of the range is not counted: the day beyond it is not known.
+ */
+export function offDayCounts(status: Map<string, string>, offDays: string[], markedOnOff: string[], from: string, to: string): Required<Pick<DeductionCounts, 'absentOnOff' | 'halfDayOnOff' | 'sandwichDays' | 'sandwichMarkedAbsent'>> {
+  const marked = new Set(markedOnOff);
+  const absentMarks = new Set([...marked].filter((date) => status.get(date) === 'absent'));
+  const off = new Set([...offDays, ...absentMarks]);
+  const absentOn = (date: string) => !off.has(date) && (status.get(date) === 'absent' || status.get(date) === 'unpaid_leave');
+  let sandwichDays = 0;
+  let sandwichMarkedAbsent = 0;
+  for (let date = from; date <= to; date = nextDay(date)) {
+    if (!off.has(date)) continue;
+    const run: string[] = [];
+    let end = date;
+    for (; end <= to && off.has(end); end = nextDay(end)) run.push(end);
+    const before = new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    if (before >= from && end <= to && absentOn(before) && absentOn(end)) {
+      sandwichDays += run.length;
+      sandwichMarkedAbsent += run.filter((d) => absentMarks.has(d)).length;
+    }
+    date = run[run.length - 1];
+  }
+  return {
+    absentOnOff: absentMarks.size,
+    halfDayOnOff: [...marked].filter((date) => status.get(date) === 'half_day').length,
+    sandwichDays,
+    sandwichMarkedAbsent,
+  };
 }
 
 /**
@@ -198,8 +261,12 @@ export function deductionsUnder(
   const lines = (rules ?? [])
     .filter((rule) => rule.active)
     .map((rule) => {
-      const count = counts?.[rule.trigger] ?? 0;
-      return { label: DEDUCTION_TRIGGER_LABELS[rule.trigger], count, days: daysDeducted(rule, count), trigger: rule.trigger, every: rule.every, deductDays: rule.deductDays };
+      // Late arrivals or early leaves: one count of both, a day late and early counting twice.
+      const count = rule.trigger === 'late_or_early' ? (counts?.late ?? 0) + (counts?.early ?? 0) : counts?.[rule.trigger as Exclude<DeductionTrigger, 'late_or_early'>] ?? 0;
+      return {
+        label: DEDUCTION_TRIGGER_LABELS[rule.trigger], count, days: daysDeducted(rule, count), trigger: rule.trigger, every: rule.every, deductDays: rule.deductDays,
+        ...(rule.freePerMonth ? { freePerMonth: rule.freePerMonth } : {}),
+      };
     });
   return { lines, days: lines.reduce((total, line) => total + line.days, 0) };
 }

@@ -29,6 +29,19 @@ export interface SettlementLine {
   payslipId?: string;
   /** Worked out here because no monthly run has made this period's payslip yet. */
   estimated?: boolean;
+  /**
+   * The days of a month worked out here (`estimated`), for HR to change: the month's days, the days
+   * they were employed in it, the loss of pay in those and the days paid. `typed` when HR set the loss of pay.
+   */
+  days?: { base: number; employed: number; lopDays: number; paidDays: number; typed?: boolean; typedByName?: string };
+}
+
+/** HR's loss of pay days for a month the settlement works out itself (no run has made its payslip). */
+export interface SettlementDays {
+  lopDays: number;
+  byUserId: string;
+  byName?: string;
+  at: Date;
 }
 
 export interface SettlementChange {
@@ -73,6 +86,8 @@ export interface ExitSettlement {
   notSetUp?: string;
   /** HR's changes by line key, laid over the computed lines of a draft. */
   changes?: Record<string, SettlementChange>;
+  /** HR's loss of pay days by period ('2026-12'), for a month worked out here; the payroll engine works the pay out from them. */
+  lastMonthLop?: Record<string, SettlementDays>;
   /** Approved with clearance still open: why. */
   clearanceOverrideReason?: string;
   createdAt: Date;

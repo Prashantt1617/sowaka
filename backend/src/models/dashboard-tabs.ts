@@ -58,6 +58,10 @@ const RULES: Rule[] = [
   // that assigns people to a template.
   { path: /^\/admin\/payroll\/salary-structures/, read: ['salarydetails', 'templates', 'payruns'], write: ['salarydetails', 'templates'] },
   // Per-person pay, PAN and bank details: payroll access only (Payroll Runs or Salary details).
+  // Manpower costing shows what each person is paid: payroll access only (the service checks the company's switch).
+  { path: /^\/admin\/payroll\/manpower-cost/, read: ['payruns', 'salarydetails'], write: ['payruns', 'salarydetails'] },
+  // Monthly costing shows what payroll cost plant by plant: payroll access only (the service checks the company's switch).
+  { path: /^\/admin\/payroll\/monthly-costing/, read: ['payruns', 'salarydetails'], write: ['payruns', 'salarydetails'] },
   { path: /^\/admin\/payroll\/reports\/salary-register/, read: ['payruns', 'salarydetails'] },
   { path: /^\/admin\/payroll\/runs\/[^/]+\/payment-details/, read: ['payruns', 'salarydetails'] },
   { path: /^\/admin\/payroll\/payslips\//, read: ['payruns', 'salarydetails'] },

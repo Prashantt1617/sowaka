@@ -23,7 +23,7 @@ export const ERP_VIEWS: AccessKey[] = ['erp', 'erpsales', 'erpmfg', 'erpinventor
  */
 export const ERP_ONLY_PEOPLE: AccessKey[] = [
   'employees', 'employeeimport', 'exits', 'peopletasks', 'orgchart', 'usersroles', 'departments', 'designations', 'preboarding', SALARY_DETAILS,
-  'payroll', 'payrolldash', 'payruns', 'payrollreports', 'payschedule', 'taxdetails', 'payheads', 'statutorycomponents', 'payrollconfig', 'templates', 'paiddays', 'payrollbulk',
+  'payroll', 'payrolldash', 'payruns', 'payrollreports', 'manpowercost', 'manpowerexpenses', 'monthlycosting', 'production', 'payschedule', 'taxdetails', 'payheads', 'statutorycomponents', 'payrollconfig', 'templates', 'paiddays', 'payrollbulk',
   'reimbursements', 'reimbursementtypes',
 ];
 
@@ -45,7 +45,7 @@ export function isTeamScope(user: AuthUser | null | undefined): boolean {
 const TEAM_NEVER: AccessKey[] = [
   'setup', 'suwi', 'suwitimings', 'suwilessons', 'suwimemory', 'overview', 'cuptv', 'usersroles', 'employeeimport', 'setuptracker', 'exits', 'exitsettings',
   SALARY_DETAILS, 'lifecycle_documents', 'lifecycle_templates', 'lifecycle_letter_templates', 'support',
-  'kpi', 'kpitemplates', 'perftemplates', 'cycle', 'appraisals', 'appraisalmonths', 'feedback360setup', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits',
+  'kpi', 'kpitemplates', 'perftemplates', 'cycle', 'appraisals', 'appraisalmonths', 'feedback360setup', 'notificationlook', 'investmentproofs', 'payrollconfig', 'fbprequests', 'fbpsplits', 'manpowercost', 'manpowerexpenses', 'monthlycosting', 'production',
   // Hidden from managers too (24 Nov 2026, HR): People › Tasks and the whole Employee lifecycle.
   'peopletasks', 'onboarding', 'offboarding', 'exit_insights', 'preboarding', 'applicants', ...HIRING_VIEWS,
 ];
@@ -58,6 +58,10 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   if (HIDDEN_EVERYWHERE.includes(view)) return false;
   // A company on Sowaka as its ERP sees the ERP and People only (features.erpOnly).
   if (user.features?.erpOnly === true && !ERP_VIEWS.includes(view) && !ERP_ONLY_PEOPLE.includes(view)) return false;
+  // Attendance by location: a company feature (the Headcount switch), for whoever has the Company calendar.
+  if (view === 'attendancebylocation') return user.features?.headcount === true && canOpen(user, 'companycalendar');
+  // The attendance register (each location's people, day by day): the same switch and the same people.
+  if (view === 'attendanceregister') return user.features?.headcount === true && canOpen(user, 'companycalendar');
   if (isTeamScope(user)) {
     // Tabs HR gave this manager (Claims, say) open exactly as they would for HR with those tabs.
     const given = user.dashboardGivenTabs ?? [];
@@ -86,6 +90,12 @@ export function canOpen(user: AuthUser | null | undefined, view: AccessKey): boo
   if (HIRING_VIEWS.includes(view)) return user.features?.hiring === true && canOpen(user, 'onboarding');
   // Setup › Performance › Templates (the new review templates): a company feature, then whoever has KPI templates.
   if (view === 'perftemplates') return user.features?.performanceV2 === true && canOpen(user, 'kpitemplates');
+  // Manpower costing: a company feature. It shows what each person is paid, so it needs pay access, as the server decides it.
+  if (view === 'manpowercost' || view === 'manpowerexpenses') return user.features?.manpowerCosting === true && canSeePay(user);
+  // Monthly costing: a company feature. It shows what payroll cost plant by plant, so it needs pay access, as the server decides it.
+  if (view === 'monthlycosting') return user.features?.monthlyCosting === true && canSeePay(user);
+  // Production goes with Monthly Costing (the same reports, the same switch).
+  if (view === 'production') return canOpen(user, 'monthlycosting');
   // Appraisals: a company feature. A cycle shows everyone's CTC, so it needs pay access too, as the server decides it;
   // its months go with Review cycle or KPI templates.
   if (view === 'appraisals') return user.features?.appraisals === true && canOpen(user, 'feedback') && canSeePay(user);

@@ -275,6 +275,10 @@ export interface User {
   org?: string; // -> Company.id
   hrPrimaryUserId?: string; // -> User.userId
   employeeType?: EmployeeType;
+  /** Father's (or husband's) name, as on the joining form: tells two people of the same name apart. */
+  fatherName?: string;
+  /** The contractor (vendor) who supplies this person: set, they are a contractor's worker, not the company's employee. */
+  vendor?: string;
   onboardingStatus?: OnboardingStatus;
   noticeStatus?: NoticeStatus;
   leaveBalance?: number;
@@ -307,6 +311,11 @@ export interface User {
    * Only effective for someone who has Suwi on the dashboard. Absent: the company's switch decides.
    */
   suwiApp?: boolean;
+  /**
+   * This person's own profile tabs in the app (services/profile-tabs.ts): `hide` is added to the
+   * company's `profileTabsHidden`, `show` outranks it. Absent: the company's list decides.
+   */
+  profileTabs?: { hide?: string[]; show?: string[] };
   // Grants access to the HR dashboard (org-wide view + request overrides).
   // Independent of the reporting role — a manager/employee may or may not have it.
   dashboardAccess?: boolean;

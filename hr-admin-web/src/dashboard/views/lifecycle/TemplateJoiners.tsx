@@ -33,7 +33,7 @@ function joinerStage(r: Pick<TemplateJourney, 'status' | 'tab' | 'column'>): str
 const asEmp = (r: TemplateJourney): Emp => ({
   id: r.journeyId, name: r.name, email: '', employeeId: r.employeeId ?? '', photoUrl: '',
   role: r.designation ?? '', team: r.department ?? '', location: r.location ?? '', branch: '', recognition: '',
-  empType: '' as EmpType, manager: r.managerName ?? '', managerId: r.managerUserId ?? '', dob: '', joining: r.tj ? longDay(r.tj) : '',
+  empType: '' as EmpType, manager: r.managerName ?? '', managerId: r.managerUserId ?? '', dob: '', fatherName: '', joining: r.tj ? longDay(r.tj) : '',
   joiningDate: r.tj ?? '', birthday: '', gender: '', phone: '', isDirector: false, documents: [], exit: null,
 });
 

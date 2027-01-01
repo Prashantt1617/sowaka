@@ -22,6 +22,7 @@ import { startEngagementWarmup, stopEngagementWarmup } from './engagement-warmup
 import { instanceId } from '../utils/instance';
 import { runSuwiLessonsNightly } from '../suwi/lessons';
 import { runFeedback360Summaries } from './feedback360/summaries.service';
+import { runManpowerCostDrafts } from './manpowerCostDrafts.service';
 
 const MINUTE = 60_000;
 
@@ -38,6 +39,8 @@ const slotJobs: SlotJob[] = [
   { name: 'suwi-lessons', ...istSlots(DAY, 2.5 * HOUR), graceMs: 60 * MINUTE, run: (at) => runSuwiLessonsNightly(at) },
   // Grow › Received: Suwi's summaries of each person's feedback, for months whose window has closed, 03:00 IST.
   { name: 'feedback360-summaries', ...istSlots(DAY, 3 * HOUR), graceMs: 60 * MINUTE, run: (at) => runFeedback360Summaries(at) },
+  // Manpower costing: the current month's pay run draft made or worked out again, 23:30 IST, once the day's punches are in.
+  { name: 'manpower-cost-drafts', ...istSlots(DAY, 23.5 * HOUR), graceMs: 25 * MINUTE, run: (at) => runManpowerCostDrafts(at) },
 ];
 
 /**

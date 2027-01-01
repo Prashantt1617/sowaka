@@ -89,6 +89,51 @@ const err = async (f: () => Promise<unknown>) => { try { await f(); return ''; }
     await leaves().insertOne({ userId: 'asha', type: other.key, startDate: new Date(`${d5}T00:00:00Z`), endDate: new Date(`${d6}T00:00:00Z`), days: 2, reason: 'trip', status: 'approved', createdAt: Date.now() });
     ok('a day inside a longer approved leave is refused with where to change it', /Leave requests/.test(await err(() => setAttendanceOverride('founder', 'asha', d5, { status: 'on_leave', leaveType: paid.key }))));
   }
+  // A half-day leave from the calendar (28 Dec 2026): half a day from the balance, drawn as a half-day leave.
+  {
+    const d8 = `${month}09`, d9 = `${month}10`;
+    const start = await usedNow(paid.key);
+    if (start.remaining >= 1) {
+      await setAttendanceOverride('founder', 'asha', d8, { status: 'on_leave', leaveType: paid.key, halfDay: true });
+      const mark = await attendanceOverrides().findOne({ org: 'acme', userId: 'asha', workDate: d8 });
+      const row = await leaves().findOne({ userId: 'asha', status: 'approved', startDate: new Date(`${d8}T00:00:00Z`) });
+      ok('a half-day mark writes an approved half-day leave', mark?.halfDay === true && row?.days === 0.5 && row?.halfDay === true && mark?.leaveId === String(row?._id), { mark, row });
+      ok('…and the balance drops by half a day', (await usedNow(paid.key)).used === start.used + 0.5, { start, after: await usedNow(paid.key) });
+      const cal = await employeeCalendar('founder', 'asha', month.slice(0, 7));
+      const day = cal.days.find((d) => d.date === d8);
+      ok('the calendar draws it as a half-day leave', day?.status === 'on_leave' && day?.halfDay === true, day);
+      // What payroll reads: the report names it a half-day leave (half a day of loss of pay when the type is unpaid).
+      const { attendanceReport } = await import('../services/attendance-report.service');
+      const report = await attendanceReport('founder', { from: `${month}01`, to: d9 }, { refresh: true });
+      ok('the attendance report names it a half-day leave', report.halfDayLeave.includes(`asha|${d8}`) && report.days.find((d) => d[0] === 'asha' && d[1] === d8)?.[2] === 'on_leave', report.halfDayLeave);
+      await setAttendanceOverride('founder', 'asha', d8, { status: 'on_leave', leaveType: paid.key, halfDay: true });
+      ok('saving the same half day again takes nothing more', (await usedNow(paid.key)).used === start.used + 0.5);
+      await setAttendanceOverride('founder', 'asha', d8, { status: 'on_leave', leaveType: paid.key });
+      const full = await leaves().find({ userId: 'asha', status: 'approved', startDate: new Date(`${d8}T00:00:00Z`) }).toArray();
+      ok('making it a full day takes the other half, as one leave', (await usedNow(paid.key)).used === start.used + 1 && full.length === 1 && full[0].days === 1 && !full[0].halfDay, { full });
+      await setAttendanceOverride('founder', 'asha', d8, { status: 'on_leave', leaveType: paid.key, halfDay: true });
+      ok('…and back to a half day returns it', (await usedNow(paid.key)).used === start.used + 0.5);
+      await clearAttendanceOverride('founder', 'asha', d8);
+      ok('removing the half-day mark gives the half day back', (await usedNow(paid.key)).used === start.used);
+      // Their own full-day leave made a half day of the same type from the calendar.
+      const own = await leaves().insertOne({ userId: 'asha', type: paid.key, startDate: new Date(`${d9}T00:00:00Z`), endDate: new Date(`${d9}T00:00:00Z`), days: 1, reason: 'applied', status: 'approved', createdAt: Date.now() });
+      await setAttendanceOverride('founder', 'asha', d9, { status: 'on_leave', leaveType: paid.key, halfDay: true });
+      ok('their own full-day leave made a half day: the request is cancelled, half a day is taken', (await leaves().findOne({ _id: own.insertedId }))?.status === 'cancelled' && (await usedNow(paid.key)).used === start.used + 0.5, await usedNow(paid.key));
+      await clearAttendanceOverride('founder', 'asha', d9);
+    }
+  }
+  // "Work from home" (28 Dec 2026): a Present mark that says where the day was worked.
+  {
+    await setAttendanceOverride('founder', 'asha', d1, { status: 'present', wfh: true, note: 'approved on mail' });
+    const day = (await employeeCalendar('founder', 'asha', month.slice(0, 7))).days.find((x) => x.date === d1);
+    ok('Work from home: the day is Present and the calendar says Work from home', day?.status === 'present' && day.label === 'Work from home' && day.hr?.wfh === true && day.hr.note === 'approved on mail', JSON.stringify(day));
+    await setAttendanceOverride('founder', 'asha', d1, { status: 'absent', wfh: true });
+    ok('…only a Present mark carries it', (await attendanceOverrides().findOne({ userId: 'asha', workDate: d1 }))?.wfh === undefined);
+    await setAttendanceOverride('founder', 'asha', d1, { status: 'present' });
+    const plain = (await employeeCalendar('founder', 'asha', month.slice(0, 7))).days.find((x) => x.date === d1);
+    ok('…and a plain Present mark reads Present', plain?.label === 'Present' && !plain.hr?.wfh, JSON.stringify(plain));
+    await clearAttendanceOverride('founder', 'asha', d1);
+  }
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

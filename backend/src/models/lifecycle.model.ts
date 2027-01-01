@@ -308,6 +308,8 @@ export interface CandidateDetails {
   name: string;
   personalEmail: string;
   phone?: string;
+  /** Father's name, as HR typed it on Add user (two joiners can share a name); their account takes it on joining. */
+  fatherName?: string;
   /** Set by HR at "Mark joined"; the app signs in with it. */
   workEmail?: string;
 }

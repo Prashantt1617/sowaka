@@ -40,6 +40,9 @@ app.use(compression());
 app.use('/admin/employees/import', express.json({ limit: '5mb' }));
 // A sheet of leave balances, every row and column of it, like the employee import.
 app.use('/admin/leave-balances/import', express.json({ limit: '5mb' }));
+// A month of expenses for everyone (Manpower costing): the grid's save, or a sheet's rows.
+app.use('/admin/payroll/manpower-cost', express.json({ limit: '5mb' }));
+app.use('/admin/payroll/monthly-costing/bills/import', express.json({ limit: '5mb' }));
 // A question to Suwi may carry one file: an image up to 5 MB (base64) or a spreadsheet's rows.
 app.use('/suwi/ask', express.json({ limit: '8mb' }));
 // A drawn signature on the portal is an image (base64).
@@ -55,7 +58,8 @@ morgan.token('request-id', (req) => (req as Request).requestId ?? '-');
 // A Scribble page reloads itself with a credential in its query string
 // (`/play/scribble?ticket=…`); the access log must not keep it.
 // Nor the verify token Meta sends when the WhatsApp webhook is saved.
-morgan.token('url', (req) => redactTicket((req as Request).originalUrl ?? req.url ?? '').replace(/([?&]hub\.verify_token=)[^&#\s]*/gi, '$1[redacted]'));
+// Nor a device or integration key someone put in the address by mistake (they belong in a header).
+morgan.token('url', (req) => redactTicket((req as Request).originalUrl ?? req.url ?? '').replace(/([?&]hub\.verify_token=)[^&#\s]*/gi, '$1[redacted]').replace(/swk_(api|dev)_[A-Za-z0-9_-]+/g, 'swk_$1_[redacted]'));
 app.use(
   morgan(
     env.nodeEnv === 'production'

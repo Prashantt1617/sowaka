@@ -167,6 +167,10 @@ export interface AttendanceRegularization {
   decidedByUserId?: string;
   /** Whether the reporting manager or an HR admin settled it. */
   decidedByRole?: 'manager' | 'admin';
+  /** Each time HR changed a decision already made (features.hrChangesDecisions), oldest first. */
+  decisionChanges?: import('../services/decisionChange.service').DecisionChange[];
+  /** The day's punch record just before an approval wrote to it (`exists: false` = there was none), so a changed decision can put it back. */
+  dayBefore?: { exists: boolean; record?: Record<string, unknown> };
 }
 
 /** What HR can mark a day as from the employee's calendar. */
@@ -199,6 +203,16 @@ export interface AttendanceOverride {
   leaveType?: string;
   leaveId?: string;
   unpaid?: boolean;
+  /**
+   * An "On leave" mark for half the day (28 Dec 2026, HR): half a day comes out of the balance (or half a
+   * day of loss of pay when the type is unpaid) and the other half's punches show with the day.
+   */
+  halfDay?: true;
+  /**
+   * A "Work from home" mark (28 Dec 2026, HR): the day is Present in every count and in payroll, and
+   * the calendar says it was worked from home. Only ever with status 'present'.
+   */
+  wfh?: true;
   /**
    * 'register': the day as the company's own attendance register has it, loaded
    * from the register (Purshotam's plant registers, 23 Dec 2026). It is the day's

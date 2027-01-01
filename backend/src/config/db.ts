@@ -23,6 +23,8 @@ import { Holiday } from '../models/holiday.model';
 import { RecognitionNomination } from '../models/recognition.model';
 import { OvertimeRequest } from '../models/overtime.model';
 import type { ClaimProject, ClaimProjectWord } from '../models/claim-project.model';
+import type { ManpowerExpense, ManpowerExpenseHead } from '../models/manpowerCost.model';
+import type { CostingBill, CostingMonth, CostingSetup } from '../models/monthlyCosting.model';
 import { ReimbursementClaim } from '../models/reimbursement.model';
 import { ConnectPost } from '../models/connect.model';
 import { AudienceList } from '../models/audience-list.model';
@@ -40,6 +42,7 @@ import {
 } from '../models/relay.model';
 import { AppNotification, DeviceToken } from '../models/notification.model';
 import { AttendanceDeviceKey, AttendanceMarkRemoval, AttendanceOverride, AttendanceRecord, AttendanceRegularization } from '../models/attendance.model';
+import type { IntegrationKey } from '../models/integration.model';
 import { PayHead } from '../models/payHead.model';
 import { StateStatutoryRule } from '../models/statutoryRule.model';
 import { StatutoryConfigRow } from '../models/statutoryConfig.model';
@@ -335,6 +338,11 @@ export function attendanceDeviceKeys(): Collection<AttendanceDeviceKey> {
   return getDb().collection<AttendanceDeviceKey>('attendance_device_keys');
 }
 
+/** Keys a company's own server reads its data with (integration.service.ts). */
+export function integrationKeys(): Collection<IntegrationKey> {
+  return getDb().collection<IntegrationKey>('integration_keys');
+}
+
 export function attendanceRegularizations(): Collection<AttendanceRegularization> {
   return getDb().collection<AttendanceRegularization>('attendance_regularizations');
 }
@@ -424,6 +432,31 @@ export function payrollRunChanges(): Collection<PayrollRunChange> {
 /** Check rows HR accepted on a run, with the reason (features.payrollChecks). */
 export function payrollRunReviews(): Collection<PayrollRunReview> {
   return getDb().collection<PayrollRunReview>('payroll_run_reviews');
+}
+
+/** A company's lines and columns for monthly costing (features.monthlyCosting). */
+export function monthlyCostingSetups(): Collection<CostingSetup> {
+  return getDb().collection<CostingSetup>('monthly_costing_setups');
+}
+
+/** A month's figures line by line (features.monthlyCosting). */
+/** Bills entered per line and column, OK'd before they count (features.monthlyCosting). */
+export function monthlyCostingBills(): Collection<CostingBill> {
+  return getDb().collection<CostingBill>('monthly_costing_bills');
+}
+
+export function monthlyCostingMonths(): Collection<CostingMonth> {
+  return getDb().collection<CostingMonth>('monthly_costing_months');
+}
+
+/** The company's own expense heads for manpower costing (features.manpowerCosting). */
+export function manpowerExpenseHeads(): Collection<ManpowerExpenseHead> {
+  return getDb().collection<ManpowerExpenseHead>('manpower_expense_heads');
+}
+
+/** One person's expenses for one month, an amount per head (features.manpowerCosting). */
+export function manpowerExpenses(): Collection<ManpowerExpense> {
+  return getDb().collection<ManpowerExpense>('manpower_expenses');
 }
 
 export function payrollPeriods(): Collection<PayrollPeriodSetting> {
@@ -613,6 +646,13 @@ export async function ensureIndexes(database: Db): Promise<void> {
   // Payroll run checks: a run's manual changes and reviewed rows, read whenever the run's checks are.
   await database.collection('payroll_run_changes').createIndex({ org: 1, runId: 1, at: 1 });
   await database.collection('payroll_run_reviews').createIndex({ org: 1, runId: 1, checkId: 1, key: 1 }, { unique: true });
+  // Manpower costing: one head per name in a company, one row of expenses per person per month.
+  await database.collection('manpower_expense_heads').createIndex({ org: 1, nameKey: 1 }, { unique: true });
+  await database.collection('manpower_expenses').createIndex({ org: 1, period: 1, userId: 1 }, { unique: true });
+  // Monthly costing: one set-up per company, one document per company per month.
+  await database.collection('monthly_costing_setups').createIndex({ org: 1 }, { unique: true });
+  await database.collection('monthly_costing_months').createIndex({ org: 1, period: 1 }, { unique: true });
+  await database.collection('monthly_costing_bills').createIndex({ org: 1, period: 1, lineId: 1, columnId: 1 });
   // One national statutory row per financial year.
   await database.collection('payroll_statutory_configs').createIndex({ fy: 1 }, { unique: true });
   // The app's Payroll screens: one split per person per starting month, one proof per declared item.
@@ -828,6 +868,8 @@ export async function ensureIndexes(database: Db): Promise<void> {
   await attendanceCollection.createIndex({ machineOutPending: 1, workDate: 1 }, { partialFilterExpression: { machineOutPending: true } });
   // A sender's key is looked up by its hash on every call.
   await database.collection('attendance_device_keys').createIndex({ keyHash: 1 }, { unique: true });
+  // An integration key is looked up by its hash on every call.
+  await database.collection('integration_keys').createIndex({ keyHash: 1 }, { unique: true });
   const regularizationsCollection =
     database.collection<AttendanceRegularization>('attendance_regularizations');
   await regularizationsCollection.createIndex({ userId: 1, workDate: 1, status: 1 });

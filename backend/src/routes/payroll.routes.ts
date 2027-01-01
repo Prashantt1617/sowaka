@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import multer from 'multer';
+import { MULTER_FILE_LIMIT, UTF8_FILE_NAMES } from '../services/lifecycle/files';
 import {
   liabilitySummaryHandler,
   paymentDetailsHandler,
@@ -9,6 +11,29 @@ import {
   ptSummaryHandler,
   salaryRegisterHandler,
 } from '../controllers/payrollReports.controller';
+import {
+  addExpenseHeadHandler,
+  getMonthExpensesHandler,
+  importMonthExpensesHandler,
+  listExpenseHeadsHandler,
+  manpowerCostReportHandler,
+  removeExpenseHeadHandler,
+  renameExpenseHeadHandler,
+  saveMonthExpensesHandler,
+} from '../controllers/manpowerCost.controller';
+import {
+  checkCostingLineHandler,
+  getCostingSetupHandler,
+  getMonthlyCostingHandler,
+  saveCostingSetupHandler,
+  saveMonthlyCostingHandler,
+  saveCostingProductionHandler,
+  addCostingBillHandler,
+  importCostingBillsHandler,
+  listCostingBillsHandler,
+  decideCostingBillsHandler,
+  costingBillFileHandler,
+} from '../controllers/monthlyCosting.controller';
 import {
   assignPaidDaysTemplateHandler,
   createPaidDaysTemplateHandler,
@@ -186,6 +211,32 @@ payrollRouter.get('/reports/liability-summary', liabilitySummaryHandler);
 payrollRouter.get('/reports/pt-summary', ptSummaryHandler);
 payrollRouter.get('/reports/pt-annual', ptAnnualReturnHandler);
 payrollRouter.get('/runs/:runId/payment-details', paymentDetailsHandler);
+// Manpower costing (features.manpowerCosting; 403 elsewhere): the company's expense heads, each person's
+// expenses for a month (typed, or a sheet: without `apply` the import only says what would change), and
+// the month's cost by location.
+payrollRouter.get('/manpower-cost/heads', listExpenseHeadsHandler);
+payrollRouter.post('/manpower-cost/heads', addExpenseHeadHandler);
+payrollRouter.patch('/manpower-cost/heads/:headId', renameExpenseHeadHandler);
+payrollRouter.delete('/manpower-cost/heads/:headId', removeExpenseHeadHandler);
+payrollRouter.get('/manpower-cost/expenses', getMonthExpensesHandler);
+payrollRouter.put('/manpower-cost/expenses', saveMonthExpensesHandler);
+payrollRouter.post('/manpower-cost/expenses/import', importMonthExpensesHandler);
+payrollRouter.get('/manpower-cost/report', manpowerCostReportHandler);
+// Monthly costing (features.monthlyCosting; 403 elsewhere): the company's lines (a machine at a plant) and
+// columns, a month's figures line by line, and passing a line's figures ("OK").
+payrollRouter.get('/monthly-costing/setup', getCostingSetupHandler);
+payrollRouter.put('/monthly-costing/setup', saveCostingSetupHandler);
+payrollRouter.get('/monthly-costing/month', getMonthlyCostingHandler);
+payrollRouter.put('/monthly-costing/month', saveMonthlyCostingHandler);
+payrollRouter.post('/monthly-costing/check', checkCostingLineHandler);
+payrollRouter.put('/monthly-costing/production', saveCostingProductionHandler);
+// Bills per line and head, with a copy, OK'd before they count.
+const billCopy = multer({ storage: multer.memoryStorage(), limits: { fileSize: MULTER_FILE_LIMIT, files: 1 }, ...UTF8_FILE_NAMES }).single('file');
+payrollRouter.get('/monthly-costing/bills', listCostingBillsHandler);
+payrollRouter.post('/monthly-costing/bills', billCopy, addCostingBillHandler);
+payrollRouter.post('/monthly-costing/bills/import', importCostingBillsHandler);
+payrollRouter.post('/monthly-costing/bills/decide', decideCostingBillsHandler);
+payrollRouter.get('/monthly-costing/bills/:id/file', costingBillFileHandler);
 // The company's codes for the bank's bulk-payment file (Payroll Runs › Bank file).
 payrollRouter.put('/bank-file-settings', saveBankFileSettingsHandler);
 // A payslip's TDS work sheet, as Zoho lays it out.

@@ -19,7 +19,7 @@ import { CLOSE_CONTEST_CONFIRM, closeContest } from '../../../services/engagemen
 import { btn, btnClass } from '../../ds';
 import { IconPlus, IconStar } from '../../icons';
 import { useStore } from '../../store';
-import { Card, EmptyRow, LoadError, LoadingFigure, PageActions, SelectBox, SkeletonLines, StatusTabs, SummaryCard } from '../../ui';
+import { Card, EmptyRow, LoadError, LoadingFigure, PageActions, SearchInput, SelectBox, SkeletonLines, StatusTabs, SummaryCard } from '../../ui';
 import { useLoad } from '../../useLoad';
 import { Modal } from '../kpiUi';
 import * as L from '../look';
@@ -44,8 +44,16 @@ export function Feed() {
   const [busy, setBusy] = useState('');
   const [tourOpen, setTourOpen] = useState(false);
 
+  // Search (1 Jan 2027, HR): the words typed, asked of the server once typing pauses, so every post is searched and not only the ones loaded.
+  const [typed, setTyped] = useState('');
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => { const next = typed.trim(); setQ((was) => { if (was !== next) setSel(''); return next; }); }, 350);
+    return () => clearTimeout(t);
+  }, [typed]);
+
   const summary = useLoad(() => getFeedSummary(), [rev]);
-  const feed = useFeedPages(as, rev);
+  const feed = useFeedPages(as, rev, q);
 
   // Start on the first post. A post opened from a report may be further down
   // than the pages loaded so far, so a selection is never second-guessed.
@@ -147,6 +155,7 @@ export function Feed() {
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 12 }}>
               <StatusTabs<'live'> options={['live']} active="live" onSelect={() => undefined} labels={{ live: 'Live' }} counts={{ live: s?.total ?? 0 }} />
+              <SearchInput value={typed} onChange={setTyped} placeholder="Search posts…" width={220} />
               <SelectBox value={as} onChange={(v) => { setAs(v as FeedAs); setSel(''); }}>
                 <option value="all">Everything (HR view)</option>
                 <optgroup label="By who it went to">
@@ -180,7 +189,7 @@ export function Feed() {
                   <div className="af-card"><SkeletonLines lines={6} /></div>
                 )
               ) : posts.length === 0 ? (
-                <div className="af-empty">{as === 'all' ? 'Nothing has been posted yet.' : 'No posts for this audience.'}</div>
+                <div className="af-empty">{q ? `No posts match “${q}”.` : as === 'all' ? 'Nothing has been posted yet.' : 'No posts for this audience.'}</div>
               ) : (
                 <>
                   {posts.map((post) => (
@@ -408,23 +417,23 @@ function PinDialog({
 }
 
 /** The feed a page at a time; a change of audience or `rev` starts again from the top. */
-function useFeedPages(as: FeedAs, rev: number) {
+function useFeedPages(as: FeedAs, rev: number, q: string) {
   const [posts, setPosts] = useState<FeedCardDTO[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
   const [loadingMore, setLoadingMore] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [shownAs, setShownAs] = useState(as);
+  const [shownAs, setShownAs] = useState(`${as}|${q}`);
   const { flash } = useStore();
 
   useEffect(() => {
     let live = true;
     // On a refresh after an action the old list stays until the new one lands;
     // another audience is another feed, so that starts from the skeleton.
-    if (shownAs !== as || attempt > 0) setPosts(null);
-    setShownAs(as);
+    if (shownAs !== `${as}|${q}` || attempt > 0) setPosts(null);
+    setShownAs(`${as}|${q}`);
     setState('loading');
-    getFeedPage(as)
+    getFeedPage(as, null, q)
       .then((page) => {
         if (!live) return;
         setPosts(page.posts);
@@ -440,13 +449,13 @@ function useFeedPages(as: FeedAs, rev: number) {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [as, rev, attempt]);
+  }, [as, rev, attempt, q]);
 
   const more = useCallback(async () => {
     if (!cursor) return;
     setLoadingMore(true);
     try {
-      const page = await getFeedPage(as, cursor);
+      const page = await getFeedPage(as, cursor, q);
       setPosts((prev) => {
         const seen = new Set((prev ?? []).map((p) => p.id));
         return [...(prev ?? []), ...page.posts.filter((p) => !seen.has(p.id))];
@@ -457,7 +466,7 @@ function useFeedPages(as: FeedAs, rev: number) {
     } finally {
       setLoadingMore(false);
     }
-  }, [as, cursor, flash]);
+  }, [as, cursor, flash, q]);
 
   return { posts, state, hasMore: Boolean(cursor), more, loadingMore, retry: () => setAttempt((n) => n + 1) };
 }

@@ -21,6 +21,8 @@ import type { Emp } from '../seed';
 
 type OrgNode = {
   id: string;
+  /** A group of helpers or guards under one manager, folded into one card (GroupKey). */
+  group?: GroupKey;
   name: string;
   title: string;
   team: string;
@@ -47,6 +49,28 @@ const SPLIT_AT = 8;
 
 const sizeAt = (depth: number): [number, number] =>
   depth === 0 ? [ROOT_W, ROOT_H] : depth === 1 ? [LEAD_W, LEAD_H] : [MEMBER_W, MEMBER_H];
+/** The widest a card grows for a long name. */
+const MAX_W = 560;
+let measurer: CanvasRenderingContext2D | null = null;
+const textWidth = (text: string, font: string): number => {
+  if (!measurer) measurer = document.createElement('canvas').getContext('2d');
+  if (!measurer) return text.length * 8;
+  measurer.font = `${font} ${getComputedStyle(document.body).fontFamily}`;
+  return measurer.measureText(text).width;
+};
+const widths = new Map<string, number>();
+/** A card as wide as its name needs (the title wraps), never narrower than the usual card. */
+function widthOf(n: OrgNode, depth: number): number {
+  const key = `${n.id}|${n.name}|${n.title}|${depth}`;
+  const held = widths.get(key);
+  if (held) return held;
+  const under = headcount(n);
+  const text = Math.max(textWidth(n.name, '500 15px'), Math.min(textWidth(n.title, '12.5px'), 200));
+  const buttons = under > 0 ? 12 + 30 + 12 + 26 + String(under).length * 8 + 16 : 0;
+  const w = Math.min(MAX_W, Math.max(sizeAt(depth)[0], Math.ceil(4 + 14 + 44 + 12 + text + buttons + 14 + 6)));
+  widths.set(key, w);
+  return w;
+}
 const kindAt = (depth: number): Box['kind'] => (depth === 0 ? 'root' : depth === 1 ? 'lead' : 'row');
 
 /** Where a person's card ended up on the canvas. */
@@ -60,7 +84,20 @@ type Layout = { boxes: Box[]; lines: Line[]; width: number; height: number };
  * head of the company in practice, but anyone whose manager has left counts
  * too, which is better than hiding them.
  */
-function buildTree(emps: Emp[]): OrgNode[] {
+/** Helpers and guards, by designation (a supervisor or in-charge of guards is not one). */
+type GroupKey = 'plantheads' | 'helpers' | 'guards' | 'plantstaff' | 'rollingstaff';
+/** `heads`: a group of people who each have a team of their own (the plant heads under one manager), opened to show each with their plant. */
+const GROUPS: { key: GroupKey; name: string; test: RegExp; heads?: true }[] = [
+  { key: 'plantheads', name: 'Plant heads', test: /\bplant\s*head\b/i, heads: true },
+  { key: 'helpers', name: 'Helpers', test: /\bhelper\b/i },
+  { key: 'guards', name: 'Guards', test: /\b(guard|security)\b/i },
+  { key: 'plantstaff', name: 'Plant staff', test: /\bplant\s*staff\b/i },
+  { key: 'rollingstaff', name: 'Rolling staff', test: /\brolling\s*staff\b/i },
+];
+const ALL_GROUPS = new Set<GroupKey>(GROUPS.map((g) => g.key));
+const NOT_IN_GROUP = /supervisor|head|in-?charge|manager|officer|executive|admin/i;
+
+function buildTree(emps: Emp[], grouped: Set<GroupKey> = new Set()): OrgNode[] {
   const byId = new Map(emps.map((e) => [e.id, e]));
   const childrenOf = new Map<string, Emp[]>();
   const roots: Emp[] = [];
@@ -81,13 +118,27 @@ function buildTree(emps: Emp[]): OrgNode[] {
         const bHas = (childrenOf.get(b.id) ?? []).length > 0 ? 0 : 1;
         return aHas - bHas || a.name.localeCompare(b.name);
       });
+    // Helpers and guards under this person fold into one card each, opened like a team.
+    const kept: Emp[] = [];
+    const bunches = new Map<GroupKey, Emp[]>();
+    for (const r of reports) {
+      const g = GROUPS.find((x) => grouped.has(x.key) && x.test.test(r.role ?? '') && (x.heads || (!NOT_IN_GROUP.test(r.role ?? '') && (childrenOf.get(r.id) ?? []).length === 0)));
+      if (g) bunches.set(g.key, [...(bunches.get(g.key) ?? []), r]); else kept.push(r);
+    }
+    // One plant head under a manager is no group: they stay a card of their own.
+    for (const g of GROUPS) if (g.heads && (bunches.get(g.key) ?? []).length === 1) { kept.push(...bunches.get(g.key)!); bunches.delete(g.key); }
+    const groups: OrgNode[] = GROUPS.filter((g) => (bunches.get(g.key) ?? []).length > 0).map((g) => {
+      const members = bunches.get(g.key)!;
+      return { id: `group:${g.key}:${person.id}`, group: g.key, name: g.name, title: `${members.length} ${members.length === 1 ? 'person' : 'people'}`, team: '', photoUrl: '', children: members.map(toNode) };
+    });
     return {
       id: person.id,
       name: person.name,
       title: person.role || 'Team member',
       team: person.team === '—' ? '' : person.team,
       photoUrl: person.photoUrl,
-      children: reports.map(toNode),
+      // The plant heads' group first, then the people, then the folded groups of staff.
+      children: [...groups.filter((g) => g.group === 'plantheads'), ...kept.map(toNode), ...groups.filter((g) => g.group !== 'plantheads')],
     };
   };
   const tree = roots.sort((a, b) => a.name.localeCompare(b.name)).map(toNode);
@@ -96,7 +147,7 @@ function buildTree(emps: Emp[]): OrgNode[] {
 }
 
 /** Everyone under a node, however deep. */
-const headcount = (n: OrgNode): number => n.children.reduce((sum, k) => sum + 1 + headcount(k), 0);
+const headcount = (n: OrgNode): number => n.children.reduce((sum, k) => sum + (k.group ? 0 : 1) + headcount(k), 0);
 
 /**
  * Tidy tree, rotated: depth runs outward from the root, siblings stack top to
@@ -128,7 +179,7 @@ function layout(roots: OrgNode[], collapsed: Set<string>): Layout {
   const stack = (parent: Box, list: OrgNode[], depth: number, top: number, dir: 1 | -1) => {
     let cy = top;
     for (const k of list) {
-      const [cw] = sizeAt(depth);
+      const cw = widthOf(k, depth);
       const cx = dir > 0 ? parent.x + parent.w + LINK_W : parent.x - LINK_W - cw;
       const child = place(k, depth, cx, cy, dir);
       links.push({
@@ -141,7 +192,8 @@ function layout(roots: OrgNode[], collapsed: Set<string>): Layout {
   };
 
   const place = (n: OrgNode, depth: number, x: number, top: number, dir: 1 | -1): Box => {
-    const [w, h] = sizeAt(depth);
+    const [, h] = sizeAt(depth);
+    const w = widthOf(n, depth);
     const ks = kids(n);
     let total = spans.get(n.id) ?? h + GAP;
 
@@ -234,8 +286,11 @@ export function OrgChart() {
 }
 
 function OrgChartBody() {
-  const { emps, user, setEmpDrawerId, orgChartFocus, setOrgChartFocus } = useStore();
-  const fullRoots = useMemo(() => buildTree(emps), [emps]);
+  const { emps: everyone, user, setEmpDrawerId, orgChartFocus, setOrgChartFocus } = useStore();
+  // Contractors' workers (anyone with a vendor) are not on the company's chart.
+  const emps = useMemo(() => everyone.filter((e) => !e.vendor), [everyone]);
+  // Helpers, guards, plant staff and rolling staff are always one folded card per manager.
+  const fullRoots = useMemo(() => buildTree(emps, ALL_GROUPS), [emps]);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [query, setQuery] = useState('');
 
@@ -278,6 +333,16 @@ function OrgChartBody() {
     seeded.current = true;
     setCollapsed(new Set(foldable));
   }, [roots, foldable]);
+
+  // A group card starts folded, whenever it appears.
+  useEffect(() => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      const walk = (n: OrgNode) => { if (n.group) next.add(n.id); n.children.forEach(walk); };
+      fullRoots.forEach(walk);
+      return next.size === prev.size ? prev : next;
+    });
+  }, [fullRoots]);
 
   // ── search ────────────────────────────────────────────────────────────
   const needle = query.trim().toLowerCase();
@@ -485,7 +550,7 @@ function OrgChartBody() {
   return (
     <div style={fullBleed}>
       <div style={headerBar}>
-        <div style={{ minWidth: 0 }}>
+        <div style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
           <div style={{ fontSize: 16.4, fontWeight: 500, lineHeight: 1.5, color: 'var(--ink)' }}>
             {user?.company ?? 'Organisation'} chart
           </div>
@@ -493,7 +558,7 @@ function OrgChartBody() {
             {`${emps.length} people · ${managers} managers · ${teams} departments`}
           </div>
         </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
           <div style={searchWrap}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
               <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -506,7 +571,7 @@ function OrgChartBody() {
             />
             {matches.size > 0 && <span style={matchCount}>{matches.size}</span>}
           </div>
-          <button type="button" className="pd-btn" onClick={() => setCollapsed(new Set())}>Expand all</button>
+          <button type="button" className="pd-btn" onClick={() => { const groups = new Set<string>(); const walk = (n: OrgNode) => { if (n.group) groups.add(n.id); n.children.forEach(walk); }; roots.forEach(walk); setCollapsed(groups); }}>Expand all</button>
           <button type="button" className="pd-btn" onClick={() => setCollapsed(new Set(foldable))}>Collapse teams</button>
         </div>
       </div>
@@ -536,11 +601,11 @@ function OrgChartBody() {
                 open: !collapsed.has(b.node.id),
                 dimmed: needle.length > 0 && !matches.has(b.node.id),
                 highlighted: matches.has(b.node.id),
-                onOpen: () => openPerson(b.node.id),
+                onOpen: () => (b.node.group ? toggle(b.node.id) : openPerson(b.node.id)),
                 onToggle: () => toggle(b.node.id),
                 // The head of the full chart is already the centre; anyone
                 // else with a team can become it.
-                onFocus: b.kind === 'root' && !focused && fullRoots.length === 1 ? undefined : b.node.id === focusId ? focusBack : () => focusOn(b.node.id),
+                onFocus: b.node.group ? undefined : b.kind === 'root' && !focused && fullRoots.length === 1 ? undefined : b.node.id === focusId ? focusBack : () => focusOn(b.node.id),
                 focusActive: b.node.id === focusId,
               };
               return (
@@ -630,6 +695,16 @@ function CountToggle({ under, open, onToggle }: { under: number; open: boolean; 
 
 /** The avatar with an "open profile" badge that shows when the card is hovered. */
 function AvatarWithOpen({ node, size, font, onOpen }: { node: OrgNode; size: number; font: number; onOpen: () => void }) {
+  // A group of helpers or guards: a people mark, and no profile to open.
+  if (node.group) {
+    return (
+      <div aria-hidden style={{ flexShrink: 0, width: size, height: size, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--ink-2)', border: '1px solid var(--line)' }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="9" cy="8" r="3" /><path d="M3.5 19c.5-3 2.7-5 5.5-5s5 2 5.5 5" /><circle cx="17" cy="9" r="2.4" /><path d="M16 14.2c2.4.1 4 1.8 4.5 4.8" />
+        </svg>
+      </div>
+    );
+  }
   return (
     <div style={{ position: 'relative', flexShrink: 0 }}>
       <Avatar name={node.name} size={size} font={font} src={node.photoUrl} />
@@ -707,7 +782,7 @@ const fullBleed: CSSProperties = {
   overflow: 'hidden',
 };
 const headerBar: CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 10, padding: '16px 18px',
+  display: 'flex', alignItems: 'center', gap: '10px 16px', flexWrap: 'wrap', padding: '16px 18px',
   borderBottom: '1px solid var(--line)', flexShrink: 0,
   // Solid: this bar carries text, and a company backdrop can be dark.
   background: 'var(--surface)',
@@ -720,7 +795,7 @@ const canvas: CSSProperties = {
 };
 const searchWrap: CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 6, background: 'var(--surface)', color: 'var(--ink-3)',
-  border: '1px solid var(--line-2)', borderRadius: 999, padding: '0 12px', height: 40, width: 290, boxSizing: 'border-box',
+  border: '1px solid var(--line-2)', borderRadius: 999, padding: '0 12px', height: 40, width: 250, boxSizing: 'border-box',
 };
 const searchInput: CSSProperties = {
   flex: 1, minWidth: 0, height: '100%', border: 0, outline: 0, background: 'transparent',
@@ -756,8 +831,7 @@ const rootCard: CSSProperties = {
 const rowCard: CSSProperties = { ...headCard };
 const highlightCard: CSSProperties = { border: '2px solid var(--warn)', background: 'var(--warn-bg)' };
 const nameStyle: CSSProperties = {
-  fontSize: 15, fontWeight: 500, color: 'var(--ink)', lineHeight: 1.5,
-  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+  fontSize: 15, fontWeight: 500, color: 'var(--ink)', lineHeight: 1.5, whiteSpace: 'nowrap',
 };
 const titleStyle: CSSProperties = {
   fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.5,

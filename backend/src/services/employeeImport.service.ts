@@ -36,7 +36,7 @@ import { cleanPhone, employmentType, footerRow, headerKey, isEmpty, leftColumns,
 
 export { headerKey, norm };
 
-type Field = 'employeeId' | 'name' | 'email' | 'phone' | 'gender' | 'birthday' | 'joiningDate' | 'designation' | 'department'
+type Field = 'employeeId' | 'name' | 'email' | 'phone' | 'gender' | 'fatherName' | 'birthday' | 'joiningDate' | 'designation' | 'department'
   | 'location' | 'state' | 'branch' | 'employeeType' | 'manager' | 'isDirector'
   // Not on the person's record: templates, salary and bank details, each written through its own service.
   | 'salaryTemplate' | 'annualCtc' | 'monthlyCtc' | 'paidDaysTemplate' | 'shiftTemplate' | 'kpiTemplate'
@@ -55,6 +55,7 @@ export const IMPORT_COLUMNS: { field: Field; header: string; aliases: string[]; 
   { field: 'email', header: 'Work Email', aliases: ['work email', 'email', 'email id', 'official email', 'official email id', 'official mail', 'official mail id', 'office email', 'company email', 'work mail', 'mail id', 'e mail', 'e mail id', 'email address', 'e mail address', 'official email address', 'work email id', 'work email address', 'company email id', 'company mail id', 'office mail id', 'office email id', 'corporate email', 'corporate email id', 'official e mail', 'official e mail id', 'emailid', 'login email'], hint: 'Matches the person when there is no Employee ID. Required for a new employee.' },
   { field: 'phone', header: 'Mobile', aliases: ['mobile', 'mobile number', 'mobile no', 'phone', 'phone number', 'phone no', 'contact number', 'contact no', 'contact', 'mob', 'mob no', 'mob number', 'cell', 'cell number', 'cell no', 'personal mobile', 'personal mobile number', 'personal mobile no', 'mobile phone', 'whatsapp number', 'whatsapp no'], hint: '' },
   { field: 'gender', header: 'Gender', aliases: ['gender'], hint: '' },
+  { field: 'fatherName', header: "Father's Name", aliases: ['father s name', 'fathers name', 'father name', 'father', 'name of father', 'father husband name', 'father s husband s name', 'fathers husbands name', 'father or husband name', 'father husband', 'father s husband name', 'husband name', 'husband s name', 'son of'], hint: '' },
   { field: 'birthday', header: 'Date of Birth', aliases: ['date of birth', 'dob', 'd o b', 'birthday', 'birth date', 'birthday date', 'birth day', 'born on'], hint: 'A date: DD/MM/YYYY, or MM/DD if the header says so.' },
   { field: 'joiningDate', header: 'Date of Joining', aliases: ['date of joining', 'doj', 'd o j', 'joining date', 'joining', 'date of join', 'join date', 'joined on', 'joining dt', 'hire date', 'date of hire', 'start date', 'date of appointment', 'appointment date'], hint: 'A date: DD/MM/YYYY, or MM/DD if the header says so, e.g. "DOJ (MM/DD/YY)".' },
   { field: 'designation', header: 'Designation', aliases: ['designation', 'title', 'job title', 'desig', 'position', 'role', 'job role', 'post', 'designation name'], hint: '' },
@@ -700,7 +701,7 @@ async function applyImportNow(adminUserId: string, importId: string, choices: { 
   for (const w of imp.writes.filter((x) => !x.userId)) {
     try {
       const e = await createEmployeeForAdmin(adminUserId, {
-        name: w.set.name, email: w.set.email, employeeId: w.set.employeeId, mobile: w.set.phone, gender: w.set.gender,
+        name: w.set.name, email: w.set.email, employeeId: w.set.employeeId, mobile: w.set.phone, gender: w.set.gender, fatherName: w.set.fatherName,
         designation: w.set.designation, department: w.set.department, location: w.set.location, branch: w.set.branch,
         employeeType: w.set.employeeType, birthday: w.set.birthday, joiningDate: w.set.joiningDate,
         managerUserId: w.set.manager && !w.set.manager.startsWith('new:') ? w.set.manager : undefined,

@@ -1,4 +1,5 @@
-// Add user (24 Nov, HR): one form first, the same details the offer letter takes: name, personal email,
+// Add user (24 Nov, HR): one form first, the same details the offer letter takes: name, father's name (30 Dec,
+// a company with several people of one name), personal email,
 // phone, onboarding template, role, team, reporting manager, place, joining date, CTC, probation, notice,
 // type and responsibilities. Continue then goes by the joining date:
 // - already passed (or today): the Add employee wizard, its Basic details filled in from here (with the
@@ -24,7 +25,7 @@ type Errors = Partial<Record<keyof OfferFields | 'name' | 'email' | 'phone', str
 
 /** What the form took, for the wizard or the offer letter. */
 export type NewUserDetails = {
-  name: string; personalEmail: string; phone: string; templateId: string; fields: OfferFields;
+  name: string; fatherName: string; personalEmail: string; phone: string; templateId: string; fields: OfferFields;
 };
 
 export function AddUserDialog({ pay, canAddEmployee, canOffer, onClose, onDone, onJoined, onOffer }: {
@@ -47,6 +48,7 @@ export function AddUserDialog({ pay, canAddEmployee, canOffer, onClose, onDone, 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [fatherName, setFatherName] = useState('');
   const [fields, setFields] = useState<OfferFields>(() => ({ ...blankOfferFields(), validTill: todayKey() }));
   const [templates, setTemplates] = useState<TemplateListItem[]>([]);
   const [templateId, setTemplateId] = useState('');
@@ -90,7 +92,7 @@ export function AddUserDialog({ pay, canAddEmployee, canOffer, onClose, onDone, 
     if (errors[k]) setErrors((e) => ({ ...e, [k]: undefined }));
   };
 
-  const details = (): NewUserDetails => ({ name: name.trim(), personalEmail: email.trim(), phone: phone.trim(), templateId, fields });
+  const details = (): NewUserDetails => ({ name: name.trim(), fatherName: fatherName.trim(), personalEmail: email.trim(), phone: phone.trim(), templateId, fields });
   const joined = Boolean(fields.tj) && fields.tj <= todayKey();
 
   // Continue: who they are is always needed; a joiner still to come also needs the offer's details.
@@ -120,7 +122,7 @@ export function AddUserDialog({ pay, canAddEmployee, canOffer, onClose, onDone, 
     setBusy(true); setError(''); setNonWorking(null);
     try {
       const r = await confirmOffer({
-        candidate: { name: name.trim(), personalEmail: email.trim(), phone: phone.trim() || undefined },
+        candidate: { name: name.trim(), personalEmail: email.trim(), phone: phone.trim() || undefined, fatherName: fatherName.trim() || undefined },
         fields: { ...cleanOfferFields(fields), validTill: todayKey() }, templateId: templateId || undefined, emailPortal,
       }, { allowNonWorkingDay: allow });
       flash(`${firstName(name)} is confirmed and on the onboarding board${emailPortal ? '. Their joining portal sign-in is on its way' : ''}`);
@@ -210,6 +212,9 @@ export function AddUserDialog({ pay, canAddEmployee, canOffer, onClose, onDone, 
         </Field>
         <Field label="Personal email" required error={errors.email} hint="Their joining portal and onboarding use this email">
           <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); if (errors.email) setErrors((x) => ({ ...x, email: undefined })); }} placeholder="name@example.com" style={style('email')} />
+        </Field>
+        <Field label="Father's name">
+          <input value={fatherName} maxLength={120} onChange={(e) => setFatherName(e.target.value)} placeholder="e.g. Arvind Mehta" style={inputStyle} />
         </Field>
         <Field label="Phone" error={errors.phone}>
           <input value={phone} onChange={(e) => { setPhone(e.target.value); if (errors.phone) setErrors((x) => ({ ...x, phone: undefined })); }} placeholder="+91" style={style('phone')} />

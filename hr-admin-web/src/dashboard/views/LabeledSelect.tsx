@@ -1,6 +1,7 @@
 // A pill-shaped filter with its label inside ("Department  All departments ⌄"),
 // laid out in a row with `.ar-filters`. Shared by the Attendance report and the
 // Time office pages.
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { btn, btnClass } from '../ds';
 import './labeled-select.css';
@@ -13,6 +14,37 @@ export function LabeledSelect({ label, value, onChange, options }: { label: stri
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
     </label>
+  );
+}
+
+/** The same pill for a filter that takes several values at once ("Location  Plant 01, Plant 04 ⌄"); none chosen is all of them. */
+export function LabeledMulti({ label, values, onChange, options, all }: { label: string; values: string[]; onChange: (v: string[]) => void; options: string[]; all: string }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key); };
+  }, [open]);
+  const text = values.length === 0 ? all : values.length <= 2 ? values.join(', ') : `${values.length} chosen`;
+  return (
+    <div ref={box} className="ar-sel ar-multi">
+      <span>{label}</span>
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)} title={values.join(', ')}>{text}</button>
+      {open && (
+        <div role="listbox" aria-multiselectable aria-label={label} className="ar-multi-list">
+          {options.map((o) => (
+            <label key={o}>
+              <input type="checkbox" checked={values.includes(o)} onChange={() => onChange(values.includes(o) ? values.filter((v) => v !== o) : [...values, o])} />
+              {o}
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

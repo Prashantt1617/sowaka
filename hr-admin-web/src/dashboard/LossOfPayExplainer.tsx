@@ -13,6 +13,7 @@ const periodTitle = (period: string) =>
 const TRIGGER_DAY: Record<DeductionTrigger, (d: CalendarDayDTO) => boolean> = {
   late: (d) => d.lateByMinutes > 0,
   early: (d) => (d.earlyByMinutes ?? 0) > 0,
+  late_or_early: (d) => d.lateByMinutes > 0 || (d.earlyByMinutes ?? 0) > 0,
   absent: (d) => d.status === 'absent',
   half_day: (d) => d.status === 'half_day' || d.status === 'missed_punch',
   leave: (d) => d.status === 'on_leave',
@@ -122,7 +123,7 @@ export function LossOfPayExplainer({ userId, payslip, onClose, window: known }: 
                       ? `${label}: every day unpaid, a half day half · ${line.count} ${line.count === 1 ? 'day' : 'days'} taken`
                       : lateBy
                       ? `${label}: ${fmt(line.deductDays ?? 0)} paid ${line.deductDays === 1 ? 'day' : 'days'} each time · ${line.count} ${line.count === 1 ? 'day' : 'days'}`
-                      : `${label}: every ${line.every ?? '—'} → ${line.deductDays ?? '—'} paid ${line.deductDays === 1 ? 'day' : 'days'}`}
+                      : `${label}: ${line.freePerMonth ? `first ${line.freePerMonth} free, then ` : ''}every ${line.every ?? '—'} → ${line.deductDays ?? '—'} paid ${line.deductDays === 1 ? 'day' : 'days'}`}
                   </div>
                   <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--bad)', marginTop: 4 }}>
                     Total deducted days → {fmt(line.days)}

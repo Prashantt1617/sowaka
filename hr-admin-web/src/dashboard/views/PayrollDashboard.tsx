@@ -12,6 +12,7 @@ import { useLoad } from '../useLoad';
 import { getPayrollDashboard, type CostRange, type PayrollDashboardReport } from '../../services/payroll';
 import { OPEN_REPORT_KEY } from './PayrollReports';
 import { EmployeeAppSettingsCard } from './EmployeeAppSettings';
+import { Headcount } from './Headcount';
 import * as Lk from './look';
 
 const STATUS: Record<string, { label: string; bg: string; fg: string }> = {
@@ -63,6 +64,7 @@ export function PayrollDashboard() {
 
   return (
     <div style={{ display: 'grid', gap: 20 }}>
+      <Headcount />
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--ink-2)' }}>
           <input type="checkbox" checked={includeDrafts} onChange={(e) => setIncludeDrafts(e.target.checked)} /> Include draft runs in the figures

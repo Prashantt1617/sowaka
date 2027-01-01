@@ -45,6 +45,12 @@ function ts(iso: string): number {
 
 const cap = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
+/** YYYY-MM-DD of a moment, in India time. */
+const istDay = (iso: string): string => {
+  const n = Date.parse(iso);
+  return Number.isNaN(n) ? '' : new Date(n + 330 * 60_000).toISOString().slice(0, 10);
+};
+
 /** Inclusive date-range test on a row's canonical ISO date (YYYY-MM-DD). Empty
  *  bounds are treated as open-ended. */
 export function inDateRange(refISO: string, from: string, to: string): boolean {
@@ -290,6 +296,7 @@ export function adaptCorrection(dto: RegularizationDTO, managerName: string): Co
 
 export function adaptReimb(dto: ClaimDTO, managerName: string): Reimb {
   const byAdmin = dto.decidedByRole === 'admin';
+  const appliedISO = istDay(dto.createdAt);
   return {
     id: dto.id,
     name: dto.employee.name,
@@ -299,7 +306,7 @@ export function adaptReimb(dto: ClaimDTO, managerName: string): Reimb {
     amount: '₹' + dto.amount.toLocaleString('en-IN'),
     amountN: dto.amount,
     billDate: billSpan(dto.receipts) ?? fmtDay(dto.expenseDate),
-    applyDate: fmtDay(dto.createdAt),
+    applyDate: fmtDay(appliedISO || dto.createdAt),
     status: cap(dto.status) as ReqStatus,
     bill: dto.receiptName || '—',
     hasBill: Boolean(dto.hasReceipt),
@@ -307,6 +314,7 @@ export function adaptReimb(dto: ClaimDTO, managerName: string): Reimb {
     eRemark: dto.note || '',
     mRemark: dto.managerNote || '',
     refISO: dto.expenseDate,
+    appliedISO,
     submitterId: dto.userId,
     byAdmin,
     receipts: (dto.receipts ?? []).map((r) => ({
@@ -365,6 +373,7 @@ export function adaptEmployees(dtos: EmployeeDTO[]): Emp[] {
     branch: e.branch || '',
     recognition: e.recognition || '',
     empType: empTypeOf(e.employeeType),
+    vendor: e.vendor || '',
     manager: e.managerName || '—',
     managerId: e.managerUserId || '',
     dob: fmtDate(e.birthday),
@@ -372,6 +381,7 @@ export function adaptEmployees(dtos: EmployeeDTO[]): Emp[] {
     joiningDate: e.joiningDate || '',
     birthday: e.birthday || '',
     gender: e.gender || '',
+    fatherName: e.fatherName || '',
     phone: e.phone || '',
     isDirector: e.isDirector === true,
     exit: e.exit ?? null,
@@ -577,6 +587,7 @@ export function adaptWorkspace(ws: WorkspaceDTO, user: AuthUser): {
     joiningDate: '',
     birthday: '',
     gender: '',
+    fatherName: '',
     phone: '',
     isDirector: false,
     documents: [],

@@ -57,7 +57,7 @@ const EMPLOYEE_LIST_FIELDS = [
   'userId', 'name', 'email', 'profilePhotoKey', 'profilePhotoUrl', 'documents', 'department', 'designation', 'state', 'role',
   'isLeadership', 'dashboardAccess', 'overtimeEligible', 'managerUserId', 'lifecycleStatus',
   'exit.lastWorkingDay', 'exit.kind', 'exit.accessEndedAt', 'employeeId', 'location', 'branch', 'recognition.label',
-  'employeeType', 'joiningDate', 'birthday', 'gender', 'phone', 'isDirector',
+  'employeeType', 'vendor', 'joiningDate', 'birthday', 'gender', 'fatherName', 'phone', 'isDirector',
 ];
 
 /**
@@ -103,9 +103,11 @@ export async function listAllEmployeesForAdmin(adminUserId: string, viewer?: { s
     branch: e.branch,
     recognition: e.recognition?.label,
     employeeType: e.employeeType,
+    vendor: e.vendor,
     joiningDate: e.joiningDate ? e.joiningDate.toISOString().slice(0, 10) : undefined,
     birthday: e.birthday ? e.birthday.toISOString().slice(0, 10) : undefined,
     gender: e.gender,
+    fatherName: e.fatherName,
     phone: e.phone,
     isDirector: e.isDirector === true,
   }));
@@ -138,7 +140,7 @@ export interface CreateEmployeeInput {
   name?: string; email?: string; designation?: string; department?: string;
   location?: string; employeeType?: string; managerUserId?: string;
   birthday?: string; joiningDate?: string;
-  employeeId?: string; gender?: string; mobile?: string; branch?: string;
+  employeeId?: string; gender?: string; mobile?: string; branch?: string; fatherName?: string;
   /** Their own email (Add user's form): the onboarding portal and app onboarding use it. */
   personalEmail?: string;
   /** The onboarding template a recent joiner's journey follows (the company default when left out). */
@@ -196,6 +198,7 @@ export async function createEmployeeForAdmin(adminUserId: string, input: CreateE
     // and the unique index then refuses the second employee without an id.
     ...(employeeId ? { employeeId } : {}),
     gender: input.gender?.trim() || undefined,
+    ...(input.fatherName?.trim() ? { fatherName: input.fatherName.trim().slice(0, 120) } : {}),
     phone: input.mobile?.trim() || undefined,
     ...(personalEmail ? { personalEmail } : {}),
     branch: input.branch?.trim() || undefined,
@@ -264,7 +267,7 @@ export async function setOvertimeEligibilityForAdmin(
 export interface EmployeeDetailsInput {
   name?: string; email?: string; employeeId?: string; joiningDate?: string; birthday?: string;
   mobile?: string; gender?: string; designation?: string; department?: string; location?: string;
-  employeeType?: string; isDirector?: boolean;
+  employeeType?: string; isDirector?: boolean; fatherName?: string;
 }
 
 /**
@@ -287,6 +290,16 @@ async function isSelfOrBelow(editor: User, employee: User): Promise<boolean> {
 }
 
 /**
+ * Whether `editor` may change an existing work email: a dashboard admin (HR) in a
+ * company with features.emailEdit switched on. Nobody else, managers included.
+ */
+async function mayChangeWorkEmail(editor: User): Promise<boolean> {
+  if (editor.dashboardAdmin !== true || !editor.org) return false;
+  const company = await companies().findOne({ id: editor.org }, { projection: { _id: 0, features: 1 } });
+  return company?.features?.emailEdit === true;
+}
+
+/**
  * Edits an employee's profile details from the dashboard. Only someone given
  * `canEditEmployeeDetails`: a dashboard admin (HR) for anyone in the company,
  * anyone else for themselves and the people below them.
@@ -305,7 +318,7 @@ export async function updateEmployeeDetailsForAdmin(editorUserId: string, employ
   const set: Partial<User> = {};
   const unset: Record<string, ''> = {};
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : undefined);
-  const optional = (key: 'phone' | 'gender' | 'designation' | 'department' | 'location', value: unknown) => {
+  const optional = (key: 'phone' | 'gender' | 'designation' | 'department' | 'location' | 'fatherName', value: unknown) => {
     const v = text(value);
     if (v === undefined) return;
     if (v) set[key] = v.slice(0, 120);
@@ -329,6 +342,11 @@ export async function updateEmployeeDetailsForAdmin(editorUserId: string, employ
     const email = text(input.email)?.toLowerCase();
     if (!email || !/^\S+@\S+\.\S+$/.test(email)) throw new AdminError(400, 'A valid work email is required');
     if (email !== employee.email) {
+      // Filling in a missing email (Setup tracker) is always allowed. Changing one is the
+      // sign-in address, so only HR, and only where the company has features.emailEdit.
+      if (employee.email && !(await mayChangeWorkEmail(editor))) {
+        throw new AdminError(403, 'Work email can\'t be changed');
+      }
       if (await users().findOne({ email, userId: { $ne: employee.userId } })) {
         throw new AdminError(409, 'An employee with this email already exists');
       }
@@ -357,6 +375,7 @@ export async function updateEmployeeDetailsForAdmin(editorUserId: string, employ
   else if (birthday === null) unset.birthday = '';
   optional('phone', input.mobile);
   optional('gender', input.gender);
+  optional('fatherName', input.fatherName);
   optional('designation', input.designation);
   optional('department', input.department);
   optional('location', input.location);
@@ -374,6 +393,8 @@ export async function updateEmployeeDetailsForAdmin(editorUserId: string, employ
   if (!updated) throw new AdminError(404, 'Employee not found');
   // Days before a joining date are not graded: the calendar follows a new one at once.
   if (set.joiningDate && employee.org) invalidateAttendanceSetup(employee.org);
+  // Signed-in requests keep the user for a few seconds: show the new email at once.
+  if (set.email) forgetAuthUser(employee.userId);
   const changes = detailChanges(employee, set, unset);
   void logActivity({ org: employee.org ?? '', userId: employee.userId, byUserId: editorUserId, kind: 'details', title: detailsTitle(changes), changes });
   return { userId: updated.userId, changed: [...Object.keys(set), ...Object.keys(unset)] };
@@ -391,6 +412,17 @@ export const EMPLOYEE_DOCUMENT_TYPES = [
   'Resume',
   // Appointment letters, employment agreements, PF forms.
   'Agreement',
+  // What a company files from its own joining set (30 Dec 2026): the forms, the KYC copies, a photograph.
+  'Joining form',
+  'Enrolment form',
+  'Form 11',
+  'Aadhaar card',
+  'PAN card',
+  'Bank detail',
+  'Photograph',
+  'Education certificate',
+  'Asset handover form',
+  'Other',
 ] as const;
 
 export interface EmployeeDocumentView {

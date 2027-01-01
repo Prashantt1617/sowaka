@@ -4,6 +4,7 @@ import { activeManagerId } from './approver';
 import { correctionWindowDays } from './correction-grant';
 import { ObjectId, type WithId } from 'mongodb';
 import { attendanceRecords, attendanceRegularizations, companies, offices, users } from '../config/db';
+import { changeOf, changeRefusal } from './decisionChange.service';
 import { forgetSwrExcept } from './swr-cache';
 import { PunchLocation } from '../models/office.model';
 import { User } from '../models/user.model';
@@ -20,7 +21,7 @@ import {
   RegularizationStatus, PUNCH_OUT_MIN_GAP_MINUTES } from '../models/attendance.model';
 import { approvalRulesFor, isWeekOffDay, managerMayDecide, policyForUser, shiftPolicyFor } from './shift.service';
 import { orgUsers, orgUsersWithRows, sortLikeMongo } from './admin-scope';
-import { DayMark, HALF_DAY_CORRECTION_OUTCOMES, ShiftPolicyRules } from '../models/shift.model';
+import { DayMark, HALF_DAY_CORRECTION_OUTCOMES, ShiftPolicyRules, ShiftWindow } from '../models/shift.model';
 import { holidayDatesForUser } from './holiday.service';
 import { resolveProfilePhoto } from './s3-connect-media.service';
 import { requestViewer } from '../middleware/request-viewer';
@@ -120,8 +121,6 @@ export async function recordPunch(
   faceToken?: string,
 ) {
   if (type !== 'in' && type !== 'out') throw new AttendanceError(400, 'type must be in or out');
-  // Narrowed once, for the closure below, which TypeScript does not narrow into.
-  const kind = type;
   // The person as the auth check read them, when the punch is their own.
   const found =
     requestViewer(userId) ?? (await users().findOne({ userId }, { projection: { profilePhotoUrl: 0 } }));
@@ -142,6 +141,9 @@ export async function recordPunch(
     org ? companies().findOne({ id: org }, { projection: { _id: 0, faceId: 1 } }) : Promise.resolve(null),
   ]);
   const preloaded = { workDate, record: today };
+  // Narrowed once, for the closure below, which TypeScript does not narrow into. A "punch in" on a
+  // day still open past midnight is its punch out (closesOpenDay).
+  const kind: 'in' | 'out' = type === 'in' && closesOpenDay(today, new Date()) ? 'out' : type;
   // No punch-out in the first half hour after the punch-in: checked before the
   // face check is spent, so an early try costs nothing but the answer.
   if (kind === 'out') await refuseEarlyPunchOut(userId, workDate, today);
@@ -160,7 +162,7 @@ export async function recordPunch(
   }
   let claimed: Awaited<ReturnType<typeof claimFaceToken>>;
   try {
-    claimed = await claimFaceToken(userId, faceToken, `punch-${type} ${workDate}`);
+    claimed = await claimFaceToken(userId, faceToken, `punch-${kind} ${workDate}`);
   } catch (error) {
     if (error instanceof FaceIdError) throw new AttendanceError(error.statusCode, error.message, error.details);
     throw error;
@@ -249,6 +251,25 @@ export async function recordPunch(
 }
 
 export { PUNCH_OUT_MIN_GAP_MINUTES };
+
+/**
+ * Whether a "punch in" made at `now` is really the punch out of the day it lands on.
+ *
+ * A punch is filed under the UTC date, 05:30 to 05:30 in India, so a shift that began in the
+ * evening is still open after midnight. App builds up to 1.4.5 (101) go by the phone's date and
+ * offer only Punch In from midnight, which was refused as "Already punched in today": night
+ * workers could not punch out (Maxima, December 2026). Between midnight and 05:30 a punch in on a
+ * day already punched in and not yet out is therefore taken as its punch out, which is what
+ * later builds send. A day the attendance machine is still filling is left to the machine.
+ */
+export function closesOpenDay(
+  today: Pick<AttendanceRecord, 'punchIn' | 'punchOut' | 'machineOutPending'> | null | undefined,
+  now: Date,
+): boolean {
+  if (!today?.punchIn || today.punchOut || today.machineOutPending) return false;
+  const phoneDate = new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+  return phoneDate !== now.toISOString().slice(0, 10);
+}
 
 /**
  * Refuses a punch-out that comes within [PUNCH_OUT_MIN_GAP_MINUTES] of the
@@ -590,6 +611,34 @@ export function minutesAfterShiftStart(punchIn: Date, startTime: string): number
   return Math.round((punchIn.getTime() - start.getTime()) / 60_000);
 }
 
+/**
+ * The policy with the working window this day was worked on: the template's main window, or one of
+ * its `moreShifts`, whichever starts nearest the punch-in (round the clock, so a 06:50 punch is the
+ * 07:00 shift and a 18:40 one the 19:00). Windows naming locations are for people there only, and
+ * people there use only those. No punch-in, or one window: the policy as it is.
+ */
+export function shiftFor<P extends Pick<ShiftPolicyRules, 'startTime' | 'endTime'> & { moreShifts?: ShiftWindow[] }>(
+  policy: P,
+  punchIn: Date | null | undefined,
+  location?: string | null,
+): P {
+  const more = policy.moreShifts ?? [];
+  if (more.length === 0) return policy;
+  const named = more.filter((w) => (w.locations ?? []).length > 0 && !!location && w.locations!.includes(location));
+  const windows = named.length > 0
+    ? named
+    : [{ startTime: policy.startTime, endTime: policy.endTime }, ...more.filter((w) => (w.locations ?? []).length === 0)];
+  if (!punchIn) return windows[0].startTime === policy.startTime && windows[0].endTime === policy.endTime ? policy : { ...policy, startTime: windows[0].startTime, endTime: windows[0].endTime };
+  const office = new Date(punchIn.getTime() + OFFICE_OFFSET_MS);
+  const at = office.getUTCHours() * 60 + office.getUTCMinutes();
+  const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+  const gap = (start: string) => { const d = Math.abs(at - minutesOf(start)); return Math.min(d, 1440 - d); };
+  let best = windows[0];
+  for (const w of windows) if (gap(w.startTime) < gap(best.startTime)) best = w;
+  if (best.startTime === policy.startTime && best.endTime === policy.endTime) return policy;
+  return { ...policy, startTime: best.startTime, endTime: best.endTime };
+}
+
 /** Two taps this close together are one tap the device recorded twice. */
 const ONE_TAP_MS = 60_000;
 
@@ -753,7 +802,7 @@ export async function requestRegularization(
   // this the app's choices were advisory: a request for anything at all went
   // through, whatever HR had allowed.
   if (hasDayType) {
-    const mark = markForDay(policy, record?.punchIn ?? null, record?.punchOut ?? null);
+    const mark = markForDay(shiftFor(policy, record?.punchIn ?? null, employee.location), record?.punchIn ?? null, record?.punchOut ?? null);
     const allowed = correctionOutcomesFor(mark, policy.correction.absentOutcomes ?? []);
     // A claim about where the day was worked is always permitted.
     // Where the day was worked, rather than what it counts as, so these sit
@@ -938,32 +987,76 @@ export async function adminDecideRegularization(
   if (pending.userId === adminUserId) {
     throw new AttendanceError(403, 'You cannot override your own request');
   }
-  if (pending.status !== 'pending') {
-    throw new AttendanceError(409, 'Correction request has already been decided');
-  }
   // Same org check the other dashboard overrides make: an admin decides for
   // their own company and nobody else's.
   const employees = await orgUsers(adminUserId, ['userId']);
   if (!employees.some((employee) => employee.userId === pending.userId)) {
     throw new AttendanceError(404, 'Correction request not found');
   }
+  // A decided request stays decided, unless the company lets HR change decisions (features.hrChangesDecisions).
+  const changing = pending.status !== 'pending';
+  if (changing) {
+    const refusal = await changeRefusal(adminUserId, pending.status, decision, managerNote);
+    if (refusal) throw new AttendanceError(refusal.startsWith('needs') ? 400 : 409, `Correction request ${refusal === 'already been decided' ? 'has already been decided' : refusal}`);
+    // An approval is taken back only when the day can be put back as it was before it.
+    if (pending.status === 'approved') {
+      const why = await cannotUndoApproval(pending);
+      if (why) throw new AttendanceError(409, why);
+    }
+  }
 
   const decidedAt = new Date();
   const result = await attendanceRegularizations().findOneAndUpdate(
-    { _id: new ObjectId(id), status: 'pending' },
+    { _id: new ObjectId(id), status: pending.status },
     {
       $set: {
         status: decision, managerNote, decidedAt, decidedByUserId: adminUserId, decidedByRole: 'admin' as const,
       },
+      ...(changing
+        ? { $push: { decisionChanges: changeOf(pending.status, decision, adminUserId, decidedAt, managerNote, { decidedByUserId: pending.decidedByUserId, decidedByRole: pending.decidedByRole, decidedAt: pending.decidedAt, note: pending.managerNote }) } }
+        : {}),
     },
     { returnDocument: 'after' },
   );
   if (!result) throw new AttendanceError(409, 'Correction request has already been decided');
 
+  // An approval changed to declined: the day goes back to what it was before the approval wrote to it.
+  if (changing && pending.status === 'approved') await undoApproval(pending);
   await applyRegularizationDecision(result, decision, decidedAt, managerNote);
   // A decided request shows on the Time office pages at once, not after their cache's minute.
   await forgetTimeOfficeFor(result.userId);
   return (await enrichRegularizations([result]))[0];
+}
+
+/** The day's punch record as it stood before an approval wrote to it (kept on the request from 1 Jan 2027). */
+type DayBefore = { exists: boolean; record?: Record<string, unknown> };
+
+/** The approval wrote the whole record itself: nothing was there before it. */
+const madeByApproval = (day: { sourceKey?: string } | null) => String(day?.sourceKey ?? '').startsWith('regularization|');
+
+/**
+ * Why an approved request's effect on the day cannot be taken back, or null when it can. With the day kept
+ * from before the approval it always can. Without it (approved before that was kept): when the approval made the
+ * day's record itself, or it is an out-of-location punch whose punch-in is the approved one.
+ */
+async function cannotUndoApproval(request: AttendanceRegularization): Promise<string | null> {
+  if ((request as { dayBefore?: DayBefore }).dayBefore) return null;
+  const day = await attendanceRecords().findOne({ employeeId: request.employeeId, workDate: request.workDate }, { projection: { _id: 0, sourceKey: 1, punchIn: 1 } });
+  if (!day || madeByApproval(day)) return null;
+  if (request.kind === 'out_of_location' && request.outsideLocation && day.punchIn && +new Date(day.punchIn) === +new Date(request.outsideLocation.at)) return null;
+  return "This was approved before the day's earlier punches were kept, so it cannot be put back from here: mark the day on the employee's calendar instead";
+}
+
+/** Puts the day back as it was before the approval (see cannotUndoApproval for when that is known). */
+async function undoApproval(request: AttendanceRegularization): Promise<void> {
+  const key = { employeeId: request.employeeId, workDate: request.workDate };
+  const before = (request as { dayBefore?: DayBefore }).dayBefore;
+  if (before?.exists && before.record) {
+    await attendanceRecords().replaceOne(key, { ...before.record, updatedAt: new Date() } as never, { upsert: true });
+    return;
+  }
+  // Nothing before the approval (kept so, or the approval made the record, or the approved out-of-location punch-in).
+  await attendanceRecords().deleteOne(key);
 }
 
 /** The work an approved or declined correction sets off, whoever decided it. */
@@ -974,6 +1067,12 @@ async function applyRegularizationDecision(
   managerNote: string,
 ) {
   if (decision === 'approved') {
+    // The day as it stands now is kept on the request, so a changed decision can put it back (HR changes decisions).
+    const dayNow = await attendanceRecords().findOne({ employeeId: result.employeeId, workDate: result.workDate }, { projection: { _id: 0 } });
+    const requestId = (result as { _id?: ObjectId })._id;
+    if (requestId) {
+      await attendanceRegularizations().updateOne({ _id: requestId }, { $set: { dayBefore: dayNow ? { exists: true, record: dayNow } : { exists: false } } } as never);
+    }
     // Fold the decision into the canonical attendance record so the employee's
     // calendar reflects what was approved, not just the request. Corrections
     // raised before day types still carry punch times, so both are applied.

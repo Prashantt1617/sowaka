@@ -47,7 +47,7 @@ export function AddUserButton({ onConfirmed }: { onConfirmed?: (journeyId: strin
   // Joined already: the wizard, Basic details filled in from the form.
   const joined = (d: NewUserDetails) => openWizard({
     basic: {
-      ...splitName(d.name), personalEmail: d.personalEmail, mobile: d.phone, doj: d.fields.tj,
+      ...splitName(d.name), fatherName: d.fatherName, personalEmail: d.personalEmail, mobile: d.phone, doj: d.fields.tj,
       designation: d.fields.designation.trim(), department: (d.fields.department ?? '').trim(), workLocation: (d.fields.location ?? '').trim(),
     },
     managerUserId: d.fields.managerUserId || undefined,
@@ -58,7 +58,7 @@ export function AddUserButton({ onConfirmed }: { onConfirmed?: (journeyId: strin
   // Still to join: Documents › Offer letter on a new joiner, the form kept as that page's own draft.
   const offer = (d: NewUserDetails) => {
     try {
-      sessionStorage.setItem(NEW_OFFER_STASH_KEY, JSON.stringify({ name: d.name, email: d.personalEmail, phone: d.phone, fields: d.fields, edits: {}, bodyEdit: null, templateId: d.templateId }));
+      sessionStorage.setItem(NEW_OFFER_STASH_KEY, JSON.stringify({ name: d.name, fatherName: d.fatherName, email: d.personalEmail, phone: d.phone, fields: d.fields, edits: {}, bodyEdit: null, templateId: d.templateId }));
       sessionStorage.setItem(DOCS_OPEN_KEY, JSON.stringify({ kind: 'offer', newOffer: true }));
     } catch { /* Documents opens on the offer letter anyway */ }
     setOpen(null);

@@ -1,6 +1,7 @@
 import { assertInTeam, scopedUserIds } from './manager-scope';
+import { changeOf, changeRefusal } from './decisionChange.service';
 import { overtimeApproverFor, overtimeTemplateFor, overtimeTemplateResolver } from './overtimeTemplate.service';
-import { compensationOffered, type OvertimeCompensationOffer } from '../models/overtimeTemplate.model';
+import { compensationOffered, fromPunches, type OvertimeCompensationOffer } from '../models/overtimeTemplate.model';
 import { ObjectId } from 'mongodb';
 import { overtimeRequests, shiftAssignments, users } from '../config/db';
 import {
@@ -46,6 +47,10 @@ export async function createOvertimeRequest(
   const policy = await policyForUser(userId);
   if (overtimeRules.eligible === false) {
     throw new OvertimeError(403, 'Overtime is not enabled for you');
+  }
+  // Counted from punches (the template says so): there is nothing to mark by hand.
+  if (fromPunches(overtimeRules)) {
+    throw new OvertimeError(403, 'Your overtime is counted from your punches');
   }
   const daysBack = Math.round(
     (startOfUtcDay(new Date()).getTime() - workDate.getTime()) / 86_400_000,
@@ -297,8 +302,10 @@ async function recordDecision(
     if (decided) compensation = decided;
   }
   const now = new Date();
+  // Pending as always; a decided one only from the dashboard's change of a decision (adminDecideOvertime checked it).
+  const changing = request.status !== 'pending';
   const updated = await overtimeRequests().findOneAndUpdate(
-    { _id: request._id, status: 'pending' },
+    { _id: request._id, status: request.status },
     {
       $set: {
         status: decision,
@@ -311,6 +318,9 @@ async function recordDecision(
         decidedAt: now,
         updatedAt: now,
       },
+      ...(changing
+        ? { $push: { decisionChanges: changeOf(request.status, decision, decidedByUserId, now, managerNote ?? '', { decidedByUserId: request.decidedByUserId, decidedByRole: request.decidedByRole, decidedAt: request.decidedAt, note: request.managerNote }) } }
+        : {}),
     },
     { returnDocument: 'after' },
   );
@@ -453,12 +463,14 @@ export async function adminDecideOvertime(
   if (request.userId === adminUserId) {
     throw new OvertimeError(403, 'You cannot override your own request');
   }
-  if (request.status !== 'pending') {
-    throw new OvertimeError(409, 'Overtime request has already been decided');
-  }
   const managerNote = input.managerNote?.trim();
   if (managerNote && managerNote.length > 500) {
     throw new OvertimeError(400, 'Note cannot exceed 500 characters');
+  }
+  // A decided request stays decided, unless the company lets HR change decisions (features.hrChangesDecisions).
+  if (request.status !== 'pending') {
+    const refusal = await changeRefusal(adminUserId, request.status, decision, managerNote);
+    if (refusal) throw new OvertimeError(refusal.startsWith('needs') ? 400 : 409, `Overtime request ${refusal === 'already been decided' ? 'has already been decided' : refusal}`);
   }
   return await recordDecision(request, decision, managerNote, input.compensation, adminUserId, 'admin');
 }

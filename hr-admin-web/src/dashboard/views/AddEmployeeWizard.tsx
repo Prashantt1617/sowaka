@@ -31,6 +31,7 @@ type Basic = {
   firstName: string;
   middleName: string;
   lastName: string;
+  fatherName: string;
   employeeId: string;
   doj: string;
   payrollInclusion: 'this' | 'next';
@@ -46,7 +47,7 @@ type Basic = {
 };
 
 const EMPTY_BASIC: Basic = {
-  firstName: '', middleName: '', lastName: '', employeeId: '', doj: '',
+  firstName: '', middleName: '', lastName: '', fatherName: '', employeeId: '', doj: '',
   payrollInclusion: 'this', workEmail: '', personalEmail: '', mobile: '', isDirector: false,
   gender: '', workLocation: '', designation: '', department: '', manager: '',
 };
@@ -296,6 +297,7 @@ export function AddEmployeeWizard({ onClose, prefill }: { onClose: () => void; p
         location: basic.workLocation.trim() || undefined,
         gender: basic.gender || undefined,
         mobile: basic.mobile.trim() || undefined,
+        fatherName: basic.fatherName.trim() || undefined,
         joiningDate: basic.doj || undefined,
         managerUserId: options.managers.find((m) => m.name === basic.manager)?.userId,
       });
@@ -715,6 +717,12 @@ function BasicStep({ basic, set, touched, missing, options, idSuggested, idTaken
         </Field>
         <Field label="Mobile Number">
           <input value={basic.mobile} onChange={(e) => set('mobile', e.target.value)} placeholder="+91 98765 43210" style={inputStyle} />
+        </Field>
+      </div>
+
+      <div style={grid2}>
+        <Field label="Father's name">
+          <input value={basic.fatherName} maxLength={120} onChange={(e) => set('fatherName', e.target.value)} placeholder="e.g. Arvind Rao" style={inputStyle} />
         </Field>
       </div>
 

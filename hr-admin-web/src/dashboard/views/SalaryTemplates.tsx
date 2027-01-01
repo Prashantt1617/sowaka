@@ -1005,7 +1005,7 @@ function CalendarNote() {
   );
 }
 export const ruleText = (rule: SalaryDeductionRule) =>
-  `Every ${rule.every} → ${rule.deductDays} paid ${rule.deductDays === 1 ? 'day' : 'days'}`;
+  `${rule.freePerMonth ? `First ${rule.freePerMonth} free, then every` : 'Every'} ${rule.every} → ${rule.deductDays} paid ${rule.deductDays === 1 ? 'day' : 'days'}`;
 
 export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, onPaidLeaveDays, timeRules, onTimeRules }: {
   enabled: boolean;
@@ -1021,7 +1021,7 @@ export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, 
   timeRules?: { late: LateByRule[]; early: LateByRule[] };
   onTimeRules?: (kind: 'late' | 'early', rules: LateByRule[]) => void;
 }) {
-  const [draft, setDraft] = useState<SalaryDeductionRule>({ trigger: 'late', every: 3, deductDays: 1, active: true });
+  const [draft, setDraft] = useState<SalaryDeductionRule>({ trigger: 'late', every: 3, deductDays: 1, freePerMonth: 0, active: true });
   // Older templates may hold an absent / half-day rule; it was never applied.
   const shown = rules.map((rule, index) => ({ rule, index })).filter(({ rule }) => !CALENDAR_TRIGGERS.has(rule.trigger));
   const update = (index: number, patch: Partial<SalaryDeductionRule>) => onChange(rules.map((r, i) => (i === index ? { ...r, ...patch } : r)));
@@ -1066,16 +1066,17 @@ export function RulesCard({ enabled, onEnabled, rules, onChange, paidLeaveDays, 
               </tbody>
             </table>
           )}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 160px 180px auto', gap: 12, alignItems: 'end', padding: '16px 20px', background: 'var(--surface-2)', borderTop: shown.length ? '1px solid var(--line)' : 'none' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 150px 150px 170px auto', gap: 12, alignItems: 'end', padding: '16px 20px', background: 'var(--surface-2)', borderTop: shown.length ? '1px solid var(--line)' : 'none' }}>
             <div>
               <label style={fieldLabel}>Counts</label>
               <select value={draft.trigger} onChange={(e) => setDraft({ ...draft, trigger: e.target.value as DeductionTrigger })} style={{ ...input, cursor: 'pointer' }}>
                 {TRIGGERS.map((t) => <option key={t} value={t}>{DEDUCTION_TRIGGER_LABELS[t]}</option>)}
               </select>
             </div>
-            <div><label style={fieldLabel}>Every</label><Suffixed value={draft.every} onChange={(v) => setDraft({ ...draft, every: v })} suffix="times" step="1" /></div>
+            <div><label style={fieldLabel}>Free each month</label><Suffixed value={draft.freePerMonth ?? 0} onChange={(v) => setDraft({ ...draft, freePerMonth: v })} suffix="times" step="1" /></div>
+            <div><label style={fieldLabel}>Then every</label><Suffixed value={draft.every} onChange={(v) => setDraft({ ...draft, every: v })} suffix="times" step="1" /></div>
             <div><label style={fieldLabel}>Deduct</label><Suffixed value={draft.deductDays} onChange={(v) => setDraft({ ...draft, deductDays: v })} suffix="paid days" step="0.5" /></div>
-            <button type="button" onClick={() => { if (draft.every > 0 && draft.deductDays > 0) onChange([...rules, draft]); }} style={primaryBtn}>+ Add rule</button>
+            <button type="button" onClick={() => { if (draft.every > 0 && draft.deductDays > 0) { const { freePerMonth, ...rest } = draft; onChange([...rules, { ...rest, ...(freePerMonth && freePerMonth > 0 ? { freePerMonth: Math.round(freePerMonth) } : {}) }]); } }} style={primaryBtn}>+ Add rule</button>
           </div>
           {onTimeRules && timeRules && (['late', 'early'] as const).map((kind) => (
             <TimeRulesRows key={kind} kind={kind} rules={timeRules[kind]} onChange={(list) => onTimeRules(kind, list)} />
@@ -1376,7 +1377,7 @@ function PoolInput({ value, onChange, placeholder, missing }: { value: string; o
  * is no "typed on the run" choice: HR can type an amount on the run whatever the rule. Until a rule is chosen
  * the template has none and approved overtime pays nothing by itself.
  */
-export function OvertimeCard({ rule, onChange }: { rule: OvertimePayRule | null; onChange: (v: OvertimePayRule | null) => void }) {
+export function OvertimeCard({ rule, onChange, monthDays = 'working days' }: { rule: OvertimePayRule | null; onChange: (v: OvertimePayRule | null) => void; /** What the month is divided by, in words ("24", "working days"). */ monthDays?: string }) {
   const mode = rule?.mode ?? 'off';
   type Mode = 'off' | 'hourly_multiple' | 'flat_per_hour' | 'per_day';
   const pick = (m: Mode) =>
@@ -1409,10 +1410,16 @@ export function OvertimeCard({ rule, onChange }: { rule: OvertimePayRule | null;
               <option value="gross">Monthly Gross</option>
             </select>
           ))}
+          {row('Days in the hourly rate', (
+            <select value={rule.days === 'month' ? 'month' : 'pay'} onChange={(e) => onChange(e.target.value === 'month' ? { ...rule, days: 'month' } : (({ days: _d, ...r }) => r)(rule))} style={{ ...input, cursor: 'pointer' }}>
+              <option value="pay">Same days as the pay</option>
+              <option value="month">Days in the month</option>
+            </select>
+          ))}
           {row('Working hours a day', <Suffixed value={rule.hoursPerDay ?? 8} onChange={(v) => onChange({ ...rule, hoursPerDay: v })} suffix="hours" step="0.5" />)}
           {row('Pay per overtime hour', <Suffixed value={rule.multiplier ?? 2} onChange={(v) => onChange({ ...rule, multiplier: v })} suffix="× hourly rate" step="0.25" />)}
           <div style={{ padding: '10px 20px 16px', fontSize: 12.5, color: 'var(--ink-3)' }}>
-            Hourly rate = monthly {rule.base === 'gross' ? 'Gross' : 'Basic'} ÷ (working days × {rule.hoursPerDay ?? 8} hours). The Factories Act sets overtime at twice the ordinary rate.
+            Hourly rate = monthly {rule.base === 'gross' ? 'Gross' : 'Basic'} ÷ ({rule.days === 'month' ? 'days in the month' : monthDays} × {rule.hoursPerDay ?? 8} hours). The Factories Act sets overtime at twice the ordinary rate.
           </div>
         </>
       )}

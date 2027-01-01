@@ -1,7 +1,7 @@
 // Payroll Runs — create a monthly run, review and correct the payslips, then
 // submit it: a submitted run is final (no second approval). Loss of pay comes
 // from the attendance calendar; HR corrects the days there, not on the run.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useStore } from '../store';
 import { viewFilters } from '../viewLink';
@@ -33,6 +33,9 @@ import { EmployeeCalendar } from './EmployeeProfile';
 import { MissingSalaryNotice } from './MissingSalaryNotice';
 import { exportStatutory, type StatutoryExport } from './PayrollReports';
 import { BankFileDialog } from './BankFile';
+import { RunSummaryDialog, runSummary } from './RunSummary';
+import { DeductionStrip, RunDeductionsDialog, deductionHeads } from './RunDeductions';
+import { EmployerShareStrip, RunEmployerShareDialog, employerShare } from './RunEmployerShare';
 import { getSalaryRegister } from '../../services/payroll';
 import * as L from './look';
 import './look.css';
@@ -233,7 +236,7 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
   explain: PayslipDTO | null;
   onReload: () => Promise<void>;
 }) {
-  const { flash } = useStore();
+  const { flash, emps } = useStore();
   const { run, payslips } = detail;
   const isDraft = run.status === 'draft';
   // One-time earnings (Bonus…) and deductions (Hold Amount, Salary Advance…)
@@ -253,6 +256,16 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
   const [askWhy, setAskWhy] = useState<{ overrides: RunOverrides; people: number } | null>(null);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const undo = (c: RunChangeDTO) => void send(undoOverrides(c), 'Undo');
+  // The reason HR gave with each typed figure still in force (28 Dec 2026, HR: shown with the figure on the
+  // Payslips tab, not only under Manual changes), by person.
+  const whyBy = useMemo(() => {
+    const by = new Map<string, RunChangeDTO[]>();
+    for (const c of checks?.changes ?? []) {
+      if (c.after === null || !c.reason || c.reason === 'No reason given') continue;
+      by.set(c.userId, [...(by.get(c.userId) ?? []), c]);
+    }
+    return by;
+  }, [checks]);
   const [open, setOpen] = useState<string | null>(null);
   // Find people in the run by name, employee ID or department. Edits stay with each person while they're hidden.
   const [search, setSearch] = useState('');
@@ -261,6 +274,17 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
     ? payslips.filter((p) => { const text = [p.employeeName, p.employeeId, p.department].filter(Boolean).join(' ').toLowerCase(); return words.every((w) => text.includes(w)); })
     : payslips;
   const [saving, setSaving] = useState(false);
+  // The run on one page (plants down; gross, each deduction, net pay and the employer's share across).
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const { emps: summaryPeople } = useStore();
+  const summary = useMemo(() => { if (!summaryOpen) return null; const by = new Map(summaryPeople.map((e) => [e.id, e.location === '—' ? '' : e.location])); return runSummary(payslips, (userId) => by.get(userId) ?? ''); }, [summaryOpen, payslips, summaryPeople]);
+  // Deductions by head (PF, ESI, TDS, advance…): the strip under the cards, and who each was cut from.
+  const plantOf = useMemo(() => { const by = new Map(emps.map((e) => [e.id, e.location === '—' ? '' : e.location])); return (userId: string) => by.get(userId) ?? ''; }, [emps]);
+  const heads = useMemo(() => deductionHeads(payslips, plantOf), [payslips, plantOf]);
+  const [headOpen, setHeadOpen] = useState<string | null>(null);
+  // What the company pays on top (PF, pension, EDLI, admin, ESI), by head and plant by plant.
+  const share = useMemo(() => { const by = new Map(emps.map((e) => [e.id, e.location === '—' ? '' : e.location])); return employerShare(payslips, (userId) => by.get(userId) ?? ''); }, [payslips, emps]);
+  const [shareOpen, setShareOpen] = useState(false);
   useEffect(() => setEdits({}), [detail]);
   const dirty = Object.keys(edits).length > 0;
 
@@ -377,12 +401,18 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, margin: '16px 0 20px' }}>
         <SummaryCard label="Gross pay" value={inr(t.grossPaise)} />
-        <SummaryCard label="Employee deductions" value={inr(t.employeeDeductionsPaise)} color="var(--bad)" />
+        <SummaryCard label="Employee deductions" value={inr(t.employeeDeductionsPaise)} color="var(--bad)" onClick={heads.length ? () => setHeadOpen(heads[0].key) : undefined} />
         {/* Held pay (people on notice) goes with their final settlement, not this payout. */}
         <SummaryCard label="Net payout" value={inr(t.netPaise + t.reimbursementsPaise - (t.heldPaise ?? 0))} color="var(--ok)" />
         {(t.heldCount ?? 0) > 0 && <SummaryCard label={`Held · ${t.heldCount} on notice`} value={inr(t.heldPaise ?? 0)} color="var(--warn)" />}
-        <SummaryCard label="Cost to company" value={inr(t.employerCostPaise)} />
+        <SummaryCard label="Cost to company" value={inr(t.employerCostPaise)} onClick={share.people ? () => setShareOpen(true) : undefined} />
       </div>
+      <DeductionStrip heads={heads} onOpen={setHeadOpen} />
+      <EmployerShareStrip share={share} onOpen={() => setShareOpen(true)} />
+      {shareOpen && <RunEmployerShareDialog period={run.period} share={share} onClose={() => setShareOpen(false)}
+        onPerson={(userId) => { const slip = payslips.find((x) => x.userId === userId); setShareOpen(false); if (slip) { setSearch(slip.employeeName); setOpen(userId); setTab('payslips'); } }} />}
+      {headOpen && <RunDeductionsDialog period={run.period} heads={heads} start={headOpen} onClose={() => setHeadOpen(null)}
+        onPerson={(userId) => { const slip = payslips.find((x) => x.userId === userId); setHeadOpen(null); if (slip) { setSearch(slip.employeeName); setOpen(userId); setTab('payslips'); } }} />}
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
         {isDraft && (
@@ -394,6 +424,9 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
         {run.status !== 'paid' && run.status !== 'rejected' && (
           <button onClick={() => (checksOn && checks ? setConfirmSubmit(true) : void onAct(() => submitRun(run.id), 'Run submitted: payslips are out'))} disabled={busy || dirty || saving} title={dirty ? 'Save your changes first' : 'Final: payslips go to employees and the month is locked'} className="lk-btn-p" style={{ ...approveBtn, opacity: busy || dirty ? 0.55 : 1 }}>Submit</button>
         )}
+        <button onClick={() => setSummaryOpen(true)} disabled={payslips.length === 0} className="lk-btn" style={ghostBtn} title="Gross, every deduction, net pay and the employer's share, plant by plant">Summary</button>
+        {summary && <RunSummaryDialog period={run.period} status={run.status} data={summary} onClose={() => setSummaryOpen(false)}
+          onPerson={(userId) => { const slip = payslips.find((x) => x.userId === userId); setSummaryOpen(false); if (slip) { setSearch(slip.employeeName); setOpen(userId); setTab('payslips'); } }} />}
         <button onClick={() => setExportAsk(true)} disabled={exporting} className="lk-btn" style={ghostBtn}>{exporting ? 'Exporting…' : 'Export (Excel)'}</button>
         {checksOn && <SheetState checks={checks} />}
         {exportAsk && <ExportChoice period={run.period} onPick={(c) => void exportRun(c)} onClose={() => setExportAsk(false)} />}
@@ -433,7 +466,7 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
           <SearchInput value={search} onChange={setSearch} placeholder="Search by name, employee ID or department…" width={360} />
         </div>
       )}
-      {(!checksOn || tab === 'payslips') && <Card style={L.cardPad}>
+      {(!checksOn || tab === 'payslips') && <Card style={{ ...L.cardPad, overflowX: 'auto' }}>
         <table className="lk-t" style={tableStyle}>
           <thead>
             <tr>
@@ -464,12 +497,16 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
               const typedPaid = e.paidDays !== undefined && e.paidDays !== '' ? Number(e.paidDays) : NaN;
               const typedLop = Number.isFinite(typedPaid) && typedPaid >= 0 && typedPaid <= p.inputs.workingDays ? Math.max(0, Math.round((employed - typedPaid) * 2) / 2) : undefined;
               const expanded = open === p.userId;
+              // Why each typed figure: pay items under the column they change, the typed days and tax under theirs.
+              const why = whyBy.get(p.userId) ?? [];
+              const isDeduction = (c: RunChangeDTO) => c.field === 'hr_lop_days' || (c.field === 'component' && (p.deductions.some((d) => d.key === c.code) || oneTime.some((h) => h.code === c.code && h.category === 'deduction')));
+              const whyTax = why.find((c) => c.field === 'income_tax')?.reason;
               return (
                 <FragmentRows key={p.userId}>
                   <tr onClick={(ev) => { if ((ev.target as HTMLElement).closest('button, input, select, a, textarea, label')) return; setOpen(expanded ? null : p.userId); }}
                     style={{ cursor: 'pointer', background: expanded ? 'var(--surface-2)' : undefined }} title={expanded ? undefined : 'Open the payslip'}>
                     <Td>
-                      <div style={L.cellName}>{p.employeeName}</div>
+                      <div style={{ ...L.cellName, minWidth: 160 }}>{p.employeeName}</div>
                       <div style={L.cellSub}>{[p.employeeId, p.department].filter(Boolean).join(' · ') || '—'}</div>
                     </Td>
                     <Td right mono>
@@ -489,8 +526,12 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
                         ) : `of ${employed} · ${p.inputs.payableDays} paid`}
                       </div>
                       {notEmployed && <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 2 }}>{notEmployed}</div>}
+                      <Why rows={why.filter((c) => c.field === 'lop_days')} bare />
                     </Td>
-                    <Td right mono>{money2(p.grossPaise)}</Td>
+                    <Td right mono>
+                      {money2(p.grossPaise)}
+                      <Why rows={why.filter((c) => c.field === 'overtime' || (c.field === 'component' && !isDeduction(c)))} />
+                    </Td>
                     <Td right>
                       {isDraft ? (
                         <input type="number" min={0} value={tax} onChange={(ev) => setEdit(p.userId, { tax: ev.target.value })} className="lk-in" style={{ ...cellInput, width: 110, borderColor: e.tax !== undefined ? 'var(--accent)' : 'var(--line-2)' }} />
@@ -499,11 +540,14 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
                       )}
                       <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 2 }}>
                         {p.inputs.incomeTaxEnteredByHr ? (
-                          <>Entered{isDraft && <button type="button" onClick={() => void recalc({ userId: p.userId, what: 'tax' })} style={linkBtn}>clear</button>}</>
+                          <><span title={whyTax}>Entered</span>{isDraft && <button type="button" onClick={() => void recalc({ userId: p.userId, what: 'tax' })} style={linkBtn}>clear</button>}</>
                         ) : p.inputs.tds ? `TDS engine · ${p.inputs.tds.regime} regime${p.inputs.tds.configStatus === 'to_confirm' ? ' · slabs to confirm' : ''}` : 'None'}
                       </div>
                     </Td>
-                    <Td right mono><span style={{ color: 'var(--bad)' }}>{money2(p.employeeDeductionsPaise)}</span></Td>
+                    <Td right mono>
+                      <span style={{ color: 'var(--bad)' }}>{money2(p.employeeDeductionsPaise)}</span>
+                      <Why rows={why.filter(isDeduction)} />
+                    </Td>
                     <Td right mono>
                       <strong style={{ fontWeight: 500 }}>{money2(p.netPayablePaise)}</strong>
                       {p.held && <div title="On notice: paid with their final settlement, not with this run" style={{ fontSize: 11.5, color: 'var(--warn)', marginTop: 2, fontFamily: 'inherit' }}>Held · on notice</div>}
@@ -527,6 +571,7 @@ function RunDetail({ detail, busy, onBack, onAct, onExplain, explain, onReload }
                             saving={saving}
                             onSave={() => void recalc()}
                             pending={Object.keys(edits).length}
+                            why={why}
                           />
                         )}
                         <SlipNumbers p={p} />
@@ -612,7 +657,7 @@ function LopCalendar({ slip, period, editable, onMarked, onExplain, onClose }: {
 // added from a dropdown (overtime pay, the company's one-time earnings and deductions: arrears, bonus, extra
 // days, an advance recovered…), and Save recalculates the run at once so gross, deductions and net pay show
 // the change. Kept on the run until changed; the × clears one.
-function ThisMonthOnly({ p, items, edit, onChange, saving, onSave, pending }: { p: PayslipDTO; items: PayHeadDTO[]; edit: Edit; onChange: (patch: Edit) => void; saving: boolean; onSave: () => void; pending: number }) {
+function ThisMonthOnly({ p, items, edit, onChange, saving, onSave, pending, why }: { p: PayslipDTO; items: PayHeadDTO[]; edit: Edit; onChange: (patch: Edit) => void; saving: boolean; onSave: () => void; pending: number; why: RunChangeDTO[] }) {
   const saved = p.inputs.componentAmounts ?? {};
   const value = (code: string) => edit.amounts?.[code] ?? (saved[code] !== undefined ? String(saved[code] / 100) : '');
   const ot = edit.overtime ?? (p.inputs.overtimePaise ? String(p.inputs.overtimePaise / 100) : '');
@@ -638,6 +683,8 @@ function ThisMonthOnly({ p, items, edit, onChange, saving, onSave, pending }: { 
   const get = (code: string) => (code === OT ? ot : code === LOP ? lop : value(code));
   const put = (code: string, v: string) => (code === OT ? onChange({ overtime: v }) : code === LOP ? onChange({ hrLop: v }) : onChange({ amounts: { ...(edit.amounts ?? {}), [code]: v } }));
   const touched = (code: string) => (code === OT ? edit.overtime !== undefined : code === LOP ? edit.hrLop !== undefined : edit.amounts?.[code] !== undefined);
+  // The reason saved with the figure, until it is typed over.
+  const whyOf = (code: string) => (touched(code) ? undefined : why.find((c) => (code === OT ? c.field === 'overtime' : code === LOP ? c.field === 'hr_lop_days' : c.field === 'component' && c.code === code))?.reason);
   // Shown: anything with an amount, saved or typed, and anything just added from the menu.
   const [added, setAdded] = useState<string[]>([]);
   const [menu, setMenu] = useState(false);
@@ -676,7 +723,7 @@ function ThisMonthOnly({ p, items, edit, onChange, saving, onSave, pending }: { 
       {shown.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10, marginBottom: 12 }}>
           {shown.map((x) => (
-            <div key={x.code} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', background: 'var(--surface)', border: `1px solid ${touched(x.code) ? 'var(--accent)' : 'var(--line)'}`, borderRadius: 12 }}>
+            <div key={x.code} style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, padding: '10px 12px', background: 'var(--surface)', border: `1px solid ${touched(x.code) ? 'var(--accent)' : 'var(--line)'}`, borderRadius: 12 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.label}</div>
                 <div style={{ fontSize: 11.5, color: x.kind === 'deduction' ? 'var(--bad)' : 'var(--ink-3)' }}>{x.hint}</div>
@@ -690,6 +737,7 @@ function ThisMonthOnly({ p, items, edit, onChange, saving, onSave, pending }: { 
               </div>
               <button type="button" title="Remove for this month" aria-label={`Remove ${x.label}`} onClick={() => { put(x.code, ''); setAdded((a) => a.filter((c) => c !== x.code)); }}
                 style={{ border: 0, background: 'none', color: 'var(--ink-3)', cursor: 'pointer', fontSize: 18, lineHeight: 1, padding: '0 2px' }}>×</button>
+              {whyOf(x.code) && <div style={{ flexBasis: '100%', fontSize: 11.5, lineHeight: 1.35, color: 'var(--ink-2)', overflowWrap: 'anywhere' }}>{whyOf(x.code)}</div>}
             </div>
           ))}
         </div>
@@ -880,6 +928,20 @@ const ARREARS_STATUS: Record<NonNullable<PayslipDTO['inputs']['arrears']>['statu
 
 const cellInput: CSSProperties = { width: 76, height: 34, padding: '0 10px', border: '1px solid var(--line-2)', borderRadius: 10, fontSize: 13, fontFamily: 'inherit', textAlign: 'right', background: 'var(--surface)', color: 'var(--ink)' };
 const linkBtn: CSSProperties = { background: 'none', border: 'none', color: 'var(--accent-ink)', cursor: 'pointer', fontSize: 11.5, fontWeight: 500, marginLeft: 6, padding: 0 };
+
+/** Under a figure on the Payslips tab: what HR typed and the reason given for it (bare: the reason alone). */
+function Why({ rows, bare }: { rows: RunChangeDTO[]; bare?: boolean }) {
+  return (
+    <>
+      {rows.map((c) => (
+        <div key={c.id} style={whyLine}>
+          {!bare && <span style={{ color: 'var(--ink-2)' }}>{c.label} {c.unit === 'days' ? `${c.after} ${c.after === 1 ? 'day' : 'days'}` : money2(c.after ?? 0)} · </span>}{c.reason}
+        </div>
+      ))}
+    </>
+  );
+}
+const whyLine: CSSProperties = { fontSize: 11.5, lineHeight: 1.35, color: 'var(--ink-3)', marginTop: 3, marginLeft: 'auto', width: 'max-content', maxWidth: 160, whiteSpace: 'normal', overflowWrap: 'anywhere', fontVariantNumeric: 'normal' };
 
 function Th({ children, right }: { children?: ReactNode; right?: boolean }) {
   return <th style={{ ...L.th, textAlign: right ? 'right' : 'left' }}>{children}</th>;

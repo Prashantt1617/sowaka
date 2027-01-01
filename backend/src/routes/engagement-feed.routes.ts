@@ -35,13 +35,14 @@ const handle = (fn: Handler) => async (req: Request, res: Response, next: NextFu
 
 // Tiles, the pin limit, and the people "See the feed as" can pick.
 engagementFeedRouter.get('/summary', handle(async (req) => feedSummary(admin(req))));
-// The feed a page at a time: `as` = all | company | team | list | person:<userId>.
+// The feed a page at a time: `as` = all | company | team | list | person:<userId>; `q` = words to find in the posts.
 engagementFeedRouter.get(
   '/posts',
   handle(async (req) =>
     feedPage(admin(req), {
       as: req.query.as == null ? undefined : String(req.query.as),
       cursor: req.query.cursor == null ? undefined : String(req.query.cursor),
+      q: req.query.q == null ? undefined : String(req.query.q),
     }),
   ),
 );

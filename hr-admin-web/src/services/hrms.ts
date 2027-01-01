@@ -336,11 +336,15 @@ export type EmployeeDTO = {
   /** `User.recognition.label`, when they hold one. */
   recognition?: string;
   employeeType?: string;
+  /** The contractor (vendor) who supplies this person; set only for contractors' workers. */
+  vendor?: string;
   /** YYYY-MM-DD */
   joiningDate?: string;
   /** YYYY-MM-DD */
   birthday?: string;
   gender?: string;
+  /** Father's (or husband's) name, as on the joining form. */
+  fatherName?: string;
   phone?: string;
   isDirector?: boolean;
 };
@@ -352,7 +356,7 @@ export type CreateEmployeeInput = {
   name: string; email: string; designation?: string; department?: string;
   location?: string; employeeType?: string; managerUserId?: string;
   birthday?: string; joiningDate?: string;
-  employeeId?: string; gender?: string; mobile?: string; branch?: string;
+  employeeId?: string; gender?: string; mobile?: string; branch?: string; fatherName?: string;
   /** Their own email: the joining portal and app onboarding use it. */
   personalEmail?: string;
   /** The onboarding template for someone who joined within the last month. */
@@ -372,7 +376,11 @@ export type CalendarDayDTO = {
   /** Leave for half the day (paid, or without pay: half a day of loss of pay). */
   halfDay?: true;
   /** Set when HR marked the day: what it would have been, and who changed it. */
-  hr?: { previousStatus: CalendarDayStatus; previousLabel: string | null; note?: string; setByName?: string; setAt: string; leaveType?: string };
+  hr?: { previousStatus: CalendarDayStatus; previousLabel: string | null; note?: string; setByName?: string; setAt: string; leaveType?: string; /** A Present mark set as worked from home. */ wfh?: true; /** From the company's attendance register or salary sheet: shown as the sheet's own mark. */ register?: true };
+  /** Loaded from the company's own attendance register or salary sheet: shown as the sheet's own mark (P, OD, C/OFF…). */
+  register?: true;
+  /** A register day written as worked from home. */
+  wfh?: true;
   /** Whether HR may mark this day now: the current month, or any day of the open pay period (26–31 of last month for a 26th–25th cycle) or of an open run. */
   canMark?: boolean;
 };
@@ -447,9 +455,10 @@ export const getEmployeeCalendar = (userId: string, month: string) =>
   api<{ calendar: EmployeeCalendarDTO }>(`/admin/employees/${userId}/calendar?month=${month}`).then((r) => r.calendar);
 
 /** Mark one day of the current month; it overrides punches, leave and holidays everywhere. */
-/** `leaveType` for "On leave": which leave the day comes out of (the server takes one day from that balance). */
-export const setCalendarDay = (userId: string, date: string, status: HrDayStatus, note?: string, leaveType?: string) =>
-  api(`/admin/employees/${userId}/calendar/${date}`, { method: 'PUT', body: { status, ...(note ? { note } : {}), ...(leaveType ? { leaveType } : {}) } });
+/** `leaveType` for "On leave": which leave the day comes out of (the server takes one day from that balance, or half a day with `halfDay`). */
+/** `wfh` with "present": the day was worked from home (Present everywhere; the calendar says so). */
+export const setCalendarDay = (userId: string, date: string, status: HrDayStatus, note?: string, leaveType?: string, halfDay?: boolean, wfh?: boolean) =>
+  api(`/admin/employees/${userId}/calendar/${date}`, { method: 'PUT', body: { status, ...(note ? { note } : {}), ...(leaveType ? { leaveType } : {}), ...(halfDay && status === 'on_leave' ? { halfDay: true } : {}), ...(wfh && status === 'present' ? { wfh: true } : {}) } });
 
 /** Take HR's mark off a day; it goes back to what the record says. */
 export const clearCalendarDay = (userId: string, date: string) =>
@@ -460,7 +469,7 @@ export const setDayMarkRemoved = (userId: string, date: string, mark: 'late' | '
   api<{ removed: boolean }>(`/admin/employees/${userId}/calendar/${date}/marks`, { method: 'PUT', body: { mark, removed } });
 
 /** What HR may file against an employee. Mirrors the server's list. */
-export const EMPLOYEE_DOCUMENT_TYPES = ['Offer letter', 'ID proof', 'Address proof', 'Experience letter', 'Resume', 'Agreement'] as const;
+export const EMPLOYEE_DOCUMENT_TYPES = ['Offer letter', 'ID proof', 'Address proof', 'Experience letter', 'Resume', 'Agreement', 'Joining form', 'Enrolment form', 'Form 11', 'Aadhaar card', 'PAN card', 'Bank detail', 'Photograph', 'Education certificate', 'Asset handover form', 'Other'] as const;
 
 export type EmployeeDocumentDTO = {
   id: string;
@@ -502,7 +511,7 @@ export const getAccountLimit = () =>
 export type EmployeeDetailsInput = {
   name?: string; email?: string; employeeId?: string; joiningDate?: string; birthday?: string;
   mobile?: string; gender?: string; designation?: string; department?: string; location?: string;
-  employeeType?: 'full_time' | 'contract' | 'intern'; isDirector?: boolean;
+  employeeType?: 'full_time' | 'contract' | 'intern'; isDirector?: boolean; fatherName?: string;
 };
 /** Only for someone given the right, on themselves and the people below them; the server checks. */
 export const updateEmployeeDetails = (userId: string, input: EmployeeDetailsInput) =>
@@ -592,7 +601,9 @@ export type ExitDTO = {
   settlement: { status: SettlementStatus; payablePaise: number } | null;
 };
 export type SettlementStatus = 'draft' | 'approved' | 'paid';
-export type SettlementLine = { key: string; side: 'earning' | 'deduction'; label: string; note?: string; computedPaise: number; amountPaise: number; changedReason?: string; changedByName?: string; period?: string; estimated?: boolean };
+export type SettlementLine = { key: string; side: 'earning' | 'deduction'; label: string; note?: string; computedPaise: number; amountPaise: number; changedReason?: string; changedByName?: string; period?: string; estimated?: boolean;
+  /** A month the settlement works out itself: its days, for HR to change the loss of pay. */
+  days?: { base: number; employed: number; lopDays: number; paidDays: number; typed?: boolean; typedByName?: string } };
 export type SettlementTax = { engine: boolean; regime?: 'new' | 'old'; fy: string; paidTaxablePaise: number; settlementTaxablePaise: number; excessExemptPaise: number; taxableIncomePaise?: number; annualTaxPaise?: number; alreadyDeductedPaise: number; duePaise: number; refundViaReturnPaise?: number };
 export type SettlementDTO = {
   status: SettlementStatus; lines: SettlementLine[]; earningsPaise: number; deductionsPaise: number; payablePaise: number; tax: SettlementTax | null;
@@ -606,7 +617,7 @@ export const getExitDetail = (userId: string) => api<ExitDetailDTO>(`/admin/empl
 export const setExitClearance = (userId: string, key: string, done: boolean) => api<ExitDetailDTO>(`/admin/employees/${userId}/exit/clearance`, { method: 'PUT', body: { key, done } });
 export const saveExitInterview = (userId: string, body: Partial<ExitInterview>) => api<ExitDetailDTO>(`/admin/employees/${userId}/exit/interview`, { method: 'PUT', body });
 export const closeExitCase = (userId: string) => api<ExitDetailDTO>(`/admin/employees/${userId}/exit/close-case`, { method: 'POST' });
-export const settlementAction = (userId: string, action: 'line' | 'approve' | 'reopen' | 'paid', body: Record<string, unknown> = {}) =>
+export const settlementAction = (userId: string, action: 'line' | 'days' | 'approve' | 'reopen' | 'paid', body: Record<string, unknown> = {}) =>
   api<ExitDetailDTO>(`/admin/employees/${userId}/exit/settlement/${action}`, { method: 'POST', body });
 export const listExits = () => api<{ exits: ExitDTO[] }>('/admin/exits').then((r) => r.exits);
 export const recordExit = (userId: string, input: ExitInput) =>
@@ -688,6 +699,10 @@ export type LeaveTypeRule = {
   eligibleAfterMonths?: number;
   /** Until then: 'apply' they can still apply (manager decides), 'apply_unpaid' they can apply but it is loss of pay, else they cannot. */
   beforeEligible?: 'apply' | 'apply_unpaid' | 'cannot_apply';
+  /** Months of the next year in which a year's days can still be taken (1 = until 31 January); the new year's days are for leave after them. Calendar-year types. */
+  graceMonths?: number;
+  /** Earned by days present, for people at these locations (none: everyone): each month that is over gives the highest step reached. */
+  byDaysPresent?: { locations: string[]; tiers: { fromDays: number; days: number }[] };
   /** Off means nobody can apply for it; leave already taken keeps reading. */
   active: boolean;
 };
@@ -836,10 +851,14 @@ export const DEFAULT_OUTSIDE_LOCATION: OutsideLocationRules = {
   reasons: ['Working from home', 'Client visit', 'Out of office'],
 };
 
+export type ShiftWindowDTO = { startTime: string; endTime: string; locations?: string[] };
+
 export type ShiftPolicyDTO = {
   /** "HH:MM". An end at or before the start means the shift runs overnight. */
   startTime: string;
   endTime: string;
+  /** More timings on the same template; a day is graded on the one starting nearest its punch-in. Ones naming locations are for those people only. */
+  moreShifts?: ShiftWindowDTO[];
   missingPunchIn: DayMark;
   missingPunchOut: DayMark;
   missingBoth: DayMark;
@@ -1274,7 +1293,8 @@ export type AttendanceReportDTO = {
   people: Record<string, ReportPersonDTO>;
   days: ReportDayDTO[];
   /** Days each person did not owe (left out of `days`); absent from an older server. */
-  offDays?: [string, string, 'week_off' | 'holiday'][];
+  /** [userId, date, kind, note?]: the note is what a company's register wrote for the day ("Comp-off"). */
+  offDays?: ([string, string, 'week_off' | 'holiday'] | [string, string, 'week_off' | 'holiday', string])[];
   /** `userId|date` of the leave days (paid or unpaid) that were half a day off. */
   halfDayLeave?: string[];
 };
@@ -1458,6 +1478,10 @@ export type OvertimeTemplateDTO = {
   backdateDays: number;
   /** How their overtime is compensated: comp-off only, overtime pay only, or either (the app's choices). */
   compensation: OvertimeCompensationOffer;
+  /** Marked in the app (and approved), or counted from punches: time beyond the shift's length, paid. */
+  recording: 'request' | 'punches';
+  /** Counted from punches only: a week off or holiday worked counts the time past the shift, or the whole day (paid as overtime, or a comp-off day on a comp-off template). */
+  offDayWork: 'past_shift' | 'whole_day';
   approver: OvertimeApproverDTO;
   /** Locations it takes by default: anyone there with no template of their own is on it (new joiners included). */
   locations: string[];
@@ -1468,7 +1492,7 @@ export type OvertimeTemplateDTO = {
 };
 /** Comp-off only, overtime pay only, or either. */
 export type OvertimeCompensationOffer = 'both' | 'pay' | 'comp_off';
-export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays' | 'compensation' | 'locations'> & {
+export type OvertimeTemplateInput = Pick<OvertimeTemplateDTO, 'name' | 'description' | 'eligible' | 'backdateDays' | 'compensation' | 'recording' | 'locations'> & Partial<Pick<OvertimeTemplateDTO, 'offDayWork'>> & {
   approver: { kind: 'manager' } | { kind: 'hr' } | { kind: 'person'; userId: string };
 };
 /** Someone the page can put on a template, with the template they are on now. */

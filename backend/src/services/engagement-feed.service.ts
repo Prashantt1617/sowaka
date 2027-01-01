@@ -110,6 +110,45 @@ async function audienceClause(org: string, as: string): Promise<Record<string, u
   return {};
 }
 
+/** What a post's words live under varies by its type, so a search reads every text of the body; these hold links and ids, not words. */
+const NOT_WORDS = '(url|urls|id|ids|key|color|colour|tint|icon)$';
+
+/**
+ * Posts that have every word typed (any case) in what they say, who posted them or their tag. Each word may
+ * be in a different place: "diwali rahul" finds Rahul's Diwali post.
+ */
+function searchClause(q: string | undefined): Record<string, unknown> | null {
+  const words = (q ?? '').trim().slice(0, 80).split(/\s+/).filter(Boolean).slice(0, 6);
+  if (words.length === 0) return null;
+  return {
+    $and: words.map((word) => {
+      const regex = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return {
+        $or: [
+          { 'author.name': { $regex: regex, $options: 'i' } },
+          { tag: { $regex: regex, $options: 'i' } },
+          {
+            $expr: {
+              $anyElementTrue: {
+                $map: {
+                  input: { $objectToArray: { $ifNull: ['$body', {}] } },
+                  in: {
+                    $and: [
+                      { $eq: [{ $type: '$$this.v' }, 'string'] },
+                      { $not: [{ $regexMatch: { input: '$$this.k', regex: NOT_WORDS, options: 'i' } }] },
+                      { $regexMatch: { input: '$$this.v', regex, options: 'i' } },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        ],
+      };
+    }),
+  };
+}
+
 function decodeCursor(value: string | undefined) {
   if (!value) return null;
   const [published, created, id, pinned] = value.split('|');
@@ -130,10 +169,13 @@ function decodeCursor(value: string | undefined) {
  * One page of the feed, in the app's order: on the first page up to
  * FEED_MAX_PINNED live pins lead, newest first; every page then leaves those
  * out of the list, as the app does, so a pin past the limit keeps its place.
+ * With `q` the page is the posts that have those words, newest first; pins are not led with (they are in their own place).
  */
-export async function feedPage(admin: Admin, options: { as?: string; cursor?: string }) {
+export async function feedPage(admin: Admin, options: { as?: string; cursor?: string; q?: string }) {
   const org = orgForUser(admin);
-  const audience = await audienceClause(org, options.as ?? 'all');
+  const search = searchClause(options.q);
+  const shown = await audienceClause(org, options.as ?? 'all');
+  const audience = search ? { $and: [shown, search] } : shown;
   const after = decodeCursor(options.cursor);
   const now = new Date();
   const base = { org, $and: [audience] };
@@ -156,7 +198,7 @@ export async function feedPage(admin: Admin, options: { as?: string; cursor?: st
       { $match: older ? { org, $and: [audience, older] } : base },
       { $sort: sort },
       { $limit: PAGE + 1 + FEED_MAX_PINNED },
-      ...(after
+      ...(after || search
         ? []
         : [{
           $unionWith: {

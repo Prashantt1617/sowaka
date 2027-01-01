@@ -54,6 +54,10 @@ export type View =
   | 'payrolldash'
   | 'payrollbulk'
   | 'payrollreports'
+  | 'manpowercost'
+  | 'manpowerexpenses'
+  | 'monthlycosting'
+  | 'production'
   | 'statutorycomponents'
   | 'payruns'
   | 'investmentproofs'
@@ -74,6 +78,8 @@ export type View =
   | 'orgchart'
   | 'attendancereport'
   | 'companycalendar'
+  | 'attendancebylocation'
+  | 'attendanceregister'
   | 'punchlog'
   | 'usersroles'
   | 'cycle'
@@ -238,6 +244,10 @@ export const TITLES: Record<View, [string, string]> = {
   payrolldash: ['Payroll Dashboard', 'Payroll · the month at a glance'],
   payrollbulk: ['Bulk Assign', 'Payroll · through Suwi'],
   payrollreports: ['Payroll Reports', 'Payroll · summaries, registers and statutory reports'],
+  manpowercost: ['Manpower Costing', 'Reports · a month’s cost by location: salary and expenses'],
+  manpowerexpenses: ['Manpower Expenses', 'Reports · each person’s expenses for a month'],
+  monthlycosting: ['Monthly Costing', 'Reports · a month’s cost line by line: payroll, bills and cost per kg'],
+  production: ['Production', 'Reports · each plant’s production, targets and efficiency'],
   statutorycomponents: ['Statutory & tax', 'Setup · the company’s choices and the law’s figures'],
   payruns: ['Payroll Runs', 'Payroll · monthly runs and payslips'],
   payrollconfig: ['Statutory & tax', 'Setup · the company’s choices and the law’s figures'],
@@ -258,6 +268,8 @@ export const TITLES: Record<View, [string, string]> = {
   orgchart: ['Org chart', 'People'],
   attendancereport: ['Attendance report', 'Reports'],
   companycalendar: ['Company calendar', 'Time office'],
+  attendancebylocation: ['Attendance by location', 'Time office'],
+  attendanceregister: ['Attendance register', 'Time office'],
   punchlog: ['Punch log', 'Time office'],
   usersroles: ['Accesses', 'People · users, roles and permissions'],
   cycle: ['Cycle', 'Performance · the monthly review cycle'],

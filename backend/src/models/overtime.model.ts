@@ -62,6 +62,8 @@ export interface OvertimeRequest {
   status: OvertimeStatus;
   decidedByUserId?: string;
   decidedByRole?: 'manager' | 'admin'; // 'admin' = overridden from the HR dashboard
+  /** Each time HR changed a decision already made (features.hrChangesDecisions), oldest first. */
+  decisionChanges?: import('../services/decisionChange.service').DecisionChange[];
   decidedAt?: Date;
   createdAt: Date;
   updatedAt: Date;

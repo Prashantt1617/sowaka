@@ -1,5 +1,5 @@
 // Sidebar, topbar and toast — the persistent shell around the views.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { SOWAKA_MARK, SOWAKA_WORDMARK, useBrand } from './brand';
 import { useAuth } from './auth/AuthContext';
 import type { ReactNode } from 'react';
@@ -22,6 +22,7 @@ import { PAGE_ACTIONS_ID } from './ds';
 import { usePageHeadOverride } from './pageHead';
 import { BULK_VIEWS, SETUP_VIEWS } from './setupGroups';
 import { useLifecycleOn } from './lifecycleSwitch';
+import { GoTo, type GoToPage } from './GoTo';
 import { TEAM_NAME, useOffboardingCount } from './views/lifecycle/offboarding/badge';
 import { useOnboardingBadge } from './onboardingBadge';
 import { useApplicantsBadge } from './applicantsBadge';
@@ -39,6 +40,8 @@ export const BULK_ITEM: NavItem = { key: 'bulkassign', label: 'Bulk assign' };
 // office) but off the sidebar: the Punch log shows those punches.
 const REQUESTS: NavItem[] = [
   { key: 'companycalendar', label: 'Company calendar' },
+  { key: 'attendancebylocation', label: 'Attendance by location' },
+  { key: 'attendanceregister', label: 'Attendance register' },
   { key: 'punchlog', label: 'Punch log' },
   { key: 'attendance', label: 'Attendance corrections' },
   { key: 'leave', label: 'Leave requests' },
@@ -94,6 +97,14 @@ const PAYROLL: NavItem[] = [
   { key: 'payruns', label: 'Payroll Runs' },
   { key: 'payrollreports', label: 'Payroll Reports' },
   { key: 'payrollbulk', label: 'Bulk Assign', hidden: true },
+];
+// Reports: the month's costing and production, plant by plant (only where the company has features.monthlyCosting).
+const REPORTS: NavItem[] = [
+  { key: 'monthlycosting', label: 'Monthly Costing' },
+  { key: 'production', label: 'Production' },
+  // Only where the company has features.manpowerCosting (canOpen hides them elsewhere).
+  { key: 'manpowercost', label: 'Manpower Costing' },
+  { key: 'manpowerexpenses', label: 'Manpower Expenses', hidden: true },
 ];
 // What employees upload for tax: FBP bills and splits, and investment proofs. Its own
 // section in the sidebar, but given with Payroll Runs or Salary details (access.ts).
@@ -171,6 +182,7 @@ export const SECTIONS: { title: string; items: NavItem[] }[] = [
   { title: 'SHIFTS', items: SHIFTS },
   { title: 'PERFORMANCE', items: PERFORMANCE },
   { title: 'PAYROLL', items: PAYROLL },
+  { title: 'REPORTS', items: REPORTS },
   { title: 'TAX UPLOADS', items: TAX_UPLOADS },
   { title: 'CLAIMS', items: CLAIMS },
   { title: 'ENGAGEMENT', items: ENGAGEMENT },
@@ -220,13 +232,13 @@ function SoonBadge() {
 }
 
 function NavButton({ item, badge, sub }: { item: NavItem; badge?: ReactNode; sub?: boolean }) {
-  const { view, setView } = useStore();
+  const { view, openPage } = useStore();
   // Setup stays lit on the settings pages it leads to.
   const active = view === item.key || (item.key === 'setup' && SETUP_VIEWS.includes(view)) || (item.key === 'bulkassign' && BULK_VIEWS.includes(view)) || (item.key === 'employees' && view === 'preboarding');
   const soon = SOON[item.key];
   return (
     <button
-      onClick={() => setView(item.key)}
+      onClick={() => openPage(item.key)}
       onMouseEnter={() => prefetchView(item.key)}
       onFocus={() => prefetchView(item.key)}
       className={active ? 'ds-nav-item on' : 'ds-nav-item'}
@@ -569,6 +581,17 @@ export function Topbar() {
   const lifecycleOn = useLifecycleOn(Boolean(user?.dashboardAccess));
   const offViewer = useOffboardingCount(lifecycleOn === true && canOpen(user, 'offboarding'))?.viewer;
   const roleLabel = isTeamScope(user) ? 'Manager' : offViewer?.kind === 'team' && offViewer.team ? TEAM_NAME[offViewer.team] : 'HR';
+  // Every page this person may open, for the Go to box: the sidebar's, and the ones reached from Setup.
+  const goToPages = useMemo<GoToPage[]>(() => {
+    const name = (title: string) => title.charAt(0) + title.slice(1).toLowerCase();
+    const replaced = (key: View) => key === 'exits' && (user?.features?.lifecycle === true || lifecycleOn === true);
+    const out: GoToPage[] = [OVERVIEW_ITEM, SETUP_ITEM, BULK_ITEM].filter((i) => canOpen(user, i.key)).map((i) => ({ key: i.key, label: i.label, section: 'Home' }));
+    for (const sec of SECTIONS) {
+      if (sec.title === LIFECYCLE_SECTION && lifecycleOn !== true) continue;
+      for (const i of sec.items) if (!replaced(i.key) && canOpen(user, i.key)) out.push({ key: i.key, label: i.label, section: i.hidden ? `Setup · ${name(sec.title)}` : name(sec.title) });
+    }
+    return out;
+  }, [user, lifecycleOn]);
   const iconBtn = {
     position: 'relative' as const,
     width: 42,
@@ -599,6 +622,7 @@ export function Topbar() {
           gap: 12,
         }}
       >
+        <GoTo pages={goToPages} plantSheets={canOpen(user, 'attendanceregister')} />
         <div style={{ flex: 1 }} />
         {!suwiOff && (
           <button type="button" onClick={() => setSuwiOpen(!suwiOpen)} aria-expanded={suwiOpen} title="Ask Suwi, your HR assistant" className="ds-suwi-btn"

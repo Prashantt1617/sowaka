@@ -10,9 +10,10 @@
 import { attendanceRecords, companies, connectDb, getDb, payHeads, payslips, salaryStructures, salaryTemplates, statutoryConfigs, users } from '../config/db';
 import type { User } from '../models/user.model';
 import { AttendanceRecord } from '../models/attendance.model';
-import { parseLateByRule, parseTimeRules, ruleFor } from '../models/deduction.model';
+import { daysDeducted, parseLateByRule, parseTimeRules, ruleFor } from '../models/deduction.model';
 import { payrollDeductions } from '../services/deduction.service';
 import { fromPayslip } from '../services/employeePayroll.home';
+import { parseDeductionRules } from '../services/salaryTemplate.service';
 import { createPaidDaysTemplate, listPaidDaysTemplates, updatePaidDaysTemplate } from '../services/paidDaysTemplate.service';
 import { payslipHtml } from '../services/payslip-html';
 import { createRun } from '../services/payrollRun.service';
@@ -114,6 +115,16 @@ const person = (userId: string, org: string, extra: Partial<User> = {}): User =>
   ok('…the 40 and 10 min lates stay "Late arrivals": one bundle of 2 → 0.5', tiers.lines.find((l) => l.trigger === 'late')?.count === 2 && tiers.lines.find((l) => l.trigger === 'late')?.days === 0.5);
   ok('early: 45 min early → "Left early by 30 min or more" 0.1; the 5 min one stays an early leave (every 1 → 1)',
     tl('Left early by 30 min or more')?.count === 1 && tl('Left early by 30 min or more')?.trigger === 'early_by' && tiers.lines.find((l) => l.trigger === 'early')?.count === 1 && tiers.days === 0.5 + 1 + 0.5 + 0.1 + 1, tiers);
+
+  console.log('free each month (26 Dec 2026)');
+  const free = (late: number, early: number) => payrollDeductions([{ trigger: 'late_or_early', every: 1, deductDays: 0.5, freePerMonth: 3, active: true }], { ...counts, late, early, lateMinutes: [], earlyMinutes: [] });
+  ok('late or early, first 3 free, then each a half day: 4 lates + 2 early leaves = 6, 3 free → 1.5 days', free(4, 2).days === 1.5 && free(4, 2).lines.find((l) => l.trigger === 'late_or_early')?.count === 6 && free(4, 2).lines.find((l) => l.trigger === 'late_or_early')?.freePerMonth === 3, free(4, 2));
+  ok('…3 in the month cost nothing, the 4th costs a half day', free(2, 1).days === 0 && free(3, 1).days === 0.5);
+  ok('a rule without free times reads as before', daysDeducted({ every: 3, deductDays: 1 }, 7) === 2 && daysDeducted({ every: 1, deductDays: 0.5, freePerMonth: 0 }, 2) === 1);
+  const parsed = parseDeductionRules([{ trigger: 'late_or_early', every: 1, deductDays: 0.5, freePerMonth: 3 }, { trigger: 'late', every: 3, deductDays: 1, freePerMonth: 0 }]);
+  ok('saved: late_or_early with 3 free; 0 free is left out', parsed[0].trigger === 'late_or_early' && parsed[0].freePerMonth === 3 && !('freePerMonth' in parsed[1]), parsed);
+  let refused = false; try { parseDeductionRules([{ trigger: 'late', every: 1, deductDays: 0.5, freePerMonth: 2.5 }]); } catch { refused = true; }
+  ok('free times must be a whole number', refused);
 
   console.log('a run');
   // 09:00–18:00, 10 minutes of grace, a full day at 8 hours. Sundays off.

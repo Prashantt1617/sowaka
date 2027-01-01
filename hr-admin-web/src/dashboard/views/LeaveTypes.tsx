@@ -102,8 +102,12 @@ export function AddLeaveType({ existing, onAdd }: { existing: LeaveTypeRule[]; o
   );
 }
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** "31 December", or the end of a month of the next year, for the months a year's days run into it. */
+const useByLabel = (months: number) => (months <= 0 ? '31 December, the end of the year' : `The end of ${MONTHS[months - 1]} of the next year`);
+
 /** Closed by default: the header is the summary, the chevron opens it for editing. */
-export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule; onChange: (patch: Partial<LeaveTypeRule>) => void; onRemove?: () => void }) {
+export function LeaveTypeCard({ row, onChange, onRemove, locations = [] }: { row: LeaveTypeRule; onChange: (patch: Partial<LeaveTypeRule>) => void; onRemove?: () => void; locations?: string[] }) {
   const isCompOff = row.key === 'comp_off';
   // Leave without pay keeps no balance, so accrual and year-end mean nothing for it.
   const unpaid = !isCompOff && row.unpaid === true;
@@ -114,14 +118,18 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
   const creditRules = useAuth().user?.features?.leaveCreditRules === true;
   const upFront = row.creditAt === 'year_start' && !monthly;
   const waitMonths = row.eligibleAfterMonths ?? 0;
+  const graceMonths = row.resetOn === 'calendar_year' ? row.graceMonths ?? 0 : 0;
   const [waitUnit, setWaitUnit] = useState<'months' | 'years'>(waitMonths > 0 && waitMonths % 12 === 0 ? 'years' : 'months');
   // What is being typed in the wait box, so it can be emptied and retyped: the saved figure only moves
   // on a real number, and an empty box goes back to it on leaving the field.
   const [waitDraft, setWaitDraft] = useState<string | null>(null);
   const waitText = `${waitMonths} ${waitMonths === 1 ? 'month' : 'months'}`;
   const startWord = row.resetOn === 'financial_year' ? '1 April' : '1 January';
+  // Earned by days present for everyone on the shift: the monthly rate is not used, so it is not shown.
+  const byAll = !!row.byDaysPresent?.tiers.length && row.byDaysPresent.locations.length === 0;
   const pill = isCompOff ? 'earned from overtime' : unpaid ? 'Unlimited · unpaid'
-    : `${upFront ? `${annual} days / year · given on ${row.resetOn === 'financial_year' ? '1 Apr' : '1 Jan'}` : monthly ? `${row.perMonth} ${row.perMonth === 1 ? 'day' : 'days'} / month` : creditRules && row.perYear == null ? `${row.perMonth} days / month` : `${annual} days / year`}${waitMonths > 0 ? ` · after ${waitText}` : ''}`;
+    : byAll ? `by days present: ${daysPresentSteps(row.byDaysPresent!)}${waitMonths > 0 ? ` · after ${waitText}` : ''}`
+    : `${upFront ? `${annual} days / year · given on ${row.resetOn === 'financial_year' ? '1 Apr' : '1 Jan'}` : monthly ? `${row.perMonth} ${row.perMonth === 1 ? 'day' : 'days'} / month` : creditRules && row.perYear == null ? `${row.perMonth} days / month` : `${annual} days / year`}${waitMonths > 0 ? ` · after ${waitText}` : ''}${row.byDaysPresent?.tiers.length ? ` · by days present${row.byDaysPresent.locations.length ? ` at ${row.byDaysPresent.locations.join(', ')}` : ''}` : ''}${graceMonths > 0 ? ` · use by end of ${MONTHS[graceMonths - 1].slice(0, 3)}` : ''}`;
   /** Days a year typed: kept exactly, with its twelfth as the monthly figure. */
   const setPerYear = (v: string) => {
     const year = Math.max(0, Number(v) || 0);
@@ -202,9 +210,14 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
                       = <strong style={{ color: 'var(--ink)' }}>{row.perMonth}</strong> / month
                     </span>
                   </div>
-                ) : (
+                ) : byAll ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <div style={fieldLabel}>Leaves earned per month</div>
+                    <span style={{ fontSize: 13.5, color: 'var(--ink)' }}>By days present: {daysPresentSteps(row.byDaysPresent!)}</span>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                    <div style={fieldLabel}>{row.byDaysPresent?.tiers.length ? 'Leaves earned per month, everyone else' : 'Leaves earned per month'}</div>
                     <Suffixed value={String(row.perMonth)} onChange={(v) => onChange({ perMonth: Number(v) || 0 })} suffix="/ month" width={150} step="0.5" />
                     {!monthly && (
                       <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>
@@ -233,9 +246,19 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
             )}
 
             <MiniLabel>When is the balance processed?</MiniLabel>
-            <select value={row.resetOn} onChange={(e) => onChange({ resetOn: e.target.value as LeaveTypeRule['resetOn'], ...(e.target.value === 'monthly' ? { creditAt: undefined } : {}) })} style={{ ...input, width: 'auto', cursor: 'pointer' }}>
+            <select value={row.resetOn} onChange={(e) => onChange({ resetOn: e.target.value as LeaveTypeRule['resetOn'], ...(e.target.value === 'monthly' ? { creditAt: undefined } : {}), ...(e.target.value !== 'calendar_year' ? { graceMonths: undefined } : {}) })} style={{ ...input, width: 'auto', cursor: 'pointer' }}>
               {RESET_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
+
+            {/* A year's days that run into the next year: January's leave still comes out of last year's balance. */}
+            {creditRules && !isCompOff && row.resetOn === 'calendar_year' && (
+              <>
+                <MiniLabel>Until when can a year's days be taken?</MiniLabel>
+                <select value={String(graceMonths)} onChange={(e) => onChange({ graceMonths: Number(e.target.value) || undefined })} style={{ ...input, width: 'auto', cursor: 'pointer' }}>
+                  {[0, 1, 2, 3, ...(graceMonths > 3 ? [graceMonths] : [])].map((m) => <option key={m} value={m}>{useByLabel(m)}</option>)}
+                </select>
+              </>
+            )}
 
             <MiniLabel>{row.resetOn === 'monthly' ? 'How many unused days can be carried into the next month?' : 'How many unused days can be carried forward?'}</MiniLabel>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -333,11 +356,15 @@ export function LeaveTypeCard({ row, onChange, onRemove }: { row: LeaveTypeRule;
                     : row.beforeEligible === 'apply_unpaid'
                     ? `There is no balance yet. They can still apply for ${row.name || 'this leave'} and their manager approves or declines it, but every day of it is leave without pay (loss of pay in payroll).`
                     : `${row.name || 'This leave'} doesn't show for them in the app until the time is up.`}
-                  {' '}After {waitText} from joining, {upFront ? `they get the months left of that year at once, then all of it every ${startWord}` : `${row.perMonth} is credited every month from that month on`}.
+                  {' '}After {waitText} from joining, {upFront ? `they get the months left of that year at once, then all of it every ${startWord}` : byAll ? `leave is credited every month from that month on, by days present (${daysPresentSteps(row.byDaysPresent!)})` : `${row.perMonth} is credited every month from that month on`}.
                 </div>
               </div>
             )}
           </>
+        )}
+
+        {!unpaid && !isCompOff && creditRules && !monthly && !upFront && (
+          <ByDaysPresent row={row} locations={locations} onChange={onChange} />
         )}
 
         {onRemove && (
@@ -421,3 +448,71 @@ const annualPill: CSSProperties = { marginLeft: 'auto', fontSize: 12.5, fontWeig
 const note: CSSProperties = { fontSize: 12.5, color: 'var(--ink-2)', background: 'var(--accent-soft)', border: '1px solid var(--accent-line)', borderRadius: 10, padding: '11px 14px', lineHeight: 1.55 };
 const lapseRow: CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, fontSize: 13, color: 'var(--ink-3)' };
 const lapseTag: CSSProperties = { flexShrink: 0, fontSize: 11.5, fontWeight: 600, letterSpacing: '.02em', color: 'var(--ink-3)', background: 'var(--surface-2)', borderRadius: 'var(--r-lg)', padding: '3px 10px' };
+
+/** The plain rule a days-present type follows, as HR reads it on the template. */
+export function daysPresentLogic(row: Pick<LeaveTypeRule, 'perMonth' | 'byDaysPresent'>): string {
+  const by = row.byDaysPresent;
+  if (!by?.tiers.length) return '';
+  const steps = by.tiers.map((t, i) => {
+    const next = by.tiers[i + 1];
+    const range = next ? (t.fromDays === 0 ? `under ${next.fromDays}` : `${t.fromDays} to ${Number.isInteger(next.fromDays) ? next.fromDays - 1 : next.fromDays - 0.5}`) : `${t.fromDays} or more`;
+    return `${range} days present → ${t.days}`;
+  }).join(', ');
+  const who = by.locations.length ? by.locations.join(', ') : 'Everyone on this shift';
+  const others = by.locations.length ? ` Everyone else gets ${row.perMonth} a month.` : '';
+  return `${who}: ${steps}. Each month is counted once it is over.${others}`;
+}
+
+const DEFAULT_TIERS = [{ fromDays: 0, days: 0 }, { fromDays: 10, days: 1 }, { fromDays: 22, days: 1.5 }];
+
+function ByDaysPresent({ row, locations, onChange }: { row: LeaveTypeRule; locations: string[]; onChange: (patch: Partial<LeaveTypeRule>) => void }) {
+  const by = row.byDaysPresent;
+  const on = !!by?.tiers.length;
+  const set = (next: NonNullable<LeaveTypeRule['byDaysPresent']>) => onChange({ byDaysPresent: next });
+  return (
+    <>
+      <MiniLabel>Leave by days present</MiniLabel>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div style={fieldLabel}>Give leave by how many days they were present that month</div>
+        <YesNo value={on} onChange={(v) => onChange({ byDaysPresent: v ? { locations: [], tiers: DEFAULT_TIERS.map((t) => ({ ...t })) } : undefined })} />
+      </div>
+      {on && by && (
+        <div style={{ ...note, marginTop: 12, padding: '14px 16px' }}>
+          {locations.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+              {locations.map((loc) => {
+                const picked = by.locations.includes(loc);
+                return (
+                  <button key={loc} type="button" className={`pd-btn sm${picked ? ' primary' : ''}`}
+                    onClick={() => set({ ...by, locations: picked ? by.locations.filter((l) => l !== loc) : [...by.locations, loc] })}>
+                    {loc}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {by.tiers.map((t, i) => (
+            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, fontSize: 13.5, color: 'var(--ink-2)' }}>
+              <span>From</span>
+              <Suffixed value={String(t.fromDays)} onChange={(v) => set({ ...by, tiers: by.tiers.map((x, j) => (j === i ? { ...x, fromDays: Math.max(0, Number(v) || 0) } : x)) })} suffix="days present" width={170} step="1" />
+              <span>→</span>
+              <Suffixed value={String(t.days)} onChange={(v) => set({ ...by, tiers: by.tiers.map((x, j) => (j === i ? { ...x, days: Math.max(0, Number(v) || 0) } : x)) })} suffix="days leave" width={150} step="0.5" />
+              {i > 0 && <button type="button" className="pd-btn ghost sm" style={{ color: 'var(--bad)' }} onClick={() => set({ ...by, tiers: by.tiers.filter((_, j) => j !== i) })}>Remove</button>}
+            </div>
+          ))}
+          <button type="button" className="pd-btn sm" onClick={() => set({ ...by, tiers: [...by.tiers, { fromDays: (by.tiers[by.tiers.length - 1]?.fromDays ?? 0) + 5, days: 0 }] })}>+ Add step</button>
+          <div style={{ ...helperText, marginTop: 12 }}>{daysPresentLogic(row)}</div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The steps in a few words: "under 10 → 0, 10–21 → 1, 22+ → 1.5". */
+export function daysPresentSteps(by: NonNullable<LeaveTypeRule['byDaysPresent']>): string {
+  return by.tiers.map((t, i) => {
+    const next = by.tiers[i + 1];
+    const range = !next ? `${t.fromDays}+` : t.fromDays === 0 ? `under ${next.fromDays}` : `${t.fromDays}–${Number.isInteger(next.fromDays) ? next.fromDays - 1 : next.fromDays - 0.5}`;
+    return `${range} → ${t.days}`;
+  }).join(', ');
+}

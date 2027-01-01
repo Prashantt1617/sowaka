@@ -40,6 +40,8 @@ export interface PayrollRun {
   /** Rejection / recall note (PRD §6). */
   note?: string;
   createdByUserId: string;
+  /** Made by the nightly job where manpower costing is on (manpowerCostDrafts.service), not by someone pressing Create run. */
+  createdAutomatically?: boolean;
   submittedByUserId?: string;
   decidedByUserId?: string;
   decidedAt?: Date;
@@ -81,6 +83,16 @@ export interface PayslipDeductionLine {
 /** The per-employee inputs that fed this payslip, snapshotted for audit. */
 export interface PayslipInputs {
   workingDays: number;
+  /** The month was this person's working days (their paid days template pays on working days), not the period's base days. */
+  onWorkingDays?: true;
+  /** The paid days template's fixed days a month, when it has them: a day's pay was the salary ÷ these. */
+  fixedMonthDays?: number;
+  /** Sandwich leave: the week offs and holidays between two absences that counted as days of this month (inside fixedMonthDays, or workingDays and lopDays). */
+  sandwichDays?: number;
+  /** A daily wage: the day rate the month was paid at (its pay = this × working days, less what attendance docked). */
+  dailyRatePaise?: number;
+  /** Of workingDays, the week offs and holidays a daily wage (or a fixed-days month) worked (each paid a day). */
+  offDaysWorked?: number;
   lopDays: number;
   /** HR's own loss-of-pay days: deducted as a line ('hr_lop') at the monthly rate; attendance and paid days untouched. */
   hrLopDays?: number;

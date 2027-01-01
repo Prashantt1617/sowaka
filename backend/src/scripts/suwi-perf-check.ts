@@ -189,6 +189,21 @@ const report = (id: string, postId: string, authorId: string, excerpt: string, c
   await undoProposal('founder', ORG, m3.proposalId!);
   ok('Undo reopens it', (await contentReports().findOne({ id: 'r4' }))?.status === 'open');
 
+  // —— Deleting posts (1 Jan 2027): any post, by a card ——
+  const del = toolByName('prepare_remove_posts');
+  ok('prepare_remove_posts is registered', Boolean(del));
+  ok('no post ids is refused with how to find them', /feed\/posts/.test(await refused(() => del!.run(ctx, { postIds: [] })) ?? ''));
+  const d0 = await del!.run(ctx, { postIds: ['nope'] });
+  ok('a post that is not in the feed prepares nothing', (d0.data as { prepared: boolean }).prepared === false && !d0.proposalId);
+  await connectPosts().insertOne(post('pd', 'asha', 'Happy birthday, Chintu!') as never);
+  await contentReports().insertOne(report('rd', 'pd', 'asha', 'Happy birthday, Chintu!') as never);
+  const d1 = await del!.run(ctx, { postIds: ['pd', 'nope'] });
+  const d1c = await getProposal('founder', ORG, d1.proposalId!);
+  ok('the card names the post, says it cannot be undone and leaves out the unknown id', /Delete/.test(d1c.title) && d1c.undoable === false && d1c.lines.some((l) => /cannot be undone/.test(l.text)) && d1c.preview?.skipped.length === 1, { title: d1c.title, lines: d1c.lines });
+  ok('nothing deleted before Confirm', Boolean(await connectPosts().findOne({ id: 'pd' })));
+  await confirmProposal('founder', ORG, d1.proposalId!);
+  ok('Confirm deletes the post and closes its open report', !(await connectPosts().findOne({ id: 'pd' })) && (await contentReports().findOne({ id: 'rd' }))?.status !== 'open', await contentReports().findOne({ id: 'rd' }));
+
   // —— Pins ——
   console.log('Pin within the limit of three');
   const later = new Date(Date.now() + 3 * 86_400_000);

@@ -9,6 +9,7 @@ export const overtime: FeatureGuide = {
   apis: [/^\/admin\/overtime(-templates)?(\/|$)/, /^\/admin\/employees\/[^/]+\/overtime-eligibility(\/|$)/],
   how: [
     'Overtime rules live on overtime templates (Setup › Attendance): what counts as overtime, whether it becomes comp-off, pay or both, and who approves it.',
+    'A template can count overtime from punches instead of the app: then the time worked past the shift is paid on its own and those people have no overtime form.',
     'Deciding several overtime requests is one card (prepare_decide_overtime).',
   ],
   recipes: [

@@ -19,6 +19,7 @@ import { Avatar, ListPending, LoadError, LoadingFigure, Pill, Skeleton, Skeleton
 import { BasicDetailsGrid, Connector, DocumentList, Fact, GhostNode, Grid, LockedField, OrgNode, ProfileHeader, Row, Section, SkeletonGrid } from './profileParts';
 import { EMP_TYPE_VALUE, nameParts, showDate } from './profileWords';
 import type { ProfileDocItem } from './profileParts';
+import { PlantLink } from './plantRegister';
 import type { LoadState } from '../ui';
 import { useLoad } from '../useLoad';
 import { PdBank, PdCalendar, PdChart, PdClock, PdEdit, PdFile, PdStar, PdTarget, PdTrash, PdUser } from './pdIcons';
@@ -27,6 +28,8 @@ import { periodLabel, periodShort } from '../period';
 import { EmployeeKpiPanel } from './KpiAssign';
 import { assignShift, clearCalendarDay, clearReportingManager, deleteEmployee, getCompanySettings, listExits, getEmployeeCalendar, getShifts, setCalendarDay, setReportingManager, updateEmployeeDetails } from '../../services/hrms';
 import type { EmployeeDetailsInput, ExitDTO, ShiftDTO } from '../../services/hrms';
+import { addEmployeeDocument, EMPLOYEE_DOCUMENT_TYPES } from '../../services/hrms';
+import { fileProblem, typeFromFileName } from './documentFiling';
 import { ExitBanner, ExitDialog } from './ExitDialog';
 import { ExitDetail } from './ExitDetail';
 import { StartExit } from './lifecycle/offboarding/StartExit';
@@ -274,6 +277,8 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, calendarMonth
   const seesExit = !isTeamScope(user) && user?.dashboardAdmin === true && user?.features?.exits === true && user.id !== emp.id;
   // Edit details: for someone given the right, on themselves and anyone below them.
   const [editingDetails, setEditingDetails] = useState(false);
+  // The form that files one document (a scan of the joining form, Form 11, a KYC copy) on this person.
+  const [filingDoc, setFilingDoc] = useState(false);
   // Documents and details (features.employeeDetails) list the onboarding uploads themselves.
   const [detailsOn, setDetailsOn] = useState(false);
   const seesDetails = !isTeamScope(user);
@@ -331,7 +336,7 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, calendarMonth
         </>}>
         <Fact label="Work email" value={d.workEmail} />
         <Fact label="Employee ID" value={emp.employeeId} />
-        <Fact label="Work location" value={d.workLocation} />
+        <Fact label="Work location" value={emp.location && emp.location !== '—' ? <PlantLink location={emp.location} label={d.workLocation} style={{ fontWeight: 'inherit' }} /> : d.workLocation} />
         <Fact label="Reporting manager" value={emp.manager} />
         <Fact label="Date of joining" value={emp.joining} />
         <Fact label="Shift" value={<LoadingFigure state={currentMonthState} w={140} h={12}>{currentMonth ? `${currentMonth.shift} · ${currentMonth.window}` : '—'}</LoadingFigure>} />
@@ -355,7 +360,7 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, calendarMonth
             <BasicDetailsGrid d={{
               name: emp.name, employeeId: emp.employeeId, joining: emp.joining, workEmail: d.workEmail, designation: emp.role, department: emp.team,
               workLocation: d.workLocation, employeeType: emp.empType, mobile: emp.phone, gender: emp.gender, dob: showDate(emp.birthday),
-              manager: emp.manager, isDirector: emp.isDirector,
+              manager: emp.manager, isDirector: emp.isDirector, fatherName: emp.fatherName,
             }} />
             )}
           </Section></div>
@@ -366,9 +371,14 @@ export function EmployeeProfile({ emp, onBack, onOpen, initialTab, calendarMonth
             )}
             {seesDetails && <EmployeeDetailsPanel userId={emp.id} firstName={emp.name.split(' ')[0] || emp.name} onEnabled={setDetailsOn} />}
             {/* Only when something is filed or uploaded; an empty box said nothing useful. */}
-            {(detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents).length > 0 && (
-            <Section title={detailsOn ? 'Filed by HR' : 'Documents'} icon={<PdFile />}>
-              <EmployeeDocuments documents={detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents} />
+            {/* Someone who can edit the person files documents here; otherwise only when something is filed. */}
+            {(canEditDetails || (detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents).length > 0) && (
+            <Section title={detailsOn ? 'Filed by HR' : 'Documents'} icon={<PdFile />}
+              action={canEditDetails && !filingDoc ? <button type="button" onClick={() => setFilingDoc(true)} className="pd-sec-act"><PdEdit /> File a document</button> : undefined}>
+              {filingDoc && <FileDocument userId={emp.id} onDone={() => setFilingDoc(false)} />}
+              {(detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents).length > 0
+                ? <EmployeeDocuments documents={detailsOn ? emp.documents.filter((x) => x.source !== 'onboarding') : emp.documents} />
+                : !filingDoc && <div style={{ fontSize: 13, color: 'var(--ink-3)' }}>Nothing filed yet.</div>}
             </Section>
             )}
             <div data-focus="bank"><PaymentDetails userId={emp.id} /></div>
@@ -603,6 +613,29 @@ const CAL_TONE: Record<CalendarDayStatus, { bg: string; fg: string; label: strin
   // Not theirs yet: an empty day, like one still to come.
   before_joining: { bg: 'var(--surface)', fg: 'var(--ink-4)', label: 'Before joining' },
 };
+/**
+ * A day loaded from the company's own attendance register or salary sheet, as the sheet writes it:
+ * P, A, HD, W/O, C/OFF (comp-off), OD (on duty), WFH, L, ML (medical leave), H. Anything else the
+ * sheet said is shown as it was written.
+ */
+function registerMark(day: CalendarDayDTO): { code: string; name: string } {
+  const note = (day.hr?.note ?? (day.register ? day.label : '') ?? '').trim();
+  if (day.wfh || day.hr?.wfh) return { code: 'WFH', name: 'Work from home' };
+  if (/^on duty$/i.test(note)) return { code: 'OD', name: 'On duty' };
+  if (/^comp[- ]?off$/i.test(note)) return { code: 'C/OFF', name: 'Comp-off' };
+  if (/^medical leave$/i.test(note)) return { code: 'ML', name: 'Medical leave' };
+  if (note) return { code: note, name: note };
+  switch (day.status) {
+    case 'present': return { code: 'P', name: 'Present' };
+    case 'absent': return { code: 'A', name: 'Absent' };
+    case 'half_day': return { code: 'HD', name: 'Half day' };
+    case 'week_off': return { code: 'W/O', name: 'Week off' };
+    case 'holiday': return { code: 'H', name: 'Holiday' };
+    case 'on_leave': return { code: 'L', name: 'Leave' };
+    case 'unpaid_leave': return { code: 'LWP', name: 'Leave without pay' };
+    default: return { code: CAL_TONE[day.status].label, name: CAL_TONE[day.status].label };
+  }
+}
 /** A day drawn empty: still to come, or before the person joined. */
 const blankDay = (status: CalendarDayStatus) => status === 'upcoming' || status === 'before_joining';
 const LEAVE_NAMES: Record<string, string> = { sick: 'Sick leave', casual: 'Casual leave', earned: 'Earned leave', comp_off: 'Comp off' };
@@ -735,15 +768,15 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
     setCal(fresh);
     if (fresh.month === thisMonth()) onChanged(fresh);
   };
-  const mark = async (day: CalendarDayDTO, status: HrDayStatus | null, note: string, leaveType?: string) => {
+  const mark = async (day: CalendarDayDTO, status: HrDayStatus | null, note: string, leaveType?: string, halfDay?: boolean, wfh?: boolean) => {
     setSaving(true);
     try {
-      if (status) await setCalendarDay(userId, day.date, status, note.trim() || undefined, leaveType);
+      if (status) await setCalendarDay(userId, day.date, status, note.trim() || undefined, leaveType, halfDay, wfh);
       else await clearCalendarDay(userId, day.date);
       await reload();
       setEditing(null);
       onMarked?.();
-      flash(status ? `${day.date} marked ${CAL_TONE[status].label.toLowerCase()}` : `${day.date} back to the recorded state`);
+      flash(status ? `${day.date} marked ${wfh && status === 'present' ? 'work from home' : CAL_TONE[status].label.toLowerCase()}${status === 'on_leave' && halfDay ? ', half day' : ''}` : `${day.date} back to the recorded state`);
     } catch (e) {
       flash(e instanceof Error ? e.message : 'Could not save', 'error');
     } finally {
@@ -828,13 +861,17 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
           ))}
           {(shown?.days ?? []).map((day) => {
             const tone = CAL_TONE[day.status];
-            const leaveName = LEAVE_NAMES[day.label ?? ''] ?? (day.label ?? '').split('_').map((w) => w && w[0].toUpperCase() + w.slice(1)).join(' ') + ' leave';
+            // A type's key reads as its name ("emergency" → "Emergency leave"); HR's mark already carries the name ("Casual Leave").
+            const leaveName = LEAVE_NAMES[day.label ?? ''] ?? (/leave$/i.test((day.label ?? '').trim()) ? (day.label ?? '').trim() : (day.label ?? '').split('_').map((w) => w && w[0].toUpperCase() + w.slice(1)).join(' ') + ' leave');
             const detail = day.status === 'on_leave' ? leaveName
               : day.status === 'unpaid_leave' ? (day.halfDay ? 'Half day' : '')
               : day.status === 'holiday' || day.status === 'week_off' ? day.label
                 : blankDay(day.status) ? ''
                   : day.label ?? (day.punchIn ? `${clockOf(day.punchIn)} – ${clockOf(day.punchOut)}` : '');
-            const prev = day.hr ? CAL_TONE[day.hr.previousStatus] : null;
+            // From the register: drawn as the sheet's own mark, not as a change HR made.
+            const sheet = day.register || day.hr?.register ? registerMark(day) : null;
+            const prev = day.hr && !sheet ? CAL_TONE[day.hr.previousStatus] : null;
+            const sheetHours = sheet && (day.punchIn || day.punchOut) ? `${clockOf(day.punchIn)} – ${clockOf(day.punchOut)}` : '';
             const ring = highlight?.(day) ?? null;
             // A half-day leave: the hours worked in the other half, under the leave.
             const halfLeave = day.status === 'on_leave' && day.halfDay === true;
@@ -844,22 +881,24 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
             return (
               <div
                 key={day.date}
-                title={`${day.date}${day.status === 'before_joining' ? ' · before joining' : ''}${detail ? ` · ${detail}` : ''}${halfLeave ? ' · half day' : ''}${halfHours ? ` · worked ${halfHours}` : ''}${halfUnworked ? ' · no punch for the other half' : ''}${day.hr ? ` · marked by ${day.hr.setByName ?? 'HR'}, was ${prev?.label}` : ''}${dayEditable(day) ? ' · click to mark' : ''}`}
+                title={sheet ? `${day.date} · ${sheet.name}${sheetHours ? ` · ${sheetHours}` : ''} · from the attendance register` : `${day.date}${day.status === 'before_joining' ? ' · before joining' : ''}${detail ? ` · ${detail}` : ''}${halfLeave ? ' · half day' : ''}${halfHours ? ` · worked ${halfHours}` : ''}${halfUnworked ? ' · no punch for the other half' : ''}${day.hr ? ` · marked by ${day.hr.setByName ?? 'HR'}, was ${prev?.label}` : ''}${dayEditable(day) ? ' · click to mark' : ''}`}
                 onClick={dayEditable(day) ? () => setEditing(day) : undefined}
                 className={blankDay(day.status) ? 'pd-cd future' : 'pd-cd'}
-                style={{ background: blankDay(day.status) ? undefined : tone.bg, color: blankDay(day.status) ? undefined : tone.fg, borderColor: day.status === 'week_off' ? 'var(--line)' : undefined, cursor: dayEditable(day) ? 'pointer' : 'default', boxShadow: ring ? 'inset 0 0 0 2px var(--bad)' : day.hr ? 'inset 0 0 0 2px var(--accent)' : undefined }}
+                style={{ background: blankDay(day.status) ? undefined : tone.bg, color: blankDay(day.status) ? undefined : tone.fg, borderColor: day.status === 'week_off' ? 'var(--line)' : undefined, cursor: dayEditable(day) ? 'pointer' : 'default', boxShadow: ring ? 'inset 0 0 0 2px var(--bad)' : day.hr && !sheet ? 'inset 0 0 0 2px var(--accent)' : undefined }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 4 }}>
                   <b>{Number(day.date.slice(8))}</b>
                   {ring ? <span style={{ fontSize: 10.5, fontWeight: 600, color: '#fff', background: 'var(--p-red)', borderRadius: 999, padding: '1px 6px' }}>{ring}</span>
-                    : day.hr ? <span style={{ fontSize: 10.5, fontWeight: 600, color: '#fff', background: 'var(--p-blue)', borderRadius: 999, padding: '1px 6px' }}>HR</span>
+                    : day.hr && !sheet ? <span style={{ fontSize: 10.5, fontWeight: 600, color: '#fff', background: 'var(--p-blue)', borderRadius: 999, padding: '1px 6px' }}>HR</span>
                     : day.lateByMinutes > 0 && <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--t-lilac-i)' }}>late {day.lateByMinutes}m</span>}
                 </div>
                 {day.hr && prev && (
                   <div style={{ fontSize: 11, fontWeight: 400, color: prev.fg, textDecoration: 'line-through', opacity: .75 }}>{prev.label}</div>
                 )}
-                {!blankDay(day.status) && <div style={{ fontSize: 11, fontWeight: 400 }}>{day.hr ? '→ ' : ''}{tone.label}{halfLeave ? ' · ½ day' : ''}</div>}
-                {detail && !(day.hr && detail === tone.label) && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{detail}</div>}
+                {sheet && <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: '.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sheet.code}</div>}
+                {sheet && sheetHours && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sheetHours}</div>}
+                {!sheet && !blankDay(day.status) && <div style={{ fontSize: 11, fontWeight: 400 }}>{day.hr ? '→ ' : ''}{tone.label}{halfLeave ? ' · ½ day' : ''}</div>}
+                {!sheet && detail && !(day.hr && detail === tone.label) && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{detail}</div>}
                 {halfHours && <div style={{ fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{halfHours}</div>}
                 {halfUnworked && <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--bad)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Other half: no punch</div>}
               </div>
@@ -868,7 +907,7 @@ export function EmployeeCalendar({ userId, initial, onChanged, startMonth, edita
         </div>
       </div>
       {(shown?.days.some(dayEditable) ?? monthEditable) && <div className="pd-subnote" style={{ marginTop: 12 }}>{highlight ? 'Ringed days cost pay. ' : ''}{markHint}. The mark replaces what the punches, leave or holidays say, on the dashboard, in payroll and in the employee's app.</div>}
-      {editing && <MarkDay day={editing} userId={userId} saving={saving} onClose={() => setEditing(null)} onSave={(status, note, leaveType) => void mark(editing, status, note, leaveType)} />}
+      {editing && <MarkDay day={editing} userId={userId} saving={saving} onClose={() => setEditing(null)} onSave={(status, note, leaveType, halfDay, wfh) => void mark(editing, status, note, leaveType, halfDay, wfh)} />}
     </section>
   );
 }
@@ -1064,6 +1103,41 @@ function EpfBalance({ userId }: { userId: string }) {
   );
 }
 
+/** Files one document on the person: what it is (read from the file's name when it says), then the file. */
+function FileDocument({ userId, onDone }: { userId: string; onDone: () => void }) {
+  const s = useStore();
+  const [type, setType] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pick = (f: File | null) => { setFile(f); if (f && !type) setType(typeFromFileName(f.name) ?? ''); };
+  const problem = file ? fileProblem(file) : undefined;
+  const save = async () => {
+    if (!type || !file || problem || busy) return;
+    setBusy(true);
+    try {
+      await addEmployeeDocument(userId, type, file);
+      s.flash(`${type} filed`);
+      void s.reload();
+      onDone();
+    } catch (e) { s.flash(e instanceof ApiError ? e.message : 'Could not upload the document', 'error'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '4px 0 16px' }}>
+      <label className="pd-btn" style={{ cursor: busy ? 'default' : 'pointer', maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {file ? file.name : 'Choose a PDF or photo'}
+        <input type="file" accept=".pdf,image/*" disabled={busy} style={{ display: 'none' }} onChange={(e) => { pick(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+      </label>
+      <div style={{ width: 240 }}>
+        <Select value={type} onChange={setType} placeholder="Select document type" options={[...EMPLOYEE_DOCUMENT_TYPES]} />
+      </div>
+      <button type="button" disabled={busy || !type || !file || Boolean(problem)} onClick={() => void save()} className="pd-btn primary" style={{ opacity: busy || !type || !file || problem ? 0.6 : 1 }}>{busy ? 'Uploading…' : 'File it'}</button>
+      <button type="button" disabled={busy} onClick={onDone} className="pd-btn">Cancel</button>
+      {problem && <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{problem}</span>}
+    </div>
+  );
+}
+
 /**
  * Everything filed against the person: what they uploaded on the joining portal (with where its review
  * stands) and what HR filed. Each file opens or downloads.
@@ -1148,7 +1222,7 @@ function DeleteEmployee({ emp, onClose, onDeleted }: { emp: Emp; onClose: () => 
 type DetailsForm = {
   firstName: string; middleName: string; lastName: string; employeeId: string; joiningDate: string;
   email: string; mobile: string; gender: string; location: string; designation: string; department: string;
-  empType: string; birthday: string; isDirector: boolean;
+  empType: string; birthday: string; isDirector: boolean; fatherName: string;
 };
 
 function detailsOf(emp: Emp): DetailsForm {
@@ -1159,7 +1233,7 @@ function detailsOf(emp: Emp): DetailsForm {
     employeeId: dash(emp.employeeId), joiningDate: emp.joiningDate, email: emp.email,
     mobile: emp.phone, gender: emp.gender, location: dash(emp.location),
     designation: dash(emp.role), department: dash(emp.team),
-    empType: emp.empType, birthday: emp.birthday, isDirector: emp.isDirector,
+    empType: emp.empType, birthday: emp.birthday, isDirector: emp.isDirector, fatherName: emp.fatherName,
   };
 }
 
@@ -1220,6 +1294,9 @@ function ManagerPicker({ emp, value, onChange }: { emp: Emp; value: { id: string
  */
 export function BasicDetailsEditor({ emp, onDone }: { emp: Emp; onDone: () => void }) {
   const { emps, flash, reload } = useStore();
+  const { user } = useAuth();
+  // HR only, where the company has features.emailEdit; the server checks the same.
+  const canEditEmail = user?.dashboardAdmin === true && user?.features?.emailEdit === true;
   const before = detailsOf(emp);
   const [form, setForm] = useState<DetailsForm>(before);
   const [manager, setManager] = useState({ id: emp.managerId, name: emp.manager });
@@ -1233,17 +1310,20 @@ export function BasicDetailsEditor({ emp, onDone }: { emp: Emp; onDone: () => vo
   }, []);
   const uniq = (values: string[]) => [...new Set(values.map((v) => v.trim()).filter((v) => v && v !== '—'))].sort();
   const set = <K extends keyof DetailsForm>(k: K, v: DetailsForm[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const missing = { joiningDate: !form.joiningDate };
+  const emailChanged = canEditEmail && form.email.trim().toLowerCase() !== (before.email ?? '').toLowerCase();
+  const missing = { joiningDate: !form.joiningDate, email: emailChanged && !/^\S+@\S+\.\S+$/.test(form.email.trim()) };
 
   const save = async () => {
     setTouched(true);
     if (Object.values(missing).some(Boolean)) return;
     const changes: EmployeeDetailsInput = {};
+    if (emailChanged) changes.email = form.email.trim().toLowerCase();
     if (form.employeeId.trim() !== before.employeeId) changes.employeeId = form.employeeId.trim();
     if (form.joiningDate !== before.joiningDate) changes.joiningDate = form.joiningDate;
     if (form.birthday !== before.birthday) changes.birthday = form.birthday;
     if (form.mobile.trim() !== before.mobile) changes.mobile = form.mobile.trim();
     if (form.gender !== before.gender) changes.gender = form.gender;
+    if (form.fatherName.trim() !== before.fatherName) changes.fatherName = form.fatherName.trim();
     if (form.location.trim() !== before.location) changes.location = form.location.trim();
     if (form.designation.trim() !== before.designation) changes.designation = form.designation.trim();
     if (form.department.trim() !== before.department) changes.department = form.department.trim();
@@ -1286,11 +1366,23 @@ export function BasicDetailsEditor({ emp, onDone }: { emp: Emp; onDone: () => vo
         </Field>
       </div>
       <div style={grid2}>
-        <LockedField label="Work email" value={before.email} />
+        {canEditEmail ? (
+          <Field label="Work email" error={touched && missing.email}>
+            <input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="name@company.com" style={inputStyle} />
+          </Field>
+        ) : (
+          <LockedField label="Work email" value={before.email} />
+        )}
         <Field label="Mobile number">
           <input value={form.mobile} onChange={(e) => set('mobile', e.target.value)} placeholder="+91 98765 43210" style={inputStyle} />
         </Field>
       </div>
+      {emailChanged && (
+        <div style={{ ...infoCallout, marginBottom: 18 }}>
+          <span style={infoIcon}>i</span>
+          <span>This is how they sign in. Their next sign-in code goes to the new email; they stay signed in on their phone.</span>
+        </div>
+      )}
       {idChanged && (
         <div style={{ ...infoCallout, marginBottom: 18 }}>
           <span style={infoIcon}>i</span>
@@ -1325,7 +1417,9 @@ export function BasicDetailsEditor({ emp, onDone }: { emp: Emp; onDone: () => vo
         <Field label="Reporting manager">
           <ManagerPicker emp={emp} value={manager} onChange={setManager} />
         </Field>
-        <div />
+        <Field label="Father's name">
+          <input value={form.fatherName} onChange={(e) => set('fatherName', e.target.value)} maxLength={120} style={inputStyle} />
+        </Field>
       </div>
       <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, fontWeight: 400, color: 'var(--ink-2)', cursor: 'pointer', marginBottom: 16 }}>
         <input type="checkbox" checked={form.isDirector} onChange={(e) => set('isDirector', e.target.checked)} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} />

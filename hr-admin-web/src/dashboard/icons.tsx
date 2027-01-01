@@ -473,6 +473,29 @@ export const navIcon: Record<View, ReactElement> = {
       <path d="M14 3v5h5M9 13h6M9 17h6" />
     </svg>
   ),
+  manpowerexpenses: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
+      <path d="M9 8h6M9 12h6M9 16h3" />
+    </svg>
+  ),
+  production: (
+    <svg {...base(18, 'currentColor')}>
+      <path d="M3 20h18M5 20V10l5 3V10l5 3V6h4v14" />
+    </svg>
+  ),
+  monthlycosting: (
+    <svg {...base(18, 'currentColor')}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 9.5h18M9 4v16M13 13.5h5M13 16.5h3.5" />
+    </svg>
+  ),
+  manpowercost: (
+    <svg {...base(18, 'currentColor')}>
+      <circle cx="8" cy="8" r="3" />
+      <path d="M2.5 19.5c.4-3 2.6-5 5.5-5 1.3 0 2.4.4 3.3 1.1M17 11v9M19.6 13.2c-.5-.8-1.5-1.2-2.6-1.2-1.4 0-2.5.7-2.5 1.8 0 2.4 5.2 1 5.2 3.5 0 1.1-1.2 1.8-2.7 1.8-1.2 0-2.2-.5-2.7-1.3" />
+    </svg>
+  ),
   paiddays: (
     <svg {...base(18, 'currentColor')}>
       <rect x="3" y="4.5" width="18" height="16" rx="2" />
@@ -587,6 +610,18 @@ export const navIcon: Record<View, ReactElement> = {
     <svg {...base(18, 'currentColor')}>
       <circle cx="12" cy="12" r="8.5" />
       <path d="M12 7.5V12l3 2" />
+    </svg>
+  ),
+  attendanceregister: (
+    <svg {...base(18, 'currentColor')}>
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M8 8h8M8 12h8M8 16h5" />
+    </svg>
+  ),
+  attendancebylocation: (
+    <svg {...base(18, 'currentColor')}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 9.5h18M3 14.5h18M9 4v16M15 4v16" />
     </svg>
   ),
   companycalendar: (

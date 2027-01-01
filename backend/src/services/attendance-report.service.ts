@@ -7,7 +7,7 @@ import { Leave } from '../models/leave.model';
 import { DayMark, OrgShiftPolicy, PunchFormat, ShiftAssignment, ShiftTemplate, isUnpaidLeaveType } from '../models/shift.model';
 import { User } from '../models/user.model';
 import { getOrgShiftPolicy, isWeekOffDay, onShiftSetupChanged } from './shift.service';
-import { SHIFT_UTC_OFFSET, markForDay, minutesAfterShiftStart, minutesBeforeShiftEnd, normalisePunches } from './attendance.service';
+import { SHIFT_UTC_OFFSET, markForDay, minutesAfterShiftStart, minutesBeforeShiftEnd, normalisePunches, shiftFor } from './attendance.service';
 import { holidayAppliesTo, holidaysForUser } from './holiday.service';
 
 /**
@@ -86,9 +86,16 @@ export type AttendanceReport = {
    * [userId, date, 'week_off' | 'holiday'], HR's own such marks included.
    * Only the dashboard's week grid reads it; payroll and Suwi grade `days`.
    */
-  offDays: [string, string, 'week_off' | 'holiday'][];
+  /** [userId, date, kind, note?]: the note is what a company's register wrote for the day ("Comp-off"). */
+  offDays: ([string, string, 'week_off' | 'holiday'] | [string, string, 'week_off' | 'holiday', string])[];
   /** `userId|date` of the leave days in `days` (paid or unpaid) that were half a day off. */
   halfDayLeave: string[];
+  /**
+   * `userId|date` of the absent and half-day marks in `days` that HR or a company's register put on the person's
+   * own week off or holiday. Payroll reads it: for someone paid on working days such a day is not in their month,
+   * so it is not loss of pay, and it still counts as an off day between two absences (sandwich leave).
+   */
+  markedOnOff?: string[];
 };
 
 export class ReportError extends Error {
@@ -244,6 +251,8 @@ async function markRemovals(userIds: string[], from: string, to: string): Promis
 const HR_STATUS_LABEL: Record<HrDayStatus, string> = {
   present: 'Present', half_day: 'Half day', absent: 'Absent', on_leave: 'Leave', week_off: 'Week off', holiday: 'Holiday',
 };
+/** A Present mark HR set as worked from home. */
+const HR_WFH_LABEL = 'Work from home';
 
 async function orgSetup(org: string): Promise<OrgSetup> {
   const hit = setupCache.get(org);
@@ -432,8 +441,8 @@ async function rangeData(org: string, { roster }: Pick<OrgSetup, 'roster'>, from
 
 /** One employee-day, graded: off (not owed) or a graded day. Null before they joined. */
 type GradedDay =
-  | { key: string; off: 'week_off' | 'holiday' }
-  | { key: string; day: ReportDay; halfDayLeave: boolean };
+  | { key: string; off: 'week_off' | 'holiday'; note?: string }
+  | { key: string; day: ReportDay; halfDayLeave: boolean; onOff?: boolean };
 
 /**
  * How every employee-day in a range grades, given the org's setup and the
@@ -477,16 +486,18 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     // HR's mark on the day outranks everything below it.
     const hrMark = marks.get(`${user.userId}|${key}`);
     if (hrMark) {
-      if (hrMark.status === 'week_off' || hrMark.status === 'holiday') return { key, off: hrMark.status };
+      // An absent or half-day mark on a day the person's own calendar has off.
+      const markedOnOff = (status: string) => (status === 'absent' || status === 'half_day') && (isHoliday(user, key) || isWeekOffDay(day, onDay.weeklyOff));
+      if (hrMark.status === 'week_off' || hrMark.status === 'holiday') return { key, off: hrMark.status, ...(hrMark.source === 'register' && hrMark.note ? { note: hrMark.note } : {}) };
       // The register's own day: its status, with the times written in the register.
       if (hrMark.source === 'register' && hrMark.status !== 'on_leave') {
         const record = punchesBy.get(`${user.userId}|${key}`) ?? punchesBy.get(`${user.employeeId ?? ''}|${key}`);
-        return { key, day: [user.userId, key, hrMark.status, 0, record?.punchIn ? new Date(record.punchIn).toISOString() : null, record?.punchOut ? new Date(record.punchOut).toISOString() : null, hrMark.note ?? null, record?.source ?? null, 0], halfDayLeave: false };
+        return { key, day: [user.userId, key, hrMark.status, 0, record?.punchIn ? new Date(record.punchIn).toISOString() : null, record?.punchOut ? new Date(record.punchOut).toISOString() : null, hrMark.wfh ? 'Work from home' : hrMark.note ?? null, record?.source ?? null, 0], halfDayLeave: false, ...(markedOnOff(hrMark.status) ? { onOff: true } : {}) };
       }
       if (hrMark.status === 'on_leave') {
-        return { key, day: [user.userId, key, hrMark.unpaid ? 'unpaid_leave' : 'on_leave', 0, null, null, hrMark.leaveType ?? 'Marked by HR', 'hr', 0], halfDayLeave: false };
+        return { key, day: [user.userId, key, hrMark.unpaid ? 'unpaid_leave' : 'on_leave', 0, null, null, hrMark.leaveType ?? (hrMark.source === 'register' && hrMark.note ? hrMark.note : 'Marked by HR'), 'hr', 0], halfDayLeave: hrMark.halfDay === true };
       }
-      return { key, day: [user.userId, key, hrMark.status, 0, null, null, null, 'hr', 0], halfDayLeave: false };
+      return { key, day: [user.userId, key, hrMark.status, 0, null, null, null, 'hr', 0], halfDayLeave: false, ...(markedOnOff(hrMark.status) ? { onOff: true } : {}) };
     }
     // Not a day they owed us, so not a day to grade.
     if (isHoliday(user, key)) return { key, off: 'holiday' };
@@ -513,8 +524,10 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     }
     // Read as they should be, not as the device filed them: a reversed pair
     // is a morning shift, and one tap recorded twice is one punch.
+    // The window this day was worked on, where the template has more than one (day and night).
+    const shift = shiftFor(onDay, record?.punchIn ? new Date(record.punchIn) : null, user.location);
     const { punchIn, punchOut } = normalisePunches(
-      onDay,
+      shift,
       record?.punchIn ? new Date(record.punchIn) : null,
       record?.punchOut ? new Date(record.punchOut) : null,
     );
@@ -523,12 +536,12 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     // Nothing at all on a working day is an absence; half a record is a gap
     // in the record, which is a different conversation and a different fix.
     const nothing = !punchIn && !punchOut;
-    const mark = markForDay(onDay, punchIn, punchOut);
+    const mark = markForDay(shift, punchIn, punchOut);
     // Late and early are each a switch first: off, nobody on the shift is marked. HR may also take either off one day.
     const removed = removals.get(`${user.userId}|${key}`);
-    const over = punchIn && onDay.lateMarkingEnabled !== false && !removed?.late ? lateBy(punchIn, onDay.startTime, onDay.lateGraceMinutes) : 0;
+    const over = punchIn && onDay.lateMarkingEnabled !== false && !removed?.late ? lateBy(punchIn, shift.startTime, onDay.lateGraceMinutes) : 0;
     // A single-punch shift has no punch-out to leave early on.
-    const short = punchOut && !singlePunch && onDay.earlyMarkingEnabled !== false && !removed?.early ? earlyBy(punchOut, onDay.startTime, onDay.endTime, onDay.earlyOutGraceMinutes) : 0;
+    const short = punchOut && !singlePunch && onDay.earlyMarkingEnabled !== false && !removed?.early ? earlyBy(punchOut, shift.startTime, shift.endTime, onDay.earlyOutGraceMinutes) : 0;
     const status: DayStatus = nothing
       ? 'absent'
       : missing
@@ -551,7 +564,7 @@ function dayGrader(setup: OrgSetup, { punchesBy, approvedLeaves, holidayRows, ma
     // day from yesterday on can still be under way (an overnight shift that
     // started yesterday); older days are settled and skip the check.
     if ((status === 'absent' || status === 'missed_punch') && key >= keyOf(new Date(now - 2 * DAY_MS))
-      && shiftStillRunning(key, onDay.startTime, onDay.endTime, now)) graded.push(1);
+      && shiftStillRunning(key, shift.startTime, shift.endTime, now)) graded.push(1);
     return { key, day: graded, halfDayLeave: false };
   };
 
@@ -621,6 +634,7 @@ function teamPartOf(report: AttendanceReport, team: Set<string>): AttendanceRepo
     days: report.days.filter((d) => team.has(d[0])),
     offDays: report.offDays.filter((d) => team.has(d[0])),
     halfDayLeave: report.halfDayLeave.filter((k) => team.has(k.split('|')[0] ?? '')),
+    ...(report.markedOnOff ? { markedOnOff: report.markedOnOff.filter((k) => team.has(k.slice(0, k.lastIndexOf('|')))) } : {}),
   };
 }
 
@@ -687,7 +701,7 @@ async function orgAttendanceReport(
  * pay period, a megabyte at Convrse). Null when they are not on the roster the report is built from,
  * or left before the range. For payroll's estimate of one person's pay (deduction.service).
  */
-export async function reportDaysOfPerson(org: string, userId: string, from: string, to: string): Promise<Pick<AttendanceReport, 'days' | 'halfDayLeave'> | null> {
+export async function reportDaysOfPerson(org: string, userId: string, from: string, to: string): Promise<Pick<AttendanceReport, 'days' | 'halfDayLeave' | 'offDays' | 'markedOnOff'> | null> {
   if (!DATE.test(from) || !DATE.test(to)) throw new ReportError(400, 'from and to must be YYYY-MM-DD');
   if (from > to) throw new ReportError(400, 'from must not be after to');
   const setup = await orgSetup(org);
@@ -695,11 +709,69 @@ export async function reportDaysOfPerson(org: string, userId: string, from: stri
   if (!user) return null;
   const grader = graderFor(setup, await rangeData(org, { roster: [user] }, from, to));
   const part = gradePerson(grader, user, from, to, Date.now());
-  return part ? { days: part.days, halfDayLeave: part.halfDayLeave } : null;
+  return part ? { days: part.days, halfDayLeave: part.halfDayLeave, offDays: part.offDays, markedOnOff: part.markedOnOff } : null;
+}
+
+/**
+ * Overtime counted from punches (an overtime template that records it so): each day from `from` to `to` with both
+ * punches, the time between them beyond the length of the shift worked that day ("12 hours shift, I did 15, I get
+ * three hours"). The pair is read as the report reads it (a reversed pair swapped, an overnight one rolled over),
+ * on the shift timing nearest the punch-in. Days before joining or after leaving, and a correction approved as
+ * leave, count nothing. Hours, to the minute.
+ */
+export async function overtimeHoursFromPunches(org: string, userId: string, from: string, to: string, opts: { offDaysInFull?: boolean } = {}): Promise<number> {
+  let minutes = 0;
+  for (const day of await punchedDays(org, userId, from, to)) {
+    // A week off or holiday worked, where the template counts it in full: the whole time between the punches.
+    minutes += day.off && opts.offDaysInFull ? day.minutes : Math.max(0, day.minutes - day.shiftMinutes);
+  }
+  return Math.round((minutes / 60) * 100) / 100;
+}
+
+/** A week off or a holiday someone worked: the day, how long they were in and their shift's length that day. */
+export type OffDayWorked = { date: string; minutes: number; shiftMinutes: number };
+
+/**
+ * The week offs and holidays someone worked from `from` to `to`, by their punches: a day their shift calls a
+ * week off, a holiday they observe or a day HR marked as either, with both punches. Read by an overtime
+ * template that counts such a day in full (a comp-off day for it, or its hours as overtime).
+ */
+export async function offDaysWorkedFromPunches(org: string, userId: string, from: string, to: string): Promise<OffDayWorked[]> {
+  return (await punchedDays(org, userId, from, to)).filter((day) => day.off).map(({ date, minutes, shiftMinutes }) => ({ date, minutes, shiftMinutes }));
+}
+
+/** Each day of a range with both punches: the time between them, the length of the shift worked and whether the day was a week off or a holiday. */
+async function punchedDays(org: string, userId: string, from: string, to: string): Promise<(OffDayWorked & { off: boolean })[]> {
+  if (!DATE.test(from) || !DATE.test(to) || from > to) return [];
+  const setup = await orgSetup(org);
+  const user = setup.roster.find((u) => u.userId === userId);
+  if (!user) return [];
+  const { punchesBy, holidayRows, marks } = await rangeData(org, { roster: [user] }, from, to);
+  const policyOn = dayPolicyResolver(setup);
+  const holidays = new Set(holidayRows.filter((holiday) => holidayAppliesTo(holiday, user)).map((holiday) => keyOf(holiday.date)));
+  const joined = joinedOn(user);
+  const left = leftOn(user);
+  const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+  const days: (OffDayWorked & { off: boolean })[] = [];
+  for (let t = dayOf(from).getTime(); t <= dayOf(to).getTime(); t += DAY_MS) {
+    const key = keyOf(new Date(t));
+    if ((joined && key < joined) || (left && key > left)) continue;
+    const record = punchesBy.get(`${user.userId}|${key}`) ?? punchesBy.get(`${user.employeeId ?? ''}|${key}`);
+    if (!record?.punchIn || !record.punchOut || record.dayType === 'leave') continue;
+    const policy = policyOn(user, key);
+    const shift = shiftFor(policy, new Date(record.punchIn), user.location);
+    const { punchIn, punchOut } = normalisePunches(shift, new Date(record.punchIn), new Date(record.punchOut));
+    if (!punchIn || !punchOut) continue;
+    const shiftMinutes = (minutesOf(shift.endTime) - minutesOf(shift.startTime) + 1440) % 1440 || 1440;
+    const mark = marks.get(`${user.userId}|${key}`)?.status;
+    const off = mark === 'week_off' || mark === 'holiday' || holidays.has(key) || isWeekOffDay(new Date(t), policy.weeklyOff);
+    days.push({ date: key, minutes: Math.max(0, Math.round((punchOut.getTime() - punchIn.getTime()) / 60_000)), shiftMinutes, off });
+  }
+  return days;
 }
 
 /** One person's part of a report: their row, graded days, days off and half-day leave. Null when they left before the range. */
-type PersonPart = { userId: string; person: ReportPerson; days: ReportDay[]; offDays: AttendanceReport['offDays']; halfDayLeave: string[] } | null;
+type PersonPart = { userId: string; person: ReportPerson; days: ReportDay[]; offDays: AttendanceReport['offDays']; halfDayLeave: string[]; markedOnOff: string[] } | null;
 
 type Grader = ReturnType<typeof dayGrader> & { nameOf: Map<string, string> };
 /** The day grader for this setup and range, and everyone's names (a row names its manager). Made once per report. */
@@ -734,17 +806,19 @@ function gradePerson({ policyOn, gradeDay, nameOf }: Grader, user: Person, from:
   const days: ReportDay[] = [];
   const offDays: AttendanceReport['offDays'] = [];
   const halfDayLeave: string[] = [];
+  const markedOnOff: string[] = [];
   for (let t = dayOf(from).getTime(); t <= dayOf(to).getTime(); t += DAY_MS) {
     const graded = gradeDay(user, new Date(t), now);
     if (!graded) continue;
     if ('off' in graded) {
-      offDays.push([user.userId, graded.key, graded.off]);
+      offDays.push(graded.note ? [user.userId, graded.key, graded.off, graded.note] : [user.userId, graded.key, graded.off]);
       continue;
     }
     days.push(graded.day);
     if (graded.halfDayLeave) halfDayLeave.push(`${user.userId}|${graded.key}`);
+    if (graded.onOff) markedOnOff.push(`${user.userId}|${graded.key}`);
   }
-  return { userId: user.userId, person, days, offDays, halfDayLeave };
+  return { userId: user.userId, person, days, offDays, halfDayLeave, markedOnOff };
 }
 
 /** The report from each person's part, in roster order, with the filter lists worked out from the rows. */
@@ -753,6 +827,7 @@ function assembleReport(from: string, to: string, roster: Person[], parts: Perso
   const days: ReportDay[] = [];
   const offDays: AttendanceReport['offDays'] = [];
   const halfDayLeave: string[] = [];
+  const markedOnOff: string[] = [];
   const departments = new Set<string>();
   const templateNames = new Set<string>();
   const leaveTypes = new Set<string>();
@@ -770,6 +845,7 @@ function assembleReport(from: string, to: string, roster: Person[], parts: Perso
     for (const d of part.days) { if (d[6]) leaveTypes.add(d[6]); days.push(d); }
     offDays.push(...part.offDays);
     halfDayLeave.push(...part.halfDayLeave);
+    markedOnOff.push(...part.markedOnOff);
   });
   return {
     from,
@@ -783,6 +859,7 @@ function assembleReport(from: string, to: string, roster: Person[], parts: Perso
     days,
     offDays,
     halfDayLeave,
+    ...(markedOnOff.length ? { markedOnOff } : {}),
   };
 }
 
@@ -794,8 +871,10 @@ function partsOf(report: AttendanceReport, roster: Person[]): PersonPart[] {
   for (const o of report.offDays) { const list = offBy.get(o[0]); if (list) list.push(o); else offBy.set(o[0], [o]); }
   const halfBy = new Map<string, string[]>();
   for (const h of report.halfDayLeave) { const uid = h.slice(0, h.lastIndexOf('|')); const list = halfBy.get(uid); if (list) list.push(h); else halfBy.set(uid, [h]); }
+  const onOffBy = new Map<string, string[]>();
+  for (const h of report.markedOnOff ?? []) { const uid = h.slice(0, h.lastIndexOf('|')); const list = onOffBy.get(uid); if (list) list.push(h); else onOffBy.set(uid, [h]); }
   return roster.map((u) => (report.people[u.userId]
-    ? { userId: u.userId, person: report.people[u.userId], days: daysBy.get(u.userId) ?? [], offDays: offBy.get(u.userId) ?? [], halfDayLeave: halfBy.get(u.userId) ?? [] }
+    ? { userId: u.userId, person: report.people[u.userId], days: daysBy.get(u.userId) ?? [], offDays: offBy.get(u.userId) ?? [], halfDayLeave: halfBy.get(u.userId) ?? [], markedOnOff: onOffBy.get(u.userId) ?? [] }
     : null));
 }
 
@@ -856,7 +935,11 @@ export interface CalendarDay {
   /** The holiday's name, the leave type, or which punch is missing. */
   label: string | null;
   /** Set when HR marked the day: what it would have been, and who changed it. */
-  hr?: { previousStatus: CalendarDayStatus; previousLabel: string | null; note?: string; setByName?: string; setAt: string; leaveType?: string };
+  hr?: { previousStatus: CalendarDayStatus; previousLabel: string | null; note?: string; setByName?: string; setAt: string; leaveType?: string; wfh?: true; /** Loaded from the company's own attendance register or salary sheet: the calendar shows it as the sheet's mark, not as a change by HR. */ register?: true };
+  /** Loaded from the company's own attendance register or salary sheet (a plain day, not HR's change): the calendar shows the sheet's own mark. */
+  register?: true;
+  /** A register day written as worked from home. */
+  wfh?: true;
   /** A missed punch: what the shift says that gap counts as, which is what payroll pays it as. */
   countsAs?: DayMark;
   /** Leave for half the day (paid, or without pay: half a day of loss of pay, not a whole one). */
@@ -921,20 +1004,28 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
         punchIn: record?.punchIn ? new Date(record.punchIn).toISOString() : null,
         punchOut: record?.punchOut ? new Date(record.punchOut).toISOString() : null,
         lateByMinutes: 0, earlyByMinutes: 0,
+        register: true, ...(found.wfh ? { wfh: true as const } : {}),
       });
       return;
     }
     const mark = found;
+    // HR's half-day leave: drawn like a half-day leave of their own, with the other half's punches.
+    const halfMark = mark?.status === 'on_leave' && mark.halfDay === true;
+    if (halfMark) {
+      const record = punchByDate.get(date);
+      punchIn = record?.punchIn ? new Date(record.punchIn) : null;
+      punchOut = record?.punchOut ? new Date(record.punchOut) : null;
+    }
     days.push({
       date,
       status: mark ? (mark.status === 'on_leave' && mark.unpaid ? 'unpaid_leave' : mark.status) : status,
-      label: mark ? (mark.note || (mark.status === 'on_leave' && mark.leaveType ? mark.leaveType : HR_STATUS_LABEL[mark.status])) : label,
+      label: mark ? (mark.wfh ? HR_WFH_LABEL : mark.note || (mark.status === 'on_leave' && mark.leaveType ? mark.leaveType : HR_STATUS_LABEL[mark.status])) : label,
       punchIn: punchIn ? punchIn.toISOString() : null,
       punchOut: punchOut ? punchOut.toISOString() : null,
       lateByMinutes: mark ? 0 : lateByMinutes,
       earlyByMinutes: mark ? 0 : earlyByMinutes,
       ...(!mark && countsAs ? { countsAs } : {}),
-      ...(!mark && halfDay ? { halfDay: true as const } : {}),
+      ...((!mark && halfDay) || halfMark ? { halfDay: true as const } : {}),
       ...(mark ? {
         hr: {
           previousStatus: status,
@@ -942,6 +1033,8 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
           ...(mark.note ? { note: mark.note } : {}),
           ...(mark.setByName ? { setByName: mark.setByName } : {}),
           ...(mark.leaveType ? { leaveType: mark.leaveType } : {}),
+          ...(mark.wfh ? { wfh: true as const } : {}),
+          ...(mark.source === 'register' ? { register: true as const } : {}),
           // Some marks hold the time as text (14 of Convrse's from 26–27 Oct 2026): read both, never crash the calendar.
           setAt: new Date(mark.setAt).toISOString(),
         },
@@ -983,18 +1076,19 @@ async function gradeEmployeeDays(org: string, setup: OrgSetup, user: Person, fro
     // A correction approved as leave carries no punches by design; it is a
     // leave day, not an absence.
     if (record?.dayType === 'leave') { add(key, 'on_leave', 'Leave (regularised)'); continue; }
+    const shift = shiftFor(onDay, record?.punchIn ? new Date(record.punchIn) : null, user.location);
     const { punchIn, punchOut } = normalisePunches(
-      onDay,
+      shift,
       record?.punchIn ? new Date(record.punchIn) : null,
       record?.punchOut ? new Date(record.punchOut) : null,
     );
     const singlePunch = onDay.correction.punchMode === 'Single punch';
     const missing = singlePunch ? !punchIn : !punchIn || !punchOut;
     const nothing = !punchIn && !punchOut;
-    const mark = markForDay(onDay, punchIn, punchOut);
+    const mark = markForDay(shift, punchIn, punchOut);
     const removed = removals.get(`${user.userId}|${key}`);
-    const late = punchIn && onDay.lateMarkingEnabled !== false && !removed?.late ? Math.max(0, lateBy(punchIn, onDay.startTime, onDay.lateGraceMinutes)) : 0;
-    const short = punchOut && !singlePunch && onDay.earlyMarkingEnabled !== false && !removed?.early ? earlyBy(punchOut, onDay.startTime, onDay.endTime, onDay.earlyOutGraceMinutes) : 0;
+    const late = punchIn && onDay.lateMarkingEnabled !== false && !removed?.late ? Math.max(0, lateBy(punchIn, shift.startTime, onDay.lateGraceMinutes)) : 0;
+    const short = punchOut && !singlePunch && onDay.earlyMarkingEnabled !== false && !removed?.early ? earlyBy(punchOut, shift.startTime, shift.endTime, onDay.earlyOutGraceMinutes) : 0;
     const status: DayStatus = nothing
       ? 'absent'
       : missing

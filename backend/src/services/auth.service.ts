@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { suwiAppFor } from './suwi-app';
+import { profileTabsHiddenFor } from './profile-tabs';
 import { forgetAuthToken, rememberAuth } from './auth-cache';
 import type { Filter } from 'mongodb';
 import { env } from '../config/env';
@@ -574,6 +575,8 @@ async function toAuthUser(
     // Which games, so the app shows only what is on — the garden's tree
     // included, which used to follow the Games tab alone.
     enabledGames: enabledGamesOf(company),
+    // The profile tabs this person's app hides: the company's list and the person's own.
+    profileTabsHidden: profileTabsHiddenFor(user, company),
     dashboardAccess: grant.access,
     dashboardAdmin: user.dashboardAdmin === true,
     // The dashboard tabs this person may open; null means every tab. A manager's are the manager tabs.
@@ -639,8 +642,18 @@ async function toAuthUser(
       demoReset: company?.features?.demoReset === true,
       // Payroll run checks (the Checks and Manual changes tabs of a pay run): only where switched on.
       payrollChecks: company?.features?.payrollChecks === true,
+      // Manpower costing (monthly expenses per person and the report by location): only where switched on.
+      manpowerCosting: company?.features?.manpowerCosting === true,
+      // Monthly costing (a month's cost line by line, payroll figures and bills): only where switched on.
+      monthlyCosting: company?.features?.monthlyCosting === true,
+      // Headcount today (a card on Company calendar and the Payroll dashboard): only where switched on.
+      headcount: company?.features?.headcount === true,
+      // HR may change a decision already made (leave, corrections, overtime): only where Sowaka switched it on.
+      hrChangesDecisions: company?.features?.hrChangesDecisions === true,
       // Grow › Received in the app (feedback from the manager, team, stakeholders and collaborators): only where switched on.
       feedback360: company?.features?.feedback360 === true,
+      // Work email editable in Edit basic details, by HR only: only where switched on.
+      emailEdit: company?.features?.emailEdit === true,
       // Suwi in the app (the floating orb and its chat): the company's switch or this person's own, and only
       // for someone who has Suwi on the dashboard.
       suwiApp: suwiAppFor(user, company, grant.access),

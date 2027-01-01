@@ -377,7 +377,7 @@ export async function setCalendarDayHandler(req: Request, res: Response, next: N
       adminUserId(req),
       String(req.params.userId ?? ''),
       String(req.params.date ?? ''),
-      (req.body ?? {}) as { status?: unknown; note?: unknown; leaveType?: unknown },
+      (req.body ?? {}) as { status?: unknown; note?: unknown; leaveType?: unknown; halfDay?: unknown; wfh?: unknown },
     );
     res.status(200).json({ success: true, mark: { ...mark, setAt: mark.setAt.toISOString() } });
   } catch (error) { next(error); }
@@ -493,12 +493,12 @@ export async function exitInterviewHandler(req: Request, res: Response, next: Ne
 export async function exitCloseCaseHandler(req: Request, res: Response, next: NextFunction) {
   try { res.status(200).json({ success: true, ...(await closeCase(adminUserId(req), exitUser(req))) }); } catch (error) { next(error); }
 }
-/** POST …/exit/settlement/:action — line (change a line), approve, reopen, paid. */
+/** POST …/exit/settlement/:action — line (change a line), days (a month's loss of pay days), approve, reopen, paid. */
 export async function exitSettlementHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const action = String(req.params.action ?? '');
-    if (!['line', 'approve', 'reopen', 'paid'].includes(action)) { res.status(404).json({ success: false, message: 'Unknown settlement action' }); return; }
-    res.status(200).json({ success: true, ...(await settlementAction(adminUserId(req), exitUser(req), action as 'line' | 'approve' | 'reopen' | 'paid', req.body ?? {})) });
+    if (!['line', 'days', 'approve', 'reopen', 'paid'].includes(action)) { res.status(404).json({ success: false, message: 'Unknown settlement action' }); return; }
+    res.status(200).json({ success: true, ...(await settlementAction(adminUserId(req), exitUser(req), action as 'line' | 'days' | 'approve' | 'reopen' | 'paid', req.body ?? {})) });
   } catch (error) { next(error); }
 }
 export async function listExitsHandler(req: Request, res: Response, next: NextFunction) {

@@ -628,6 +628,7 @@ function cleanCandidate(input: unknown): CandidateDetails {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(personalEmail)) throw new LifecycleError(400, "The candidate's personal email is not valid");
   const out: CandidateDetails = { name, personalEmail };
   if (typeof c.phone === 'string' && c.phone.trim()) out.phone = c.phone.trim().slice(0, 20);
+  if (typeof c.fatherName === 'string' && c.fatherName.trim()) out.fatherName = c.fatherName.trim().slice(0, 120);
   if (typeof c.workEmail === 'string' && c.workEmail.trim()) out.workEmail = c.workEmail.trim().toLowerCase();
   return out;
 }

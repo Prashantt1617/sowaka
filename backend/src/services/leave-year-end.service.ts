@@ -11,8 +11,9 @@
  * The run is idempotent: a year already closed for an employee is skipped, so
  * a restart or a second pass on the same day changes nothing.
  */
+import { accruedLeaveDays } from './leave-accrual';
 import { leaveBalanceAdjustments, leaves, leaveYearEnds, users } from '../config/db';
-import { LeaveTypeKey, LeaveTypeRule, LeaveYearEnd, creditedDays, processYearEnd } from '../models/shift.model';
+import { LeaveTypeKey, LeaveTypeRule, LeaveYearEnd, creditedDays, graceMonthsOf, leaveYearSpan, processYearEnd } from '../models/shift.model';
 import { logger } from '../utils/logger';
 import { leaveTypeRulesFor } from './shift.service';
 
@@ -23,7 +24,8 @@ function closingYear(rule: LeaveTypeRule, now: Date): number | null {
   const month = now.getUTCMonth() + 1;
   const day = now.getUTCDate();
   if (rule.resetOn === 'calendar_year') {
-    return month === 1 && day === 1 ? now.getUTCFullYear() - 1 : null;
+    // Days that run into the next year (use by 31 January, say) close when those months end.
+    return month === 1 + graceMonthsOf(rule) && day === 1 ? now.getUTCFullYear() - 1 : null;
   }
   // The Indian financial year runs April to March, so 1 April closes the year
   // that began the previous April — keyed by the year it started in.
@@ -102,13 +104,15 @@ export async function closeYearForUser(
     const accrued = rule.key === 'comp_off'
       ? await compOffEarned(userId, start, end)
       // Every month of the closing year from joining (or from when credits start), at the type's rate.
-      : creditedDays(rule, start, end, end, user.joiningDate);
+      : await accruedLeaveDays(rule, start, end, end, user);
     const opening = (await carriedFromRun(userId, rule.key, year)) ?? 0;
     // HR's change to this year's total (Leave balance on the dashboard) closes with it.
     const adjustment = await leaveBalanceAdjustments().findOne({ userId, year, type: rule.key });
     const adjusted = adjustment?.days ?? 0;
+    // The days the year's balance paid for: its own months, or moved on where they run into the next year.
+    const spent = rule.resetOn === 'calendar_year' ? leaveYearSpan(rule, year) : { start, end };
     // Less what was taken that year before the company moved to Sowaka (loaded with its history).
-    const closing = accrued + opening + adjusted - (await usedIn(userId, rule.key, start, end)) - (adjustment?.takenBefore ?? 0);
+    const closing = accrued + opening + adjusted - (await usedIn(userId, rule.key, spent.start, spent.end)) - (adjustment?.takenBefore ?? 0);
     const split = processYearEnd(closing, rule);
     const row: LeaveYearEnd = {
       org: user.org,
@@ -132,11 +136,14 @@ async function compOffEarned(userId: string, start: Date, end: Date): Promise<nu
   const { overtimeRequests } = await import('../config/db');
   const { compOffDaysOf } = await import('../models/overtime.model');
   const { fullDayHoursFor } = await import('./shift.service');
-  const [approved, fullDay] = await Promise.all([
+  const { compOffFromOffDaysWorkedOf } = await import('./off-day-comp-off');
+  const [approved, fullDay, worked] = await Promise.all([
     overtimeRequests().find({ userId, status: 'approved', workDate: { $gte: start, $lte: end } }).toArray(),
     fullDayHoursFor(userId),
+    // A week off or holiday worked, where their overtime template gives a comp-off day for it by itself.
+    compOffFromOffDaysWorkedOf(userId, start, end),
   ]);
-  return round(approved.reduce(
+  return round([...approved, ...worked].reduce(
     // Comp-off chosen: the days chosen; overtime pay: none; no choice: as before.
     (total, request) => total + compOffDaysOf(request, fullDay),
     0,

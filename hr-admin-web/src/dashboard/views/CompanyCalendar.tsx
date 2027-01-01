@@ -11,13 +11,15 @@ import { clearCalendarDay, expandReport, getAttendanceReport, getEmployeeCalenda
 import type { AttendanceReportDTO, CalendarDayDTO, HolidayDTO, HrDayStatus, OutOfLocationDTO, ReportRow } from '../../services/hrms';
 import { CAL_TONE, MarkDay } from './MarkDay';
 import { LoadError, Pill, Skeleton, SkeletonRows } from '../ui';
-import { LabeledSelect } from './LabeledSelect';
+import { LabeledMulti, LabeledSelect } from './LabeledSelect';
+import { Headcount } from './Headcount';
 import { PersonAvatar } from '../PersonAvatar';
 import { btn, btnClass, iconBtn } from '../ds';
 import { IconDownload, IconEye } from '../icons';
 import { downloadCsv } from '../export';
 import { canOpen } from '../access';
 import { STAT } from '../theme';
+import { chip } from './look';
 import type { View } from '../theme';
 import { useAuth } from '../auth/AuthContext';
 import { dateOf, dayLabel, daysIn, isoOf, leaveDates, MONTH, todayISO } from './leaveDays';
@@ -161,16 +163,25 @@ export function CompanyCalendar() {
     return { dept: of('dept'), mgr: of('manager'), loc: of('loc'), source: of('source') };
   }, [people]);
 
+  // Location takes several at once: they travel as one value, a line each ('all' is every location).
+  const locs = useMemo(() => new Set(loc === 'all' ? [] : loc.split('\n')), [loc]);
   const filtered = dept !== 'all' || mgr !== 'all' || loc !== 'all' || source !== 'all';
   const inScope = (userId: string) => {
     if (!filtered) return true;
     const p = people.get(userId);
     if (!p) return false;
-    return (dept === 'all' || p.dept === dept) && (mgr === 'all' || p.manager === mgr) && (loc === 'all' || p.loc === loc) && (source === 'all' || p.source === source);
+    return (dept === 'all' || p.dept === dept) && (mgr === 'all' || p.manager === mgr) && (loc === 'all' || locs.has(p.loc)) && (source === 'all' || p.source === source);
   };
   const activeFilters = [dept, mgr, loc, source].filter((v) => v !== 'all').length;
+  // The filters in force, named beside the Filters button ("Location: Plant 01 ×"); × takes one off.
+  const dropFilter = (key: 'dept' | 'mgr' | 'loc' | 'source') => {
+    ({ dept: setDept, mgr: setMgr, loc: setLoc, source: setSource })[key]('all');
+    setDraft((d) => ({ ...d, [key]: 'all' }));
+  };
+  const appliedFilters = ([['dept', 'Department', dept], ['mgr', 'Manager', mgr], ['loc', 'Location', loc.split('\n').join(', ')], ['source', 'Attendance source', source]] as const)
+    .filter(([, , value]) => value !== 'all');
   const scopeName = filtered
-    ? [dept !== 'all' && dept, mgr !== 'all' && `${mgr}’s team`, loc !== 'all' && loc, source !== 'all' && source].filter(Boolean).join(' · ')
+    ? [dept !== 'all' && dept, mgr !== 'all' && `${mgr}’s team`, loc !== 'all' && loc.split('\n').join(', '), source !== 'all' && source].filter(Boolean).join(' · ')
     : 'Whole company';
 
   // Every hit, by metric and day, for the chosen scope.
@@ -307,13 +318,13 @@ export function CompanyCalendar() {
       setOpening('');
     }
   };
-  const saveFix = async (status: HrDayStatus | null, note: string, leaveType?: string) => {
+  const saveFix = async (status: HrDayStatus | null, note: string, leaveType?: string, halfDay?: boolean, wfh?: boolean) => {
     if (!fixing) return;
     setSaving(true);
     try {
-      if (status) await setCalendarDay(fixing.userId, fixing.day.date, status, note.trim() || undefined, leaveType);
+      if (status) await setCalendarDay(fixing.userId, fixing.day.date, status, note.trim() || undefined, leaveType, halfDay, wfh);
       else await clearCalendarDay(fixing.userId, fixing.day.date);
-      s.flash(status ? `${fixing.name} · ${dayLabel(fixing.day.date)} marked ${CAL_TONE[status].label.toLowerCase()}` : `${fixing.name} · ${dayLabel(fixing.day.date)} back to what was recorded`);
+      s.flash(status ? `${fixing.name} · ${dayLabel(fixing.day.date)} marked ${wfh && status === 'present' ? 'work from home' : CAL_TONE[status].label.toLowerCase()}` : `${fixing.name} · ${dayLabel(fixing.day.date)} back to what was recorded`);
       setFixing(null);
       calendarMemo.delete(`${first}|${upTo}`);
       setAttempt((n) => n + 1);
@@ -326,6 +337,7 @@ export function CompanyCalendar() {
 
   return (
     <div style={{ animation: 'fade .3s ease both', display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <Headcount />
       <section className="pd-card">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
           <div className="pd-calnav">
@@ -333,18 +345,26 @@ export function CompanyCalendar() {
             <input type="month" aria-label="Month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="pd-inp" style={{ height: 42, borderRadius: 999, fontSize: 14, fontWeight: 500, padding: '0 14px' }} />
             <button type="button" aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))} className="pd-round">›</button>
           </div>
-          <button type="button" onClick={openFilters} aria-expanded={filtersOpen} className={btnClass()}
-            style={{ ...btn(), marginLeft: 'auto', gap: 8, background: filtered ? 'var(--accent-soft)' : undefined, color: filtered ? 'var(--accent-ink)' : undefined }}>
-            Filters{activeFilters ? ` · ${activeFilters}` : ''}
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden style={{ transform: filtersOpen ? 'rotate(180deg)' : undefined, transition: 'transform .15s' }}><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </button>
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+            {appliedFilters.map(([key, label, value]) => (
+              <button key={key} type="button" onClick={() => dropFilter(key)} aria-label={`Remove ${label}: ${value}`}
+                style={{ ...chip(true), height: 32, maxWidth: '100%' }}>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}: {value}</span> <span aria-hidden>×</span>
+              </button>
+            ))}
+            <button type="button" onClick={openFilters} aria-expanded={filtersOpen} className={btnClass()}
+              style={{ ...btn(), gap: 8, background: filtered ? 'var(--accent-soft)' : undefined, color: filtered ? 'var(--accent-ink)' : undefined }}>
+              Filters{activeFilters ? ` · ${activeFilters}` : ''}
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden style={{ transform: filtersOpen ? 'rotate(180deg)' : undefined, transition: 'transform .15s' }}><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+          </div>
         </div>
 
         {filtersOpen && (
           <div className="ar-filters compact">
             <LabeledSelect label="Department" value={draft.dept} onChange={(v) => setDraft((d) => ({ ...d, dept: v }))} options={[['all', 'All departments'], ...choices.dept.map((d): [string, string] => [d, d])]} />
             <LabeledSelect label="Manager" value={draft.mgr} onChange={(v) => setDraft((d) => ({ ...d, mgr: v }))} options={[['all', 'All managers'], ...choices.mgr.map((m): [string, string] => [m, m])]} />
-            <LabeledSelect label="Location" value={draft.loc} onChange={(v) => setDraft((d) => ({ ...d, loc: v }))} options={[['all', 'All locations'], ...choices.loc.map((l): [string, string] => [l, l])]} />
+            <LabeledMulti label="Location" all="All locations" values={draft.loc === 'all' ? [] : draft.loc.split('\n')} onChange={(v) => setDraft((d) => ({ ...d, loc: v.length ? v.join('\n') : 'all' }))} options={choices.loc} />
             <LabeledSelect label="Attendance source" value={draft.source} onChange={(v) => setDraft((d) => ({ ...d, source: v }))} options={[['all', 'All sources'], ...choices.source.map((f): [string, string] => [f, f])]} />
             <button type="button" onClick={applyFilters} className="pd-btn primary">Apply</button>
             {(filtered || Object.values(draft).some((v) => v !== 'all')) && <button type="button" onClick={clearFilters} className="pd-btn ghost">Clear</button>}
@@ -533,7 +553,7 @@ export function CompanyCalendar() {
         </div>,
         document.body,
       )}
-      {fixing && <MarkDay day={fixing.day} userId={fixing.userId} saving={saving} onClose={() => setFixing(null)} onSave={(status, note, leaveType) => void saveFix(status, note, leaveType)} />}
+      {fixing && <MarkDay day={fixing.day} userId={fixing.userId} saving={saving} onClose={() => setFixing(null)} onSave={(status, note, leaveType, halfDay, wfh) => void saveFix(status, note, leaveType, halfDay, wfh)} />}
     </div>
   );
 }

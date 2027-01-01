@@ -112,6 +112,12 @@ export interface Company {
    */
   enabledTabs?: AppTab[];
   /**
+   * Profile tabs the app hides for everyone here, by the app's key (services/profile-tabs.ts). One
+   * person's `users.profileTabs.show` outranks it. Absent: every tab shows. Set by Sowaka with
+   * src/scripts/profile-tabs.ts.
+   */
+  profileTabsHidden?: string[];
+  /**
    * Which games from `game_catalog` this company's Games tab shows, by key.
    * Absent means the tab's original game, Gratitude Garden, for a company
    * that shows the tab, and nothing for one that does not; see
@@ -268,6 +274,12 @@ export interface CompanyFeatures {
    */
   employeeDetails?: boolean;
   /**
+   * HR may change a decision already made (1 Jan 2027): on the dashboard, an approved leave, attendance
+   * correction, out-of-location punch or overtime request can be turned into declined, and a declined one into
+   * approved, with a note (services/decisionChange.service.ts). Off: a decided request stays as decided.
+   */
+  hrChangesDecisions?: boolean;
+  /**
    * Attendance corrections may carry the punch-in and punch-out times the person worked
    * (18 Dec 2026, Maxima's ask), beside the day type. Approved, the times are written to
    * the day. Off: the app shows no time fields and the server refuses times with a day type.
@@ -318,12 +330,37 @@ export interface CompanyFeatures {
    */
   feedback360?: boolean;
   /**
+   * Work email editable on the dashboard (31 Dec 2026, Purshotam): HR (dashboard admins) can change
+   * an employee's existing work email in Edit basic details. It is the sign-in address, so the next
+   * sign-in code goes to the new one. Off: the field stays locked and the API refuses a change
+   * (filling in a missing email, as Setup tracker does, still works).
+   */
+  emailEdit?: boolean;
+  /**
    * Payroll run checks (21 Dec 2026): a draft run is checked before it is submitted (people,
    * changes since last month, attendance, pay amounts, statutory set-up), every figure changed by
    * hand is kept with its reason, and Submit is refused while a check is "to fix"
    * (services/payrollRunChecks.service.ts). Off: none of it, and its routes answer 403.
    */
   payrollChecks?: boolean;
+  /**
+   * Manpower costing (29 Dec 2026): HR keeps each person's monthly expenses beyond salary (stay, travel,
+   * food: the company's own heads), typed or imported from a sheet, and the Manpower Costing report adds
+   * them to the month's pay run by location (services/manpowerCost.service.ts). Off: its routes answer 403.
+   */
+  manpowerCosting?: boolean;
+  /**
+   * Monthly costing (29 Dec 2026): a month's cost line by line (a machine at a plant) under the company's
+   * own columns, payroll figures and the bills entered per line, with production and cost per kg, the month
+   * before beside it, and who passed each line (services/monthlyCosting.service.ts). Off: its routes answer 403.
+   */
+  monthlyCosting?: boolean;
+  /**
+   * Headcount today (29 Dec 2026): a card on the dashboard's Company calendar and Payroll dashboard with people on roll,
+   * in today, working now, on leave and not in, by location, each figure opening the names. Read from the attendance
+   * report the pages already use; the switch only shows the card.
+   */
+  headcount?: boolean;
   /**
    * Payroll from one sheet (23 Dec 2026, the free payroll offer): HR attaches a sheet of people, their monthly
    * salary and this month's paid days, and Suwi adds the people, sets the salaries, makes the month's draft run

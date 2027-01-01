@@ -13,6 +13,9 @@ export const people: FeatureGuide = {
     'The same change for two or more people is one bulk call (prepare_bulk_assign), never one call per person.',
     'Someone named who does not exist: ask which person, giving the closest real names; never act on a different one.',
     'Dashboard access is per page; only a dashboard admin can change it.',
+    'A profile has the father\'s name: the Employees page\'s search finds people by it, and two people with the same name show "Father: …".',
+    'Scanned documents are filed from a profile (File a document), or many at once on People › Import › Documents (files), each matched to a person and a document type by its file name.',
+    'On the org chart, plant heads under one manager are one group, Plant heads.',
   ],
   recipes: [
     { ask: 'what does our policy say about X, notice period, dress code, is X allowed as per policy', do: 'policy_search with their question; answer from the sections it returns and name the policy.' },

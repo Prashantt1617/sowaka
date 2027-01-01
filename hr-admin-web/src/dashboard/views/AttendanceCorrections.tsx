@@ -389,6 +389,12 @@ function CorrectionDrawer({ r, onClose }: { r: Correction; onClose: () => void }
         <RemarkBlock label="EMPLOYEE REASON" text={r.eRemark || 'No reason given.'} filled={!!r.eRemark} marginBottom={16} />
         <RemarkBlock label="MANAGER REMARK" text={r.mRemark || 'No remark yet.'} filled={!!r.mRemark} marginBottom={8} />
       </div>
+      {/* A decided request, where HR may change decisions (features.hrChangesDecisions). */}
+      {!pend && s.canChangeDecisions && (r.status === 'Approved' || r.status === 'Declined') && (
+        <div style={{ position: 'sticky', bottom: 0, marginTop: 'auto', background: 'var(--surface)', borderTop: '1px solid var(--line)', padding: '16px 20px', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button onClick={() => { onClose(); s.corrAsk(r.id, r.status === 'Approved' ? 'decline' : 'approve'); }} className={btnClass(r.status === 'Approved' ? 'no' : 'primary')} style={btn(r.status === 'Approved' ? 'no' : 'primary')}>{r.status === 'Approved' ? 'Change to declined' : 'Change to approved'}</button>
+        </div>
+      )}
       {pend && (
         <div style={{ position: 'sticky', bottom: 0, marginTop: 'auto', background: 'var(--surface)', borderTop: '1px solid var(--line)', padding: '16px 20px', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button onClick={() => { onClose(); s.corrAsk(r.id, 'decline'); }} className={btnClass('no')} style={btn('no')}>Decline</button>
@@ -433,17 +439,19 @@ function ConfirmOverride() {
   const { id, action } = s.corrConfirm;
   const row = s.corrs.find((r) => r.id === id);
   const approve = action === 'approve';
+  // A request already decided: HR is changing the decision, and says why.
+  const changing = !!row && row.status !== 'Pending';
   return (
     <div onClick={s.corrCloseConfirm} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, animation: 'ovl .2s ease both' }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: 'min(520px, calc(100% - 32px))', background: 'var(--surface)', borderRadius: 'var(--r-lg)', padding: 20, boxShadow: 'var(--shadow-drawer)', animation: 'pop .2s ease both' }}>
-        <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.5, marginBottom: 4 }}>{approve ? 'Approve' : 'Decline'} this correction?</div>
+        <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.5, marginBottom: 4 }}>{changing ? `Change this to ${approve ? 'approved' : 'declined'}?` : `${approve ? 'Approve' : 'Decline'} this correction?`}</div>
         <div style={{ fontSize: 13.5, color: 'var(--ink-2)', fontWeight: 400, lineHeight: 1.55, marginBottom: 16 }}>
-          {row ? `${row.name}’s ${row.workDate} will be ${approve ? `recorded as ${(row.askedFor ?? row.dayType).toLowerCase()}` : 'left as it is'}. ${row.manager ? `${row.manager} is the approver — this overrides them.` : ''}` : ''}
+          {row ? (changing && !approve ? `${row.name}’s ${row.workDate} goes back to what it was before the approval. They are told.` : `${row.name}’s ${row.workDate} will be ${approve ? `recorded as ${(row.askedFor ?? row.dayType).toLowerCase()}` : 'left as it is'}. ${row.manager ? `${row.manager} is the approver — this overrides them.` : ''}`) : ''}
         </div>
-        <textarea value={s.corrNote} onChange={(e) => s.setCorrNote(e.target.value)} placeholder="Add a note for the employee (optional)" rows={3} className="ds-inp" style={{ ...textareaStyle, marginBottom: 20 }} />
+        <textarea value={s.corrNote} onChange={(e) => s.setCorrNote(e.target.value)} placeholder={changing ? 'Why is the decision changed? (needed)' : 'Add a note for the employee (optional)'} rows={3} className="ds-inp" style={{ ...textareaStyle, marginBottom: 20 }} />
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button type="button" onClick={s.corrCloseConfirm} className={btnClass()} style={btn()}>Cancel</button>
-          <button type="button" onClick={s.corrDecide} className={btnClass(approve ? 'primary' : 'danger')} style={btn(approve ? 'primary' : 'danger')}>{approve ? 'Approve' : 'Decline'}</button>
+          <button type="button" onClick={s.corrDecide} disabled={changing && !s.corrNote.trim()} className={btnClass(approve ? 'primary' : 'danger')} style={btn(approve ? 'primary' : 'danger')}>{changing ? `Change to ${approve ? 'approved' : 'declined'}` : approve ? 'Approve' : 'Decline'}</button>
         </div>
       </div>
     </div>

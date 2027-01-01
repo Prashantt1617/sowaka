@@ -1,6 +1,7 @@
 import { assertInTeam } from './manager-scope';
 import { ObjectId } from 'mongodb';
-import { attendanceRecords, leaveBalanceAdjustments, leaves, leaveYearEnds, overtimeRequests, users } from '../config/db';
+import { attendanceOverrides, attendanceRecords, leaveBalanceAdjustments, leaves, leaveYearEnds, overtimeRequests, users } from '../config/db';
+import { changeOf, changeRefusal } from './decisionChange.service';
 import { Leave, LeaveCancelRequest, LeaveStatus } from '../models/leave.model';
 import { User } from '../models/user.model';
 import { orgUsersWithRows, sortLikeMongo } from './admin-scope';
@@ -15,7 +16,9 @@ import {
   managerMayDecide, policiesForPeople, policyForUser, primePolicyMemo, weekOffGridFor,
 } from './shift.service';
 import { OvertimeRequest, compOffDaysOf } from '../models/overtime.model';
-import { LEAVE_KEY_PATTERN, LEAVE_TYPE_KEYS, LeaveTypeKey, LeaveTypeRule, creditedDays, creditsStartFrom, creditsStarted, inWaitingPeriod, isUnpaidLeaveType, leaveTypeLabel, monthCredit, processYearEnd } from '../models/shift.model';
+import { accruedLeaveDays } from './leave-accrual';
+import { compOffFromOffDaysWorked, compOffFromOffDaysWorkedOf } from './off-day-comp-off';
+import { LEAVE_KEY_PATTERN, LEAVE_TYPE_KEYS, LeaveTypeKey, LeaveTypeRule, creditedDays, creditsStartFrom, earnsByDaysPresent, creditsStarted, graceMonthsOf, inWaitingPeriod, isUnpaidLeaveType, leaveTypeLabel, leaveYearOf, leaveYearSpan, monthCredit, processYearEnd } from '../models/shift.model';
 import { carriedFromRuns as carriedFromYearEndRuns } from './leave-year-end.service';
 import { logActivity } from './employee-activity.service';
 import { requestViewer, requestViewerWithPhoto } from '../middleware/request-viewer';
@@ -189,13 +192,13 @@ export async function applyForLeave(
   // so two pending requests that each fit the balance cannot overdraw it
   // together. A range that crosses a boundary is charged to both sides, each
   // checked against its own balance.
-  const windows = tracksBalance ? balanceWindows(startDate, endDate, rule.resetOn === 'monthly') : [];
+  const windows = tracksBalance ? balanceWindows(startDate, endDate, rule) : [];
   const pending = await leaves().find({ userId, type, status: 'pending', unpaid: { $ne: true } }).toArray();
   for (const window of windows) {
     // Leave is credited monthly, so a yearly window counts what will have been credited by the time the
     // leave starts (or by today, for a backdated one): a December day may use December's credit.
     const creditedBy = rule.resetOn === 'monthly' ? window.start : startDate > new Date() ? startDate : new Date();
-    const balance = await getMyLeaveBalance(userId, window.start.getUTCFullYear(), creditedBy);
+    const balance = await getMyLeaveBalance(userId, window.year, creditedBy);
     const forType = balance.types.find((item) => item.key === type);
     if (!forType) continue;
     const daysInWindow = windows.length === 1
@@ -352,30 +355,52 @@ export function getMyLeaveBalance(userId: string, year = new Date().getUTCFullYe
 }
 
 /**
- * The balance the app shows (it asks without a year). A type given all at once on 1 January
- * shows next year's days once 1 January is within the type's apply window: people may then
- * apply for January, and the app offers a type only while it has days left. The apply check
- * still charges each leave to the year its dates fall in.
+ * The balance the app shows (it asks without a year): for each type, the leave year its days are
+ * being spent from today.
+ *
+ * A type shows what is left of the year still being spent until that year ends: 31 December, or
+ * later where its days run into the next year (`graceMonths`: use by 31 January, say). Days that
+ * lapse in a few days must stay on show while they can still be taken (Maxima, 28 Dec 2026: the
+ * new year's 7 had replaced what was left of this year's). A type given all at once at the start
+ * of the year moves to the new year's days earlier only for someone with none left, once that
+ * start is within the type's apply window: they may then apply for it, and the app offers a type
+ * only while it has days left. The apply check still charges each leave to the year its dates
+ * fall in.
  */
 export async function getAppLeaveBalance(userId: string, now = new Date()) {
   const year = now.getUTCFullYear();
-  const balance = await getMyLeaveBalance(userId, year, now);
-  const nextYear = new Date(Date.UTC(year + 1, 0, 1));
   const today = new Date(Date.UTC(year, now.getUTCMonth(), now.getUTCDate()));
-  const daysToNextYear = Math.round((nextYear.getTime() - today.getTime()) / 86_400_000);
-  const rules = await leaveTypeRulesFor(userId);
-  const early = new Set(
-    rules
-      .filter((rule) => rule.creditAt === 'year_start' && rule.resetOn !== 'monthly' && !rule.unpaid && daysToNextYear <= rule.advanceDays)
-      .map((rule) => rule.key),
-  );
-  if (early.size === 0) return balance;
-  const next = await getMyLeaveBalance(userId, year + 1, nextYear);
-  const fromNext = (key: string) => next.types.find((item) => item.key === key);
+  const [balance, rules] = await Promise.all([getMyLeaveBalance(userId, year, now), leaveTypeRulesFor(userId)]);
+  const yearly = rules.filter((rule) => rule.resetOn !== 'monthly' && !rule.unpaid);
+  // The years other than this calendar one that some type shows, each read once.
+  const others = new Map<number, ReturnType<typeof getMyLeaveBalance>>();
+  const balanceOf = (other: number) => {
+    if (other === year) return Promise.resolve(balance);
+    // A year not begun is read as of its first day (a year's days given at its start are all there);
+    // one already over, as of now.
+    if (!others.has(other)) others.set(other, getMyLeaveBalance(userId, other, other > year ? new Date(Date.UTC(other, 0, 1)) : now));
+    return others.get(other)!;
+  };
+  const itemOf = async (other: number, key: string) => (await balanceOf(other)).types.find((item) => item.key === key);
+  const shown = new Map<string, { year: number; item: LeaveBalance['types'][number] }>();
+  for (const rule of yearly) {
+    const current = leaveYearOf(rule, today);
+    const daysToNext = Math.round((leaveYearSpan(rule, current + 1).start.getTime() - today.getTime()) / 86_400_000);
+    const nextOpen = rule.creditAt === 'year_start' && daysToNext <= rule.advanceDays;
+    const mine = await itemOf(current, rule.key);
+    // Days still to use stay on show until their year ends; with none left, the new year's.
+    const spent = !mine || mine.remaining <= 0;
+    const pick = nextOpen && spent ? current + 1 : current;
+    if (pick === year) continue;
+    const item = pick === current ? mine : await itemOf(pick, rule.key);
+    if (item) shown.set(rule.key, { year: pick, item });
+  }
+  if (shown.size === 0) return balance;
+  const swap = <T extends object>(key: string, item: T) => (shown.has(key) ? { ...shown.get(key)!.item, year: shown.get(key)!.year } : item);
   return {
     ...balance,
-    types: balance.types.map((item) => (early.has(item.key) && fromNext(item.key) ? { ...fromNext(item.key)!, year: year + 1 } : item)),
-    ...Object.fromEntries(LEAVE_TYPE_KEYS.filter((key) => early.has(key)).map((key) => [key, { ...next[key as 'sick' | 'casual' | 'earned' | 'comp_off'], year: year + 1 }])),
+    types: balance.types.map((item) => swap(item.key, item)),
+    ...Object.fromEntries(LEAVE_TYPE_KEYS.filter((key) => shown.has(key)).map((key) => [key, swap(key, balance[key as 'sick' | 'casual' | 'earned' | 'comp_off'])])),
   };
 }
 
@@ -404,7 +429,7 @@ async function leaveBalanceOf(userId: string, year: number, asOf: Date, pre?: Ba
     // Entitlements come from the leave types on the employee's shift template,
     // never from a table in here.
     leaveTypeRulesFor(userId),
-    reads.approved.then((rows) => rows.filter((leave) => leave.startDate <= yearEnd && leave.endDate >= yearStart)),
+    reads.approved,
     // Comp-off is not accrued: the balance is what approved overtime earned.
     reads.overtime.then((credit) => credit.creditedIn(yearStart, yearEnd)),
   ]);
@@ -416,8 +441,13 @@ async function leaveBalanceOf(userId: string, year: number, asOf: Date, pre?: Ba
   const monthlyRules = allRules.filter((rule) => rule.resetOn === 'monthly' && !rule.unpaid);
   const approved = settled(approvedR);
   const used: Record<string, number> = {};
+  // The days this year's balance of each type pays for: the calendar year, or moved on where the
+  // type's days run into the next year (`graceMonths`).
+  const spans = new Map(allRules.map((rule) => [rule.key, leaveYearSpan(rule, year)]));
   for (const leave of approved) {
-    const withinYear = leave.startDate >= yearStart && leave.endDate <= yearEnd;
+    const { start: from, end: to } = spans.get(leave.type) ?? { start: yearStart, end: yearEnd };
+    if (leave.startDate > to || leave.endDate < from) continue;
+    const withinYear = leave.startDate >= from && leave.endDate <= to;
     if (leave.days != null && withinYear) {
       // The count agreed at apply time — holidays already excluded.
       used[leave.type] = (used[leave.type] ?? 0) + leave.days;
@@ -425,8 +455,8 @@ async function leaveBalanceOf(userId: string, year: number, asOf: Date, pre?: Ba
     }
     // Legacy rows, and leaves straddling a year boundary, fall back to the
     // clamped calendar span.
-    const start = leave.startDate < yearStart ? yearStart : leave.startDate;
-    const end = leave.endDate > yearEnd ? yearEnd : leave.endDate;
+    const start = leave.startDate < from ? from : leave.startDate;
+    const end = leave.endDate > to ? to : leave.endDate;
     used[leave.type] = (used[leave.type] ?? 0) + inclusiveDays(start, end);
   }
   const compOffEarned = settled(compOffR);
@@ -438,14 +468,19 @@ async function leaveBalanceOf(userId: string, year: number, asOf: Date, pre?: Ba
   const month = asOf.getUTCFullYear() === year ? asOf.getUTCMonth() + 1 : asOf.getUTCFullYear() > year ? 12 : 1;
   // What carried in and each monthly type's walk are independent reads.
   const [openingFor, monthlyRows, adjusted] = await Promise.all([
-    openingBalances(year, rules, reads, employee.joiningDate),
+    openingBalances(year, rules, reads, employee),
     Promise.all(monthlyRules.map((rule) => monthlyBalance(employee, rule, year, month, reads))),
     reads.adjustments,
   ]);
+  // A type that earns by days present for this person's location reads their attendance, once per type.
+  const byPresence = new Map<string, number>(await Promise.all(
+    rules.filter((rule) => rule.key !== 'comp_off' && earnsByDaysPresent(rule, employee.location))
+      .map(async (rule) => [rule.key, await accruedLeaveDays(rule, yearStart, yearEnd, asOf, employee)] as [string, number]),
+  ));
   const entitlement = (key: Leave['type']) => {
     const rule = rules.find((item) => item.key === key);
     // Credited month by month at the template's rate: the months of the year so far (from joining, if later).
-    const accrued = key === 'comp_off' ? compOffEarned : rule ? creditedDays(rule, yearStart, yearEnd, asOf, employee.joiningDate) : 0;
+    const accrued = key === 'comp_off' ? compOffEarned : rule ? byPresence.get(rule.key) ?? creditedDays(rule, yearStart, yearEnd, asOf, employee.joiningDate) : 0;
     // Plus HR's change to this year's total, if any (Employee › Requests › Leave balance).
     return round(accrued + (openingFor[key] ?? 0) + (adjusted.get(`${year}:${key}`) ?? 0));
   };
@@ -554,12 +589,14 @@ function balanceReads(userId: string, year: number) {
   const reads = {
     approved: leaves()
       // A leave taken unpaid (in a waiting period after joining) took nothing from any balance.
-      .find({ userId, status: 'approved', unpaid: { $ne: true }, startDate: { $lte: yearEnd }, endDate: { $gte: priorStart } })
+      .find({ userId, status: 'approved', unpaid: { $ne: true }, startDate: { $lte: spendEnd(year) }, endDate: { $gte: priorStart } })
       .toArray(),
     overtime: Promise.all([
       overtimeRequests().find({ userId, status: 'approved', workDate: { $gte: priorStart, $lte: yearEnd } }).toArray(),
       fullDayHoursFor(userId),
-    ]).then(([approved, fullDayHours]) => compOffCredit(approved, fullDayHours)),
+      // A week off or holiday worked, where their overtime template gives a comp-off day for it by itself.
+      compOffFromOffDaysWorkedOf(userId, priorStart, yearEnd),
+    ]).then(([approved, fullDayHours, worked]) => compOffCredit([...approved, ...worked], fullDayHours)),
     priorTracked: yearWasTracked(userId, priorStart, priorEnd),
     // What last year's close carried, by type; a type it never closed is absent.
     yearEnds: carriedFromYearEndRuns(userId, year),
@@ -572,6 +609,13 @@ function balanceReads(userId: string, year: number) {
   for (const read of Object.values(reads)) (read as Promise<unknown>).catch(() => undefined);
   return reads;
 }
+
+/**
+ * The last day a balance for `year` can be charged with: a type's days may run up to eleven months
+ * into the next year (`graceMonths`), so approved leave is read that far. Every window cut from
+ * the rows has its own ends, so the extra months change nothing for a type that ends in December.
+ */
+const spendEnd = (year: number) => new Date(Date.UTC(year + 1, 11, 0));
 
 /**
  * The adjustment rows as "year:type" -> HR's change to the total (a Map, as every reader takes it), with
@@ -607,7 +651,7 @@ export function leaveBalancesFor(people: User[], year = new Date().getUTCFullYea
     const yearEnd = new Date(Date.UTC(year, 11, 31));
     const [, approved, overtime, leftLeaveLastYear, yearEndRows, adjustmentRows] = await Promise.all([
       primePolicyMemo(people),
-      leaves().find({ userId: { $in: ids }, status: 'approved', unpaid: { $ne: true }, startDate: { $lte: yearEnd }, endDate: { $gte: priorStart } }).toArray(),
+      leaves().find({ userId: { $in: ids }, status: 'approved', unpaid: { $ne: true }, startDate: { $lte: spendEnd(year) }, endDate: { $gte: priorStart } }).toArray(),
       overtimeRequests().find({ userId: { $in: ids }, status: 'approved', workDate: { $gte: priorStart, $lte: yearEnd } }).toArray(),
       // A leave taken back is no sign the year was tracked (as `yearWasTracked`).
       leaves().distinct('userId', { userId: { $in: ids }, status: { $ne: 'cancelled' }, startDate: { $lte: priorEnd }, endDate: { $gte: priorStart } }),
@@ -632,7 +676,8 @@ export function leaveBalancesFor(people: User[], year = new Date().getUTCFullYea
       for (const row of yearEndsBy.get(userId) ?? []) if (!carried.has(row.type)) carried.set(row.type, row.carried);
       const reads: BalanceReads = {
         approved: Promise.resolve(approvedBy.get(userId) ?? []),
-        overtime: fullDayHoursFor(userId).then((hours) => compOffCredit(overtimeBy.get(userId) ?? [], hours)),
+        overtime: Promise.all([fullDayHoursFor(userId), compOffFromOffDaysWorked(employee, priorStart, yearEnd)])
+          .then(([hours, worked]) => compOffCredit([...(overtimeBy.get(userId) ?? []), ...worked], hours)),
         priorTracked: trackedByLeave.has(userId)
           ? Promise.resolve(true)
           : attendanceRecords()
@@ -712,7 +757,7 @@ async function openingBalances(
   year: number,
   rules: LeaveTypeRule[],
   reads: BalanceReads,
-  joined?: Date | null,
+  employee: Pick<User, 'userId' | 'org' | 'location' | 'joiningDate'>,
 ): Promise<Partial<Record<Leave['type'], number>>> {
   const recorded: Partial<Record<Leave['type'], number>> = {};
   const missing: LeaveTypeRule[] = [];
@@ -732,7 +777,7 @@ async function openingBalances(
   // that figure, and one that has not is still derived. Short-circuiting on
   // the first recorded type left every other type opening at zero — a
   // financial-year type looked emptied the moment a calendar-year one closed.
-  const derived = await carriedForwardInto(year, missing, lastYear, joined);
+  const derived = await carriedForwardInto(year, missing, lastYear, employee);
   return { ...derived, ...recorded };
 }
 
@@ -746,7 +791,8 @@ async function priorYearReads(year: number, reads: BalanceReads) {
   const priorEnd = new Date(Date.UTC(year - 1, 11, 31));
   const [tracked, prior, priorCompOff] = await Promise.allSettled([
     reads.priorTracked,
-    reads.approved.then((rows) => rows.filter((leave) => leave.startDate <= priorEnd && leave.endDate >= priorStart)),
+    // Every row: each type's last year is cut from them by its own span (`carriedForwardInto`).
+    reads.approved,
     reads.overtime.then((credit) => credit.creditedIn(priorStart, priorEnd)),
   ]);
   if (!settled(tracked)) return null;
@@ -757,28 +803,32 @@ async function carriedForwardInto(
   year: number,
   rules: LeaveTypeRule[],
   reads: ReturnType<typeof priorYearReads>,
-  joined?: Date | null,
+  employee: Pick<User, 'userId' | 'org' | 'location' | 'joiningDate'>,
 ): Promise<Partial<Record<Leave['type'], number>>> {
   const priorStart = new Date(Date.UTC(year - 1, 0, 1));
   const priorEnd = new Date(Date.UTC(year - 1, 11, 31));
   const lastYear = await reads;
   if (!lastYear) return {};
   const { prior, priorCompOff, adjusted } = lastYear;
-  const usedLastYear: Record<string, number> = {};
-  for (const leave of prior) {
-    const start = leave.startDate < priorStart ? priorStart : leave.startDate;
-    const end = leave.endDate > priorEnd ? priorEnd : leave.endDate;
-    const days = leave.days != null && leave.startDate >= priorStart && leave.endDate <= priorEnd
-      ? leave.days
-      : inclusiveDays(start, end);
-    usedLastYear[leave.type] = (usedLastYear[leave.type] ?? 0) + days;
-  }
+  // What last year's balance of a type paid for: the days of its own span (the calendar year, or
+  // moved on where the type's days run into the next year).
+  const usedLastYear = (rule: LeaveTypeRule) => {
+    const { start: from, end: to } = leaveYearSpan(rule, year - 1);
+    let total = 0;
+    for (const leave of prior) {
+      if (leave.type !== rule.key || leave.startDate > to || leave.endDate < from) continue;
+      const start = leave.startDate < from ? from : leave.startDate;
+      const end = leave.endDate > to ? to : leave.endDate;
+      total += leave.days != null && leave.startDate >= from && leave.endDate <= to ? leave.days : inclusiveDays(start, end);
+    }
+    return total;
+  };
 
   const opening: Partial<Record<Leave['type'], number>> = {};
   for (const rule of rules) {
     // Last year is over: every month of it from joining was credited.
-    const accrued = rule.key === 'comp_off' ? priorCompOff : creditedDays(rule, priorStart, priorEnd, priorEnd, joined);
-    const closing = accrued + (adjusted.get(`${year - 1}:${rule.key}`) ?? 0) - (usedLastYear[rule.key] ?? 0) - (adjusted.takenBefore?.get(`${year - 1}:${rule.key}`) ?? 0);
+    const accrued = rule.key === 'comp_off' ? priorCompOff : await accruedLeaveDays(rule, priorStart, priorEnd, priorEnd, employee);
+    const closing = accrued + (adjusted.get(`${year - 1}:${rule.key}`) ?? 0) - usedLastYear(rule) - (adjusted.takenBefore?.get(`${year - 1}:${rule.key}`) ?? 0);
     opening[rule.key as Leave['type']] = round(processYearEnd(closing, rule).carried);
   }
   return opening;
@@ -1281,8 +1331,16 @@ export async function adminDecideLeave(
   if (leave.status === 'cancelled') {
     throw new LeaveError(409, 'The employee cancelled this leave');
   }
-  if (leave.status !== 'pending') {
-    throw new LeaveError(409, 'Leave request has already been decided');
+  // A decided leave stays decided, unless the company lets HR change decisions (features.hrChangesDecisions).
+  const changing = leave.status !== 'pending';
+  if (changing) {
+    const refusal = await changeRefusal(adminUserId, leave.status, decision, input.managerNote);
+    if (refusal) throw new LeaveError(refusal.startsWith('needs') ? 400 : 409, `Leave request ${refusal === 'already been decided' ? 'has already been decided' : refusal}`);
+    if (leave.cancelRequest?.status === 'pending') throw new LeaveError(409, 'The employee has asked to cancel this leave: decide that request first');
+    // A leave HR put on the calendar is the day's mark: it is changed there, where the day is re-marked with it.
+    if (await attendanceOverrides().findOne({ leaveId: leaveId.toHexString() }, { projection: { _id: 1 } })) {
+      throw new LeaveError(409, "HR put this leave on the calendar: change the day's mark on the employee's calendar");
+    }
   }
   const employee = await users().findOne({ userId: leave.userId });
   if (!employee) throw new LeaveError(409, 'Leave has an invalid employee reference');
@@ -1306,8 +1364,13 @@ export async function adminDecideLeave(
   };
   if (managerNote) updateFields.managerNote = managerNote;
   const updated = await leaves().findOneAndUpdate(
-    { _id: leaveId, status: 'pending' },
-    { $set: updateFields },
+    { _id: leaveId, status: leave.status },
+    {
+      $set: updateFields,
+      ...(changing
+        ? { $push: { decisionChanges: changeOf(leave.status, decision, adminUserId, decidedAt, managerNote ?? '', { decidedByUserId: leave.decidedByUserId, decidedByRole: leave.decidedByRole, decidedAt: leave.decidedAt, note: leave.managerNote }) } }
+        : {}),
+    },
     { returnDocument: 'after' },
   );
   if (!updated) throw new LeaveError(409, 'Leave request has already been decided');
@@ -1340,19 +1403,23 @@ function parseDateOnly(value: string, field: string): Date {
 }
 
 /** The balance periods a leave range touches: calendar years, or months for a monthly type. */
-function balanceWindows(startDate: Date, endDate: Date, monthly: boolean): { start: Date; end: Date; label: string }[] {
-  const windows: { start: Date; end: Date; label: string }[] = [];
-  if (monthly) {
+function balanceWindows(startDate: Date, endDate: Date, rule: LeaveTypeRule): { year: number; start: Date; end: Date; label: string }[] {
+  const windows: { year: number; start: Date; end: Date; label: string }[] = [];
+  if (rule.resetOn === 'monthly') {
     let cursor = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), 1));
     while (cursor <= endDate) {
       const end = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 0));
-      windows.push({ start: cursor, end, label: cursor.toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }) });
+      windows.push({ year: cursor.getUTCFullYear(), start: cursor, end, label: cursor.toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }) });
       cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1));
     }
     return windows;
   }
-  for (let year = startDate.getUTCFullYear(); year <= endDate.getUTCFullYear(); year += 1) {
-    windows.push({ start: new Date(Date.UTC(year, 0, 1)), end: new Date(Date.UTC(year, 11, 31)), label: String(year) });
+  // The leave year each day is charged to: where a year's days run into the next one, January's
+  // leave (say) still comes out of last year's balance.
+  for (let year = leaveYearOf(rule, startDate); year <= leaveYearOf(rule, endDate); year += 1) {
+    const span = leaveYearSpan(rule, year);
+    const useBy = span.end.toLocaleString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    windows.push({ year, ...span, label: graceMonthsOf(rule) > 0 ? `${year} (to use by ${useBy})` : String(year) });
   }
   return windows;
 }

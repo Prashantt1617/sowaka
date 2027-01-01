@@ -211,6 +211,10 @@ export function EmployeeSalary({ userId, name }: { userId: string; name: string 
   const pfRestrictedEmployee = settings ? settings.epf.employeeRate === 'restricted' && !(settings.epf.overrideAtEmployee && person.pfActualWage) : true;
   const ceiling = statutory ? rupees(statutory.ceilingPaise) : '25,000.00';
   const monthlyCtc = Math.round(structure.annualCtcPaise / 12);
+  // Paid by the day: no monthly or yearly salary to show. The breakup is worked out on a month of
+  // the day rate, so each figure is shown for one day (that month's share of the day rate).
+  const daily = (structure.dailyRatePaise ?? 0) > 0;
+  const perDay = (monthlyPaise: number) => (computed && computed.monthlyCtcPaise > 0 ? Math.round((monthlyPaise * structure.dailyRatePaise!) / computed.monthlyCtcPaise) : 0);
 
   const buckets = new Map<Group, StructureComponent[]>();
   for (const c of components) {
@@ -239,15 +243,20 @@ export function EmployeeSalary({ userId, name }: { userId: string; name: string 
       <section className="pd-card" style={{ marginBottom: 20 }}>
         <h3 style={secTitle}>Salary Details{structure.status === 'draft' && <span style={{ ...tag, marginLeft: 10 }}>Draft: not in payroll runs</span>}</h3>
         <div style={{ display: 'flex', alignItems: 'center', gap: 44, flexWrap: 'wrap' }}>
-          <div><div style={labelSm}>Annual CTC</div><div style={valueLg}>₹{rupees(structure.annualCtcPaise)} <span style={unit}>per year</span></div>
+          {!daily && <><div><div style={labelSm}>Annual CTC</div><div style={valueLg}>₹{rupees(structure.annualCtcPaise)} <span style={unit}>per year</span></div>
             {/* A revision dated later is saved but not paid yet: payroll pays each day on the salary in force that day. */}
             {(structure.upcomingRevisions?.length ?? 0) > 0 && structure.ctcInForcePaise !== undefined && (
               <div style={{ ...unit, marginTop: 4 }}>₹{rupees(structure.upcomingRevisions![0].annualCtcPaise)} from {dmy(structure.upcomingRevisions![0].effectiveFrom)}; payroll pays ₹{rupees(structure.ctcInForcePaise)} until then</div>
             )}
           </div>
-          <div><div style={labelSm}>Monthly CTC</div><div style={valueLg}>₹{rupees(monthlyCtc)} <span style={unit}>per month</span></div></div>
+          <div><div style={labelSm}>Monthly CTC</div><div style={valueLg}>₹{rupees(monthlyCtc)} <span style={unit}>per month</span></div></div></>}
+          <div><div style={labelSm}>Daily Wage</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>₹<input key={structure.dailyRatePaise ?? 0} defaultValue={structure.dailyRatePaise ? String(structure.dailyRatePaise / 100) : ''} placeholder="Monthly" inputMode="decimal" disabled={saving}
+              onBlur={(e) => { const v = e.target.value.trim(); const paise = v === '' ? 0 : Math.round(Number(v) * 100); if (Number.isFinite(paise) && paise !== (structure.dailyRatePaise ?? 0)) void patch({ dailyRatePaise: paise || null }, paise ? 'Daily wage saved' : 'Paid monthly again'); }}
+              style={{ ...input, width: 100, display: 'inline-block' }} /> <span style={unit}>per day</span></div>
+          </div>
           <div><div style={labelSm}>Salary Template</div><div style={{ ...valueLg, fontSize: 14, letterSpacing: 0 }}>{structure.templateName ?? template?.name ?? structure.salaryTemplateCode ?? '—'}{Object.keys(structure.overrides.edit ?? {}).length + (structure.overrides.add?.length ?? 0) + (structure.overrides.remove?.length ?? 0) > 0 && <span style={{ ...unit, marginLeft: 6 }}>· with own changes</span>}</div></div>
-          <button onClick={() => setRevising(true)} className="pd-btn primary" style={{ marginLeft: 'auto' }}>Revise</button>
+          {!daily && <button onClick={() => setRevising(true)} className="pd-btn primary" style={{ marginLeft: 'auto' }}>Revise</button>}
         </div>
       </section>
       )}
@@ -262,10 +271,10 @@ export function EmployeeSalary({ userId, name }: { userId: string; name: string 
       <section className="pd-card" style={{ marginBottom: 20 }}>
         <h3 style={secTitle}>Salary Structure</h3>
         <table style={table}>
-          <thead><tr className="pd-hband"><th style={th}>Salary Components</th><th style={{ ...th, textAlign: 'right', width: 220 }}>Monthly Amount</th><th style={{ ...th, textAlign: 'right', width: 220 }}>Annual Amount</th></tr></thead>
+          <thead><tr className="pd-hband"><th style={th}>Salary Components</th>{daily ? <th style={{ ...th, textAlign: 'right', width: 220 }}>Per Day</th> : <><th style={{ ...th, textAlign: 'right', width: 220 }}>Monthly Amount</th><th style={{ ...th, textAlign: 'right', width: 220 }}>Annual Amount</th></>}</tr></thead>
           <tbody>
             {GROUP_ORDER.filter((g) => buckets.get(g)?.length || (g === 'benefit' && employerRows.length)).map((g) => (
-              <GroupRows key={g} label={GROUP_LABEL[g]} cols={3}>
+              <GroupRows key={g} label={GROUP_LABEL[g]} cols={daily ? 2 : 3}>
                 {(buckets.get(g) ?? []).map((c) => {
                   const ph = phByCode.get(c.payHeadCode);
                   const isBalancing = c.payHeadCode === template?.balancingComponentCode;
@@ -276,24 +285,24 @@ export function EmployeeSalary({ userId, name }: { userId: string; name: string 
                         <div style={{ fontWeight: 400 }}>{ph?.name ?? c.payHeadCode}{c.source !== 'template' && <span style={{ ...tag, marginLeft: 8 }}>{c.source === 'added' ? 'Only this person' : 'Edited for this person'}</span>}</div>
                         <div style={sub}>{calcSubtitle(c.calculation, ph, isBalancing, phByCode)}</div>
                       </td>
-                      <td style={num}>₹{rupees(amt.monthly)}</td>
-                      <td style={num}>₹{rupees(amt.annual)}</td>
+                      <td style={num}>₹{rupees(daily ? perDay(amt.monthly) : amt.monthly)}</td>
+                      {!daily && <td style={num}>₹{rupees(amt.annual)}</td>}
                     </tr>
                   );
                 })}
                 {g === 'benefit' && employerRows.map((r) => (
                   <tr key={r.name}>
                     <td style={td}><div style={{ fontWeight: 400 }}>{r.name}</div><div style={sub}>{r.sub}</div></td>
-                    <td style={num}>₹{rupees(r.monthly)}</td>
-                    <td style={num}>₹{rupees(r.monthly * 12)}</td>
+                    <td style={num}>₹{rupees(daily ? perDay(r.monthly) : r.monthly)}</td>
+                    {!daily && <td style={num}>₹{rupees(r.monthly * 12)}</td>}
                   </tr>
                 ))}
               </GroupRows>
             ))}
             <tr>
               <td style={{ ...td, fontWeight: 500, fontSize: 14, background: 'var(--surface-2)', borderBottom: 'none', borderRadius: '12px 0 0 12px' }}>Cost to Company</td>
-              <td style={{ ...num, fontWeight: 500, fontSize: 14, background: 'var(--surface-2)', borderBottom: 'none' }}>₹{rupees(computed.employerCostMonthlyPaise)}</td>
-              <td style={{ ...num, fontWeight: 500, fontSize: 14, background: 'var(--surface-2)', borderBottom: 'none', borderRadius: '0 12px 12px 0' }}>₹{rupees(computed.employerCostMonthlyPaise * 12)}</td>
+              <td style={{ ...num, fontWeight: 500, fontSize: 14, background: 'var(--surface-2)', borderBottom: 'none', ...(daily ? { borderRadius: '0 12px 12px 0' } : {}) }}>₹{rupees(daily ? perDay(computed.employerCostMonthlyPaise) : computed.employerCostMonthlyPaise)}</td>
+              {!daily && <td style={{ ...num, fontWeight: 500, fontSize: 14, background: 'var(--surface-2)', borderBottom: 'none', borderRadius: '0 12px 12px 0' }}>₹{rupees(computed.employerCostMonthlyPaise * 12)}</td>}
             </tr>
           </tbody>
         </table>
