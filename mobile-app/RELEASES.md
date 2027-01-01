@@ -20,6 +20,7 @@ sale, change its word to `live`.
 
 | version | build | commit | branch | status | notes |
 |---|---|---|---|---|---|
+| 1.4.9 | 122 | a14e6316 | release-1.4.9-122 | built | IPA ~/Downloads/Sowaka-1.4.9-122.ipa, opened in Transporter; AAB ~/Downloads/Sowaka-1.4.9-122.aab (new upload key). 121's code + main 50a8bf31: profile tabs hidden per person, from the server (#698; needs that backend, live 1 Jan 2027). |
 | 1.4.8 | 121 | 40b89324 | release-1.4.8-121 | built | IPA ~/Downloads/Sowaka-1.4.8-121.ipa, opened in Transporter; AAB ~/Downloads/Sowaka-1.4.8-121.aab (24 Dec, same commit, signed with the new upload key). 120's code + main f0446e35: opening Suwi is felt all the way in, eight beats over the opening in place of one medium tap (#632). App only. |
 | 1.4.8 | 120 | ce188def | release-1.4.8-120 | built | IPA only (AAB after the IPA is approved); ~/Downloads/Sowaka-1.4.8-120.ipa, opened in Transporter. 119's code + main 572889b6: Suwi mascot with "Chat with Suwi" under it, a haptic on tap and 1.35x motion (#628); Purshotam's own logo in the header at 150 wide (#629). App only, no backend change. |
 | 1.4.8 | 119 | 45b25b1b | release-1.4.8-119 | built | IPA only (AAB after the IPA is approved). 118's code + Grow from a server-held page (PR #626, shell v2) + Suwi chat in the app (PR #627). Page not uploaded, switches off: Grow shows native until the page is enabled. |
