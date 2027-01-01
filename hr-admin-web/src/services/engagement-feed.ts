@@ -84,9 +84,9 @@ const BASE = '/admin/engagement/feed';
 
 export const getFeedSummary = () => api<FeedSummaryDTO>(`${BASE}/summary`);
 
-export const getFeedPage = (as: FeedAs, cursor?: string | null) =>
+export const getFeedPage = (as: FeedAs, cursor?: string | null, q?: string) =>
   api<{ posts: FeedCardDTO[]; nextCursor: string | null }>(
-    `${BASE}/posts?as=${encodeURIComponent(as)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    `${BASE}/posts?as=${encodeURIComponent(as)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`,
   );
 
 export const getFeedPost = (postId: string) => api<FeedPostDetailDTO>(`${BASE}/posts/${encodeURIComponent(postId)}`);
