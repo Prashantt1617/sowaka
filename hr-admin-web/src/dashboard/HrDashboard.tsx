@@ -45,11 +45,11 @@ class PageCodeBoundary extends Component<{ children: ReactNode }, { error: unkno
 }
 
 function CurrentView() {
-  const { view } = useStore();
+  const { view, viewNonce } = useStore();
   if (!hasViewPage(view)) return <Placeholder />;
   // Neutral while the page's code arrives (usually already prefetched).
   return (
-    <PageCodeBoundary key={view}>
+    <PageCodeBoundary key={`${view}:${viewNonce}`}>
       <Suspense fallback={PAGE_FALLBACK}>
         <ViewPage view={view} />
       </Suspense>
